@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
 
+import 'pdf_host_lifecycle.dart';
 import 'pdf_offline_probe_view.dart';
 import 'pdf_probe_models.dart';
 import 'pdf_probe_session.dart';
@@ -31,7 +32,8 @@ class PdfObservationHost extends StatefulWidget {
   State<PdfObservationHost> createState() => _PdfObservationHostState();
 }
 
-class _PdfObservationHostState extends State<PdfObservationHost> {
+class _PdfObservationHostState extends State<PdfObservationHost>
+    with WidgetsBindingObserver {
   final PdfViewerController _controller = PdfViewerController();
   final GlobalKey<SfPdfViewerState> _viewerKey = GlobalKey();
   final PdfProbeSession _session = PdfProbeSession();
@@ -50,13 +52,60 @@ class _PdfObservationHostState extends State<PdfObservationHost> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadFingerprint();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _session.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!mounted) return;
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _applySignal(PdfHostSignal.background);
+    } else if (state == AppLifecycleState.resumed) {
+      _applySignal(PdfHostSignal.foreground);
+    }
+  }
+
+  @override
+  void didChangeMetrics() {
+    if (!mounted) return;
+    final size = MediaQuery.sizeOf(context);
+    final next = size.width > size.height
+        ? PdfOrientation.landscape
+        : PdfOrientation.portrait;
+    final previous = _screen.width > _screen.height
+        ? PdfOrientation.landscape
+        : PdfOrientation.portrait;
+    final changed = size != _screen || next != previous;
+    _screen = size;
+    if (changed &&
+        (_session.leaveRecord != null || _session.reopenVerdict != null)) {
+      _applySignal(PdfHostSignal.metricsChanged);
+    }
+  }
+
+  void _applySignal(PdfHostSignal signal) {
+    final effect = applyPdfHostSignal(
+      session: _session,
+      signal: signal,
+      current: _viewport(),
+      applyOffset: (plan) {
+        _controller.zoomLevel = plan.initialZoomLevel;
+        _controller.jumpTo(
+          xOffset: plan.initialScrollX,
+          yOffset: plan.initialScrollY,
+        );
+      },
+    );
+    setState(() => _readback = effect.note);
   }
 
   Future<void> _loadFingerprint() async {
@@ -125,22 +174,45 @@ class _PdfObservationHostState extends State<PdfObservationHost> {
       return;
     }
     _session.leave(viewport);
+    _session.dropDisplayedVerdict();
     setState(() => _readback = null);
   }
 
   void _reopenTrajectory() {
     final record = _session.leaveRecord;
     if (record == null) return;
-    final plan = planRestore(record);
-    if (plan == null) {
-      setState(() => _readback = '没有有效恢复计划');
-      return;
-    }
-    _controller.zoomLevel = plan.initialZoomLevel;
-    _controller.jumpTo(
-      xOffset: plan.initialScrollX,
-      yOffset: plan.initialScrollY,
+    final before = _viewport();
+    final preview = ReadbackObservation(
+      zoom: before.zoom,
+      scrollX: before.scrollX,
+      scrollY: before.scrollY,
+      width: before.width,
+      height: before.height,
+      orientation: before.orientation,
+      sentenceVisible: null,
+      highlightOnGlyphs: null,
+      cardOccludesSentence: null,
+      stableFrameCount: 0,
+      source: ObservationSource.syntheticFixture,
+      targetFileHash: record.anchor?.fileHash,
+      targetPageNumber: record.anchor?.pageNumber,
+      leaveSelectionGeneration: record.selectionGeneration,
+      openInstanceId: record.openInstanceId,
+      leaveGeneration: record.leaveGeneration,
     );
+    final changed = geometryChanged(record.viewport, preview);
+    if (!changed) {
+      final plan = planRestore(record);
+      if (plan == null) {
+        setState(() => _readback = '没有有效恢复计划');
+        return;
+      }
+      _controller.zoomLevel = plan.initialZoomLevel;
+      _controller.jumpTo(
+        xOffset: plan.initialScrollX,
+        yOffset: plan.initialScrollY,
+      );
+    }
     final read = _viewport();
     final observation = ReadbackObservation(
       zoom: read.zoom,
@@ -163,9 +235,10 @@ class _PdfObservationHostState extends State<PdfObservationHost> {
     _session.reopen(record, observation: observation);
     final verdict = _session.reopenVerdict;
     setState(() {
-      _readback =
-          '重开读回 zoom ${read.zoom} x ${read.scrollX} y ${read.scrollY}'
-          '${verdict == null ? '' : '，${restoreVerdictLabel(verdict)}'}';
+      _readback = changed
+          ? '方向或尺寸已变，旧偏移不能当作回位通过'
+          : '重开读回 zoom ${read.zoom} x ${read.scrollX} y ${read.scrollY}'
+                '${verdict == null ? '' : '，${restoreVerdictLabel(verdict)}'}';
     });
   }
 
@@ -204,6 +277,11 @@ class _PdfObservationHostState extends State<PdfObservationHost> {
       canShowTextSelectionMenu: false,
       onTextSelectionChanged: _onSelection,
       onDocumentLoaded: _onLoaded,
+      onPageChanged: (_) {
+        if (_session.leaveRecord != null || _session.reopenVerdict != null) {
+          _applySignal(PdfHostSignal.pageChanged);
+        }
+      },
     );
   }
 

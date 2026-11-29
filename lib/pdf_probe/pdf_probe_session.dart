@@ -145,6 +145,12 @@ class PdfProbeSession extends ChangeNotifier {
     return true;
   }
 
+  void dropDisplayedVerdict() {
+    if (reopenVerdict == null) return;
+    reopenVerdict = null;
+    notifyListeners();
+  }
+
   void dismissAnchor() {
     selectionGeneration += 1;
     minValidSelectionGeneration = selectionGeneration;
