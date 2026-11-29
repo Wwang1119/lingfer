@@ -37,6 +37,10 @@ class PdfProbeSession extends ChangeNotifier {
   PdfLeaveRecord? leaveRecord;
   RestoreVerdict? reopenVerdict;
 
+  /// True after a page change and before the first restore of the current leave.
+  /// A new [leave] clears it. Width and height staying the same does not.
+  bool pageMovedBeforeRestore = false;
+
   void onCallback(
     PdfSelectionSnapshot incoming, {
     required PdfViewport viewportNow,
@@ -94,6 +98,7 @@ class PdfProbeSession extends ChangeNotifier {
     final current = decision;
     final pending = snapshotSeq > _appliedSeq;
     _leaveGeneration += 1;
+    pageMovedBeforeRestore = false;
     final record = PdfLeaveRecord(
       openInstanceId: openInstanceId,
       selectionGeneration: selectionGeneration,
@@ -143,6 +148,18 @@ class PdfProbeSession extends ChangeNotifier {
     }
     notifyListeners();
     return true;
+  }
+
+  /// Records that the page changed while the current leave is still unrestored.
+  /// An already restored leave, or no leave, does not set the flag.
+  void notePageMovedBeforeRestore() {
+    final record = leaveRecord;
+    if (record == null || record.leaveGeneration == _restoredLeaveGeneration) {
+      return;
+    }
+    if (pageMovedBeforeRestore) return;
+    pageMovedBeforeRestore = true;
+    notifyListeners();
   }
 
   void dropDisplayedVerdict() {

@@ -200,7 +200,12 @@ class _PdfObservationHostState extends State<PdfObservationHost>
       openInstanceId: record.openInstanceId,
       leaveGeneration: record.leaveGeneration,
     );
-    final changed = geometryChanged(record.viewport, preview);
+    final pageMoved = _session.pageMovedBeforeRestore;
+    final changed = !savedScrollMayBeApplied(
+      leave: record.viewport,
+      observation: preview,
+      pageMovedBeforeRestore: pageMoved,
+    );
     if (!changed) {
       final plan = planRestore(record);
       if (plan == null) {
@@ -235,7 +240,9 @@ class _PdfObservationHostState extends State<PdfObservationHost>
     _session.reopen(record, observation: observation);
     final verdict = _session.reopenVerdict;
     setState(() {
-      _readback = changed
+      _readback = pageMoved
+          ? '已经翻页，旧偏移不能当作回位通过'
+          : changed
           ? '方向或尺寸已变，旧偏移不能当作回位通过'
           : '重开读回 zoom ${read.zoom} x ${read.scrollX} y ${read.scrollY}'
                 '${verdict == null ? '' : '，${restoreVerdictLabel(verdict)}'}';

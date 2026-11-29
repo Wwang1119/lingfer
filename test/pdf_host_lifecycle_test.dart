@@ -123,6 +123,115 @@ void main() {
     );
     expect(session.reopenVerdict, isNull);
   });
+
+  test('a page change before restore does not jump to the saved scroll', () {
+    applyPdfHostSignal(
+      session: session,
+      signal: PdfHostSignal.background,
+      current: portrait(scrollX: 12, scrollY: 40),
+    );
+    applyPdfHostSignal(
+      session: session,
+      signal: PdfHostSignal.pageChanged,
+      current: portrait(scrollX: 12, scrollY: 40),
+    );
+    expect(session.pageMovedBeforeRestore, isTrue);
+    expect(session.leaveRecord, isNotNull);
+    final effect = applyPdfHostSignal(
+      session: session,
+      signal: PdfHostSignal.foreground,
+      current: portrait(scrollX: 12, scrollY: 40),
+      applyOffset: (_) => applied += 1,
+    );
+    expect(applied, 0);
+    expect(effect.appliedOffset, isFalse);
+    expect(effect.verdict, isNot(RestoreVerdict.selectionRestored));
+    expect(
+      savedScrollMayBeApplied(
+        leave: session.leaveRecord!.viewport,
+        observation: ReadbackObservation.unknownMatchingGeometry(
+          session.leaveRecord!,
+        ),
+        pageMovedBeforeRestore: true,
+      ),
+      isFalse,
+    );
+  });
+
+  test('a zero scroll stays legal until a page change blocks the jump', () {
+    applyPdfHostSignal(
+      session: session,
+      signal: PdfHostSignal.background,
+      current: portrait(),
+    );
+    final kept = applyPdfHostSignal(
+      session: session,
+      signal: PdfHostSignal.foreground,
+      current: portrait(),
+      applyOffset: (plan) {
+        applied += 1;
+        expect(plan.initialScrollX, 0);
+        expect(plan.initialScrollY, 0);
+      },
+    );
+    expect(applied, 1);
+    expect(kept.appliedOffset, isTrue);
+    expect(kept.verdict, isNot(RestoreVerdict.selectionRestored));
+
+    session = PdfProbeSession();
+    applied = 0;
+    applyPdfHostSignal(
+      session: session,
+      signal: PdfHostSignal.background,
+      current: portrait(),
+    );
+    applyPdfHostSignal(
+      session: session,
+      signal: PdfHostSignal.pageChanged,
+      current: portrait(),
+    );
+    final blocked = applyPdfHostSignal(
+      session: session,
+      signal: PdfHostSignal.foreground,
+      current: portrait(),
+      applyOffset: (_) => applied += 1,
+    );
+    expect(applied, 0);
+    expect(blocked.appliedOffset, isFalse);
+    expect(blocked.verdict, isNot(RestoreVerdict.selectionRestored));
+  });
+
+  test('a later leave clears a page change from the previous leave', () {
+    applyPdfHostSignal(
+      session: session,
+      signal: PdfHostSignal.background,
+      current: portrait(scrollX: 12, scrollY: 40),
+    );
+    applyPdfHostSignal(
+      session: session,
+      signal: PdfHostSignal.pageChanged,
+      current: portrait(),
+    );
+    applyPdfHostSignal(
+      session: session,
+      signal: PdfHostSignal.background,
+      current: portrait(scrollX: 3, scrollY: 0),
+    );
+    expect(session.pageMovedBeforeRestore, isFalse);
+    final effect = applyPdfHostSignal(
+      session: session,
+      signal: PdfHostSignal.foreground,
+      current: portrait(scrollX: 3, scrollY: 0),
+      applyOffset: (plan) {
+        applied += 1;
+        expect(plan.initialScrollX, 3);
+        expect(plan.initialScrollY, 0);
+      },
+    );
+    expect(applied, 1);
+    expect(effect.appliedOffset, isTrue);
+    expect(effect.verdict, isNot(RestoreVerdict.selectionRestored));
+  });
 }
 
 PdfSelectionSnapshot _column(String text) {

@@ -6,8 +6,8 @@ import 'pdf_restore.dart';
 ///
 /// [background] records the viewport at leave. [foreground] may read it back
 /// only through the existing open-instance and leave-generation rules.
-/// [metricsChanged] and [pageChanged] drop a displayed verdict so an old
-/// offset is not left on screen as a pass.
+/// [metricsChanged] drops a displayed verdict. [pageChanged] also marks the
+/// unrestored leave so a later restore cannot jump to its saved scroll.
 enum PdfHostSignal { background, foreground, metricsChanged, pageChanged }
 
 class PdfHostEffect {
@@ -26,9 +26,21 @@ class PdfHostEffect {
   final String note;
 }
 
+/// True when a restore may jump to the scroll saved at leave.
+///
+/// Width, height, and orientation are the geometry check. A page change after
+/// that leave and before the first restore blocks the jump even when those
+/// three match. Scroll of zero is still a legal saved offset when this is true.
+bool savedScrollMayBeApplied({
+  required PdfViewport leave,
+  required ReadbackObservation observation,
+  required bool pageMovedBeforeRestore,
+}) {
+  return !pageMovedBeforeRestore && !geometryChanged(leave, observation);
+}
+
 /// Decides what the observation host does for one lifecycle or layout signal.
 ///
-/// A changed width, height, or orientation does not receive the saved offset.
 /// The result is never [RestoreVerdict.selectionRestored]: the observation
 /// has no sentence, glyph, or occlusion evidence.
 PdfHostEffect applyPdfHostSignal({
@@ -69,10 +81,16 @@ PdfHostEffect applyPdfHostSignal({
         );
       }
       final observation = _readback(current, record);
-      final changed = geometryChanged(record.viewport, observation);
+      final pageMoved = session.pageMovedBeforeRestore;
+      final geometry = geometryChanged(record.viewport, observation);
       final accepted = session.reopen(record, observation: observation);
       var applied = false;
-      if (accepted && !changed) {
+      if (accepted &&
+          savedScrollMayBeApplied(
+            leave: record.viewport,
+            observation: observation,
+            pageMovedBeforeRestore: pageMoved,
+          )) {
         final plan = planRestore(record);
         if (plan != null) {
           applyOffset?.call(plan);
@@ -84,10 +102,23 @@ PdfHostEffect applyPdfHostSignal({
         reopened: accepted,
         appliedOffset: applied,
         verdict: session.reopenVerdict,
-        note: changed ? '方向或尺寸已变，旧偏移不能当作回位通过' : '回到前台，读回未验证，不是原句已恢复',
+        note: pageMoved
+            ? '已经翻页，旧偏移不能当作回位通过'
+            : geometry
+            ? '方向或尺寸已变，旧偏移不能当作回位通过'
+            : '回到前台，读回未验证，不是原句已恢复',
+      );
+    case PdfHostSignal.pageChanged:
+      session.notePageMovedBeforeRestore();
+      session.dropDisplayedVerdict();
+      return const PdfHostEffect(
+        recordedLeave: false,
+        reopened: false,
+        appliedOffset: false,
+        verdict: null,
+        note: '页面或方向已变，旧偏移不能当作回位通过',
       );
     case PdfHostSignal.metricsChanged:
-    case PdfHostSignal.pageChanged:
       session.dropDisplayedVerdict();
       return const PdfHostEffect(
         recordedLeave: false,
