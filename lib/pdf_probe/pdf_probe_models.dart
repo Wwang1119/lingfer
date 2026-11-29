@@ -179,7 +179,9 @@ class PdfRestorePlan {
 
 class PdfLeaveRecord {
   const PdfLeaveRecord({
+    required this.openInstanceId,
     required this.selectionGeneration,
+    required this.leaveGeneration,
     required this.viewport,
     required this.anchor,
     required this.annotation,
@@ -187,7 +189,9 @@ class PdfLeaveRecord {
     required this.pendingUnsettled,
   });
 
+  final int openInstanceId;
   final int selectionGeneration;
+  final int leaveGeneration;
   final PdfViewport viewport;
   final PdfAnchor? anchor;
   final MemoryAnnotation? annotation;
@@ -218,6 +222,8 @@ class ReadbackObservation {
     required this.targetFileHash,
     required this.targetPageNumber,
     required this.leaveSelectionGeneration,
+    required this.openInstanceId,
+    required this.leaveGeneration,
   });
 
   final double zoom;
@@ -236,6 +242,8 @@ class ReadbackObservation {
   final String? targetFileHash;
   final int? targetPageNumber;
   final int? leaveSelectionGeneration;
+  final int? openInstanceId;
+  final int? leaveGeneration;
 
   factory ReadbackObservation.unknownMatchingGeometry(PdfLeaveRecord record) {
     final viewport = record.viewport;
@@ -254,6 +262,8 @@ class ReadbackObservation {
       targetFileHash: record.anchor?.fileHash,
       targetPageNumber: record.anchor?.pageNumber,
       leaveSelectionGeneration: record.selectionGeneration,
+      openInstanceId: record.openInstanceId,
+      leaveGeneration: record.leaveGeneration,
     );
   }
 }

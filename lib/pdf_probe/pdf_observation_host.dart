@@ -157,6 +157,8 @@ class _PdfObservationHostState extends State<PdfObservationHost> {
       targetFileHash: record.anchor?.fileHash,
       targetPageNumber: record.anchor?.pageNumber,
       leaveSelectionGeneration: record.selectionGeneration,
+      openInstanceId: record.openInstanceId,
+      leaveGeneration: record.leaveGeneration,
     );
     _session.reopen(record, observation: observation);
     final verdict = _session.reopenVerdict;

@@ -12,6 +12,11 @@ import 'pdf_restore.dart';
 /// and does not remove a committed anchor. A later non-empty callback is a
 /// new attempt. Explicit [dismissAnchor] is the user close.
 class PdfProbeSession extends ChangeNotifier {
+  static int _nextOpenInstanceId = 0;
+
+  PdfProbeSession() : openInstanceId = ++_nextOpenInstanceId;
+
+  final int openInstanceId;
   PdfSelectionSnapshot? frozenSnapshot;
   int snapshotSeq = 0;
   int _appliedSeq = 0;
@@ -20,6 +25,9 @@ class PdfProbeSession extends ChangeNotifier {
   int _annotationGeneration = 0;
   int _dispatchedAnnotationGeneration = 0;
   int annotationApplications = 0;
+  int _leaveGeneration = 0;
+  int _restoredLeaveGeneration = 0;
+  int restoreGeneration = 0;
 
   LocateDecision? decision;
   PdfAnchor? anchor;
@@ -85,8 +93,11 @@ class PdfProbeSession extends ChangeNotifier {
   PdfLeaveRecord leave(PdfViewport viewportNow) {
     final current = decision;
     final pending = snapshotSeq > _appliedSeq;
+    _leaveGeneration += 1;
     final record = PdfLeaveRecord(
+      openInstanceId: openInstanceId,
       selectionGeneration: selectionGeneration,
+      leaveGeneration: _leaveGeneration,
       viewport: viewportNow,
       anchor: pending ? null : anchor,
       annotation: pending ? null : annotation,
@@ -100,13 +111,19 @@ class PdfProbeSession extends ChangeNotifier {
     return record;
   }
 
-  /// Returns false when [record] is older than the current attempt or was
-  /// saved while a callback was still undecided. Neither case installs state.
+  /// Returns false when [record] belongs to another open instance, is older
+  /// than the current selection or leave, was already restored, or was saved
+  /// while a callback was still undecided. None of those install state.
   bool reopen(PdfLeaveRecord record, {ReadbackObservation? observation}) {
-    if (record.pendingUnsettled ||
-        record.selectionGeneration < minValidSelectionGeneration) {
+    if (record.openInstanceId != openInstanceId ||
+        record.pendingUnsettled ||
+        record.selectionGeneration < minValidSelectionGeneration ||
+        record.leaveGeneration != _leaveGeneration ||
+        record.leaveGeneration == _restoredLeaveGeneration) {
       return false;
     }
+    _restoredLeaveGeneration = record.leaveGeneration;
+    restoreGeneration += 1;
     frozenSnapshot = null;
     _appliedSeq = snapshotSeq;
     nativeCleared = false;

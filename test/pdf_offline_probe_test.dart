@@ -309,6 +309,54 @@ void main() {
       },
     );
 
+    test('an older same-text selection cannot reopen after a new one', () {
+      session.onCallback(_column('Same sentence'), viewportNow: viewport);
+      session.applyPending();
+      final first = session.leave(viewport);
+      session.onCallback(_column('Same sentence'), viewportNow: viewport);
+      session.applyPending();
+      expect(session.reopen(first), isFalse);
+      expect(
+        session.annotation?.generation,
+        isNot(first.annotation?.generation),
+      );
+    });
+
+    test('an older leave and a second reopen do not dispatch again', () {
+      session.onCallback(_column('Hello'), viewportNow: viewport);
+      session.applyPending();
+      final firstLeave = session.leave(viewport);
+      final latest = session.leave(viewport);
+      expect(session.reopen(firstLeave), isFalse);
+      expect(session.annotationApplications, 1);
+      expect(session.reopen(latest), isTrue);
+      expect(session.restoreGeneration, 1);
+      expect(session.reopen(latest), isFalse);
+      expect(session.annotationApplications, 1);
+      expect(session.restoreGeneration, 1);
+    });
+
+    test('another open instance cannot restore this leave', () {
+      session.onCallback(_column('Hello'), viewportNow: viewport);
+      session.applyPending();
+      final record = session.leave(viewport);
+      final other = PdfProbeSession();
+      expect(other.openInstanceId, isNot(session.openInstanceId));
+      expect(other.reopen(record), isFalse);
+      expect(other.anchor, isNull);
+    });
+
+    test('the callback copy ignores a later edit of the source list', () {
+      final lines = [_line('Hello', const Rect.fromLTWH(10, 20, 80, 12))];
+      session.onCallback(
+        _snapshot(text: 'Hello', lines: lines),
+        viewportNow: viewport,
+      );
+      lines[0] = _line('Changed', const Rect.fromLTWH(10, 20, 80, 12));
+      session.applyPending();
+      expect(session.anchor?.lines.single.text, 'Hello');
+    });
+
     test('dismiss blocks a late reopen', () {
       session.onCallback(_column('Hello'), viewportNow: viewport);
       session.applyPending();
@@ -341,6 +389,8 @@ void main() {
           targetFileHash: 'hash-h',
           targetPageNumber: 2,
           leaveSelectionGeneration: record.selectionGeneration,
+          openInstanceId: record.openInstanceId,
+          leaveGeneration: record.leaveGeneration,
         );
         expect(
           classifyRestore(record, exact),
@@ -366,6 +416,8 @@ void main() {
           targetFileHash: 'hash-h',
           targetPageNumber: 2,
           leaveSelectionGeneration: record.selectionGeneration,
+          openInstanceId: record.openInstanceId,
+          leaveGeneration: record.leaveGeneration,
         );
         expect(
           withinProposedUncalibratedTolerance(
@@ -391,8 +443,82 @@ void main() {
           targetFileHash: 'hash-h',
           targetPageNumber: 2,
           leaveSelectionGeneration: record.selectionGeneration,
+          openInstanceId: record.openInstanceId,
+          leaveGeneration: record.leaveGeneration,
         );
         expect(classifyRestore(record, wider), RestoreVerdict.unverified);
+
+        final taller = ReadbackObservation(
+          zoom: viewport.zoom,
+          scrollX: viewport.scrollX,
+          scrollY: viewport.scrollY,
+          width: viewport.width,
+          height: viewport.height + 30,
+          orientation: viewport.orientation,
+          sentenceVisible: true,
+          highlightOnGlyphs: true,
+          cardOccludesSentence: false,
+          stableFrameCount: 1,
+          source: ObservationSource.syntheticFixture,
+          targetFileHash: 'hash-h',
+          targetPageNumber: 2,
+          leaveSelectionGeneration: record.selectionGeneration,
+          openInstanceId: record.openInstanceId,
+          leaveGeneration: record.leaveGeneration,
+        );
+        expect(classifyRestore(record, taller), RestoreVerdict.unverified);
+
+        final turned = ReadbackObservation(
+          zoom: viewport.zoom,
+          scrollX: viewport.scrollX,
+          scrollY: viewport.scrollY,
+          width: viewport.width,
+          height: viewport.height,
+          orientation: PdfOrientation.landscape,
+          sentenceVisible: true,
+          highlightOnGlyphs: true,
+          cardOccludesSentence: false,
+          stableFrameCount: 1,
+          source: ObservationSource.syntheticFixture,
+          targetFileHash: 'hash-h',
+          targetPageNumber: 2,
+          leaveSelectionGeneration: record.selectionGeneration,
+          openInstanceId: record.openInstanceId,
+          leaveGeneration: record.leaveGeneration,
+        );
+        expect(classifyRestore(record, turned), RestoreVerdict.unverified);
+
+        final noFrames = ReadbackObservation(
+          zoom: viewport.zoom,
+          scrollX: 0,
+          scrollY: 0,
+          width: viewport.width,
+          height: viewport.height,
+          orientation: viewport.orientation,
+          sentenceVisible: true,
+          highlightOnGlyphs: true,
+          cardOccludesSentence: false,
+          stableFrameCount: 0,
+          source: ObservationSource.syntheticFixture,
+          targetFileHash: 'hash-h',
+          targetPageNumber: 2,
+          leaveSelectionGeneration: record.selectionGeneration,
+          openInstanceId: record.openInstanceId,
+          leaveGeneration: record.leaveGeneration,
+        );
+        expect(classifyRestore(record, noFrames), RestoreVerdict.failed);
+
+        final noAnnotation = PdfLeaveRecord(
+          openInstanceId: record.openInstanceId,
+          selectionGeneration: record.selectionGeneration,
+          leaveGeneration: record.leaveGeneration,
+          viewport: record.viewport,
+          anchor: record.anchor,
+          annotation: null,
+          failure: null,
+          pendingUnsettled: false,
+        );
+        expect(classifyRestore(noAnnotation, exact), RestoreVerdict.failed);
 
         final occluded = ReadbackObservation(
           zoom: viewport.zoom,
@@ -409,6 +535,8 @@ void main() {
           targetFileHash: 'hash-h',
           targetPageNumber: 2,
           leaveSelectionGeneration: record.selectionGeneration,
+          openInstanceId: record.openInstanceId,
+          leaveGeneration: record.leaveGeneration,
         );
         expect(classifyRestore(record, occluded), RestoreVerdict.failed);
 
@@ -469,15 +597,8 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('pdf-probe-leave')));
       await tester.pump();
-      final reopened = PdfProbeSession()..reopen(session.leaveRecord!);
-      await tester.pumpWidget(
-        MaterialApp(
-          home: PdfOfflineProbeView(
-            session: reopened,
-            readViewport: () => viewport,
-          ),
-        ),
-      );
+      expect(session.reopen(session.leaveRecord!), isTrue);
+      await tester.pump();
       expect(find.text('原句已恢复'), findsNothing);
       expect(find.text('回位未验证'), findsOneWidget);
       expect(http.clients, 0);

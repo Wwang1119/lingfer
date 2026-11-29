@@ -88,7 +88,9 @@ RestoreVerdict classifyRestore(
       anchor != null &&
       observation.targetFileHash == anchor.fileHash &&
       observation.targetPageNumber == anchor.pageNumber &&
-      observation.leaveSelectionGeneration == record.selectionGeneration;
+      observation.leaveSelectionGeneration == record.selectionGeneration &&
+      observation.openInstanceId == record.openInstanceId &&
+      observation.leaveGeneration == record.leaveGeneration;
   final ready =
       numbersMatch &&
       sentence &&
