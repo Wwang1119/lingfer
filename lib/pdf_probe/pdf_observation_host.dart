@@ -8,7 +8,6 @@ import 'pdf_host_lifecycle.dart';
 import 'pdf_offline_probe_view.dart';
 import 'pdf_probe_models.dart';
 import 'pdf_probe_session.dart';
-import 'pdf_restore.dart';
 import 'syncfusion_selection_snapshot.dart';
 
 const String syntheticProbeAsset = 'assets/probe/synthetic_probe.pdf';
@@ -179,74 +178,25 @@ class _PdfObservationHostState extends State<PdfObservationHost>
   }
 
   void _reopenTrajectory() {
-    final record = _session.leaveRecord;
-    if (record == null) return;
-    final before = _viewport();
-    final preview = ReadbackObservation(
-      zoom: before.zoom,
-      scrollX: before.scrollX,
-      scrollY: before.scrollY,
-      width: before.width,
-      height: before.height,
-      orientation: before.orientation,
-      sentenceVisible: null,
-      highlightOnGlyphs: null,
-      cardOccludesSentence: null,
-      stableFrameCount: 0,
-      source: ObservationSource.syntheticFixture,
-      targetFileHash: record.anchor?.fileHash,
-      targetPageNumber: record.anchor?.pageNumber,
-      leaveSelectionGeneration: record.selectionGeneration,
-      openInstanceId: record.openInstanceId,
-      leaveGeneration: record.leaveGeneration,
-    );
-    final pageMoved = _session.pageMovedBeforeRestore;
-    final changed = !savedScrollMayBeApplied(
-      leave: record.viewport,
-      observation: preview,
-      pageMovedBeforeRestore: pageMoved,
-    );
-    if (!changed) {
-      final plan = planRestore(record);
-      if (plan == null) {
-        setState(() => _readback = '没有有效恢复计划');
-        return;
-      }
+    final effect = decideManualReopen(session: _session, current: _viewport());
+    if (!effect.hadLeave) return;
+    if (effect.appliedOffset && effect.plan != null) {
+      final plan = effect.plan!;
       _controller.zoomLevel = plan.initialZoomLevel;
       _controller.jumpTo(
         xOffset: plan.initialScrollX,
         yOffset: plan.initialScrollY,
       );
+      final read = _viewport();
+      final verdict = effect.verdict;
+      setState(() {
+        _readback =
+            '重开读回 zoom ${read.zoom} x ${read.scrollX} y ${read.scrollY}'
+            '${verdict == null ? '' : '，${restoreVerdictLabel(verdict)}'}';
+      });
+      return;
     }
-    final read = _viewport();
-    final observation = ReadbackObservation(
-      zoom: read.zoom,
-      scrollX: read.scrollX,
-      scrollY: read.scrollY,
-      width: read.width,
-      height: read.height,
-      orientation: read.orientation,
-      sentenceVisible: null,
-      highlightOnGlyphs: null,
-      cardOccludesSentence: null,
-      stableFrameCount: 0,
-      source: ObservationSource.syntheticFixture,
-      targetFileHash: record.anchor?.fileHash,
-      targetPageNumber: record.anchor?.pageNumber,
-      leaveSelectionGeneration: record.selectionGeneration,
-      openInstanceId: record.openInstanceId,
-      leaveGeneration: record.leaveGeneration,
-    );
-    _session.reopen(record, observation: observation);
-    final verdict = _session.reopenVerdict;
-    setState(() {
-      _readback = pageMoved
-          ? '已经翻页，旧偏移不能当作回位通过'
-          : changed
-          ? '方向或尺寸已变，旧偏移不能当作回位通过'
-          : '重开读回 zoom ${read.zoom} x ${read.scrollX} y ${read.scrollY}'
-                '${verdict == null ? '' : '，${restoreVerdictLabel(verdict)}'}';
-    });
+    setState(() => _readback = effect.note);
   }
 
   @override

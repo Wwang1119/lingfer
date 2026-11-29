@@ -130,6 +130,79 @@ PdfHostEffect applyPdfHostSignal({
   }
 }
 
+/// Result of the manual reopen button. [appliedOffset] is true only when
+/// this leave is accepted and the saved scroll is still allowed.
+class ManualReopenEffect {
+  const ManualReopenEffect({
+    required this.hadLeave,
+    required this.reopened,
+    required this.appliedOffset,
+    required this.plan,
+    required this.verdict,
+    required this.note,
+  });
+
+  final bool hadLeave;
+  final bool reopened;
+  final bool appliedOffset;
+  final PdfRestorePlan? plan;
+  final RestoreVerdict? verdict;
+  final String? note;
+}
+
+/// Same token and page rules as foreground restore. A rejected reopen does
+/// not receive the saved scroll, including a second tap of the same leave.
+ManualReopenEffect decideManualReopen({
+  required PdfProbeSession session,
+  required PdfViewport current,
+}) {
+  final record = session.leaveRecord;
+  if (record == null) {
+    return const ManualReopenEffect(
+      hadLeave: false,
+      reopened: false,
+      appliedOffset: false,
+      plan: null,
+      verdict: null,
+      note: null,
+    );
+  }
+  final observation = _readback(current, record);
+  final pageMoved = session.pageMovedBeforeRestore;
+  final geometry = geometryChanged(record.viewport, observation);
+  final mayApply = savedScrollMayBeApplied(
+    leave: record.viewport,
+    observation: observation,
+    pageMovedBeforeRestore: pageMoved,
+  );
+  final plan = mayApply ? planRestore(record) : null;
+  if (mayApply && plan == null) {
+    return const ManualReopenEffect(
+      hadLeave: true,
+      reopened: false,
+      appliedOffset: false,
+      plan: null,
+      verdict: null,
+      note: '没有有效恢复计划',
+    );
+  }
+  final accepted = session.reopen(record, observation: observation);
+  return ManualReopenEffect(
+    hadLeave: true,
+    reopened: accepted,
+    appliedOffset: accepted && plan != null,
+    plan: accepted ? plan : null,
+    verdict: session.reopenVerdict,
+    note: !accepted
+        ? '这次离开不能装回当前会话'
+        : pageMoved
+        ? '已经翻页，旧偏移不能当作回位通过'
+        : geometry
+        ? '方向或尺寸已变，旧偏移不能当作回位通过'
+        : null,
+  );
+}
+
 ReadbackObservation _readback(PdfViewport current, PdfLeaveRecord record) {
   return ReadbackObservation(
     zoom: current.zoom,

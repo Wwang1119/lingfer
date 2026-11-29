@@ -232,6 +232,45 @@ void main() {
     expect(effect.appliedOffset, isTrue);
     expect(effect.verdict, isNot(RestoreVerdict.selectionRestored));
   });
+
+  test('manual reopen does not jump when the leave is rejected', () {
+    applyPdfHostSignal(
+      session: session,
+      signal: PdfHostSignal.background,
+      current: portrait(),
+    );
+    final first = decideManualReopen(session: session, current: portrait());
+    expect(first.appliedOffset, isTrue);
+    expect(first.plan?.initialScrollX, 0);
+    expect(first.plan?.initialScrollY, 0);
+    expect(first.verdict, isNot(RestoreVerdict.selectionRestored));
+    final second = decideManualReopen(
+      session: session,
+      current: portrait(scrollX: 12, scrollY: 40),
+    );
+    expect(second.reopened, isFalse);
+    expect(second.appliedOffset, isFalse);
+    expect(second.plan, isNull);
+    expect(second.verdict, isNot(RestoreVerdict.selectionRestored));
+  });
+
+  test('manual reopen does not jump after a page change', () {
+    applyPdfHostSignal(
+      session: session,
+      signal: PdfHostSignal.background,
+      current: portrait(scrollX: 12, scrollY: 40),
+    );
+    applyPdfHostSignal(
+      session: session,
+      signal: PdfHostSignal.pageChanged,
+      current: portrait(),
+    );
+    final effect = decideManualReopen(session: session, current: portrait());
+    expect(effect.reopened, isTrue);
+    expect(effect.appliedOffset, isFalse);
+    expect(effect.plan, isNull);
+    expect(effect.verdict, isNot(RestoreVerdict.selectionRestored));
+  });
 }
 
 PdfSelectionSnapshot _column(String text) {
