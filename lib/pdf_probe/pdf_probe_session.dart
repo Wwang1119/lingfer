@@ -150,6 +150,26 @@ class PdfProbeSession extends ChangeNotifier {
     return true;
   }
 
+  /// Why [reopen] would refuse this [record], or null if it would accept.
+  String? describeReopenRejection(PdfLeaveRecord record) {
+    if (record.openInstanceId != openInstanceId) {
+      return '不是当前打开实例的离开记录';
+    }
+    if (record.pendingUnsettled) {
+      return '离开时选区还没落定，不能装回';
+    }
+    if (record.selectionGeneration < minValidSelectionGeneration) {
+      return '离开后选区已更新，这次离开不能装回当前会话';
+    }
+    if (record.leaveGeneration != _leaveGeneration) {
+      return '不是最近一次离开记录，不能装回';
+    }
+    if (record.leaveGeneration == _restoredLeaveGeneration) {
+      return '这次离开已经用过，不能再装回';
+    }
+    return null;
+  }
+
   /// Records that the page changed while the current leave is still unrestored.
   /// An already restored leave, or no leave, does not set the flag.
   void notePageMovedBeforeRestore() {

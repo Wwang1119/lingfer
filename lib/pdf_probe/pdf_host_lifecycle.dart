@@ -194,7 +194,7 @@ ManualReopenEffect decideManualReopen({
     plan: accepted ? plan : null,
     verdict: session.reopenVerdict,
     note: !accepted
-        ? '这次离开不能装回当前会话'
+        ? (session.describeReopenRejection(record) ?? '这次离开不能装回当前会话')
         : pageMoved
         ? '已经翻页，旧偏移不能当作回位通过'
         : geometry
