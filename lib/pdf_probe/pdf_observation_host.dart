@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
-// Theme lives in the already-locked Syncfusion core 33.1.45. It stays a
-// transitive dependency so this probe does not move the viewer pin.
+// Theme and text extraction live in the already-locked Syncfusion 33.1.45
+// packages. They stay transitive so this probe does not move the viewer pin.
 // ignore: depend_on_referenced_packages
 import 'package:syncfusion_flutter_core/theme.dart';
+// ignore: depend_on_referenced_packages
+import 'package:syncfusion_flutter_pdf/pdf.dart';
 import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
 
 import 'pdf_host_lifecycle.dart';
@@ -13,6 +16,10 @@ import 'pdf_probe_session.dart';
 import 'syncfusion_selection_snapshot.dart';
 
 const String syntheticProbeAsset = 'assets/probe/synthetic_probe.pdf';
+
+/// The isolated probe scrolls one continuous document. A change in the
+/// controller's current page is then just which page is dominant.
+const PdfPageLayoutMode probePageLayoutMode = PdfPageLayoutMode.continuous;
 
 class PdfObservationApp extends StatelessWidget {
   const PdfObservationApp({super.key});
@@ -41,22 +48,31 @@ class PdfObservationHost extends StatefulWidget {
 }
 
 class _PdfObservationHostState extends State<PdfObservationHost>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   final PdfViewerController _controller = PdfViewerController();
   final GlobalKey<SfPdfViewerState> _viewerKey = GlobalKey();
   final GlobalKey _viewerBoxKey = GlobalKey();
   final PdfProbeSession _session = PdfProbeSession();
   final ValueNotifier<String?> _readback = ValueNotifier<String?>(null);
+  final ValueNotifier<int> _scrollTick = ValueNotifier<int>(0);
   late final Listenable _chromeListenable = Listenable.merge([
     _session,
     _readback,
+    _scrollTick,
   ]);
   final Map<int, Size> _pageSizes = <int, Size>{};
+  final List<ProbeGlyphLine> _glyphLines = <ProbeGlyphLine>[];
   String? _fingerprint;
   String? _loadError;
   Rect? _selectionRegion;
+  List<ProbeGlyphLine>? _sentenceLines;
   Size _screen = const Size(400, 800);
   String? _lastForwardedSelectionText;
+  bool _keepSentenceOnNextClear = false;
+  int _selectionEpoch = 0;
+  Ticker? _scrollTicker;
+  Offset _trackedOffset = Offset.zero;
+  double _trackedZoom = 1;
 
   @override
   void didChangeDependencies() {
@@ -67,6 +83,7 @@ class _PdfObservationHostState extends State<PdfObservationHost>
   @override
   void initState() {
     super.initState();
+    _scrollTicker = createTicker(_onScrollTick);
     WidgetsBinding.instance.addObserver(this);
     _loadFingerprint();
   }
@@ -74,9 +91,28 @@ class _PdfObservationHostState extends State<PdfObservationHost>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _scrollTicker?.dispose();
     _readback.dispose();
+    _scrollTick.dispose();
     _session.dispose();
     super.dispose();
+  }
+
+  void _onScrollTick(Duration _) {
+    final offset = _controller.scrollOffset;
+    final zoom = _controller.zoomLevel;
+    if (offset == _trackedOffset && zoom == _trackedZoom) return;
+    _trackedOffset = offset;
+    _trackedZoom = zoom;
+    _scrollTick.value += 1;
+  }
+
+  void _syncSentenceTicker() {
+    final ticker = _scrollTicker;
+    if (ticker == null) return;
+    final show = _sentenceLines != null || _selectionRegion != null;
+    if (show && !ticker.isActive) ticker.start();
+    if (!show && ticker.isActive) ticker.stop();
   }
 
   @override
@@ -167,26 +203,67 @@ class _PdfObservationHostState extends State<PdfObservationHost>
       pageSizesByReportedPage: _pageSizes,
       fileHash: _fingerprint,
     );
+    if (snapshot.isUntaggedClear) {
+      if (_keepSentenceOnNextClear) {
+        // Our own clear of the native word highlight. The sentence wash stays.
+        _keepSentenceOnNextClear = false;
+      } else {
+        _sentenceLines = null;
+        _selectionRegion = null;
+        _syncSentenceTicker();
+      }
+      _session.onCallback(snapshot, viewportNow: _viewport());
+      _session.applyPending();
+      return;
+    }
     // A viewer clear (for example during zoom) must not forget the last
     // text: the SDK often re-fires the same selection afterwards, and that
     // is not a new attempt. The page-local rect is only for keeping the
     // status card off the sentence.
-    if (!snapshot.isUntaggedClear) {
-      final nextRegion = selectionInPageSpace(
-        globalSelection: snapshot.globalSelectedRegion,
-        pageOrigin: _pageOrigin(),
-      );
-      final regionChanged = nextRegion != _selectionRegion;
-      _selectionRegion = nextRegion;
-      if (snapshot.selectedText != null &&
-          snapshot.selectedText == _lastForwardedSelectionText) {
-        if (regionChanged) setState(() {});
-        return;
-      }
-      _lastForwardedSelectionText = snapshot.selectedText;
+    final nextRegion = selectionInPageSpace(
+      globalSelection: snapshot.globalSelectedRegion,
+      pageOrigin: _pageOrigin(),
+    );
+    final regionChanged = nextRegion != _selectionRegion;
+    _selectionRegion = nextRegion;
+    if (snapshot.selectedText != null &&
+        snapshot.selectedText == _lastForwardedSelectionText) {
+      if (regionChanged) setState(() {});
+      return;
     }
+    _lastForwardedSelectionText = snapshot.selectedText;
+    _sentenceLines = _sentenceFor(snapshot.selectedText, nextRegion);
+    _syncSentenceTicker();
     _session.onCallback(snapshot, viewportNow: _viewport());
     _session.applyPending();
+    // Syncfusion's long-press selects one word and draws its handles from
+    // the bottom of that word. On this probe's line spacing those handles
+    // land on the next line. Drop the native chrome and paint the sentence.
+    if (_sentenceLines != null || nextRegion != null) {
+      _scheduleNativeClear();
+    }
+  }
+
+  List<ProbeGlyphLine>? _sentenceFor(String? selectedText, Rect? selection) {
+    final pageNumber = _controller.pageNumber;
+    final sentence = sentenceForSelection(
+      selectedText: selectedText,
+      lines: _glyphLines,
+      preferredPageIndex: pageNumber >= 1 ? pageNumber - 1 : null,
+      selectionInPage: selection,
+      toLocal: _lineToLocal,
+    );
+    if (sentence == null || sentence.lines.isEmpty) return null;
+    return sentence.lines;
+  }
+
+  void _scheduleNativeClear() {
+    final epoch = ++_selectionEpoch;
+    _keepSentenceOnNextClear = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || epoch != _selectionEpoch) return;
+      _controller.clearSelection();
+    });
   }
 
   void _onLoaded(PdfDocumentLoadedDetails details) {
@@ -195,10 +272,22 @@ class _PdfObservationHostState extends State<PdfObservationHost>
     for (var index = 0; index < document.pages.count; index += 1) {
       next[index + 1] = document.pages[index].size;
     }
+    final extracted = PdfTextExtractor(details.document).extractTextLines();
     setState(() {
       _pageSizes
         ..clear()
         ..addAll(next);
+      _glyphLines
+        ..clear()
+        ..addAll(
+          extracted.map(
+            (line) => ProbeGlyphLine(
+              pageIndex: line.pageIndex,
+              text: line.text,
+              bounds: line.bounds,
+            ),
+          ),
+        );
     });
   }
 
@@ -218,6 +307,42 @@ class _PdfObservationHostState extends State<PdfObservationHost>
     final box = _viewerBoxKey.currentContext?.findRenderObject();
     if (box is! RenderBox || !box.hasSize || !box.attached) return Offset.zero;
     return box.localToGlobal(Offset.zero);
+  }
+
+  Size _viewerSize() {
+    final box = _viewerBoxKey.currentContext?.findRenderObject();
+    if (box is RenderBox && box.hasSize) return box.size;
+    return _screen;
+  }
+
+  Rect _lineToLocal(ProbeGlyphLine line) {
+    final pageSize = _pageSizes[line.pageIndex + 1];
+    if (pageSize == null) return Rect.zero;
+    final offset = _controller.scrollOffset;
+    return viewerLocalRectForPdfBounds(
+      pdfBounds: line.bounds,
+      pageIndex: line.pageIndex,
+      pdfPageSize: pageSize,
+      viewportWidth: _viewerSize().width,
+      zoom: _controller.zoomLevel,
+      scrollX: offset.dx,
+      scrollY: offset.dy,
+    );
+  }
+
+  List<Rect> _selectionWashes() {
+    final sentence = _sentenceLines;
+    if (sentence != null && sentence.isNotEmpty) {
+      final rects = <Rect>[];
+      for (final line in sentence) {
+        final rect = _lineToLocal(line);
+        if (rect.height > 0) rects.add(rect);
+      }
+      return rects;
+    }
+    final region = _selectionRegion;
+    if (region == null || region.height <= 0) return const <Rect>[];
+    return <Rect>[region];
   }
 
   void _reopenTrajectory() {
@@ -243,6 +368,10 @@ class _PdfObservationHostState extends State<PdfObservationHost>
   void _dismiss() {
     _lastForwardedSelectionText = null;
     _selectionRegion = null;
+    _sentenceLines = null;
+    _keepSentenceOnNextClear = false;
+    _selectionEpoch += 1;
+    _syncSentenceTicker();
     _readback.value = null;
     _session.dismissAnchor();
   }
@@ -303,10 +432,18 @@ class _PdfObservationHostState extends State<PdfObservationHost>
               verdict: _session.reopenVerdict,
               note: _readback.value,
             );
+            final washes = _selectionWashes();
+            final chrome = selectionChromeFor(lineRects: washes);
+            final selection = chrome == null
+                ? _selectionRegion
+                : unionRects(chrome.washes);
             return PdfReadingSurface(
               page: KeyedSubtree(key: _viewerBoxKey, child: _viewer()),
               status: status,
-              selectionInPage: _selectionRegion,
+              selectionInPage: selection,
+              selectionWash: chrome == null
+                  ? null
+                  : PdfSentenceWash(chrome: chrome),
               onFinish: _dismiss,
               onOpenRecord: _openRecord,
             );
@@ -343,13 +480,21 @@ class _PdfObservationHostState extends State<PdfObservationHost>
         canShowScrollStatus: false,
         canShowPaginationDialog: false,
         canShowTextSelectionMenu: false,
+        pageLayoutMode: probePageLayoutMode,
         pageSpacing: 0,
         onTextSelectionChanged: _onSelection,
         onDocumentLoaded: _onLoaded,
         onPageChanged: (_) {
-          if (_session.leaveRecord != null || _session.reopenVerdict != null) {
-            _applySignal(PdfHostSignal.pageChanged);
+          if (_session.leaveRecord == null && _session.reopenVerdict == null) {
+            return;
           }
+          final effect = noteViewerPageObservation(
+            session: _session,
+            continuousLayout:
+                probePageLayoutMode == PdfPageLayoutMode.continuous,
+            current: _viewport(),
+          );
+          if (effect != null) _readback.value = effect.note;
         },
       ),
     );

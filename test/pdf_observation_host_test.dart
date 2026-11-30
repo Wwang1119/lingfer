@@ -82,6 +82,115 @@ void main() {
     });
   });
 
+  test('a word inside a line becomes that sentence', () {
+    const lines = <ProbeGlyphLine>[
+      ProbeGlyphLine(
+        pageIndex: 0,
+        text: 'Synthetic probe page one.',
+        bounds: Rect.fromLTRB(72, 60, 258.8, 76),
+      ),
+      ProbeGlyphLine(
+        pageIndex: 0,
+        text: 'This file was written for the offline probe.',
+        bounds: Rect.fromLTRB(72, 88, 358.3, 104),
+      ),
+      ProbeGlyphLine(
+        pageIndex: 1,
+        text: 'Synthetic probe page two.',
+        bounds: Rect.fromLTRB(72, 60, 257, 76),
+      ),
+    ];
+    expect(
+      sentenceForSelection(selectedText: 'Synthetic', lines: lines)?.text,
+      'Synthetic probe page one.',
+    );
+    expect(
+      sentenceForSelection(
+        selectedText: 'Synthetic',
+        lines: lines,
+        preferredPageIndex: 1,
+      )?.text,
+      'Synthetic probe page two.',
+    );
+    final wrapped = sentenceForSelection(
+      selectedText: 'implicit',
+      lines: const [
+        ProbeGlyphLine(
+          pageIndex: 0,
+          text: 'These results suggest that implicit',
+          bounds: Rect.fromLTWH(10, 20, 180, 16),
+        ),
+        ProbeGlyphLine(
+          pageIndex: 0,
+          text: 'statistical learning continues.',
+          bounds: Rect.fromLTWH(10, 48, 160, 16),
+        ),
+      ],
+    );
+    expect(wrapped?.lines, hasLength(2));
+    expect(
+      wrapped?.text,
+      'These results suggest that implicit statistical learning continues.',
+    );
+  });
+
+  test('sentence handles stay inside the line instead of the next one', () {
+    const line = Rect.fromLTWH(40, 80, 220, 16);
+    final chrome = selectionChromeFor(lineRects: const [line]);
+    expect(chrome, isNotNull);
+    expect(chrome!.washes.single, line);
+    expect(chrome.startHandle.top, greaterThanOrEqualTo(line.top));
+    expect(chrome.startHandle.bottom, lessThanOrEqualTo(line.bottom));
+    expect(chrome.endHandle.top, greaterThanOrEqualTo(line.top));
+    expect(chrome.endHandle.bottom, lessThanOrEqualTo(line.bottom));
+    const nextLine = Rect.fromLTWH(40, 108, 220, 16);
+    expect(chrome.startHandle.overlaps(nextLine), isFalse);
+    expect(chrome.endHandle.overlaps(nextLine), isFalse);
+  });
+
+  testWidgets('painted handles stay on the sentence line', (tester) async {
+    tester.view.physicalSize = const Size(400, 240);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    const line = Rect.fromLTWH(40, 80, 220, 16);
+    final chrome = selectionChromeFor(lineRects: const [line])!;
+    await tester.pumpWidget(PdfSentenceWash(chrome: chrome));
+    final handle = tester.getRect(
+      find.byKey(const Key('pdf-sentence-start-handle')),
+    );
+    const nextLine = Rect.fromLTWH(40, 108, 220, 16);
+    expect(handle.overlaps(nextLine), isFalse);
+    expect(tester.getRect(find.byKey(const Key('pdf-sentence-line-0'))), line);
+  });
+
+  test('pdf line bounds follow the viewer scroll', () {
+    const bounds = Rect.fromLTWH(72, 60, 186.8, 16);
+    const page = Size(612, 792);
+    final local = viewerLocalRectForPdfBounds(
+      pdfBounds: bounds,
+      pageIndex: 0,
+      pdfPageSize: page,
+      viewportWidth: 390,
+      zoom: 1,
+      scrollX: 0,
+      scrollY: 0,
+    );
+    const scale = 390 / 612;
+    expect(local.left, closeTo(72 * scale, 0.01));
+    expect(local.top, closeTo(60 * scale, 0.01));
+    expect(local.height, closeTo(16 * scale, 0.01));
+    final scrolled = viewerLocalRectForPdfBounds(
+      pdfBounds: bounds,
+      pageIndex: 0,
+      pdfPageSize: page,
+      viewportWidth: 390,
+      zoom: 1,
+      scrollX: 0,
+      scrollY: 100,
+    );
+    expect(scrolled.top, closeTo(local.top - 100, 0.01));
+  });
+
   testWidgets('the page fills the surface and the card misses the sentence', (
     tester,
   ) async {

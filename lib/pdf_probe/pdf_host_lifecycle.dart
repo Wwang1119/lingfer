@@ -6,8 +6,10 @@ import 'pdf_restore.dart';
 ///
 /// [background] records the viewport at leave. [foreground] may read it back
 /// only through the existing open-instance and leave-generation rules.
-/// [metricsChanged] drops a displayed verdict. [pageChanged] also marks the
-/// unrestored leave so a later restore cannot jump to its saved scroll.
+/// [metricsChanged] drops a displayed verdict. [pageChanged] marks a real
+/// page turn, such as single-page navigation, so a later restore cannot jump
+/// to the scroll saved at leave. A continuous-layout scroll that only changes
+/// the controller's current page is not this signal.
 enum PdfHostSignal { background, foreground, metricsChanged, pageChanged }
 
 class PdfHostEffect {
@@ -37,6 +39,34 @@ bool savedScrollMayBeApplied({
   required bool pageMovedBeforeRestore,
 }) {
   return !pageMovedBeforeRestore && !geometryChanged(leave, observation);
+}
+
+/// Whether a viewer `onPageChanged` should block the scroll saved at leave.
+///
+/// In continuous layout that callback fires because scrolling moved which
+/// page is dominant. The saved scroll is still the way back to the leave
+/// viewport. A single-page turn is a different navigation and still blocks.
+/// Orientation is a separate geometry check and is not decided here.
+bool pageObservationBlocksSavedScroll({required bool continuousLayout}) {
+  return !continuousLayout;
+}
+
+/// Applies [PdfHostSignal.pageChanged] only for a page observation that
+/// invalidates the saved scroll. A continuous scroll returns null and does
+/// not mark the leave.
+PdfHostEffect? noteViewerPageObservation({
+  required PdfProbeSession session,
+  required bool continuousLayout,
+  required PdfViewport current,
+}) {
+  if (!pageObservationBlocksSavedScroll(continuousLayout: continuousLayout)) {
+    return null;
+  }
+  return applyPdfHostSignal(
+    session: session,
+    signal: PdfHostSignal.pageChanged,
+    current: current,
+  );
 }
 
 /// Decides what the observation host does for one lifecycle or layout signal.

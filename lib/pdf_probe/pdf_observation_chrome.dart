@@ -170,6 +170,240 @@ Rect? selectionInPageSpace({
   return globalSelection.shift(-pageOrigin);
 }
 
+/// One extracted PDF line. [bounds] uses the text extractor's top-left origin,
+/// in PDF points. [pageIndex] is zero-based.
+class ProbeGlyphLine {
+  const ProbeGlyphLine({
+    required this.pageIndex,
+    required this.text,
+    required this.bounds,
+  });
+
+  final int pageIndex;
+  final String text;
+  final Rect bounds;
+}
+
+class ProbeSentence {
+  const ProbeSentence({required this.text, required this.lines});
+
+  final String text;
+  final List<ProbeGlyphLine> lines;
+}
+
+String _flat(String value) => value.replaceAll(RegExp(r'\s+'), ' ').trim();
+
+bool _endsSentence(String text) {
+  final trimmed = text.trimRight();
+  if (trimmed.isEmpty) return false;
+  final last = trimmed.codeUnitAt(trimmed.length - 1);
+  return last == 0x2e || last == 0x21 || last == 0x3f;
+}
+
+/// The sentence a selection belongs to.
+///
+/// A short selection inside one line expands to that sentence. A selection
+/// that already covers whole lines keeps those lines, so the wash matches
+/// the text the viewer actually reported.
+ProbeSentence? sentenceForSelection({
+  required String? selectedText,
+  required List<ProbeGlyphLine> lines,
+  int? preferredPageIndex,
+  Rect? selectionInPage,
+  Rect Function(ProbeGlyphLine line)? toLocal,
+}) {
+  final selected = _flat(selectedText ?? '');
+  if (selected.isEmpty || lines.isEmpty) return null;
+
+  final covered = <int>[];
+  for (var i = 0; i < lines.length; i += 1) {
+    final line = _flat(lines[i].text);
+    if (line.isEmpty) continue;
+    if (selected.contains(line) && selected.length > line.length) {
+      covered.add(i);
+    }
+  }
+  if (covered.isNotEmpty) {
+    final run = _contiguousRun(covered, lines, preferredPageIndex);
+    return _sentenceFrom(lines, run.first, run.last, expand: false);
+  }
+
+  final hits = <int>[];
+  for (var i = 0; i < lines.length; i += 1) {
+    final line = _flat(lines[i].text);
+    if (line.isNotEmpty && line.contains(selected)) hits.add(i);
+  }
+  if (hits.isEmpty) return null;
+  final index = _bestHit(
+    hits: hits,
+    lines: lines,
+    preferredPageIndex: preferredPageIndex,
+    selectionInPage: selectionInPage,
+    toLocal: toLocal,
+  );
+  return _sentenceFrom(lines, index, index, expand: true);
+}
+
+List<int> _contiguousRun(
+  List<int> indexes,
+  List<ProbeGlyphLine> lines,
+  int? preferredPageIndex,
+) {
+  final runs = <List<int>>[];
+  var current = <int>[indexes.first];
+  for (var i = 1; i < indexes.length; i += 1) {
+    final previous = indexes[i - 1];
+    final next = indexes[i];
+    if (next == previous + 1 &&
+        lines[next].pageIndex == lines[previous].pageIndex) {
+      current.add(next);
+    } else {
+      runs.add(current);
+      current = <int>[next];
+    }
+  }
+  runs.add(current);
+  if (preferredPageIndex == null) return runs.first;
+  for (final run in runs) {
+    if (lines[run.first].pageIndex == preferredPageIndex) return run;
+  }
+  return runs.first;
+}
+
+int _bestHit({
+  required List<int> hits,
+  required List<ProbeGlyphLine> lines,
+  required int? preferredPageIndex,
+  required Rect? selectionInPage,
+  required Rect Function(ProbeGlyphLine line)? toLocal,
+}) {
+  if (selectionInPage != null && toLocal != null) {
+    int? best;
+    var bestArea = -1.0;
+    for (final index in hits) {
+      final overlap = toLocal(lines[index]).intersect(selectionInPage);
+      final area = overlap.isEmpty ? 0.0 : overlap.width * overlap.height;
+      if (area > bestArea) {
+        bestArea = area;
+        best = index;
+      }
+    }
+    if (best != null && bestArea > 0) return best;
+  }
+  if (preferredPageIndex != null) {
+    for (final index in hits) {
+      if (lines[index].pageIndex == preferredPageIndex) return index;
+    }
+  }
+  return hits.first;
+}
+
+ProbeSentence _sentenceFrom(
+  List<ProbeGlyphLine> lines,
+  int start,
+  int end, {
+  required bool expand,
+}) {
+  final page = lines[start].pageIndex;
+  if (expand) {
+    while (start > 0 &&
+        lines[start - 1].pageIndex == page &&
+        !_endsSentence(lines[start - 1].text)) {
+      start -= 1;
+    }
+    while (end + 1 < lines.length &&
+        lines[end].pageIndex == page &&
+        !_endsSentence(lines[end].text)) {
+      end += 1;
+    }
+  }
+  final span = lines.sublist(start, end + 1);
+  return ProbeSentence(
+    text: span.map((line) => _flat(line.text)).join(' '),
+    lines: span,
+  );
+}
+
+/// Maps a top-left PDF-point rect into the viewer at zoom 1 fit-width.
+///
+/// [scrollX] and [scrollY] are the viewer's content offset. [zoom] scales
+/// the result about the viewer origin, which matches the leave viewport of
+/// zoom 1 and is the continuous-layout fit used by this probe.
+Rect viewerLocalRectForPdfBounds({
+  required Rect pdfBounds,
+  required int pageIndex,
+  required Size pdfPageSize,
+  required double viewportWidth,
+  required double zoom,
+  required double scrollX,
+  required double scrollY,
+  double pageSpacing = 0,
+}) {
+  if (pdfPageSize.width <= 0 ||
+      pdfPageSize.height <= 0 ||
+      viewportWidth <= 0 ||
+      zoom <= 0) {
+    return Rect.zero;
+  }
+  final fit = viewportWidth / pdfPageSize.width;
+  final renderedHeight = pdfPageSize.height * fit;
+  final pageTop = pageIndex * (renderedHeight + pageSpacing);
+  return Rect.fromLTWH(
+    (pdfBounds.left * fit - scrollX) * zoom,
+    (pageTop + pdfBounds.top * fit - scrollY) * zoom,
+    pdfBounds.width * fit * zoom,
+    pdfBounds.height * fit * zoom,
+  );
+}
+
+class ProbeSelectionChrome {
+  const ProbeSelectionChrome({
+    required this.washes,
+    required this.startHandle,
+    required this.endHandle,
+  });
+
+  final List<Rect> washes;
+  final Rect startHandle;
+  final Rect endHandle;
+}
+
+double huggingHandleDiameter(Rect line) {
+  return (line.height * 0.7).clamp(6.0, 11.0);
+}
+
+/// Handles sit on the vertical middle of the first and last lines, so a
+/// 16px handle drawn under the glyph box cannot land on the next line.
+ProbeSelectionChrome? selectionChromeFor({required List<Rect> lineRects}) {
+  if (lineRects.isEmpty) return null;
+  final first = lineRects.first;
+  final last = lineRects.last;
+  if (first.height <= 0 || last.height <= 0) return null;
+  Rect handle(Rect line, double x) {
+    final diameter = huggingHandleDiameter(line);
+    return Rect.fromCenter(
+      center: Offset(x, line.center.dy),
+      width: diameter,
+      height: diameter,
+    );
+  }
+
+  return ProbeSelectionChrome(
+    washes: lineRects,
+    startHandle: handle(first, first.left),
+    endHandle: handle(last, last.right),
+  );
+}
+
+Rect? unionRects(List<Rect> rects) {
+  if (rects.isEmpty) return null;
+  var union = rects.first;
+  for (final rect in rects.skip(1)) {
+    union = union.expandToInclude(rect);
+  }
+  return union;
+}
+
 /// Full-page reading surface. The PDF is the page; status floats above it.
 class PdfReadingSurface extends StatelessWidget {
   const PdfReadingSurface({
@@ -179,6 +413,7 @@ class PdfReadingSurface extends StatelessWidget {
     required this.selectionInPage,
     required this.onFinish,
     required this.onOpenRecord,
+    this.selectionWash,
   });
 
   final Widget page;
@@ -186,6 +421,7 @@ class PdfReadingSurface extends StatelessWidget {
   final Rect? selectionInPage;
   final VoidCallback onFinish;
   final VoidCallback onOpenRecord;
+  final Widget? selectionWash;
 
   @override
   Widget build(BuildContext context) {
@@ -205,6 +441,8 @@ class PdfReadingSurface extends StatelessWidget {
                 child: page,
               ),
             ),
+            if (selectionWash != null)
+              Positioned.fill(child: IgnorePointer(child: selectionWash)),
             Positioned(top: 0, right: 2, child: _recordButton()),
             if (status != null)
               Positioned(
@@ -245,6 +483,48 @@ class PdfReadingSurface extends StatelessWidget {
         ),
       ),
       child: const Text('记录', semanticsLabel: '观察记录'),
+    );
+  }
+}
+
+/// Pale gold sentence wash with handles that stay inside the line.
+class PdfSentenceWash extends StatelessWidget {
+  const PdfSentenceWash({super.key, required this.chrome});
+
+  final ProbeSelectionChrome chrome;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      alignment: Alignment.topLeft,
+      children: [
+        for (var i = 0; i < chrome.washes.length; i += 1)
+          Positioned.fromRect(
+            key: Key('pdf-sentence-line-$i'),
+            rect: chrome.washes[i],
+            child: const ColoredBox(color: PdfReadingPalette.highlight),
+          ),
+        Positioned.fromRect(
+          key: const Key('pdf-sentence-start-handle'),
+          rect: chrome.startHandle,
+          child: const DecoratedBox(
+            decoration: BoxDecoration(
+              color: PdfReadingPalette.handle,
+              shape: BoxShape.circle,
+            ),
+          ),
+        ),
+        Positioned.fromRect(
+          key: const Key('pdf-sentence-end-handle'),
+          rect: chrome.endHandle,
+          child: const DecoratedBox(
+            decoration: BoxDecoration(
+              color: PdfReadingPalette.handle,
+              shape: BoxShape.circle,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
