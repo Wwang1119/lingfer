@@ -2,7 +2,11 @@
 
 ## 计划与开发分支
 
-2026-12-04 提出的 [v2 重建计划（PR #5）](https://github.com/Wwang1119/lingfer/pull/5) 讨论英文原文阅读、轻量词注和生词复习。平台范围与 PDF 对照方式仍在讨论。现有 [Fold 随屏阅读（PR #1）](https://github.com/Wwang1119/lingfer/pull/1) 和 [PDF 定位实验（PR #2）](https://github.com/Wwang1119/lingfer/pull/2) 可用于对照评估；[PR #3](https://github.com/Wwang1119/lingfer/pull/3) 在 PDF 定位实验之上调整阅读界面。
+2026-12-04 的 [v2 重建计划](PLAN.md)（[PR #5](https://github.com/Wwang1119/lingfer/pull/5)） 讨论英文原文阅读、轻量词注和生词复习。平台范围与 PDF 对照方式仍在讨论。现有 [Fold 随屏阅读（PR #1）](https://github.com/Wwang1119/lingfer/pull/1) 和 [PDF 定位实验（PR #2）](https://github.com/Wwang1119/lingfer/pull/2) 可用于对照评估；[PR #3](https://github.com/Wwang1119/lingfer/pull/3) 在 PDF 定位实验之上调整阅读界面。
+
+## 完整阅读器内测
+
+Android 已有微信 PDF 预览内随屏对照、系统文件导入和应用内 PDF 本页对照。Fold5 不同构建的逐项结果见[真机记录](LIVE_READING_2_1.md)。iPhone 首次启动画中画仍需单独验收，见[首次浮窗交接](ios-pip-handoff.md)。
 
 ## main 状态记录（2026-11-08）
 
@@ -10,7 +14,7 @@
 
 已有 Flutter 应用、多格式导入与阅读、移动端 OCR、AI 翻译及本地数据管理代码。应用与包名已使用语渡 / Lingfer。联网翻译由仓库中的 DeepSeek 代理提供。
 
-## 优先待办
+### 当时的待办
 
 - [ ] 修正探索页资源：`lib/catalog/catalog_data.dart` 引用的三本书和封面未随仓库提供，且相关书籍不在当前资源声明中。先补齐有明确使用条件的资源，或调整为实际可用书目。
 - [ ] 在 iOS / macOS 分别完成导入、阅读、扫描、翻译、进度恢复与清理回归，记录 SDK、设备、命令和结果。

@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
-import 'dart:ui';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show ScaffoldMessenger, SnackBar;
 import 'package:flutter/services.dart';
 
 import '../models/book.dart';
@@ -11,10 +13,9 @@ import '../services/scan_book_store.dart';
 import '../screens/scan/scan_reader_page.dart';
 import '../screens/reading/pdf_reader_page.dart';
 import '../screens/reading/reading_screen.dart';
-import '../screens/shelf/shelf_tab.dart';
-import '../screens/catalog/catalog_tab.dart';
 import '../widgets/level_action_sheet.dart';
 import 'app_state.dart';
+import '../features/companion/companion_shell.dart';
 
 final GlobalKey<NavigatorState> lensNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -28,18 +29,27 @@ class LensAppHost extends StatefulWidget {
 }
 
 class _LensAppHostState extends State<LensAppHost> {
-  static const MethodChannel _fileOpenChannel =
-      MethodChannel('lingfer/file_open');
+  static const MethodChannel _fileOpenChannel = MethodChannel(
+    'lingfer/file_open',
+  );
 
   final List<String> _pendingOpenPaths = <String>[];
   bool _flushScheduled = false;
   String? _lastOpenedPath;
+  bool _sharedPdfScheduled = false;
+  bool _sharedPdfRefresh = false;
+  String? _activeSharedPdf;
+  CupertinoPageRoute<void>? _sharedPdfRoute;
 
   @override
   void initState() {
     super.initState();
 
     _fileOpenChannel.setMethodCallHandler((call) async {
+      if (call.method == 'sharedPdfReady') {
+        _scheduleSharedPdfs();
+        return;
+      }
       if (call.method != 'openFile') return;
       final arg = call.arguments;
       if (arg is! String || arg.isEmpty) return;
@@ -47,11 +57,97 @@ class _LensAppHostState extends State<LensAppHost> {
     });
 
     _schedulePendingFlush();
+    _scheduleSharedPdfs();
   }
 
   @override
   void dispose() {
+    _fileOpenChannel.setMethodCallHandler(null);
     super.dispose();
+  }
+
+  void _scheduleSharedPdfs() {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    _sharedPdfRefresh = true;
+    if (_sharedPdfScheduled) return;
+    _sharedPdfScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_openSharedPdfs());
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  Future<void> _openSharedPdfs() async {
+    try {
+      do {
+        _sharedPdfRefresh = false;
+        final paths = await _fileOpenChannel.invokeListMethod<String>(
+          'pendingSharedPdfs',
+        );
+        if (paths == null || paths.isEmpty || !mounted) continue;
+        await widget.state.initialize();
+        if (!mounted) return;
+        Book? newest;
+        for (final path in paths) {
+          if (path.toLowerCase().endsWith('.pdf') && File(path).existsSync()) {
+            if (!mounted) return;
+            final existing = widget.state.shelf
+                .where((book) => book.locator == path)
+                .firstOrNull;
+            newest = existing ?? _newSharedBook(path);
+            if (existing == null) await widget.state.addToShelf(newest);
+          }
+          await _fileOpenChannel.invokeMethod<void>(
+            'acknowledgeSharedPdf',
+            path,
+          );
+        }
+        if (!mounted || newest == null) continue;
+        final navigator = lensNavigatorKey.currentState;
+        if (navigator == null) continue;
+        if (_activeSharedPdf == newest.locator &&
+            _sharedPdfRoute?.isCurrent == true) {
+          continue;
+        }
+        final book = newest;
+        final route = CupertinoPageRoute<void>(
+          builder: (_) => PdfReaderPage(book: book),
+        );
+        _activeSharedPdf = book.locator;
+        _sharedPdfRoute = route;
+        unawaited(navigator.push(route));
+      } while (mounted && _sharedPdfRefresh);
+    } on MissingPluginException {
+      // Android file opening is supplied by the full application host.
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(const SnackBar(content: Text('资料未能导入，请从文件来源重新打开。')));
+      }
+    } finally {
+      _sharedPdfScheduled = false;
+      if (mounted && _sharedPdfRefresh) _scheduleSharedPdfs();
+    }
+  }
+
+  Book _newSharedBook(String path) {
+    final base = Book.fromLocalPath(path, defaultLevel: VocabularyLevel.cet4);
+    final existingKeys = widget.state.shelf
+        .map((book) => book.stableKey)
+        .toSet();
+    var book = base;
+    var suffix = 2;
+    while (existingKeys.contains(book.stableKey)) {
+      book = Book(
+        title: '${base.title} (${suffix++})',
+        author: base.author,
+        defaultLevel: base.defaultLevel,
+        source: base.source,
+        locator: base.locator,
+      );
+    }
+    return book;
   }
 
   void _enqueueExternalOpen(String path) {
@@ -154,15 +250,11 @@ class _LensAppHostState extends State<LensAppHost> {
         );
       } else if (lower.endsWith('.pdf')) {
         navigator.push(
-          CupertinoPageRoute<void>(
-            builder: (_) => PdfReaderPage(book: book),
-          ),
+          CupertinoPageRoute<void>(builder: (_) => PdfReaderPage(book: book)),
         );
       } else {
         navigator.push(
-          CupertinoPageRoute<void>(
-            builder: (_) => ReadingScreen(book: book),
-          ),
+          CupertinoPageRoute<void>(builder: (_) => ReadingScreen(book: book)),
         );
       }
     }();
@@ -184,168 +276,6 @@ class _LensAppHostState extends State<LensAppHost> {
 
   @override
   Widget build(BuildContext context) {
-    return const _RootTabs();
-  }
-}
-
-class _RootTabs extends StatelessWidget {
-  const _RootTabs();
-
-  @override
-  Widget build(BuildContext context) => const _FloatingTabsShell();
-}
-
-class _FloatingTabsShell extends StatefulWidget {
-  const _FloatingTabsShell();
-
-  @override
-  State<_FloatingTabsShell> createState() => _FloatingTabsShellState();
-}
-
-class _FloatingTabsShellState extends State<_FloatingTabsShell> {
-  static const _appleBlue = Color(0xFF6D5B3D);
-  static const _inactive = Color(0xFF8E8E93);
-  static const double _barHeight = 60;
-  static const double _barRadius = 24;
-
-  int _index = 0;
-
-  void _setIndex(int next) {
-    if (next == _index) return;
-    setState(() => _index = next);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final mq = MediaQuery.of(context);
-    final reservedBottom = _barHeight + 12 + mq.padding.bottom;
-    const shellBg = Color(0xFFF6F4EE);
-
-    return DecoratedBox(
-      decoration: const BoxDecoration(color: shellBg),
-      child: Stack(
-        children: [
-          Padding(
-            padding: EdgeInsets.only(bottom: reservedBottom),
-            child: IndexedStack(
-              index: _index,
-              children: const [
-                ShelfTab(),
-                CatalogTab(),
-              ],
-            ),
-          ),
-          Positioned(
-            left: 16,
-            right: 16,
-            bottom: 0,
-            child: SafeArea(
-              top: false,
-              minimum: const EdgeInsets.only(bottom: 12),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(_barRadius),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-                  child: Container(
-                    height: _barHeight,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF8F5EC).withValues(alpha: 0.92),
-                      borderRadius: BorderRadius.circular(_barRadius),
-                      border: Border.all(color: const Color(0x1A000000)),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0x14000000),
-                          blurRadius: 28,
-                          offset: Offset(0, 16),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: _TabItem(
-                            icon: CupertinoIcons.book,
-                            label: '书架',
-                            selected: _index == 0,
-                            activeColor: _appleBlue,
-                            inactiveColor: _inactive,
-                            onPressed: () => _setIndex(0),
-                          ),
-                        ),
-                        Expanded(
-                          child: _TabItem(
-                            icon: CupertinoIcons.compass,
-                            label: '探索',
-                            selected: _index == 1,
-                            activeColor: _appleBlue,
-                            inactiveColor: _inactive,
-                            onPressed: () => _setIndex(1),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TabItem extends StatelessWidget {
-  const _TabItem({
-    required this.icon,
-    required this.label,
-    required this.selected,
-    required this.activeColor,
-    required this.inactiveColor,
-    required this.onPressed,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool selected;
-  final Color activeColor;
-  final Color inactiveColor;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = selected ? activeColor : inactiveColor;
-    return CupertinoButton(
-      padding: EdgeInsets.zero,
-      onPressed: onPressed,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutCubic,
-        margin: const EdgeInsets.all(6),
-        decoration: BoxDecoration(
-          color: selected
-              ? CupertinoColors.white.withValues(alpha: 0.64)
-              : const Color(0x00FFFFFF),
-          borderRadius: BorderRadius.circular(18),
-        ),
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 22, color: color),
-              const SizedBox(height: 4),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: color,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    return const CompanionShell();
   }
 }
