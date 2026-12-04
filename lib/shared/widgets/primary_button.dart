@@ -1,0 +1,74 @@
+import 'package:flutter/cupertino.dart';
+
+import '../../app/theme/app_theme.dart';
+import '../../app/theme/tokens.dart';
+
+/// Primary brand action button built exclusively on [LingferTokens].
+class LingferPrimaryButton extends StatelessWidget {
+  const LingferPrimaryButton({
+    required this.label,
+    required this.onPressed,
+    this.icon,
+    this.isLoading = false,
+    this.expand = true,
+    super.key,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final IconData? icon;
+  final bool isLoading;
+  final bool expand;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = LingferAppTheme.paletteOf(context);
+    final enabled = onPressed != null && !isLoading;
+    final content = Row(
+      mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: <Widget>[
+        if (isLoading) ...<Widget>[
+          CupertinoActivityIndicator(color: palette.onBrand),
+          const SizedBox(width: LingferTokens.space8),
+        ] else if (icon != null) ...<Widget>[
+          Icon(
+            icon,
+            size: LingferTokens.fontSizeBody,
+            color: palette.onBrand,
+          ),
+          const SizedBox(width: LingferTokens.space8),
+        ],
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: palette.onBrand,
+              fontSize: LingferTokens.fontSizeBody,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    );
+
+    return AnimatedOpacity(
+      duration: LingferTokens.animationDuration,
+      curve: LingferTokens.animationCurve,
+      opacity: enabled ? 1.0 : 0.5,
+      child: CupertinoButton(
+        padding: const EdgeInsets.symmetric(
+          horizontal: LingferTokens.space16,
+          vertical: LingferTokens.space12,
+        ),
+        color: palette.brand,
+        disabledColor: palette.brand,
+        borderRadius: BorderRadius.circular(LingferTokens.cardRadius),
+        onPressed: enabled ? onPressed : null,
+        child: content,
+      ),
+    );
+  }
+}

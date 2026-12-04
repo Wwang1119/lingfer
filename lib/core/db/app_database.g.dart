@@ -1,0 +1,4775 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+
+part of 'app_database.dart';
+
+// ignore_for_file: type=lint
+class $BooksTable extends Books with TableInfo<$BooksTable, Book> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BooksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _authorMeta = const VerificationMeta('author');
+  @override
+  late final GeneratedColumn<String> author = GeneratedColumn<String>(
+    'author',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sourceTypeMeta = const VerificationMeta(
+    'sourceType',
+  );
+  @override
+  late final GeneratedColumn<String> sourceType = GeneratedColumn<String>(
+    'source_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _filePathMeta = const VerificationMeta(
+    'filePath',
+  );
+  @override
+  late final GeneratedColumn<String> filePath = GeneratedColumn<String>(
+    'file_path',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _coverPathMeta = const VerificationMeta(
+    'coverPath',
+  );
+  @override
+  late final GeneratedColumn<String> coverPath = GeneratedColumn<String>(
+    'cover_path',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _addedAtMeta = const VerificationMeta(
+    'addedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> addedAt = GeneratedColumn<DateTime>(
+    'added_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _lastOpenedAtMeta = const VerificationMeta(
+    'lastOpenedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> lastOpenedAt = GeneratedColumn<DateTime>(
+    'last_opened_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _progressParagraphIdMeta =
+      const VerificationMeta('progressParagraphId');
+  @override
+  late final GeneratedColumn<String> progressParagraphId =
+      GeneratedColumn<String>(
+        'progress_paragraph_id',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _progressPercentMeta = const VerificationMeta(
+    'progressPercent',
+  );
+  @override
+  late final GeneratedColumn<double> progressPercent = GeneratedColumn<double>(
+    'progress_percent',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant<double>(0.0),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    title,
+    author,
+    sourceType,
+    filePath,
+    coverPath,
+    addedAt,
+    lastOpenedAt,
+    progressParagraphId,
+    progressPercent,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'books';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<Book> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    if (data.containsKey('author')) {
+      context.handle(
+        _authorMeta,
+        author.isAcceptableOrUnknown(data['author']!, _authorMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_authorMeta);
+    }
+    if (data.containsKey('source_type')) {
+      context.handle(
+        _sourceTypeMeta,
+        sourceType.isAcceptableOrUnknown(data['source_type']!, _sourceTypeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceTypeMeta);
+    }
+    if (data.containsKey('file_path')) {
+      context.handle(
+        _filePathMeta,
+        filePath.isAcceptableOrUnknown(data['file_path']!, _filePathMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_filePathMeta);
+    }
+    if (data.containsKey('cover_path')) {
+      context.handle(
+        _coverPathMeta,
+        coverPath.isAcceptableOrUnknown(data['cover_path']!, _coverPathMeta),
+      );
+    }
+    if (data.containsKey('added_at')) {
+      context.handle(
+        _addedAtMeta,
+        addedAt.isAcceptableOrUnknown(data['added_at']!, _addedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_addedAtMeta);
+    }
+    if (data.containsKey('last_opened_at')) {
+      context.handle(
+        _lastOpenedAtMeta,
+        lastOpenedAt.isAcceptableOrUnknown(
+          data['last_opened_at']!,
+          _lastOpenedAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('progress_paragraph_id')) {
+      context.handle(
+        _progressParagraphIdMeta,
+        progressParagraphId.isAcceptableOrUnknown(
+          data['progress_paragraph_id']!,
+          _progressParagraphIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('progress_percent')) {
+      context.handle(
+        _progressPercentMeta,
+        progressPercent.isAcceptableOrUnknown(
+          data['progress_percent']!,
+          _progressPercentMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  Book map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Book(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      )!,
+      author: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}author'],
+      )!,
+      sourceType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_type'],
+      )!,
+      filePath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}file_path'],
+      )!,
+      coverPath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cover_path'],
+      ),
+      addedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}added_at'],
+      )!,
+      lastOpenedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_opened_at'],
+      ),
+      progressParagraphId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}progress_paragraph_id'],
+      ),
+      progressPercent: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}progress_percent'],
+      )!,
+    );
+  }
+
+  @override
+  $BooksTable createAlias(String alias) {
+    return $BooksTable(attachedDatabase, alias);
+  }
+}
+
+class Book extends DataClass implements Insertable<Book> {
+  final String id;
+  final String title;
+  final String author;
+  final String sourceType;
+  final String filePath;
+  final String? coverPath;
+  final DateTime addedAt;
+  final DateTime? lastOpenedAt;
+  final String? progressParagraphId;
+  final double progressPercent;
+  const Book({
+    required this.id,
+    required this.title,
+    required this.author,
+    required this.sourceType,
+    required this.filePath,
+    this.coverPath,
+    required this.addedAt,
+    this.lastOpenedAt,
+    this.progressParagraphId,
+    required this.progressPercent,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['title'] = Variable<String>(title);
+    map['author'] = Variable<String>(author);
+    map['source_type'] = Variable<String>(sourceType);
+    map['file_path'] = Variable<String>(filePath);
+    if (!nullToAbsent || coverPath != null) {
+      map['cover_path'] = Variable<String>(coverPath);
+    }
+    map['added_at'] = Variable<DateTime>(addedAt);
+    if (!nullToAbsent || lastOpenedAt != null) {
+      map['last_opened_at'] = Variable<DateTime>(lastOpenedAt);
+    }
+    if (!nullToAbsent || progressParagraphId != null) {
+      map['progress_paragraph_id'] = Variable<String>(progressParagraphId);
+    }
+    map['progress_percent'] = Variable<double>(progressPercent);
+    return map;
+  }
+
+  BooksCompanion toCompanion(bool nullToAbsent) {
+    return BooksCompanion(
+      id: Value(id),
+      title: Value(title),
+      author: Value(author),
+      sourceType: Value(sourceType),
+      filePath: Value(filePath),
+      coverPath: coverPath == null && nullToAbsent
+          ? const Value.absent()
+          : Value(coverPath),
+      addedAt: Value(addedAt),
+      lastOpenedAt: lastOpenedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastOpenedAt),
+      progressParagraphId: progressParagraphId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(progressParagraphId),
+      progressPercent: Value(progressPercent),
+    );
+  }
+
+  factory Book.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Book(
+      id: serializer.fromJson<String>(json['id']),
+      title: serializer.fromJson<String>(json['title']),
+      author: serializer.fromJson<String>(json['author']),
+      sourceType: serializer.fromJson<String>(json['sourceType']),
+      filePath: serializer.fromJson<String>(json['filePath']),
+      coverPath: serializer.fromJson<String?>(json['coverPath']),
+      addedAt: serializer.fromJson<DateTime>(json['addedAt']),
+      lastOpenedAt: serializer.fromJson<DateTime?>(json['lastOpenedAt']),
+      progressParagraphId: serializer.fromJson<String?>(
+        json['progressParagraphId'],
+      ),
+      progressPercent: serializer.fromJson<double>(json['progressPercent']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'title': serializer.toJson<String>(title),
+      'author': serializer.toJson<String>(author),
+      'sourceType': serializer.toJson<String>(sourceType),
+      'filePath': serializer.toJson<String>(filePath),
+      'coverPath': serializer.toJson<String?>(coverPath),
+      'addedAt': serializer.toJson<DateTime>(addedAt),
+      'lastOpenedAt': serializer.toJson<DateTime?>(lastOpenedAt),
+      'progressParagraphId': serializer.toJson<String?>(progressParagraphId),
+      'progressPercent': serializer.toJson<double>(progressPercent),
+    };
+  }
+
+  Book copyWith({
+    String? id,
+    String? title,
+    String? author,
+    String? sourceType,
+    String? filePath,
+    Value<String?> coverPath = const Value.absent(),
+    DateTime? addedAt,
+    Value<DateTime?> lastOpenedAt = const Value.absent(),
+    Value<String?> progressParagraphId = const Value.absent(),
+    double? progressPercent,
+  }) => Book(
+    id: id ?? this.id,
+    title: title ?? this.title,
+    author: author ?? this.author,
+    sourceType: sourceType ?? this.sourceType,
+    filePath: filePath ?? this.filePath,
+    coverPath: coverPath.present ? coverPath.value : this.coverPath,
+    addedAt: addedAt ?? this.addedAt,
+    lastOpenedAt: lastOpenedAt.present ? lastOpenedAt.value : this.lastOpenedAt,
+    progressParagraphId: progressParagraphId.present
+        ? progressParagraphId.value
+        : this.progressParagraphId,
+    progressPercent: progressPercent ?? this.progressPercent,
+  );
+  Book copyWithCompanion(BooksCompanion data) {
+    return Book(
+      id: data.id.present ? data.id.value : this.id,
+      title: data.title.present ? data.title.value : this.title,
+      author: data.author.present ? data.author.value : this.author,
+      sourceType: data.sourceType.present
+          ? data.sourceType.value
+          : this.sourceType,
+      filePath: data.filePath.present ? data.filePath.value : this.filePath,
+      coverPath: data.coverPath.present ? data.coverPath.value : this.coverPath,
+      addedAt: data.addedAt.present ? data.addedAt.value : this.addedAt,
+      lastOpenedAt: data.lastOpenedAt.present
+          ? data.lastOpenedAt.value
+          : this.lastOpenedAt,
+      progressParagraphId: data.progressParagraphId.present
+          ? data.progressParagraphId.value
+          : this.progressParagraphId,
+      progressPercent: data.progressPercent.present
+          ? data.progressPercent.value
+          : this.progressPercent,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Book(')
+          ..write('id: $id, ')
+          ..write('title: $title, ')
+          ..write('author: $author, ')
+          ..write('sourceType: $sourceType, ')
+          ..write('filePath: $filePath, ')
+          ..write('coverPath: $coverPath, ')
+          ..write('addedAt: $addedAt, ')
+          ..write('lastOpenedAt: $lastOpenedAt, ')
+          ..write('progressParagraphId: $progressParagraphId, ')
+          ..write('progressPercent: $progressPercent')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    title,
+    author,
+    sourceType,
+    filePath,
+    coverPath,
+    addedAt,
+    lastOpenedAt,
+    progressParagraphId,
+    progressPercent,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Book &&
+          other.id == this.id &&
+          other.title == this.title &&
+          other.author == this.author &&
+          other.sourceType == this.sourceType &&
+          other.filePath == this.filePath &&
+          other.coverPath == this.coverPath &&
+          other.addedAt == this.addedAt &&
+          other.lastOpenedAt == this.lastOpenedAt &&
+          other.progressParagraphId == this.progressParagraphId &&
+          other.progressPercent == this.progressPercent);
+}
+
+class BooksCompanion extends UpdateCompanion<Book> {
+  final Value<String> id;
+  final Value<String> title;
+  final Value<String> author;
+  final Value<String> sourceType;
+  final Value<String> filePath;
+  final Value<String?> coverPath;
+  final Value<DateTime> addedAt;
+  final Value<DateTime?> lastOpenedAt;
+  final Value<String?> progressParagraphId;
+  final Value<double> progressPercent;
+  final Value<int> rowid;
+  const BooksCompanion({
+    this.id = const Value.absent(),
+    this.title = const Value.absent(),
+    this.author = const Value.absent(),
+    this.sourceType = const Value.absent(),
+    this.filePath = const Value.absent(),
+    this.coverPath = const Value.absent(),
+    this.addedAt = const Value.absent(),
+    this.lastOpenedAt = const Value.absent(),
+    this.progressParagraphId = const Value.absent(),
+    this.progressPercent = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  BooksCompanion.insert({
+    required String id,
+    required String title,
+    required String author,
+    required String sourceType,
+    required String filePath,
+    this.coverPath = const Value.absent(),
+    required DateTime addedAt,
+    this.lastOpenedAt = const Value.absent(),
+    this.progressParagraphId = const Value.absent(),
+    this.progressPercent = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       title = Value(title),
+       author = Value(author),
+       sourceType = Value(sourceType),
+       filePath = Value(filePath),
+       addedAt = Value(addedAt);
+  static Insertable<Book> custom({
+    Expression<String>? id,
+    Expression<String>? title,
+    Expression<String>? author,
+    Expression<String>? sourceType,
+    Expression<String>? filePath,
+    Expression<String>? coverPath,
+    Expression<DateTime>? addedAt,
+    Expression<DateTime>? lastOpenedAt,
+    Expression<String>? progressParagraphId,
+    Expression<double>? progressPercent,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (title != null) 'title': title,
+      if (author != null) 'author': author,
+      if (sourceType != null) 'source_type': sourceType,
+      if (filePath != null) 'file_path': filePath,
+      if (coverPath != null) 'cover_path': coverPath,
+      if (addedAt != null) 'added_at': addedAt,
+      if (lastOpenedAt != null) 'last_opened_at': lastOpenedAt,
+      if (progressParagraphId != null)
+        'progress_paragraph_id': progressParagraphId,
+      if (progressPercent != null) 'progress_percent': progressPercent,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  BooksCompanion copyWith({
+    Value<String>? id,
+    Value<String>? title,
+    Value<String>? author,
+    Value<String>? sourceType,
+    Value<String>? filePath,
+    Value<String?>? coverPath,
+    Value<DateTime>? addedAt,
+    Value<DateTime?>? lastOpenedAt,
+    Value<String?>? progressParagraphId,
+    Value<double>? progressPercent,
+    Value<int>? rowid,
+  }) {
+    return BooksCompanion(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      author: author ?? this.author,
+      sourceType: sourceType ?? this.sourceType,
+      filePath: filePath ?? this.filePath,
+      coverPath: coverPath ?? this.coverPath,
+      addedAt: addedAt ?? this.addedAt,
+      lastOpenedAt: lastOpenedAt ?? this.lastOpenedAt,
+      progressParagraphId: progressParagraphId ?? this.progressParagraphId,
+      progressPercent: progressPercent ?? this.progressPercent,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (author.present) {
+      map['author'] = Variable<String>(author.value);
+    }
+    if (sourceType.present) {
+      map['source_type'] = Variable<String>(sourceType.value);
+    }
+    if (filePath.present) {
+      map['file_path'] = Variable<String>(filePath.value);
+    }
+    if (coverPath.present) {
+      map['cover_path'] = Variable<String>(coverPath.value);
+    }
+    if (addedAt.present) {
+      map['added_at'] = Variable<DateTime>(addedAt.value);
+    }
+    if (lastOpenedAt.present) {
+      map['last_opened_at'] = Variable<DateTime>(lastOpenedAt.value);
+    }
+    if (progressParagraphId.present) {
+      map['progress_paragraph_id'] = Variable<String>(
+        progressParagraphId.value,
+      );
+    }
+    if (progressPercent.present) {
+      map['progress_percent'] = Variable<double>(progressPercent.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BooksCompanion(')
+          ..write('id: $id, ')
+          ..write('title: $title, ')
+          ..write('author: $author, ')
+          ..write('sourceType: $sourceType, ')
+          ..write('filePath: $filePath, ')
+          ..write('coverPath: $coverPath, ')
+          ..write('addedAt: $addedAt, ')
+          ..write('lastOpenedAt: $lastOpenedAt, ')
+          ..write('progressParagraphId: $progressParagraphId, ')
+          ..write('progressPercent: $progressPercent, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ChaptersTable extends Chapters with TableInfo<$ChaptersTable, Chapter> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ChaptersTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _bookIdMeta = const VerificationMeta('bookId');
+  @override
+  late final GeneratedColumn<String> bookId = GeneratedColumn<String>(
+    'book_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _indexMeta = const VerificationMeta('index');
+  @override
+  late final GeneratedColumn<int> index = GeneratedColumn<int>(
+    'index',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, bookId, index, title];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'chapters';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<Chapter> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('book_id')) {
+      context.handle(
+        _bookIdMeta,
+        bookId.isAcceptableOrUnknown(data['book_id']!, _bookIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_bookIdMeta);
+    }
+    if (data.containsKey('index')) {
+      context.handle(
+        _indexMeta,
+        index.isAcceptableOrUnknown(data['index']!, _indexMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_indexMeta);
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  Chapter map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Chapter(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      bookId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}book_id'],
+      )!,
+      index: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}index'],
+      )!,
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      )!,
+    );
+  }
+
+  @override
+  $ChaptersTable createAlias(String alias) {
+    return $ChaptersTable(attachedDatabase, alias);
+  }
+}
+
+class Chapter extends DataClass implements Insertable<Chapter> {
+  final String id;
+  final String bookId;
+  final int index;
+  final String title;
+  const Chapter({
+    required this.id,
+    required this.bookId,
+    required this.index,
+    required this.title,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['book_id'] = Variable<String>(bookId);
+    map['index'] = Variable<int>(index);
+    map['title'] = Variable<String>(title);
+    return map;
+  }
+
+  ChaptersCompanion toCompanion(bool nullToAbsent) {
+    return ChaptersCompanion(
+      id: Value(id),
+      bookId: Value(bookId),
+      index: Value(index),
+      title: Value(title),
+    );
+  }
+
+  factory Chapter.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Chapter(
+      id: serializer.fromJson<String>(json['id']),
+      bookId: serializer.fromJson<String>(json['bookId']),
+      index: serializer.fromJson<int>(json['index']),
+      title: serializer.fromJson<String>(json['title']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'bookId': serializer.toJson<String>(bookId),
+      'index': serializer.toJson<int>(index),
+      'title': serializer.toJson<String>(title),
+    };
+  }
+
+  Chapter copyWith({String? id, String? bookId, int? index, String? title}) =>
+      Chapter(
+        id: id ?? this.id,
+        bookId: bookId ?? this.bookId,
+        index: index ?? this.index,
+        title: title ?? this.title,
+      );
+  Chapter copyWithCompanion(ChaptersCompanion data) {
+    return Chapter(
+      id: data.id.present ? data.id.value : this.id,
+      bookId: data.bookId.present ? data.bookId.value : this.bookId,
+      index: data.index.present ? data.index.value : this.index,
+      title: data.title.present ? data.title.value : this.title,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Chapter(')
+          ..write('id: $id, ')
+          ..write('bookId: $bookId, ')
+          ..write('index: $index, ')
+          ..write('title: $title')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, bookId, index, title);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Chapter &&
+          other.id == this.id &&
+          other.bookId == this.bookId &&
+          other.index == this.index &&
+          other.title == this.title);
+}
+
+class ChaptersCompanion extends UpdateCompanion<Chapter> {
+  final Value<String> id;
+  final Value<String> bookId;
+  final Value<int> index;
+  final Value<String> title;
+  final Value<int> rowid;
+  const ChaptersCompanion({
+    this.id = const Value.absent(),
+    this.bookId = const Value.absent(),
+    this.index = const Value.absent(),
+    this.title = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ChaptersCompanion.insert({
+    required String id,
+    required String bookId,
+    required int index,
+    required String title,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       bookId = Value(bookId),
+       index = Value(index),
+       title = Value(title);
+  static Insertable<Chapter> custom({
+    Expression<String>? id,
+    Expression<String>? bookId,
+    Expression<int>? index,
+    Expression<String>? title,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (bookId != null) 'book_id': bookId,
+      if (index != null) 'index': index,
+      if (title != null) 'title': title,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ChaptersCompanion copyWith({
+    Value<String>? id,
+    Value<String>? bookId,
+    Value<int>? index,
+    Value<String>? title,
+    Value<int>? rowid,
+  }) {
+    return ChaptersCompanion(
+      id: id ?? this.id,
+      bookId: bookId ?? this.bookId,
+      index: index ?? this.index,
+      title: title ?? this.title,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (bookId.present) {
+      map['book_id'] = Variable<String>(bookId.value);
+    }
+    if (index.present) {
+      map['index'] = Variable<int>(index.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ChaptersCompanion(')
+          ..write('id: $id, ')
+          ..write('bookId: $bookId, ')
+          ..write('index: $index, ')
+          ..write('title: $title, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ParagraphsTable extends Paragraphs
+    with TableInfo<$ParagraphsTable, Paragraph> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ParagraphsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _bookIdMeta = const VerificationMeta('bookId');
+  @override
+  late final GeneratedColumn<String> bookId = GeneratedColumn<String>(
+    'book_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _chapterIdMeta = const VerificationMeta(
+    'chapterId',
+  );
+  @override
+  late final GeneratedColumn<String> chapterId = GeneratedColumn<String>(
+    'chapter_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _indexMeta = const VerificationMeta('index');
+  @override
+  late final GeneratedColumn<int> index = GeneratedColumn<int>(
+    'index',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _contentMeta = const VerificationMeta(
+    'content',
+  );
+  @override
+  late final GeneratedColumn<String> content = GeneratedColumn<String>(
+    'text',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, bookId, chapterId, index, content];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'paragraphs';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<Paragraph> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('book_id')) {
+      context.handle(
+        _bookIdMeta,
+        bookId.isAcceptableOrUnknown(data['book_id']!, _bookIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_bookIdMeta);
+    }
+    if (data.containsKey('chapter_id')) {
+      context.handle(
+        _chapterIdMeta,
+        chapterId.isAcceptableOrUnknown(data['chapter_id']!, _chapterIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_chapterIdMeta);
+    }
+    if (data.containsKey('index')) {
+      context.handle(
+        _indexMeta,
+        index.isAcceptableOrUnknown(data['index']!, _indexMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_indexMeta);
+    }
+    if (data.containsKey('text')) {
+      context.handle(
+        _contentMeta,
+        content.isAcceptableOrUnknown(data['text']!, _contentMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_contentMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  Paragraph map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Paragraph(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      bookId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}book_id'],
+      )!,
+      chapterId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}chapter_id'],
+      )!,
+      index: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}index'],
+      )!,
+      content: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}text'],
+      )!,
+    );
+  }
+
+  @override
+  $ParagraphsTable createAlias(String alias) {
+    return $ParagraphsTable(attachedDatabase, alias);
+  }
+}
+
+class Paragraph extends DataClass implements Insertable<Paragraph> {
+  final String id;
+  final String bookId;
+  final String chapterId;
+  final int index;
+  final String content;
+  const Paragraph({
+    required this.id,
+    required this.bookId,
+    required this.chapterId,
+    required this.index,
+    required this.content,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['book_id'] = Variable<String>(bookId);
+    map['chapter_id'] = Variable<String>(chapterId);
+    map['index'] = Variable<int>(index);
+    map['text'] = Variable<String>(content);
+    return map;
+  }
+
+  ParagraphsCompanion toCompanion(bool nullToAbsent) {
+    return ParagraphsCompanion(
+      id: Value(id),
+      bookId: Value(bookId),
+      chapterId: Value(chapterId),
+      index: Value(index),
+      content: Value(content),
+    );
+  }
+
+  factory Paragraph.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Paragraph(
+      id: serializer.fromJson<String>(json['id']),
+      bookId: serializer.fromJson<String>(json['bookId']),
+      chapterId: serializer.fromJson<String>(json['chapterId']),
+      index: serializer.fromJson<int>(json['index']),
+      content: serializer.fromJson<String>(json['content']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'bookId': serializer.toJson<String>(bookId),
+      'chapterId': serializer.toJson<String>(chapterId),
+      'index': serializer.toJson<int>(index),
+      'content': serializer.toJson<String>(content),
+    };
+  }
+
+  Paragraph copyWith({
+    String? id,
+    String? bookId,
+    String? chapterId,
+    int? index,
+    String? content,
+  }) => Paragraph(
+    id: id ?? this.id,
+    bookId: bookId ?? this.bookId,
+    chapterId: chapterId ?? this.chapterId,
+    index: index ?? this.index,
+    content: content ?? this.content,
+  );
+  Paragraph copyWithCompanion(ParagraphsCompanion data) {
+    return Paragraph(
+      id: data.id.present ? data.id.value : this.id,
+      bookId: data.bookId.present ? data.bookId.value : this.bookId,
+      chapterId: data.chapterId.present ? data.chapterId.value : this.chapterId,
+      index: data.index.present ? data.index.value : this.index,
+      content: data.content.present ? data.content.value : this.content,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Paragraph(')
+          ..write('id: $id, ')
+          ..write('bookId: $bookId, ')
+          ..write('chapterId: $chapterId, ')
+          ..write('index: $index, ')
+          ..write('content: $content')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, bookId, chapterId, index, content);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Paragraph &&
+          other.id == this.id &&
+          other.bookId == this.bookId &&
+          other.chapterId == this.chapterId &&
+          other.index == this.index &&
+          other.content == this.content);
+}
+
+class ParagraphsCompanion extends UpdateCompanion<Paragraph> {
+  final Value<String> id;
+  final Value<String> bookId;
+  final Value<String> chapterId;
+  final Value<int> index;
+  final Value<String> content;
+  final Value<int> rowid;
+  const ParagraphsCompanion({
+    this.id = const Value.absent(),
+    this.bookId = const Value.absent(),
+    this.chapterId = const Value.absent(),
+    this.index = const Value.absent(),
+    this.content = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ParagraphsCompanion.insert({
+    required String id,
+    required String bookId,
+    required String chapterId,
+    required int index,
+    required String content,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       bookId = Value(bookId),
+       chapterId = Value(chapterId),
+       index = Value(index),
+       content = Value(content);
+  static Insertable<Paragraph> custom({
+    Expression<String>? id,
+    Expression<String>? bookId,
+    Expression<String>? chapterId,
+    Expression<int>? index,
+    Expression<String>? content,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (bookId != null) 'book_id': bookId,
+      if (chapterId != null) 'chapter_id': chapterId,
+      if (index != null) 'index': index,
+      if (content != null) 'text': content,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ParagraphsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? bookId,
+    Value<String>? chapterId,
+    Value<int>? index,
+    Value<String>? content,
+    Value<int>? rowid,
+  }) {
+    return ParagraphsCompanion(
+      id: id ?? this.id,
+      bookId: bookId ?? this.bookId,
+      chapterId: chapterId ?? this.chapterId,
+      index: index ?? this.index,
+      content: content ?? this.content,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (bookId.present) {
+      map['book_id'] = Variable<String>(bookId.value);
+    }
+    if (chapterId.present) {
+      map['chapter_id'] = Variable<String>(chapterId.value);
+    }
+    if (index.present) {
+      map['index'] = Variable<int>(index.value);
+    }
+    if (content.present) {
+      map['text'] = Variable<String>(content.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ParagraphsCompanion(')
+          ..write('id: $id, ')
+          ..write('bookId: $bookId, ')
+          ..write('chapterId: $chapterId, ')
+          ..write('index: $index, ')
+          ..write('content: $content, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $KnownWordsTable extends KnownWords
+    with TableInfo<$KnownWordsTable, KnownWord> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $KnownWordsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _lemmaMeta = const VerificationMeta('lemma');
+  @override
+  late final GeneratedColumn<String> lemma = GeneratedColumn<String>(
+    'lemma',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _markedAtMeta = const VerificationMeta(
+    'markedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> markedAt = GeneratedColumn<DateTime>(
+    'marked_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [lemma, markedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'known_words';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<KnownWord> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('lemma')) {
+      context.handle(
+        _lemmaMeta,
+        lemma.isAcceptableOrUnknown(data['lemma']!, _lemmaMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_lemmaMeta);
+    }
+    if (data.containsKey('marked_at')) {
+      context.handle(
+        _markedAtMeta,
+        markedAt.isAcceptableOrUnknown(data['marked_at']!, _markedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_markedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {lemma};
+  @override
+  KnownWord map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return KnownWord(
+      lemma: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}lemma'],
+      )!,
+      markedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}marked_at'],
+      )!,
+    );
+  }
+
+  @override
+  $KnownWordsTable createAlias(String alias) {
+    return $KnownWordsTable(attachedDatabase, alias);
+  }
+}
+
+class KnownWord extends DataClass implements Insertable<KnownWord> {
+  final String lemma;
+  final DateTime markedAt;
+  const KnownWord({required this.lemma, required this.markedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['lemma'] = Variable<String>(lemma);
+    map['marked_at'] = Variable<DateTime>(markedAt);
+    return map;
+  }
+
+  KnownWordsCompanion toCompanion(bool nullToAbsent) {
+    return KnownWordsCompanion(lemma: Value(lemma), markedAt: Value(markedAt));
+  }
+
+  factory KnownWord.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return KnownWord(
+      lemma: serializer.fromJson<String>(json['lemma']),
+      markedAt: serializer.fromJson<DateTime>(json['markedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'lemma': serializer.toJson<String>(lemma),
+      'markedAt': serializer.toJson<DateTime>(markedAt),
+    };
+  }
+
+  KnownWord copyWith({String? lemma, DateTime? markedAt}) => KnownWord(
+    lemma: lemma ?? this.lemma,
+    markedAt: markedAt ?? this.markedAt,
+  );
+  KnownWord copyWithCompanion(KnownWordsCompanion data) {
+    return KnownWord(
+      lemma: data.lemma.present ? data.lemma.value : this.lemma,
+      markedAt: data.markedAt.present ? data.markedAt.value : this.markedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('KnownWord(')
+          ..write('lemma: $lemma, ')
+          ..write('markedAt: $markedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(lemma, markedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is KnownWord &&
+          other.lemma == this.lemma &&
+          other.markedAt == this.markedAt);
+}
+
+class KnownWordsCompanion extends UpdateCompanion<KnownWord> {
+  final Value<String> lemma;
+  final Value<DateTime> markedAt;
+  final Value<int> rowid;
+  const KnownWordsCompanion({
+    this.lemma = const Value.absent(),
+    this.markedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  KnownWordsCompanion.insert({
+    required String lemma,
+    required DateTime markedAt,
+    this.rowid = const Value.absent(),
+  }) : lemma = Value(lemma),
+       markedAt = Value(markedAt);
+  static Insertable<KnownWord> custom({
+    Expression<String>? lemma,
+    Expression<DateTime>? markedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (lemma != null) 'lemma': lemma,
+      if (markedAt != null) 'marked_at': markedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  KnownWordsCompanion copyWith({
+    Value<String>? lemma,
+    Value<DateTime>? markedAt,
+    Value<int>? rowid,
+  }) {
+    return KnownWordsCompanion(
+      lemma: lemma ?? this.lemma,
+      markedAt: markedAt ?? this.markedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (lemma.present) {
+      map['lemma'] = Variable<String>(lemma.value);
+    }
+    if (markedAt.present) {
+      map['marked_at'] = Variable<DateTime>(markedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('KnownWordsCompanion(')
+          ..write('lemma: $lemma, ')
+          ..write('markedAt: $markedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $VocabEntriesTable extends VocabEntries
+    with TableInfo<$VocabEntriesTable, VocabEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $VocabEntriesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _lemmaMeta = const VerificationMeta('lemma');
+  @override
+  late final GeneratedColumn<String> lemma = GeneratedColumn<String>(
+    'lemma',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _surfaceMeta = const VerificationMeta(
+    'surface',
+  );
+  @override
+  late final GeneratedColumn<String> surface = GeneratedColumn<String>(
+    'surface',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sentenceMeta = const VerificationMeta(
+    'sentence',
+  );
+  @override
+  late final GeneratedColumn<String> sentence = GeneratedColumn<String>(
+    'sentence',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _bookIdMeta = const VerificationMeta('bookId');
+  @override
+  late final GeneratedColumn<String> bookId = GeneratedColumn<String>(
+    'book_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _paragraphIdMeta = const VerificationMeta(
+    'paragraphId',
+  );
+  @override
+  late final GeneratedColumn<String> paragraphId = GeneratedColumn<String>(
+    'paragraph_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _dictSenseMeta = const VerificationMeta(
+    'dictSense',
+  );
+  @override
+  late final GeneratedColumn<String> dictSense = GeneratedColumn<String>(
+    'dict_sense',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _contextSenseMeta = const VerificationMeta(
+    'contextSense',
+  );
+  @override
+  late final GeneratedColumn<String> contextSense = GeneratedColumn<String>(
+    'context_sense',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    lemma,
+    surface,
+    sentence,
+    bookId,
+    paragraphId,
+    dictSense,
+    contextSense,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'vocab_entries';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<VocabEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('lemma')) {
+      context.handle(
+        _lemmaMeta,
+        lemma.isAcceptableOrUnknown(data['lemma']!, _lemmaMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_lemmaMeta);
+    }
+    if (data.containsKey('surface')) {
+      context.handle(
+        _surfaceMeta,
+        surface.isAcceptableOrUnknown(data['surface']!, _surfaceMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_surfaceMeta);
+    }
+    if (data.containsKey('sentence')) {
+      context.handle(
+        _sentenceMeta,
+        sentence.isAcceptableOrUnknown(data['sentence']!, _sentenceMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sentenceMeta);
+    }
+    if (data.containsKey('book_id')) {
+      context.handle(
+        _bookIdMeta,
+        bookId.isAcceptableOrUnknown(data['book_id']!, _bookIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_bookIdMeta);
+    }
+    if (data.containsKey('paragraph_id')) {
+      context.handle(
+        _paragraphIdMeta,
+        paragraphId.isAcceptableOrUnknown(
+          data['paragraph_id']!,
+          _paragraphIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_paragraphIdMeta);
+    }
+    if (data.containsKey('dict_sense')) {
+      context.handle(
+        _dictSenseMeta,
+        dictSense.isAcceptableOrUnknown(data['dict_sense']!, _dictSenseMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dictSenseMeta);
+    }
+    if (data.containsKey('context_sense')) {
+      context.handle(
+        _contextSenseMeta,
+        contextSense.isAcceptableOrUnknown(
+          data['context_sense']!,
+          _contextSenseMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_contextSenseMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  VocabEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return VocabEntry(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      lemma: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}lemma'],
+      )!,
+      surface: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}surface'],
+      )!,
+      sentence: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sentence'],
+      )!,
+      bookId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}book_id'],
+      )!,
+      paragraphId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}paragraph_id'],
+      )!,
+      dictSense: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}dict_sense'],
+      )!,
+      contextSense: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}context_sense'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $VocabEntriesTable createAlias(String alias) {
+    return $VocabEntriesTable(attachedDatabase, alias);
+  }
+}
+
+class VocabEntry extends DataClass implements Insertable<VocabEntry> {
+  final String id;
+  final String lemma;
+  final String surface;
+  final String sentence;
+  final String bookId;
+  final String paragraphId;
+  final String dictSense;
+  final String contextSense;
+  final DateTime createdAt;
+  const VocabEntry({
+    required this.id,
+    required this.lemma,
+    required this.surface,
+    required this.sentence,
+    required this.bookId,
+    required this.paragraphId,
+    required this.dictSense,
+    required this.contextSense,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['lemma'] = Variable<String>(lemma);
+    map['surface'] = Variable<String>(surface);
+    map['sentence'] = Variable<String>(sentence);
+    map['book_id'] = Variable<String>(bookId);
+    map['paragraph_id'] = Variable<String>(paragraphId);
+    map['dict_sense'] = Variable<String>(dictSense);
+    map['context_sense'] = Variable<String>(contextSense);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  VocabEntriesCompanion toCompanion(bool nullToAbsent) {
+    return VocabEntriesCompanion(
+      id: Value(id),
+      lemma: Value(lemma),
+      surface: Value(surface),
+      sentence: Value(sentence),
+      bookId: Value(bookId),
+      paragraphId: Value(paragraphId),
+      dictSense: Value(dictSense),
+      contextSense: Value(contextSense),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory VocabEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return VocabEntry(
+      id: serializer.fromJson<String>(json['id']),
+      lemma: serializer.fromJson<String>(json['lemma']),
+      surface: serializer.fromJson<String>(json['surface']),
+      sentence: serializer.fromJson<String>(json['sentence']),
+      bookId: serializer.fromJson<String>(json['bookId']),
+      paragraphId: serializer.fromJson<String>(json['paragraphId']),
+      dictSense: serializer.fromJson<String>(json['dictSense']),
+      contextSense: serializer.fromJson<String>(json['contextSense']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'lemma': serializer.toJson<String>(lemma),
+      'surface': serializer.toJson<String>(surface),
+      'sentence': serializer.toJson<String>(sentence),
+      'bookId': serializer.toJson<String>(bookId),
+      'paragraphId': serializer.toJson<String>(paragraphId),
+      'dictSense': serializer.toJson<String>(dictSense),
+      'contextSense': serializer.toJson<String>(contextSense),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  VocabEntry copyWith({
+    String? id,
+    String? lemma,
+    String? surface,
+    String? sentence,
+    String? bookId,
+    String? paragraphId,
+    String? dictSense,
+    String? contextSense,
+    DateTime? createdAt,
+  }) => VocabEntry(
+    id: id ?? this.id,
+    lemma: lemma ?? this.lemma,
+    surface: surface ?? this.surface,
+    sentence: sentence ?? this.sentence,
+    bookId: bookId ?? this.bookId,
+    paragraphId: paragraphId ?? this.paragraphId,
+    dictSense: dictSense ?? this.dictSense,
+    contextSense: contextSense ?? this.contextSense,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  VocabEntry copyWithCompanion(VocabEntriesCompanion data) {
+    return VocabEntry(
+      id: data.id.present ? data.id.value : this.id,
+      lemma: data.lemma.present ? data.lemma.value : this.lemma,
+      surface: data.surface.present ? data.surface.value : this.surface,
+      sentence: data.sentence.present ? data.sentence.value : this.sentence,
+      bookId: data.bookId.present ? data.bookId.value : this.bookId,
+      paragraphId: data.paragraphId.present
+          ? data.paragraphId.value
+          : this.paragraphId,
+      dictSense: data.dictSense.present ? data.dictSense.value : this.dictSense,
+      contextSense: data.contextSense.present
+          ? data.contextSense.value
+          : this.contextSense,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('VocabEntry(')
+          ..write('id: $id, ')
+          ..write('lemma: $lemma, ')
+          ..write('surface: $surface, ')
+          ..write('sentence: $sentence, ')
+          ..write('bookId: $bookId, ')
+          ..write('paragraphId: $paragraphId, ')
+          ..write('dictSense: $dictSense, ')
+          ..write('contextSense: $contextSense, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    lemma,
+    surface,
+    sentence,
+    bookId,
+    paragraphId,
+    dictSense,
+    contextSense,
+    createdAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is VocabEntry &&
+          other.id == this.id &&
+          other.lemma == this.lemma &&
+          other.surface == this.surface &&
+          other.sentence == this.sentence &&
+          other.bookId == this.bookId &&
+          other.paragraphId == this.paragraphId &&
+          other.dictSense == this.dictSense &&
+          other.contextSense == this.contextSense &&
+          other.createdAt == this.createdAt);
+}
+
+class VocabEntriesCompanion extends UpdateCompanion<VocabEntry> {
+  final Value<String> id;
+  final Value<String> lemma;
+  final Value<String> surface;
+  final Value<String> sentence;
+  final Value<String> bookId;
+  final Value<String> paragraphId;
+  final Value<String> dictSense;
+  final Value<String> contextSense;
+  final Value<DateTime> createdAt;
+  final Value<int> rowid;
+  const VocabEntriesCompanion({
+    this.id = const Value.absent(),
+    this.lemma = const Value.absent(),
+    this.surface = const Value.absent(),
+    this.sentence = const Value.absent(),
+    this.bookId = const Value.absent(),
+    this.paragraphId = const Value.absent(),
+    this.dictSense = const Value.absent(),
+    this.contextSense = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  VocabEntriesCompanion.insert({
+    required String id,
+    required String lemma,
+    required String surface,
+    required String sentence,
+    required String bookId,
+    required String paragraphId,
+    required String dictSense,
+    required String contextSense,
+    required DateTime createdAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       lemma = Value(lemma),
+       surface = Value(surface),
+       sentence = Value(sentence),
+       bookId = Value(bookId),
+       paragraphId = Value(paragraphId),
+       dictSense = Value(dictSense),
+       contextSense = Value(contextSense),
+       createdAt = Value(createdAt);
+  static Insertable<VocabEntry> custom({
+    Expression<String>? id,
+    Expression<String>? lemma,
+    Expression<String>? surface,
+    Expression<String>? sentence,
+    Expression<String>? bookId,
+    Expression<String>? paragraphId,
+    Expression<String>? dictSense,
+    Expression<String>? contextSense,
+    Expression<DateTime>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (lemma != null) 'lemma': lemma,
+      if (surface != null) 'surface': surface,
+      if (sentence != null) 'sentence': sentence,
+      if (bookId != null) 'book_id': bookId,
+      if (paragraphId != null) 'paragraph_id': paragraphId,
+      if (dictSense != null) 'dict_sense': dictSense,
+      if (contextSense != null) 'context_sense': contextSense,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  VocabEntriesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? lemma,
+    Value<String>? surface,
+    Value<String>? sentence,
+    Value<String>? bookId,
+    Value<String>? paragraphId,
+    Value<String>? dictSense,
+    Value<String>? contextSense,
+    Value<DateTime>? createdAt,
+    Value<int>? rowid,
+  }) {
+    return VocabEntriesCompanion(
+      id: id ?? this.id,
+      lemma: lemma ?? this.lemma,
+      surface: surface ?? this.surface,
+      sentence: sentence ?? this.sentence,
+      bookId: bookId ?? this.bookId,
+      paragraphId: paragraphId ?? this.paragraphId,
+      dictSense: dictSense ?? this.dictSense,
+      contextSense: contextSense ?? this.contextSense,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (lemma.present) {
+      map['lemma'] = Variable<String>(lemma.value);
+    }
+    if (surface.present) {
+      map['surface'] = Variable<String>(surface.value);
+    }
+    if (sentence.present) {
+      map['sentence'] = Variable<String>(sentence.value);
+    }
+    if (bookId.present) {
+      map['book_id'] = Variable<String>(bookId.value);
+    }
+    if (paragraphId.present) {
+      map['paragraph_id'] = Variable<String>(paragraphId.value);
+    }
+    if (dictSense.present) {
+      map['dict_sense'] = Variable<String>(dictSense.value);
+    }
+    if (contextSense.present) {
+      map['context_sense'] = Variable<String>(contextSense.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('VocabEntriesCompanion(')
+          ..write('id: $id, ')
+          ..write('lemma: $lemma, ')
+          ..write('surface: $surface, ')
+          ..write('sentence: $sentence, ')
+          ..write('bookId: $bookId, ')
+          ..write('paragraphId: $paragraphId, ')
+          ..write('dictSense: $dictSense, ')
+          ..write('contextSense: $contextSense, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ReviewStatesTable extends ReviewStates
+    with TableInfo<$ReviewStatesTable, ReviewState> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ReviewStatesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _vocabIdMeta = const VerificationMeta(
+    'vocabId',
+  );
+  @override
+  late final GeneratedColumn<String> vocabId = GeneratedColumn<String>(
+    'vocab_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _easeMeta = const VerificationMeta('ease');
+  @override
+  late final GeneratedColumn<double> ease = GeneratedColumn<double>(
+    'ease',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _intervalDaysMeta = const VerificationMeta(
+    'intervalDays',
+  );
+  @override
+  late final GeneratedColumn<int> intervalDays = GeneratedColumn<int>(
+    'interval_days',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _repetitionsMeta = const VerificationMeta(
+    'repetitions',
+  );
+  @override
+  late final GeneratedColumn<int> repetitions = GeneratedColumn<int>(
+    'repetitions',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _dueAtMeta = const VerificationMeta('dueAt');
+  @override
+  late final GeneratedColumn<DateTime> dueAt = GeneratedColumn<DateTime>(
+    'due_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _lastReviewedAtMeta = const VerificationMeta(
+    'lastReviewedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> lastReviewedAt =
+      GeneratedColumn<DateTime>(
+        'last_reviewed_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  @override
+  List<GeneratedColumn> get $columns => [
+    vocabId,
+    ease,
+    intervalDays,
+    repetitions,
+    dueAt,
+    lastReviewedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'review_states';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ReviewState> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('vocab_id')) {
+      context.handle(
+        _vocabIdMeta,
+        vocabId.isAcceptableOrUnknown(data['vocab_id']!, _vocabIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_vocabIdMeta);
+    }
+    if (data.containsKey('ease')) {
+      context.handle(
+        _easeMeta,
+        ease.isAcceptableOrUnknown(data['ease']!, _easeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_easeMeta);
+    }
+    if (data.containsKey('interval_days')) {
+      context.handle(
+        _intervalDaysMeta,
+        intervalDays.isAcceptableOrUnknown(
+          data['interval_days']!,
+          _intervalDaysMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_intervalDaysMeta);
+    }
+    if (data.containsKey('repetitions')) {
+      context.handle(
+        _repetitionsMeta,
+        repetitions.isAcceptableOrUnknown(
+          data['repetitions']!,
+          _repetitionsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_repetitionsMeta);
+    }
+    if (data.containsKey('due_at')) {
+      context.handle(
+        _dueAtMeta,
+        dueAt.isAcceptableOrUnknown(data['due_at']!, _dueAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dueAtMeta);
+    }
+    if (data.containsKey('last_reviewed_at')) {
+      context.handle(
+        _lastReviewedAtMeta,
+        lastReviewedAt.isAcceptableOrUnknown(
+          data['last_reviewed_at']!,
+          _lastReviewedAtMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {vocabId};
+  @override
+  ReviewState map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ReviewState(
+      vocabId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}vocab_id'],
+      )!,
+      ease: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}ease'],
+      )!,
+      intervalDays: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}interval_days'],
+      )!,
+      repetitions: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}repetitions'],
+      )!,
+      dueAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}due_at'],
+      )!,
+      lastReviewedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_reviewed_at'],
+      ),
+    );
+  }
+
+  @override
+  $ReviewStatesTable createAlias(String alias) {
+    return $ReviewStatesTable(attachedDatabase, alias);
+  }
+}
+
+class ReviewState extends DataClass implements Insertable<ReviewState> {
+  final String vocabId;
+  final double ease;
+  final int intervalDays;
+  final int repetitions;
+  final DateTime dueAt;
+  final DateTime? lastReviewedAt;
+  const ReviewState({
+    required this.vocabId,
+    required this.ease,
+    required this.intervalDays,
+    required this.repetitions,
+    required this.dueAt,
+    this.lastReviewedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['vocab_id'] = Variable<String>(vocabId);
+    map['ease'] = Variable<double>(ease);
+    map['interval_days'] = Variable<int>(intervalDays);
+    map['repetitions'] = Variable<int>(repetitions);
+    map['due_at'] = Variable<DateTime>(dueAt);
+    if (!nullToAbsent || lastReviewedAt != null) {
+      map['last_reviewed_at'] = Variable<DateTime>(lastReviewedAt);
+    }
+    return map;
+  }
+
+  ReviewStatesCompanion toCompanion(bool nullToAbsent) {
+    return ReviewStatesCompanion(
+      vocabId: Value(vocabId),
+      ease: Value(ease),
+      intervalDays: Value(intervalDays),
+      repetitions: Value(repetitions),
+      dueAt: Value(dueAt),
+      lastReviewedAt: lastReviewedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastReviewedAt),
+    );
+  }
+
+  factory ReviewState.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ReviewState(
+      vocabId: serializer.fromJson<String>(json['vocabId']),
+      ease: serializer.fromJson<double>(json['ease']),
+      intervalDays: serializer.fromJson<int>(json['intervalDays']),
+      repetitions: serializer.fromJson<int>(json['repetitions']),
+      dueAt: serializer.fromJson<DateTime>(json['dueAt']),
+      lastReviewedAt: serializer.fromJson<DateTime?>(json['lastReviewedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'vocabId': serializer.toJson<String>(vocabId),
+      'ease': serializer.toJson<double>(ease),
+      'intervalDays': serializer.toJson<int>(intervalDays),
+      'repetitions': serializer.toJson<int>(repetitions),
+      'dueAt': serializer.toJson<DateTime>(dueAt),
+      'lastReviewedAt': serializer.toJson<DateTime?>(lastReviewedAt),
+    };
+  }
+
+  ReviewState copyWith({
+    String? vocabId,
+    double? ease,
+    int? intervalDays,
+    int? repetitions,
+    DateTime? dueAt,
+    Value<DateTime?> lastReviewedAt = const Value.absent(),
+  }) => ReviewState(
+    vocabId: vocabId ?? this.vocabId,
+    ease: ease ?? this.ease,
+    intervalDays: intervalDays ?? this.intervalDays,
+    repetitions: repetitions ?? this.repetitions,
+    dueAt: dueAt ?? this.dueAt,
+    lastReviewedAt: lastReviewedAt.present
+        ? lastReviewedAt.value
+        : this.lastReviewedAt,
+  );
+  ReviewState copyWithCompanion(ReviewStatesCompanion data) {
+    return ReviewState(
+      vocabId: data.vocabId.present ? data.vocabId.value : this.vocabId,
+      ease: data.ease.present ? data.ease.value : this.ease,
+      intervalDays: data.intervalDays.present
+          ? data.intervalDays.value
+          : this.intervalDays,
+      repetitions: data.repetitions.present
+          ? data.repetitions.value
+          : this.repetitions,
+      dueAt: data.dueAt.present ? data.dueAt.value : this.dueAt,
+      lastReviewedAt: data.lastReviewedAt.present
+          ? data.lastReviewedAt.value
+          : this.lastReviewedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ReviewState(')
+          ..write('vocabId: $vocabId, ')
+          ..write('ease: $ease, ')
+          ..write('intervalDays: $intervalDays, ')
+          ..write('repetitions: $repetitions, ')
+          ..write('dueAt: $dueAt, ')
+          ..write('lastReviewedAt: $lastReviewedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    vocabId,
+    ease,
+    intervalDays,
+    repetitions,
+    dueAt,
+    lastReviewedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ReviewState &&
+          other.vocabId == this.vocabId &&
+          other.ease == this.ease &&
+          other.intervalDays == this.intervalDays &&
+          other.repetitions == this.repetitions &&
+          other.dueAt == this.dueAt &&
+          other.lastReviewedAt == this.lastReviewedAt);
+}
+
+class ReviewStatesCompanion extends UpdateCompanion<ReviewState> {
+  final Value<String> vocabId;
+  final Value<double> ease;
+  final Value<int> intervalDays;
+  final Value<int> repetitions;
+  final Value<DateTime> dueAt;
+  final Value<DateTime?> lastReviewedAt;
+  final Value<int> rowid;
+  const ReviewStatesCompanion({
+    this.vocabId = const Value.absent(),
+    this.ease = const Value.absent(),
+    this.intervalDays = const Value.absent(),
+    this.repetitions = const Value.absent(),
+    this.dueAt = const Value.absent(),
+    this.lastReviewedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ReviewStatesCompanion.insert({
+    required String vocabId,
+    required double ease,
+    required int intervalDays,
+    required int repetitions,
+    required DateTime dueAt,
+    this.lastReviewedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : vocabId = Value(vocabId),
+       ease = Value(ease),
+       intervalDays = Value(intervalDays),
+       repetitions = Value(repetitions),
+       dueAt = Value(dueAt);
+  static Insertable<ReviewState> custom({
+    Expression<String>? vocabId,
+    Expression<double>? ease,
+    Expression<int>? intervalDays,
+    Expression<int>? repetitions,
+    Expression<DateTime>? dueAt,
+    Expression<DateTime>? lastReviewedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (vocabId != null) 'vocab_id': vocabId,
+      if (ease != null) 'ease': ease,
+      if (intervalDays != null) 'interval_days': intervalDays,
+      if (repetitions != null) 'repetitions': repetitions,
+      if (dueAt != null) 'due_at': dueAt,
+      if (lastReviewedAt != null) 'last_reviewed_at': lastReviewedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ReviewStatesCompanion copyWith({
+    Value<String>? vocabId,
+    Value<double>? ease,
+    Value<int>? intervalDays,
+    Value<int>? repetitions,
+    Value<DateTime>? dueAt,
+    Value<DateTime?>? lastReviewedAt,
+    Value<int>? rowid,
+  }) {
+    return ReviewStatesCompanion(
+      vocabId: vocabId ?? this.vocabId,
+      ease: ease ?? this.ease,
+      intervalDays: intervalDays ?? this.intervalDays,
+      repetitions: repetitions ?? this.repetitions,
+      dueAt: dueAt ?? this.dueAt,
+      lastReviewedAt: lastReviewedAt ?? this.lastReviewedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (vocabId.present) {
+      map['vocab_id'] = Variable<String>(vocabId.value);
+    }
+    if (ease.present) {
+      map['ease'] = Variable<double>(ease.value);
+    }
+    if (intervalDays.present) {
+      map['interval_days'] = Variable<int>(intervalDays.value);
+    }
+    if (repetitions.present) {
+      map['repetitions'] = Variable<int>(repetitions.value);
+    }
+    if (dueAt.present) {
+      map['due_at'] = Variable<DateTime>(dueAt.value);
+    }
+    if (lastReviewedAt.present) {
+      map['last_reviewed_at'] = Variable<DateTime>(lastReviewedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ReviewStatesCompanion(')
+          ..write('vocabId: $vocabId, ')
+          ..write('ease: $ease, ')
+          ..write('intervalDays: $intervalDays, ')
+          ..write('repetitions: $repetitions, ')
+          ..write('dueAt: $dueAt, ')
+          ..write('lastReviewedAt: $lastReviewedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $AiCacheTable extends AiCache with TableInfo<$AiCacheTable, AiCacheData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AiCacheTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _keyMeta = const VerificationMeta('key');
+  @override
+  late final GeneratedColumn<String> key = GeneratedColumn<String>(
+    'key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _valueMeta = const VerificationMeta('value');
+  @override
+  late final GeneratedColumn<String> value = GeneratedColumn<String>(
+    'value',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [key, value, createdAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'ai_cache';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<AiCacheData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('key')) {
+      context.handle(
+        _keyMeta,
+        key.isAcceptableOrUnknown(data['key']!, _keyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_keyMeta);
+    }
+    if (data.containsKey('value')) {
+      context.handle(
+        _valueMeta,
+        value.isAcceptableOrUnknown(data['value']!, _valueMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_valueMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {key};
+  @override
+  AiCacheData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AiCacheData(
+      key: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}key'],
+      )!,
+      value: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}value'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $AiCacheTable createAlias(String alias) {
+    return $AiCacheTable(attachedDatabase, alias);
+  }
+}
+
+class AiCacheData extends DataClass implements Insertable<AiCacheData> {
+  final String key;
+  final String value;
+  final DateTime createdAt;
+  const AiCacheData({
+    required this.key,
+    required this.value,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['key'] = Variable<String>(key);
+    map['value'] = Variable<String>(value);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  AiCacheCompanion toCompanion(bool nullToAbsent) {
+    return AiCacheCompanion(
+      key: Value(key),
+      value: Value(value),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory AiCacheData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AiCacheData(
+      key: serializer.fromJson<String>(json['key']),
+      value: serializer.fromJson<String>(json['value']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'key': serializer.toJson<String>(key),
+      'value': serializer.toJson<String>(value),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  AiCacheData copyWith({String? key, String? value, DateTime? createdAt}) =>
+      AiCacheData(
+        key: key ?? this.key,
+        value: value ?? this.value,
+        createdAt: createdAt ?? this.createdAt,
+      );
+  AiCacheData copyWithCompanion(AiCacheCompanion data) {
+    return AiCacheData(
+      key: data.key.present ? data.key.value : this.key,
+      value: data.value.present ? data.value.value : this.value,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AiCacheData(')
+          ..write('key: $key, ')
+          ..write('value: $value, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(key, value, createdAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AiCacheData &&
+          other.key == this.key &&
+          other.value == this.value &&
+          other.createdAt == this.createdAt);
+}
+
+class AiCacheCompanion extends UpdateCompanion<AiCacheData> {
+  final Value<String> key;
+  final Value<String> value;
+  final Value<DateTime> createdAt;
+  final Value<int> rowid;
+  const AiCacheCompanion({
+    this.key = const Value.absent(),
+    this.value = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  AiCacheCompanion.insert({
+    required String key,
+    required String value,
+    required DateTime createdAt,
+    this.rowid = const Value.absent(),
+  }) : key = Value(key),
+       value = Value(value),
+       createdAt = Value(createdAt);
+  static Insertable<AiCacheData> custom({
+    Expression<String>? key,
+    Expression<String>? value,
+    Expression<DateTime>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (key != null) 'key': key,
+      if (value != null) 'value': value,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  AiCacheCompanion copyWith({
+    Value<String>? key,
+    Value<String>? value,
+    Value<DateTime>? createdAt,
+    Value<int>? rowid,
+  }) {
+    return AiCacheCompanion(
+      key: key ?? this.key,
+      value: value ?? this.value,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (key.present) {
+      map['key'] = Variable<String>(key.value);
+    }
+    if (value.present) {
+      map['value'] = Variable<String>(value.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AiCacheCompanion(')
+          ..write('key: $key, ')
+          ..write('value: $value, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $HighlightsTable extends Highlights
+    with TableInfo<$HighlightsTable, Highlight> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $HighlightsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _bookIdMeta = const VerificationMeta('bookId');
+  @override
+  late final GeneratedColumn<String> bookId = GeneratedColumn<String>(
+    'book_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _paragraphIdMeta = const VerificationMeta(
+    'paragraphId',
+  );
+  @override
+  late final GeneratedColumn<String> paragraphId = GeneratedColumn<String>(
+    'paragraph_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, bookId, paragraphId, createdAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'highlights';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<Highlight> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('book_id')) {
+      context.handle(
+        _bookIdMeta,
+        bookId.isAcceptableOrUnknown(data['book_id']!, _bookIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_bookIdMeta);
+    }
+    if (data.containsKey('paragraph_id')) {
+      context.handle(
+        _paragraphIdMeta,
+        paragraphId.isAcceptableOrUnknown(
+          data['paragraph_id']!,
+          _paragraphIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_paragraphIdMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  Highlight map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Highlight(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      bookId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}book_id'],
+      )!,
+      paragraphId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}paragraph_id'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $HighlightsTable createAlias(String alias) {
+    return $HighlightsTable(attachedDatabase, alias);
+  }
+}
+
+class Highlight extends DataClass implements Insertable<Highlight> {
+  final String id;
+  final String bookId;
+  final String paragraphId;
+  final DateTime createdAt;
+  const Highlight({
+    required this.id,
+    required this.bookId,
+    required this.paragraphId,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['book_id'] = Variable<String>(bookId);
+    map['paragraph_id'] = Variable<String>(paragraphId);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  HighlightsCompanion toCompanion(bool nullToAbsent) {
+    return HighlightsCompanion(
+      id: Value(id),
+      bookId: Value(bookId),
+      paragraphId: Value(paragraphId),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory Highlight.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Highlight(
+      id: serializer.fromJson<String>(json['id']),
+      bookId: serializer.fromJson<String>(json['bookId']),
+      paragraphId: serializer.fromJson<String>(json['paragraphId']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'bookId': serializer.toJson<String>(bookId),
+      'paragraphId': serializer.toJson<String>(paragraphId),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  Highlight copyWith({
+    String? id,
+    String? bookId,
+    String? paragraphId,
+    DateTime? createdAt,
+  }) => Highlight(
+    id: id ?? this.id,
+    bookId: bookId ?? this.bookId,
+    paragraphId: paragraphId ?? this.paragraphId,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  Highlight copyWithCompanion(HighlightsCompanion data) {
+    return Highlight(
+      id: data.id.present ? data.id.value : this.id,
+      bookId: data.bookId.present ? data.bookId.value : this.bookId,
+      paragraphId: data.paragraphId.present
+          ? data.paragraphId.value
+          : this.paragraphId,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Highlight(')
+          ..write('id: $id, ')
+          ..write('bookId: $bookId, ')
+          ..write('paragraphId: $paragraphId, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, bookId, paragraphId, createdAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Highlight &&
+          other.id == this.id &&
+          other.bookId == this.bookId &&
+          other.paragraphId == this.paragraphId &&
+          other.createdAt == this.createdAt);
+}
+
+class HighlightsCompanion extends UpdateCompanion<Highlight> {
+  final Value<String> id;
+  final Value<String> bookId;
+  final Value<String> paragraphId;
+  final Value<DateTime> createdAt;
+  final Value<int> rowid;
+  const HighlightsCompanion({
+    this.id = const Value.absent(),
+    this.bookId = const Value.absent(),
+    this.paragraphId = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  HighlightsCompanion.insert({
+    required String id,
+    required String bookId,
+    required String paragraphId,
+    required DateTime createdAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       bookId = Value(bookId),
+       paragraphId = Value(paragraphId),
+       createdAt = Value(createdAt);
+  static Insertable<Highlight> custom({
+    Expression<String>? id,
+    Expression<String>? bookId,
+    Expression<String>? paragraphId,
+    Expression<DateTime>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (bookId != null) 'book_id': bookId,
+      if (paragraphId != null) 'paragraph_id': paragraphId,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  HighlightsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? bookId,
+    Value<String>? paragraphId,
+    Value<DateTime>? createdAt,
+    Value<int>? rowid,
+  }) {
+    return HighlightsCompanion(
+      id: id ?? this.id,
+      bookId: bookId ?? this.bookId,
+      paragraphId: paragraphId ?? this.paragraphId,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (bookId.present) {
+      map['book_id'] = Variable<String>(bookId.value);
+    }
+    if (paragraphId.present) {
+      map['paragraph_id'] = Variable<String>(paragraphId.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('HighlightsCompanion(')
+          ..write('id: $id, ')
+          ..write('bookId: $bookId, ')
+          ..write('paragraphId: $paragraphId, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+abstract class _$AppDatabase extends GeneratedDatabase {
+  _$AppDatabase(QueryExecutor e) : super(e);
+  $AppDatabaseManager get managers => $AppDatabaseManager(this);
+  late final $BooksTable books = $BooksTable(this);
+  late final $ChaptersTable chapters = $ChaptersTable(this);
+  late final $ParagraphsTable paragraphs = $ParagraphsTable(this);
+  late final $KnownWordsTable knownWords = $KnownWordsTable(this);
+  late final $VocabEntriesTable vocabEntries = $VocabEntriesTable(this);
+  late final $ReviewStatesTable reviewStates = $ReviewStatesTable(this);
+  late final $AiCacheTable aiCache = $AiCacheTable(this);
+  late final $HighlightsTable highlights = $HighlightsTable(this);
+  late final BooksDao booksDao = BooksDao(this as AppDatabase);
+  late final ReaderDao readerDao = ReaderDao(this as AppDatabase);
+  late final VocabDao vocabDao = VocabDao(this as AppDatabase);
+  @override
+  Iterable<TableInfo<Table, Object?>> get allTables =>
+      allSchemaEntities.whereType<TableInfo<Table, Object?>>();
+  @override
+  List<DatabaseSchemaEntity> get allSchemaEntities => [
+    books,
+    chapters,
+    paragraphs,
+    knownWords,
+    vocabEntries,
+    reviewStates,
+    aiCache,
+    highlights,
+  ];
+}
+
+typedef $$BooksTableCreateCompanionBuilder =
+    BooksCompanion Function({
+      required String id,
+      required String title,
+      required String author,
+      required String sourceType,
+      required String filePath,
+      Value<String?> coverPath,
+      required DateTime addedAt,
+      Value<DateTime?> lastOpenedAt,
+      Value<String?> progressParagraphId,
+      Value<double> progressPercent,
+      Value<int> rowid,
+    });
+typedef $$BooksTableUpdateCompanionBuilder =
+    BooksCompanion Function({
+      Value<String> id,
+      Value<String> title,
+      Value<String> author,
+      Value<String> sourceType,
+      Value<String> filePath,
+      Value<String?> coverPath,
+      Value<DateTime> addedAt,
+      Value<DateTime?> lastOpenedAt,
+      Value<String?> progressParagraphId,
+      Value<double> progressPercent,
+      Value<int> rowid,
+    });
+
+class $$BooksTableFilterComposer extends Composer<_$AppDatabase, $BooksTable> {
+  $$BooksTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get author => $composableBuilder(
+    column: $table.author,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sourceType => $composableBuilder(
+    column: $table.sourceType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get filePath => $composableBuilder(
+    column: $table.filePath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get coverPath => $composableBuilder(
+    column: $table.coverPath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get addedAt => $composableBuilder(
+    column: $table.addedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastOpenedAt => $composableBuilder(
+    column: $table.lastOpenedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get progressParagraphId => $composableBuilder(
+    column: $table.progressParagraphId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get progressPercent => $composableBuilder(
+    column: $table.progressPercent,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$BooksTableOrderingComposer
+    extends Composer<_$AppDatabase, $BooksTable> {
+  $$BooksTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get author => $composableBuilder(
+    column: $table.author,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sourceType => $composableBuilder(
+    column: $table.sourceType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get filePath => $composableBuilder(
+    column: $table.filePath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get coverPath => $composableBuilder(
+    column: $table.coverPath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get addedAt => $composableBuilder(
+    column: $table.addedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastOpenedAt => $composableBuilder(
+    column: $table.lastOpenedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get progressParagraphId => $composableBuilder(
+    column: $table.progressParagraphId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get progressPercent => $composableBuilder(
+    column: $table.progressPercent,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$BooksTableAnnotationComposer
+    extends Composer<_$AppDatabase, $BooksTable> {
+  $$BooksTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<String> get author =>
+      $composableBuilder(column: $table.author, builder: (column) => column);
+
+  GeneratedColumn<String> get sourceType => $composableBuilder(
+    column: $table.sourceType,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get filePath =>
+      $composableBuilder(column: $table.filePath, builder: (column) => column);
+
+  GeneratedColumn<String> get coverPath =>
+      $composableBuilder(column: $table.coverPath, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get addedAt =>
+      $composableBuilder(column: $table.addedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get lastOpenedAt => $composableBuilder(
+    column: $table.lastOpenedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get progressParagraphId => $composableBuilder(
+    column: $table.progressParagraphId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get progressPercent => $composableBuilder(
+    column: $table.progressPercent,
+    builder: (column) => column,
+  );
+}
+
+class $$BooksTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $BooksTable,
+          Book,
+          $$BooksTableFilterComposer,
+          $$BooksTableOrderingComposer,
+          $$BooksTableAnnotationComposer,
+          $$BooksTableCreateCompanionBuilder,
+          $$BooksTableUpdateCompanionBuilder,
+          (Book, BaseReferences<_$AppDatabase, $BooksTable, Book>),
+          Book,
+          PrefetchHooks Function()
+        > {
+  $$BooksTableTableManager(_$AppDatabase db, $BooksTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BooksTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BooksTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$BooksTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> title = const Value.absent(),
+                Value<String> author = const Value.absent(),
+                Value<String> sourceType = const Value.absent(),
+                Value<String> filePath = const Value.absent(),
+                Value<String?> coverPath = const Value.absent(),
+                Value<DateTime> addedAt = const Value.absent(),
+                Value<DateTime?> lastOpenedAt = const Value.absent(),
+                Value<String?> progressParagraphId = const Value.absent(),
+                Value<double> progressPercent = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BooksCompanion(
+                id: id,
+                title: title,
+                author: author,
+                sourceType: sourceType,
+                filePath: filePath,
+                coverPath: coverPath,
+                addedAt: addedAt,
+                lastOpenedAt: lastOpenedAt,
+                progressParagraphId: progressParagraphId,
+                progressPercent: progressPercent,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String title,
+                required String author,
+                required String sourceType,
+                required String filePath,
+                Value<String?> coverPath = const Value.absent(),
+                required DateTime addedAt,
+                Value<DateTime?> lastOpenedAt = const Value.absent(),
+                Value<String?> progressParagraphId = const Value.absent(),
+                Value<double> progressPercent = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BooksCompanion.insert(
+                id: id,
+                title: title,
+                author: author,
+                sourceType: sourceType,
+                filePath: filePath,
+                coverPath: coverPath,
+                addedAt: addedAt,
+                lastOpenedAt: lastOpenedAt,
+                progressParagraphId: progressParagraphId,
+                progressPercent: progressPercent,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$BooksTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $BooksTable,
+      Book,
+      $$BooksTableFilterComposer,
+      $$BooksTableOrderingComposer,
+      $$BooksTableAnnotationComposer,
+      $$BooksTableCreateCompanionBuilder,
+      $$BooksTableUpdateCompanionBuilder,
+      (Book, BaseReferences<_$AppDatabase, $BooksTable, Book>),
+      Book,
+      PrefetchHooks Function()
+    >;
+typedef $$ChaptersTableCreateCompanionBuilder =
+    ChaptersCompanion Function({
+      required String id,
+      required String bookId,
+      required int index,
+      required String title,
+      Value<int> rowid,
+    });
+typedef $$ChaptersTableUpdateCompanionBuilder =
+    ChaptersCompanion Function({
+      Value<String> id,
+      Value<String> bookId,
+      Value<int> index,
+      Value<String> title,
+      Value<int> rowid,
+    });
+
+class $$ChaptersTableFilterComposer
+    extends Composer<_$AppDatabase, $ChaptersTable> {
+  $$ChaptersTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get bookId => $composableBuilder(
+    column: $table.bookId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get index => $composableBuilder(
+    column: $table.index,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ChaptersTableOrderingComposer
+    extends Composer<_$AppDatabase, $ChaptersTable> {
+  $$ChaptersTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get bookId => $composableBuilder(
+    column: $table.bookId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get index => $composableBuilder(
+    column: $table.index,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ChaptersTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ChaptersTable> {
+  $$ChaptersTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get bookId =>
+      $composableBuilder(column: $table.bookId, builder: (column) => column);
+
+  GeneratedColumn<int> get index =>
+      $composableBuilder(column: $table.index, builder: (column) => column);
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+}
+
+class $$ChaptersTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ChaptersTable,
+          Chapter,
+          $$ChaptersTableFilterComposer,
+          $$ChaptersTableOrderingComposer,
+          $$ChaptersTableAnnotationComposer,
+          $$ChaptersTableCreateCompanionBuilder,
+          $$ChaptersTableUpdateCompanionBuilder,
+          (Chapter, BaseReferences<_$AppDatabase, $ChaptersTable, Chapter>),
+          Chapter,
+          PrefetchHooks Function()
+        > {
+  $$ChaptersTableTableManager(_$AppDatabase db, $ChaptersTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ChaptersTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ChaptersTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ChaptersTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> bookId = const Value.absent(),
+                Value<int> index = const Value.absent(),
+                Value<String> title = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ChaptersCompanion(
+                id: id,
+                bookId: bookId,
+                index: index,
+                title: title,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String bookId,
+                required int index,
+                required String title,
+                Value<int> rowid = const Value.absent(),
+              }) => ChaptersCompanion.insert(
+                id: id,
+                bookId: bookId,
+                index: index,
+                title: title,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ChaptersTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ChaptersTable,
+      Chapter,
+      $$ChaptersTableFilterComposer,
+      $$ChaptersTableOrderingComposer,
+      $$ChaptersTableAnnotationComposer,
+      $$ChaptersTableCreateCompanionBuilder,
+      $$ChaptersTableUpdateCompanionBuilder,
+      (Chapter, BaseReferences<_$AppDatabase, $ChaptersTable, Chapter>),
+      Chapter,
+      PrefetchHooks Function()
+    >;
+typedef $$ParagraphsTableCreateCompanionBuilder =
+    ParagraphsCompanion Function({
+      required String id,
+      required String bookId,
+      required String chapterId,
+      required int index,
+      required String content,
+      Value<int> rowid,
+    });
+typedef $$ParagraphsTableUpdateCompanionBuilder =
+    ParagraphsCompanion Function({
+      Value<String> id,
+      Value<String> bookId,
+      Value<String> chapterId,
+      Value<int> index,
+      Value<String> content,
+      Value<int> rowid,
+    });
+
+class $$ParagraphsTableFilterComposer
+    extends Composer<_$AppDatabase, $ParagraphsTable> {
+  $$ParagraphsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get bookId => $composableBuilder(
+    column: $table.bookId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get chapterId => $composableBuilder(
+    column: $table.chapterId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get index => $composableBuilder(
+    column: $table.index,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get content => $composableBuilder(
+    column: $table.content,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ParagraphsTableOrderingComposer
+    extends Composer<_$AppDatabase, $ParagraphsTable> {
+  $$ParagraphsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get bookId => $composableBuilder(
+    column: $table.bookId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get chapterId => $composableBuilder(
+    column: $table.chapterId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get index => $composableBuilder(
+    column: $table.index,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get content => $composableBuilder(
+    column: $table.content,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ParagraphsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ParagraphsTable> {
+  $$ParagraphsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get bookId =>
+      $composableBuilder(column: $table.bookId, builder: (column) => column);
+
+  GeneratedColumn<String> get chapterId =>
+      $composableBuilder(column: $table.chapterId, builder: (column) => column);
+
+  GeneratedColumn<int> get index =>
+      $composableBuilder(column: $table.index, builder: (column) => column);
+
+  GeneratedColumn<String> get content =>
+      $composableBuilder(column: $table.content, builder: (column) => column);
+}
+
+class $$ParagraphsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ParagraphsTable,
+          Paragraph,
+          $$ParagraphsTableFilterComposer,
+          $$ParagraphsTableOrderingComposer,
+          $$ParagraphsTableAnnotationComposer,
+          $$ParagraphsTableCreateCompanionBuilder,
+          $$ParagraphsTableUpdateCompanionBuilder,
+          (
+            Paragraph,
+            BaseReferences<_$AppDatabase, $ParagraphsTable, Paragraph>,
+          ),
+          Paragraph,
+          PrefetchHooks Function()
+        > {
+  $$ParagraphsTableTableManager(_$AppDatabase db, $ParagraphsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ParagraphsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ParagraphsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ParagraphsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> bookId = const Value.absent(),
+                Value<String> chapterId = const Value.absent(),
+                Value<int> index = const Value.absent(),
+                Value<String> content = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ParagraphsCompanion(
+                id: id,
+                bookId: bookId,
+                chapterId: chapterId,
+                index: index,
+                content: content,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String bookId,
+                required String chapterId,
+                required int index,
+                required String content,
+                Value<int> rowid = const Value.absent(),
+              }) => ParagraphsCompanion.insert(
+                id: id,
+                bookId: bookId,
+                chapterId: chapterId,
+                index: index,
+                content: content,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ParagraphsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ParagraphsTable,
+      Paragraph,
+      $$ParagraphsTableFilterComposer,
+      $$ParagraphsTableOrderingComposer,
+      $$ParagraphsTableAnnotationComposer,
+      $$ParagraphsTableCreateCompanionBuilder,
+      $$ParagraphsTableUpdateCompanionBuilder,
+      (Paragraph, BaseReferences<_$AppDatabase, $ParagraphsTable, Paragraph>),
+      Paragraph,
+      PrefetchHooks Function()
+    >;
+typedef $$KnownWordsTableCreateCompanionBuilder =
+    KnownWordsCompanion Function({
+      required String lemma,
+      required DateTime markedAt,
+      Value<int> rowid,
+    });
+typedef $$KnownWordsTableUpdateCompanionBuilder =
+    KnownWordsCompanion Function({
+      Value<String> lemma,
+      Value<DateTime> markedAt,
+      Value<int> rowid,
+    });
+
+class $$KnownWordsTableFilterComposer
+    extends Composer<_$AppDatabase, $KnownWordsTable> {
+  $$KnownWordsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get lemma => $composableBuilder(
+    column: $table.lemma,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get markedAt => $composableBuilder(
+    column: $table.markedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$KnownWordsTableOrderingComposer
+    extends Composer<_$AppDatabase, $KnownWordsTable> {
+  $$KnownWordsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get lemma => $composableBuilder(
+    column: $table.lemma,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get markedAt => $composableBuilder(
+    column: $table.markedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$KnownWordsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $KnownWordsTable> {
+  $$KnownWordsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get lemma =>
+      $composableBuilder(column: $table.lemma, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get markedAt =>
+      $composableBuilder(column: $table.markedAt, builder: (column) => column);
+}
+
+class $$KnownWordsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $KnownWordsTable,
+          KnownWord,
+          $$KnownWordsTableFilterComposer,
+          $$KnownWordsTableOrderingComposer,
+          $$KnownWordsTableAnnotationComposer,
+          $$KnownWordsTableCreateCompanionBuilder,
+          $$KnownWordsTableUpdateCompanionBuilder,
+          (
+            KnownWord,
+            BaseReferences<_$AppDatabase, $KnownWordsTable, KnownWord>,
+          ),
+          KnownWord,
+          PrefetchHooks Function()
+        > {
+  $$KnownWordsTableTableManager(_$AppDatabase db, $KnownWordsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$KnownWordsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$KnownWordsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$KnownWordsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> lemma = const Value.absent(),
+                Value<DateTime> markedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => KnownWordsCompanion(
+                lemma: lemma,
+                markedAt: markedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String lemma,
+                required DateTime markedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => KnownWordsCompanion.insert(
+                lemma: lemma,
+                markedAt: markedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$KnownWordsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $KnownWordsTable,
+      KnownWord,
+      $$KnownWordsTableFilterComposer,
+      $$KnownWordsTableOrderingComposer,
+      $$KnownWordsTableAnnotationComposer,
+      $$KnownWordsTableCreateCompanionBuilder,
+      $$KnownWordsTableUpdateCompanionBuilder,
+      (KnownWord, BaseReferences<_$AppDatabase, $KnownWordsTable, KnownWord>),
+      KnownWord,
+      PrefetchHooks Function()
+    >;
+typedef $$VocabEntriesTableCreateCompanionBuilder =
+    VocabEntriesCompanion Function({
+      required String id,
+      required String lemma,
+      required String surface,
+      required String sentence,
+      required String bookId,
+      required String paragraphId,
+      required String dictSense,
+      required String contextSense,
+      required DateTime createdAt,
+      Value<int> rowid,
+    });
+typedef $$VocabEntriesTableUpdateCompanionBuilder =
+    VocabEntriesCompanion Function({
+      Value<String> id,
+      Value<String> lemma,
+      Value<String> surface,
+      Value<String> sentence,
+      Value<String> bookId,
+      Value<String> paragraphId,
+      Value<String> dictSense,
+      Value<String> contextSense,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
+
+class $$VocabEntriesTableFilterComposer
+    extends Composer<_$AppDatabase, $VocabEntriesTable> {
+  $$VocabEntriesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lemma => $composableBuilder(
+    column: $table.lemma,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get surface => $composableBuilder(
+    column: $table.surface,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sentence => $composableBuilder(
+    column: $table.sentence,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get bookId => $composableBuilder(
+    column: $table.bookId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get paragraphId => $composableBuilder(
+    column: $table.paragraphId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get dictSense => $composableBuilder(
+    column: $table.dictSense,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get contextSense => $composableBuilder(
+    column: $table.contextSense,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$VocabEntriesTableOrderingComposer
+    extends Composer<_$AppDatabase, $VocabEntriesTable> {
+  $$VocabEntriesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lemma => $composableBuilder(
+    column: $table.lemma,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get surface => $composableBuilder(
+    column: $table.surface,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sentence => $composableBuilder(
+    column: $table.sentence,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get bookId => $composableBuilder(
+    column: $table.bookId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get paragraphId => $composableBuilder(
+    column: $table.paragraphId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get dictSense => $composableBuilder(
+    column: $table.dictSense,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get contextSense => $composableBuilder(
+    column: $table.contextSense,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$VocabEntriesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $VocabEntriesTable> {
+  $$VocabEntriesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get lemma =>
+      $composableBuilder(column: $table.lemma, builder: (column) => column);
+
+  GeneratedColumn<String> get surface =>
+      $composableBuilder(column: $table.surface, builder: (column) => column);
+
+  GeneratedColumn<String> get sentence =>
+      $composableBuilder(column: $table.sentence, builder: (column) => column);
+
+  GeneratedColumn<String> get bookId =>
+      $composableBuilder(column: $table.bookId, builder: (column) => column);
+
+  GeneratedColumn<String> get paragraphId => $composableBuilder(
+    column: $table.paragraphId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get dictSense =>
+      $composableBuilder(column: $table.dictSense, builder: (column) => column);
+
+  GeneratedColumn<String> get contextSense => $composableBuilder(
+    column: $table.contextSense,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+}
+
+class $$VocabEntriesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $VocabEntriesTable,
+          VocabEntry,
+          $$VocabEntriesTableFilterComposer,
+          $$VocabEntriesTableOrderingComposer,
+          $$VocabEntriesTableAnnotationComposer,
+          $$VocabEntriesTableCreateCompanionBuilder,
+          $$VocabEntriesTableUpdateCompanionBuilder,
+          (
+            VocabEntry,
+            BaseReferences<_$AppDatabase, $VocabEntriesTable, VocabEntry>,
+          ),
+          VocabEntry,
+          PrefetchHooks Function()
+        > {
+  $$VocabEntriesTableTableManager(_$AppDatabase db, $VocabEntriesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$VocabEntriesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$VocabEntriesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$VocabEntriesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> lemma = const Value.absent(),
+                Value<String> surface = const Value.absent(),
+                Value<String> sentence = const Value.absent(),
+                Value<String> bookId = const Value.absent(),
+                Value<String> paragraphId = const Value.absent(),
+                Value<String> dictSense = const Value.absent(),
+                Value<String> contextSense = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => VocabEntriesCompanion(
+                id: id,
+                lemma: lemma,
+                surface: surface,
+                sentence: sentence,
+                bookId: bookId,
+                paragraphId: paragraphId,
+                dictSense: dictSense,
+                contextSense: contextSense,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String lemma,
+                required String surface,
+                required String sentence,
+                required String bookId,
+                required String paragraphId,
+                required String dictSense,
+                required String contextSense,
+                required DateTime createdAt,
+                Value<int> rowid = const Value.absent(),
+              }) => VocabEntriesCompanion.insert(
+                id: id,
+                lemma: lemma,
+                surface: surface,
+                sentence: sentence,
+                bookId: bookId,
+                paragraphId: paragraphId,
+                dictSense: dictSense,
+                contextSense: contextSense,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$VocabEntriesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $VocabEntriesTable,
+      VocabEntry,
+      $$VocabEntriesTableFilterComposer,
+      $$VocabEntriesTableOrderingComposer,
+      $$VocabEntriesTableAnnotationComposer,
+      $$VocabEntriesTableCreateCompanionBuilder,
+      $$VocabEntriesTableUpdateCompanionBuilder,
+      (
+        VocabEntry,
+        BaseReferences<_$AppDatabase, $VocabEntriesTable, VocabEntry>,
+      ),
+      VocabEntry,
+      PrefetchHooks Function()
+    >;
+typedef $$ReviewStatesTableCreateCompanionBuilder =
+    ReviewStatesCompanion Function({
+      required String vocabId,
+      required double ease,
+      required int intervalDays,
+      required int repetitions,
+      required DateTime dueAt,
+      Value<DateTime?> lastReviewedAt,
+      Value<int> rowid,
+    });
+typedef $$ReviewStatesTableUpdateCompanionBuilder =
+    ReviewStatesCompanion Function({
+      Value<String> vocabId,
+      Value<double> ease,
+      Value<int> intervalDays,
+      Value<int> repetitions,
+      Value<DateTime> dueAt,
+      Value<DateTime?> lastReviewedAt,
+      Value<int> rowid,
+    });
+
+class $$ReviewStatesTableFilterComposer
+    extends Composer<_$AppDatabase, $ReviewStatesTable> {
+  $$ReviewStatesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get vocabId => $composableBuilder(
+    column: $table.vocabId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get ease => $composableBuilder(
+    column: $table.ease,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get intervalDays => $composableBuilder(
+    column: $table.intervalDays,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get repetitions => $composableBuilder(
+    column: $table.repetitions,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get dueAt => $composableBuilder(
+    column: $table.dueAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastReviewedAt => $composableBuilder(
+    column: $table.lastReviewedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ReviewStatesTableOrderingComposer
+    extends Composer<_$AppDatabase, $ReviewStatesTable> {
+  $$ReviewStatesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get vocabId => $composableBuilder(
+    column: $table.vocabId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get ease => $composableBuilder(
+    column: $table.ease,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get intervalDays => $composableBuilder(
+    column: $table.intervalDays,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get repetitions => $composableBuilder(
+    column: $table.repetitions,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get dueAt => $composableBuilder(
+    column: $table.dueAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastReviewedAt => $composableBuilder(
+    column: $table.lastReviewedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ReviewStatesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ReviewStatesTable> {
+  $$ReviewStatesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get vocabId =>
+      $composableBuilder(column: $table.vocabId, builder: (column) => column);
+
+  GeneratedColumn<double> get ease =>
+      $composableBuilder(column: $table.ease, builder: (column) => column);
+
+  GeneratedColumn<int> get intervalDays => $composableBuilder(
+    column: $table.intervalDays,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get repetitions => $composableBuilder(
+    column: $table.repetitions,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get dueAt =>
+      $composableBuilder(column: $table.dueAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get lastReviewedAt => $composableBuilder(
+    column: $table.lastReviewedAt,
+    builder: (column) => column,
+  );
+}
+
+class $$ReviewStatesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ReviewStatesTable,
+          ReviewState,
+          $$ReviewStatesTableFilterComposer,
+          $$ReviewStatesTableOrderingComposer,
+          $$ReviewStatesTableAnnotationComposer,
+          $$ReviewStatesTableCreateCompanionBuilder,
+          $$ReviewStatesTableUpdateCompanionBuilder,
+          (
+            ReviewState,
+            BaseReferences<_$AppDatabase, $ReviewStatesTable, ReviewState>,
+          ),
+          ReviewState,
+          PrefetchHooks Function()
+        > {
+  $$ReviewStatesTableTableManager(_$AppDatabase db, $ReviewStatesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ReviewStatesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ReviewStatesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ReviewStatesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> vocabId = const Value.absent(),
+                Value<double> ease = const Value.absent(),
+                Value<int> intervalDays = const Value.absent(),
+                Value<int> repetitions = const Value.absent(),
+                Value<DateTime> dueAt = const Value.absent(),
+                Value<DateTime?> lastReviewedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ReviewStatesCompanion(
+                vocabId: vocabId,
+                ease: ease,
+                intervalDays: intervalDays,
+                repetitions: repetitions,
+                dueAt: dueAt,
+                lastReviewedAt: lastReviewedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String vocabId,
+                required double ease,
+                required int intervalDays,
+                required int repetitions,
+                required DateTime dueAt,
+                Value<DateTime?> lastReviewedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ReviewStatesCompanion.insert(
+                vocabId: vocabId,
+                ease: ease,
+                intervalDays: intervalDays,
+                repetitions: repetitions,
+                dueAt: dueAt,
+                lastReviewedAt: lastReviewedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ReviewStatesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ReviewStatesTable,
+      ReviewState,
+      $$ReviewStatesTableFilterComposer,
+      $$ReviewStatesTableOrderingComposer,
+      $$ReviewStatesTableAnnotationComposer,
+      $$ReviewStatesTableCreateCompanionBuilder,
+      $$ReviewStatesTableUpdateCompanionBuilder,
+      (
+        ReviewState,
+        BaseReferences<_$AppDatabase, $ReviewStatesTable, ReviewState>,
+      ),
+      ReviewState,
+      PrefetchHooks Function()
+    >;
+typedef $$AiCacheTableCreateCompanionBuilder =
+    AiCacheCompanion Function({
+      required String key,
+      required String value,
+      required DateTime createdAt,
+      Value<int> rowid,
+    });
+typedef $$AiCacheTableUpdateCompanionBuilder =
+    AiCacheCompanion Function({
+      Value<String> key,
+      Value<String> value,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
+
+class $$AiCacheTableFilterComposer
+    extends Composer<_$AppDatabase, $AiCacheTable> {
+  $$AiCacheTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get key => $composableBuilder(
+    column: $table.key,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get value => $composableBuilder(
+    column: $table.value,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$AiCacheTableOrderingComposer
+    extends Composer<_$AppDatabase, $AiCacheTable> {
+  $$AiCacheTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get key => $composableBuilder(
+    column: $table.key,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get value => $composableBuilder(
+    column: $table.value,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$AiCacheTableAnnotationComposer
+    extends Composer<_$AppDatabase, $AiCacheTable> {
+  $$AiCacheTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get key =>
+      $composableBuilder(column: $table.key, builder: (column) => column);
+
+  GeneratedColumn<String> get value =>
+      $composableBuilder(column: $table.value, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+}
+
+class $$AiCacheTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $AiCacheTable,
+          AiCacheData,
+          $$AiCacheTableFilterComposer,
+          $$AiCacheTableOrderingComposer,
+          $$AiCacheTableAnnotationComposer,
+          $$AiCacheTableCreateCompanionBuilder,
+          $$AiCacheTableUpdateCompanionBuilder,
+          (
+            AiCacheData,
+            BaseReferences<_$AppDatabase, $AiCacheTable, AiCacheData>,
+          ),
+          AiCacheData,
+          PrefetchHooks Function()
+        > {
+  $$AiCacheTableTableManager(_$AppDatabase db, $AiCacheTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AiCacheTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AiCacheTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AiCacheTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> key = const Value.absent(),
+                Value<String> value = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => AiCacheCompanion(
+                key: key,
+                value: value,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String key,
+                required String value,
+                required DateTime createdAt,
+                Value<int> rowid = const Value.absent(),
+              }) => AiCacheCompanion.insert(
+                key: key,
+                value: value,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$AiCacheTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $AiCacheTable,
+      AiCacheData,
+      $$AiCacheTableFilterComposer,
+      $$AiCacheTableOrderingComposer,
+      $$AiCacheTableAnnotationComposer,
+      $$AiCacheTableCreateCompanionBuilder,
+      $$AiCacheTableUpdateCompanionBuilder,
+      (AiCacheData, BaseReferences<_$AppDatabase, $AiCacheTable, AiCacheData>),
+      AiCacheData,
+      PrefetchHooks Function()
+    >;
+typedef $$HighlightsTableCreateCompanionBuilder =
+    HighlightsCompanion Function({
+      required String id,
+      required String bookId,
+      required String paragraphId,
+      required DateTime createdAt,
+      Value<int> rowid,
+    });
+typedef $$HighlightsTableUpdateCompanionBuilder =
+    HighlightsCompanion Function({
+      Value<String> id,
+      Value<String> bookId,
+      Value<String> paragraphId,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
+
+class $$HighlightsTableFilterComposer
+    extends Composer<_$AppDatabase, $HighlightsTable> {
+  $$HighlightsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get bookId => $composableBuilder(
+    column: $table.bookId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get paragraphId => $composableBuilder(
+    column: $table.paragraphId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$HighlightsTableOrderingComposer
+    extends Composer<_$AppDatabase, $HighlightsTable> {
+  $$HighlightsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get bookId => $composableBuilder(
+    column: $table.bookId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get paragraphId => $composableBuilder(
+    column: $table.paragraphId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$HighlightsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $HighlightsTable> {
+  $$HighlightsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get bookId =>
+      $composableBuilder(column: $table.bookId, builder: (column) => column);
+
+  GeneratedColumn<String> get paragraphId => $composableBuilder(
+    column: $table.paragraphId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+}
+
+class $$HighlightsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $HighlightsTable,
+          Highlight,
+          $$HighlightsTableFilterComposer,
+          $$HighlightsTableOrderingComposer,
+          $$HighlightsTableAnnotationComposer,
+          $$HighlightsTableCreateCompanionBuilder,
+          $$HighlightsTableUpdateCompanionBuilder,
+          (
+            Highlight,
+            BaseReferences<_$AppDatabase, $HighlightsTable, Highlight>,
+          ),
+          Highlight,
+          PrefetchHooks Function()
+        > {
+  $$HighlightsTableTableManager(_$AppDatabase db, $HighlightsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$HighlightsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$HighlightsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$HighlightsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> bookId = const Value.absent(),
+                Value<String> paragraphId = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => HighlightsCompanion(
+                id: id,
+                bookId: bookId,
+                paragraphId: paragraphId,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String bookId,
+                required String paragraphId,
+                required DateTime createdAt,
+                Value<int> rowid = const Value.absent(),
+              }) => HighlightsCompanion.insert(
+                id: id,
+                bookId: bookId,
+                paragraphId: paragraphId,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$HighlightsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $HighlightsTable,
+      Highlight,
+      $$HighlightsTableFilterComposer,
+      $$HighlightsTableOrderingComposer,
+      $$HighlightsTableAnnotationComposer,
+      $$HighlightsTableCreateCompanionBuilder,
+      $$HighlightsTableUpdateCompanionBuilder,
+      (Highlight, BaseReferences<_$AppDatabase, $HighlightsTable, Highlight>),
+      Highlight,
+      PrefetchHooks Function()
+    >;
+
+class $AppDatabaseManager {
+  final _$AppDatabase _db;
+  $AppDatabaseManager(this._db);
+  $$BooksTableTableManager get books =>
+      $$BooksTableTableManager(_db, _db.books);
+  $$ChaptersTableTableManager get chapters =>
+      $$ChaptersTableTableManager(_db, _db.chapters);
+  $$ParagraphsTableTableManager get paragraphs =>
+      $$ParagraphsTableTableManager(_db, _db.paragraphs);
+  $$KnownWordsTableTableManager get knownWords =>
+      $$KnownWordsTableTableManager(_db, _db.knownWords);
+  $$VocabEntriesTableTableManager get vocabEntries =>
+      $$VocabEntriesTableTableManager(_db, _db.vocabEntries);
+  $$ReviewStatesTableTableManager get reviewStates =>
+      $$ReviewStatesTableTableManager(_db, _db.reviewStates);
+  $$AiCacheTableTableManager get aiCache =>
+      $$AiCacheTableTableManager(_db, _db.aiCache);
+  $$HighlightsTableTableManager get highlights =>
+      $$HighlightsTableTableManager(_db, _db.highlights);
+}

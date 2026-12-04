@@ -1,0 +1,116 @@
+/// Centralized user-facing UI strings for Lingfer v2 (`docs/PLAN.md` Rule 7).
+abstract final class LingferStrings {
+  static const String appName = '语渡';
+  static const String appFullTitle = '语渡 Lingfer';
+
+  // Bottom navigation tabs
+  static const String tabLibrary = '书架';
+  static const String tabVocab = '生词';
+  static const String tabSettings = '设置';
+
+  // Themes
+  static const String themeLight = '浅色';
+  static const String themeSepia = '米黄';
+  static const String themeDark = '深色';
+
+  // Vocabulary levels
+  static const String levelZk = '中考';
+  static const String levelGk = '高考';
+  static const String levelCet4 = '四级';
+  static const String levelCet6 = '六级';
+  static const String levelKy = '考研';
+  static const String levelIelts = '雅思';
+  static const String levelToefl = '托福';
+  static const String levelGre = 'GRE';
+  static const String levelAdvanced = '高阶';
+  static const String levelGeneral = '日常阅读';
+
+  // Gloss densities
+  static const String densityOff = '关闭';
+  static const String densityLow = '低';
+  static const String densityMedium = '中';
+  static const String densityHigh = '高';
+
+  // Library & Bookshelf
+  static const String continueReading = '继续阅读';
+  static const String addContent = '添加内容';
+  static const String importFile = '导入文件（EPUB / TXT / PDF）';
+  static const String importFromCamera = '拍照识字导入';
+  static const String importFromPhotos = '从相册选择图片';
+  static const String browseBooklist = '从分级公版书单添加';
+  static const String emptyLibraryTitle = '书架还没有书';
+  static const String emptyLibrarySubtitle = '从下方推荐公版英文书开始，或点击右上角“+”导入你自己的书籍与论文。';
+  static const String deleteBookTitle = '删除这本书？';
+  static const String deleteBookMessage = '书籍正文与章节缓存将被移除；你在书中收藏过的生词会继续保留在生词本中。';
+  static const String deletedBookPlaceholder = '已删除的书';
+  static const String cancel = '取消';
+  static const String delete = '删除';
+  static const String confirm = '确认';
+  static const String retry = '重试';
+  static const String close = '关闭';
+
+  // Reader & Lookup
+  static const String tableOfContents = '目录';
+  static const String typographyPanelTitle = '排版与注释';
+  static const String fontSizeLabel = '正文字号';
+  static const String themeLabel = '阅读主题';
+  static const String glossToggleLabel = '超纲词轻注释';
+  static const String glossDensityLabel = '注释密度';
+  static const String viewOriginalPdf = '看原版 PDF';
+  static const String appendScanPages = '追加拍照页面';
+  static const String highlightParagraph = '高亮这一段';
+  static const String removeHighlight = '取消高亮';
+  static const String translateParagraph = '翻译这一段';
+  static const String collapseTranslation = '收起译文';
+  static const String senseInContextLabel = '在这句话里的意思';
+  static const String dictionarySenseLabel = '词典释义';
+  static const String wordNotInDictionary = '词典里没有这个词';
+  static const String contextSenseUnavailable = '暂时无法获取语境释义';
+  static const String paragraphTranslationFailed = '暂时无法获取段落译文';
+  static const String addToVocab = '收进生词本';
+  static const String alreadyInVocab = '已在生词本';
+  static const String markAsKnown = '我认识';
+  static const String markedKnownToast = '已标记认识，后续不再注释该词';
+
+  // Vocab & SM-2 Review
+  static const String startReview = '开始复习';
+  static const String noVocabTitle = '生词本还是空的';
+  static const String noVocabSubtitle = '阅读英文原文时点任意单词，即可查看语境释义并连同原句一键收藏。';
+  static const String noReviewDue = '今天待复习 0 个，继续去读书吧';
+  static const String jumpToSource = '跳回书中原文';
+  static const String tapCardToFlip = '轻触卡片查看释义与出处';
+  static const String gradeAgain = '忘了';
+  static const String gradeHard = '模糊';
+  static const String gradeGood = '记得';
+  static const String gradeEasy = '简单';
+  static const String reviewCompleteTitle = '本组复习完成';
+  static const String backToVocab = '返回生词本';
+
+  // Onboarding
+  static const String onboardingStep1Title = '你在准备什么？';
+  static const String onboardingStep1Subtitle = '语渡只会为超出你当前水平的难词标上中文小字注释。';
+  static const String onboardingStep2Title = '调一个舒服的注释密度';
+  static const String onboardingStep2Subtitle = '随时可以调整或一键关掉，不打断你的阅读节奏。';
+  static const String onboardingStep3Title = '挑一本书马上开读';
+  static const String onboardingStep3Subtitle = '预置三本不同难度的经典公版英文读物，离线也能直接查词。';
+  static const String nextStep = '下一步';
+  static const String startReadingNow = '开始阅读';
+
+  // Settings & Diagnostics
+  static const String myLevelSetting = '我的词汇等级';
+  static const String glossDensitySetting = '默认注释密度';
+  static const String replayOnboarding = '重新打开新手引导';
+  static const String exportUsageStats = '导出本机使用统计（JSON）';
+  static const String privacyAndAbout = '关于与隐私说明';
+  static const String privacySummary =
+      '语渡无需注册账号，书籍、生词与复习记录均保存在本机。仅在你点词获取 AI 语境释义、长按翻译段落或清洗拍照文字时，所选文本片段会通过加密连接发送至服务端处理。';
+  static const String debugComponentGallery = '基础组件预览（Debug）';
+
+  static String dueReviewBadge(int count) => '今天待复习 $count 个词';
+  static String dueReviewHeader(int count) => '今天待复习 $count 个';
+  static String firstEncounteredIn(String bookTitle) =>
+      '你在《$bookTitle》里第一次遇到它';
+  static String migratedBooksBanner(int count) => '已为你迁移 $count 本书';
+  static String reviewSummaryStats(int total, int remembered) =>
+      '本次共复习 $total 个词，记住 $remembered 个';
+}

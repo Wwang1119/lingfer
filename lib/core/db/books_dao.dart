@@ -1,0 +1,89 @@
+import 'package:drift/drift.dart';
+
+import 'app_database.dart';
+import 'tables.dart';
+
+part 'books_dao.g.dart';
+
+@DriftAccessor(tables: <Type>[Books, Chapters, Paragraphs, Highlights])
+class BooksDao extends DatabaseAccessor<AppDatabase> with _$BooksDaoMixin {
+  BooksDao(super.db);
+
+  Stream<List<Book>> watchAllBooks() {
+    return (select(books)
+          ..orderBy(<OrderingTerm Function(Books)>[
+            (t) => OrderingTerm.desc(t.lastOpenedAt),
+            (t) => OrderingTerm.desc(t.addedAt),
+          ]))
+        .watch();
+  }
+
+  Future<List<Book>> getAllBooks() {
+    return (select(books)
+          ..orderBy(<OrderingTerm Function(Books)>[
+            (t) => OrderingTerm.desc(t.lastOpenedAt),
+            (t) => OrderingTerm.desc(t.addedAt),
+          ]))
+        .get();
+  }
+
+  Future<Book?> getBookById(String id) {
+    return (select(books)..where((t) => t.id.equals(id))).getSingleOrNull();
+  }
+
+  Future<void> upsertBook(BooksCompanion entry) {
+    return into(books).insertOnConflictUpdate(entry);
+  }
+
+  Future<void> insertBookWithContent({
+    required BooksCompanion book,
+    required List<ChaptersCompanion> chapterEntries,
+    required List<ParagraphsCompanion> paragraphEntries,
+  }) {
+    return transaction(() async {
+      await into(books).insertOnConflictUpdate(book);
+      if (chapterEntries.isNotEmpty) {
+        await batch((b) {
+          b.insertAllOnConflictUpdate(chapters, chapterEntries);
+        });
+      }
+      if (paragraphEntries.isNotEmpty) {
+        await batch((b) {
+          b.insertAllOnConflictUpdate(paragraphs, paragraphEntries);
+        });
+      }
+    });
+  }
+
+  Future<void> updateReadingProgress({
+    required String bookId,
+    required String paragraphId,
+    required double progressPercent,
+    required DateTime openedAt,
+  }) {
+    return (update(books)..where((t) => t.id.equals(bookId))).write(
+      BooksCompanion(
+        progressParagraphId: Value<String?>(paragraphId),
+        progressPercent: Value<double>(progressPercent.clamp(0.0, 1.0)),
+        lastOpenedAt: Value<DateTime?>(openedAt),
+      ),
+    );
+  }
+
+  Future<void> touchLastOpened(String bookId, DateTime openedAt) {
+    return (update(books)..where((t) => t.id.equals(bookId))).write(
+      BooksCompanion(lastOpenedAt: Value<DateTime?>(openedAt)),
+    );
+  }
+
+  /// Deletes the book and its chapters, paragraphs, and highlights while
+  /// intentionally preserving `vocab_entries` so saved words survive deletion.
+  Future<void> deleteBookCascade(String bookId) {
+    return transaction(() async {
+      await (delete(highlights)..where((t) => t.bookId.equals(bookId))).go();
+      await (delete(paragraphs)..where((t) => t.bookId.equals(bookId))).go();
+      await (delete(chapters)..where((t) => t.bookId.equals(bookId))).go();
+      await (delete(books)..where((t) => t.id.equals(bookId))).go();
+    });
+  }
+}

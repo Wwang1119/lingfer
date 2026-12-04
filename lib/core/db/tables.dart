@@ -1,0 +1,120 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+import 'package:drift/drift.dart';
+
+/// Deterministic paragraph ID helper: `sha1(bookId + chapterIndex + paragraphIndex)`.
+abstract final class ParagraphIdGenerator {
+  static String generate({
+    required String bookId,
+    required int chapterIndex,
+    required int paragraphIndex,
+  }) {
+    final raw = '$bookId:$chapterIndex:$paragraphIndex';
+    return sha1.convert(utf8.encode(raw)).toString();
+  }
+}
+
+/// Deterministic AI cache key helper: `sha256(task + promptVersion + input)`.
+abstract final class AiCacheKeyGenerator {
+  static String generate({
+    required String task,
+    required String promptVersion,
+    required String input,
+  }) {
+    final raw = '$task:$promptVersion:$input';
+    return sha256.convert(utf8.encode(raw)).toString();
+  }
+}
+
+class Books extends Table {
+  TextColumn get id => text()();
+  TextColumn get title => text()();
+  TextColumn get author => text()();
+  TextColumn get sourceType => text()();
+  TextColumn get filePath => text()();
+  TextColumn get coverPath => text().nullable()();
+  DateTimeColumn get addedAt => dateTime()();
+  DateTimeColumn get lastOpenedAt => dateTime().nullable()();
+  TextColumn get progressParagraphId => text().nullable()();
+  RealColumn get progressPercent =>
+      real().withDefault(const Constant<double>(0.0))();
+
+  @override
+  Set<Column<Object>> get primaryKey => <Column<Object>>{id};
+}
+
+class Chapters extends Table {
+  TextColumn get id => text()();
+  TextColumn get bookId => text()();
+  IntColumn get index => integer()();
+  TextColumn get title => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => <Column<Object>>{id};
+}
+
+class Paragraphs extends Table {
+  TextColumn get id => text()();
+  TextColumn get bookId => text()();
+  TextColumn get chapterId => text()();
+  IntColumn get index => integer()();
+  TextColumn get content => text().named('text')();
+
+  @override
+  Set<Column<Object>> get primaryKey => <Column<Object>>{id};
+}
+
+class KnownWords extends Table {
+  TextColumn get lemma => text()();
+  DateTimeColumn get markedAt => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => <Column<Object>>{lemma};
+}
+
+class VocabEntries extends Table {
+  TextColumn get id => text()();
+  TextColumn get lemma => text()();
+  TextColumn get surface => text()();
+  TextColumn get sentence => text()();
+  TextColumn get bookId => text()();
+  TextColumn get paragraphId => text()();
+  TextColumn get dictSense => text()();
+  TextColumn get contextSense => text()();
+  DateTimeColumn get createdAt => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => <Column<Object>>{id};
+}
+
+class ReviewStates extends Table {
+  TextColumn get vocabId => text()();
+  RealColumn get ease => real()();
+  IntColumn get intervalDays => integer()();
+  IntColumn get repetitions => integer()();
+  DateTimeColumn get dueAt => dateTime()();
+  DateTimeColumn get lastReviewedAt => dateTime().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => <Column<Object>>{vocabId};
+}
+
+class AiCache extends Table {
+  TextColumn get key => text()();
+  TextColumn get value => text()();
+  DateTimeColumn get createdAt => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => <Column<Object>>{key};
+}
+
+class Highlights extends Table {
+  TextColumn get id => text()();
+  TextColumn get bookId => text()();
+  TextColumn get paragraphId => text()();
+  DateTimeColumn get createdAt => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => <Column<Object>>{id};
+}

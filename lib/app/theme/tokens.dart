@@ -1,0 +1,150 @@
+import 'package:flutter/cupertino.dart';
+
+/// Reading theme mode supported by Lingfer v2.
+enum LingferThemeKind {
+  light,
+  sepia,
+  dark,
+}
+
+/// Color palette for a specific [LingferThemeKind].
+@immutable
+class LingferPalette {
+  const LingferPalette({
+    required this.kind,
+    required this.brightness,
+    required this.background,
+    required this.surface,
+    required this.ink,
+    required this.inkSecondary,
+    required this.divider,
+    required this.brand,
+    required this.onBrand,
+    required this.gloss,
+    required this.revisit,
+    required this.highlight,
+    required this.danger,
+  });
+
+  final LingferThemeKind kind;
+  final Brightness brightness;
+  final Color background;
+  final Color surface;
+  final Color ink;
+  final Color inkSecondary;
+  final Color divider;
+  final Color brand;
+  final Color onBrand;
+  final Color gloss;
+  final Color revisit;
+  final Color highlight;
+  final Color danger;
+
+  static const LingferPalette light = LingferPalette(
+    kind: LingferThemeKind.light,
+    brightness: Brightness.light,
+    background: Color(0xFFFBFAF7),
+    surface: Color(0xFFFFFFFF),
+    ink: Color(0xFF1C1C1E),
+    inkSecondary: Color(0xFF6E6E73),
+    divider: Color(0xFFE5E2DC),
+    brand: Color(0xFF162841),
+    onBrand: Color(0xFFFFFFFF),
+    gloss: Color(0xFF3F6E9E),
+    revisit: Color(0xFFC98A1B),
+    highlight: Color(0x73FFE58A),
+    danger: Color(0xFFC53929),
+  );
+
+  static const LingferPalette sepia = LingferPalette(
+    kind: LingferThemeKind.sepia,
+    brightness: Brightness.light,
+    background: Color(0xFFF5EEDC),
+    surface: Color(0xFFFBF5E6),
+    ink: Color(0xFF3B3024),
+    inkSecondary: Color(0xFF7A6A55),
+    divider: Color(0xFFE4D9C0),
+    brand: Color(0xFF162841),
+    onBrand: Color(0xFFFFFFFF),
+    gloss: Color(0xFF7A5C3A),
+    revisit: Color(0xFFB07A1A),
+    highlight: Color(0x73F2D27A),
+    danger: Color(0xFFB83A28),
+  );
+
+  static const LingferPalette dark = LingferPalette(
+    kind: LingferThemeKind.dark,
+    brightness: Brightness.dark,
+    background: Color(0xFF141518),
+    surface: Color(0xFF1E2024),
+    ink: Color(0xFFE8E6E1),
+    inkSecondary: Color(0xFF9A9893),
+    divider: Color(0xFF2C2E33),
+    brand: Color(0xFF8FA8C8),
+    onBrand: Color(0xFF141518),
+    gloss: Color(0xFF8FB3D9),
+    revisit: Color(0xFFE0A845),
+    highlight: Color(0x996B5A1E),
+    danger: Color(0xFFE57373),
+  );
+
+  static LingferPalette of(LingferThemeKind kind) {
+    switch (kind) {
+      case LingferThemeKind.light:
+        return light;
+      case LingferThemeKind.sepia:
+        return sepia;
+      case LingferThemeKind.dark:
+        return dark;
+    }
+  }
+}
+
+/// Design tokens strictly following `docs/PLAN.md` Section 5.
+abstract final class LingferTokens {
+  // Spacing scale: strictly 4, 8, 12, 16, 24, 32
+  static const double space4 = 4;
+  static const double space8 = 8;
+  static const double space12 = 12;
+  static const double space16 = 16;
+  static const double space24 = 24;
+  static const double space32 = 32;
+
+  // Reader layout
+  static const double readerHorizontalPadding = 24;
+  static const double readerMaxContentWidth = 640;
+
+  // Corner radii
+  static const double cardRadius = 12;
+  static const double sheetRadius = 20;
+
+  // Typography families
+  static const String bodySerifFamily = 'Literata';
+  static const String glossFontFamily = 'PingFang SC';
+
+  // Reader font size steps: 16 / 18 / 20 / 22 (default 18)
+  static const List<double> readerFontSizes = <double>[16, 18, 20, 22];
+  static const double defaultReaderFontSize = 18;
+  static const double readerLineHeightPlain = 1.6;
+  static const double readerLineHeightGlossed = 2.1;
+
+  // UI font sizes
+  static const double fontSizeGloss = 11;
+  static const double fontSizeCaption = 13;
+  static const double fontSizeBody = 17;
+  static const double fontSizeCardTitle = 17;
+  static const double fontSizePageTitle = 22;
+  static const double fontSizeLargeTitle = 34;
+
+  // Cover generated color (always classic brand navy #162841 with crisp white text)
+  static const Color coverNavy = Color(0xFF162841);
+  static const Color coverInk = Color(0xFFF7F5EF);
+  static const Color coverInkMuted = Color(0xB3F7F5EF);
+  static const Color scrim = Color(0x59000000);
+  static const Color toolbarBackdrop = Color(0xD9FFFFFF);
+  static const Color toolbarBackdropDark = Color(0xD91E2024);
+
+  // Motion
+  static const Duration animationDuration = Duration(milliseconds: 200);
+  static const Curve animationCurve = Curves.easeOut;
+}
