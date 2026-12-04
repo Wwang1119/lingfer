@@ -2,6 +2,7 @@ package com.wang.lingfer.screen
 
 import android.content.Context
 import android.view.Gravity
+import android.view.View
 import android.widget.*
 import org.json.JSONObject
 
@@ -22,6 +23,10 @@ internal class NativePageTranslationPanel(
     onReadCurrentScreen: (() -> Unit)? = null,
     private val onOpenReaderApp: (() -> Unit)? = null,
 ) : LinearLayout(context) {
+    private data class ParagraphRow(val paragraphId: String, val original: Boolean)
+    private data class ScrollAnchor(val row: ParagraphRow, val offset: Int)
+    private val paragraphRows = linkedMapOf<ParagraphRow, TextView>()
+    private var pendingAnchor: ScrollAnchor? = null
     private val content = LinearLayout(context).apply { orientation = VERTICAL }
     private val scroll = ScrollView(context).apply { addView(content) }
     private fun dp(value: Int) = NativeReadingStyle.dp(context, value.toFloat())
@@ -70,8 +75,22 @@ internal class NativePageTranslationPanel(
         requestLayout()
     }
 
+    private fun rowTop(row: TextView) = (row.parent as View).top + row.top
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        val anchor = pendingAnchor ?: return
+        pendingAnchor = null
+        paragraphRows[anchor.row]?.let { scroll.scrollTo(0, rowTop(it) + anchor.offset) }
+    }
+
     fun show(parts: List<PageParagraph>, loading: Boolean, error: String?) {
-        val previousScroll = scroll.scrollY
+        // New translations grow above the original. Keep the same line under the reader's eye.
+        if (scroll.scrollY > 0 && pendingAnchor == null) {
+            val first = paragraphRows.entries.firstOrNull { (_, row) -> rowTop(row) + row.height > scroll.scrollY }
+            if (first != null) pendingAnchor = ScrollAnchor(first.key, scroll.scrollY - rowTop(first.value))
+        }
+        paragraphRows.clear()
         content.removeAllViews()
         content.setPadding(dp(16), dp(2), dp(16), dp(12))
         val translated = parts.count { it.translation != null }
@@ -111,14 +130,17 @@ internal class NativePageTranslationPanel(
                 background = NativeReadingStyle.surface(context, 16f)
                 setPadding(dp(14), dp(4), dp(14), dp(6))
             }
-            pair.addView(label(part.source, 16f, false).apply { typeface = android.graphics.Typeface.SERIF })
-            pair.addView(NativeReadingStyle.divider(context))
-            pair.addView(label(part.translation ?: "尚未翻译", 17f, true).apply {
+            val target = label(part.translation ?: if (loading) "等待译文…" else "尚未翻译", 17f, true).apply {
                 if (part.translation != null) setTextColor(NativeReadingStyle.accent)
-            })
+            }
+            val original = label(part.source, 16f, false).apply { typeface = android.graphics.Typeface.SERIF }
+            paragraphRows[ParagraphRow(part.id, original = false)] = target
+            paragraphRows[ParagraphRow(part.id, original = true)] = original
+            pair.addView(target)
+            pair.addView(NativeReadingStyle.divider(context))
+            pair.addView(original)
             content.addView(pair, LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         }
-        if (previousScroll != 0) scroll.post { scroll.scrollTo(0, previousScroll) }
     }
 
     private fun label(value: String, size: Float, muted: Boolean) = TextView(context).apply {

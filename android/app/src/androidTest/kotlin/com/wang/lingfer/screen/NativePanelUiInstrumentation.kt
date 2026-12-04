@@ -635,9 +635,34 @@ class NativePanelUiInstrumentation : Instrumentation() {
                 paired.draw(android.graphics.Canvas(bitmap))
                 File(folder, "paragraph-paired.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 bitmap.recycle()
-                paired.show(listOf(PageParagraph("long", selected.source.repeat(40), translation.repeat(40))), false, null)
-                paired.measure(widthSpec, heightSpec)
+                val long = PageParagraph("long", selected.source.repeat(40))
+                val longTarget = translation.repeat(40)
+                val viewport = all(paired).filterIsInstance<ScrollView>().single()
+                fun arrange() {
+                    paired.measure(widthSpec, heightSpec)
+                    paired.layout(0, 0, paired.measuredWidth, paired.measuredHeight)
+                }
+                fun rowAt(text: String): Int {
+                    val row = all(paired).filterIsInstance<TextView>().single { it.text.toString() == text }
+                    return (row.parent as View).top + row.top - viewport.scrollY
+                }
+                paired.show(listOf(long), true, null)
+                arrange()
                 check(paired.measuredHeight == limit) { "Long paragraphs should scroll within the available height" }
+                check(rowAt("等待译文…") in 0 until viewport.height && rowAt("等待译文…") < rowAt(long.source))
+                viewport.scrollTo(0, rowAt(long.source) + NativeReadingStyle.dp(targetContext, 32f))
+                val readingOffset = rowAt(long.source)
+                check(readingOffset < 0)
+                paired.show(listOf(long.copy(translation = longTarget)), false, null)
+                arrange()
+                check(rowAt(long.source) == readingOffset) { "Receiving a translation moved the original line being read" }
+                viewport.scrollTo(0, 0)
+                check(rowAt(longTarget) in 0 until viewport.height && rowAt(long.source) > rowAt(longTarget)) {
+                    "A long original filled the entire first viewport before its completed translation"
+                }
+                paired.show(listOf(PageParagraph("reverse", translation.repeat(40), selected.source)), false, null)
+                arrange()
+                check(rowAt(selected.source) in 0 until viewport.height && rowAt(selected.source) < rowAt(translation.repeat(40)))
                 all(paired).filterIsInstance<Button>().single { it.text == "关闭面板" }.performClick()
                 check(closed)
             }
