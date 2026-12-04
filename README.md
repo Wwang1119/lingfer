@@ -2,14 +2,16 @@
 
 语渡 Lingfer 是一个开发中的 AI 阅读与语言学习应用，使用 Flutter 构建，当前重点面向 iOS / macOS。它把本地多格式阅读、拍照识字、翻译与生词学习放在同一套阅读流程中。
 
-仓库名与 Dart 包名统一为 `lingfer`；应用中文名称为「语渡」。同账号下的 [lingfer-nemotron](https://github.com/Wwang1119/lingfer-nemotron) 目前尚无功能实现或集成；应用中的 AI 代理仍使用 DeepSeek。
+应用中文名称为「语渡」，仓库名与 Dart 包名均为 `lingfer`。联网翻译通过仓库内的 [DeepSeek 代理](cloudbase/deepseek_proxy/) 调用。
 
 ## 开发入口
 
 | 要做的事 | 文档 |
 | --- | --- |
 | 首次运行与日常开发 | 本页及[开发说明](docs/DEVELOPMENT.md) |
-| 查看已知问题和下一步 | [项目状态与待办](docs/PROJECT_STATUS.md) |
+| 查看主线已知问题 | [项目状态与待办](docs/PROJECT_STATUS.md) |
+| 阅读产品方向提案 | [语渡 v2 重建计划（PR #5）](https://github.com/Wwang1119/lingfer/pull/5) |
+| 查找移动端阅读实验 | [Android 折叠屏随屏阅读（PR #1）](https://github.com/Wwang1119/lingfer/pull/1) · [PDF 定位实验（PR #2）](https://github.com/Wwang1119/lingfer/pull/2) · [PDF 阅读界面（PR #3）](https://github.com/Wwang1119/lingfer/pull/3) |
 | 配置翻译代理 | [CloudBase 代理说明](cloudbase/deepseek_proxy/README.md) |
 | 修改依赖、版本或资源 | [pubspec.yaml](pubspec.yaml) |
 | 查阅隐私政策 | [privacy_policy.html](privacy_policy.html)，下载后可用浏览器打开 |

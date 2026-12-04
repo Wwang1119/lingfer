@@ -1,10 +1,14 @@
 # 语渡 Lingfer 项目状态与待办
 
-核对日期：2026-11-08。基于仓库文件检查，尚未完成本轮 Flutter 构建、设备回归或云端验证。
+## 计划与开发分支
 
-## 当前阶段
+2026-12-04 提出的 [v2 重建计划（PR #5）](https://github.com/Wwang1119/lingfer/pull/5) 讨论英文原文阅读、轻量词注和生词复习。平台范围与 PDF 对照方式仍在讨论。现有 [Fold 随屏阅读（PR #1）](https://github.com/Wwang1119/lingfer/pull/1) 和 [PDF 定位实验（PR #2）](https://github.com/Wwang1119/lingfer/pull/2) 可用于对照评估；[PR #3](https://github.com/Wwang1119/lingfer/pull/3) 在 PDF 定位实验之上调整阅读界面。
 
-已有 Flutter 应用、多格式导入与阅读、移动端 OCR、AI 翻译及本地数据管理代码。应用与包名已使用语渡 / Lingfer。当前主线代理调用 DeepSeek，`lingfer-nemotron` 尚无实现，二者未形成服务集成。
+## main 状态记录（2026-11-08）
+
+以下内容来自当时的源码检查，当次未执行 Flutter 构建、设备回归或云端验证。
+
+已有 Flutter 应用、多格式导入与阅读、移动端 OCR、AI 翻译及本地数据管理代码。应用与包名已使用语渡 / Lingfer。联网翻译由仓库中的 DeepSeek 代理提供。
 
 ## 优先待办
 
