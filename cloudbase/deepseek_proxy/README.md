@@ -1,38 +1,65 @@
 # 语渡 Lingfer · DeepSeek 代理
 
-[index.js](index.js) 是腾讯 CloudBase HTTP 云函数：接收客户端请求，检查 `X-App-Secret`，再转发到 DeepSeek 的 `/chat/completions` 接口。
+[index.js](index.js) 是腾讯 CloudBase HTTP 云函数：校验共享口令 `X-App-Secret` 与设备安装标识 `X-Install-Id`，按单设备 / IP 与全局预算执行每日限流后，再转发到 DeepSeek `/chat/completions`。
 
-## 服务端配置
+## 服务端环境变量
 
-| 环境变量 | 用途 |
-| --- | --- |
-| `DEEPSEEK_API_KEY` | DeepSeek API 密钥，仅在服务端配置 |
-| `APP_SECRET` | 与客户端共享的访问口令，必须与客户端值一致 |
+| 环境变量 | 默认值 | 用途 |
+| --- | --- | --- |
+| `DEEPSEEK_API_KEY` | 必填 | DeepSeek API 密钥，仅在服务端配置 |
+| `APP_SECRET` | 必填 | 与客户端共享的访问口令（请求头 `X-App-Secret`） |
+| `RATE_LIMIT_PER_DAY` | `300` | 单安装 ID（`日期 + X-Install-Id`）及单 IP（`日期 + IP`）每日最大请求数 |
+| `GLOBAL_DAILY_CAP` | `5000` | 全服务每日最大请求总上限，超出后直接拒绝请求以保护预算 |
 
-函数入口为 `index.main_handler`，代码使用 Node.js 内置 `https` 模块，不依赖第三方 npm 包。按 CloudBase 当前控制台支持的 Node.js 运行时部署 `index.js` 并启用 HTTP 访问，使用实际生成的 HTTPS 地址；仓库未包含一键部署配置。
+在 CloudBase 运行时会自动使用云数据库集合 `proxy_rate_limits` 持久化计数；本地开发与单元测试回退为内存计数。模型固定锁定为 `deepseek-chat`，且服务端强制限制 `max_tokens <= 800`。
 
-客户端用编译参数 `DEEPSEEK_PROXY_URL` 和 `APP_SECRET` 接入，见[开发说明](../../docs/DEVELOPMENT.md)。
+## 状态码约定
 
-## 请求约定
+- `200`：健康检查（GET）或模型正常响应。
+- `204`：CORS 预检（OPTIONS）。
+- `400`：缺少 `X-Install-Id`、UUID 格式不合法，或请求体 JSON 不符合规范。
+- `401`：缺少 `X-App-Secret` 或口令不匹配。
+- `429`：当前安装 ID 或客户端 IP 超过当日 `RATE_LIMIT_PER_DAY` 限额。
+- `500`：服务端未配置 `DEEPSEEK_API_KEY`。
+- `502`：请求上游模型失败或超时。
+- `503`：当日全局调用次数达到 `GLOBAL_DAILY_CAP` 预算上限。
 
-客户端通常发送 POST，请求包含 `Content-Type: application/json`、`X-App-Secret` 与聊天请求 JSON。当前客户端使用 `deepseek-chat`。函数透传上游响应，OPTIONS 返回 204。
-
-代码中的典型失败响应：
-
-- 500：服务端没有 `DEEPSEEK_API_KEY`。
-- 401：缺少共享口令或与服务端不一致。
-- 400：请求体不是可解析的 JSON 对象。
-- 502：请求上游失败或超时。
-- 其他状态可能由 DeepSeek 上游返回。
-
-`APP_SECRET` 会被编译进客户端，适合作为开发阶段的访问门槛，不能替代用户认证、服务端限流及配额管理。正式发布前需单独设计访问控制。
-
-## 检查与验证
-
-语法检查无需模型调用：
+## 本地自动测试与语法检查
 
 ```bash
 node --check cloudbase/deepseek_proxy/index.js
+node --test cloudbase/deepseek_proxy/test/proxy.test.js
 ```
 
-此命令从仓库根目录执行。部署后先验证缺少/错误口令的拒绝响应，再使用自己的开发配置验证一次翻译。真实请求会调用付费模型，运行前核对账号和用量。仓库当前没有该云函数的自动测试，也未在本轮文档整理中调用上游服务。
+## curl 验证步骤
+
+本地启动测试服务（如 `PORT=8787 RATE_LIMIT_PER_DAY=2 GLOBAL_DAILY_CAP=3 APP_SECRET=dev-secret DEEPSEEK_API_KEY=sk-xxx node cloudbase/deepseek_proxy/dev-server.js`）或指向已部署地址 `$PROXY_URL`：
+
+1. **缺少或非法 `X-Install-Id`（预期返回 `400`）**：
+   ```bash
+   curl -i -X POST "$PROXY_URL" \
+     -H "Content-Type: application/json" \
+     -H "X-App-Secret: $APP_SECRET" \
+     -d '{"messages":[{"role":"user","content":"hello"}]}'
+   ```
+
+2. **超过单设备 / 单 IP 每日限额（当 `RATE_LIMIT_PER_DAY=2` 时第 3 次返回 `429`）**：
+   ```bash
+   for i in 1 2 3; do
+     curl -s -o /dev/null -w "req $i -> HTTP %{http_code}\n" -X POST "$PROXY_URL" \
+       -H "Content-Type: application/json" \
+       -H "X-App-Secret: $APP_SECRET" \
+       -H "X-Install-Id: 550e8400-e29b-41d4-a716-446655440000" \
+       -d '{"messages":[{"role":"user","content":"hello"}]}'
+   done
+   ```
+
+3. **超过全局每日预算上限（当 `GLOBAL_DAILY_CAP=3` 时第 4 次换新设备与 IP 仍返回 `503`）**：
+   ```bash
+   curl -i -X POST "$PROXY_URL" \
+     -H "Content-Type: application/json" \
+     -H "X-App-Secret: $APP_SECRET" \
+     -H "X-Install-Id: 6ba7b810-9dad-11d1-80b4-00c04fd430c8" \
+     -H "X-Forwarded-For: 203.0.113.9" \
+     -d '{"messages":[{"role":"user","content":"hello"}]}'
+   ```

@@ -1,17 +1,12 @@
 #!/bin/sh
 set -eu
 
-PROXY_URL="${DEEPSEEK_PROXY_URL:?Set DEEPSEEK_PROXY_URL}"
-APP_SECRET_VALUE="${APP_SECRET:-}"
+PROXY_URL="${DEEPSEEK_PROXY_URL:?请先设置环境变量 DEEPSEEK_PROXY_URL}"
+APP_SECRET_VALUE="${APP_SECRET:?请先设置环境变量 APP_SECRET}"
+TEAM_ID="${APPLE_TEAM_ID:?请先设置环境变量 APPLE_TEAM_ID}"
 ARCHIVE_PATH="${ARCHIVE_PATH:-build/ios/archive/Runner.xcarchive}"
 EXPORT_PATH="${EXPORT_PATH:-build/ios/ipa}"
 EXPORT_OPTIONS_PATH="${EXPORT_OPTIONS_PATH:-/tmp/lingfer_export_options.plist}"
-
-if [ -z "$APP_SECRET_VALUE" ]; then
-  echo "缺少 APP_SECRET。请先导出环境变量，例如：" >&2
-  echo "export APP_SECRET='你的暗号'" >&2
-  exit 1
-fi
 
 mkdir -p "$(dirname "$ARCHIVE_PATH")" "$EXPORT_PATH"
 
@@ -29,7 +24,7 @@ xcodebuild \
 
 ./tool/fix_ios_archive_symbols.sh "$ARCHIVE_PATH"
 
-cat > "$EXPORT_OPTIONS_PATH" <<'EOF'
+cat > "$EXPORT_OPTIONS_PATH" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -39,7 +34,7 @@ cat > "$EXPORT_OPTIONS_PATH" <<'EOF'
   <key>signingStyle</key>
   <string>automatic</string>
   <key>teamID</key>
-  <string>8MRN4PZDSG</string>
+  <string>${TEAM_ID}</string>
   <key>stripSwiftSymbols</key>
   <true/>
   <key>uploadSymbols</key>

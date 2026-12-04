@@ -31,7 +31,9 @@ migrate_working_dir/
 .pub-cache/
 .pub/
 /build/
+**/build/
 /ios/build/
+tool/release.env
 /ios/Runner.xcodeproj/**/*.backup
 /ios/Runner.xcodeproj/*.backup
 /coverage/
