@@ -645,7 +645,7 @@ class _ReadingEntryState extends State<_ReadingEntry> {
         ? '系统已结束共享。继续时，请在系统面板重新选择阅读的 App。'
         : widget.controller.preferences.mode == ReadingMode.translation
         ? (widget.android
-              ? '停稳后预译当前页。轻点段落旁的页边看译文，在正文上滑动翻页。'
+              ? '首屏识别后自动打开对照。滑动原文后，可在面板点「读取当前屏」。'
               : '开启系统读屏后自动翻译，画中画预览部分译文。')
         : widget.android
         ? '释义就在原词旁。想读整段，点书本按钮选段翻译。'
@@ -1511,7 +1511,7 @@ Future<void> _startScreenReading(
       context,
       title: '开启随屏阅读',
       paragraphs: const [
-        '选择阅读的 App 后，语渡会在本机识别当前页面。学习辅助把释义标在原词旁。整页对照在页面停稳后预译可见段落，轻点段落旁的页边即可展开译文。',
+        '选择阅读的 App 后，语渡会在本机识别当前页面。对照阅读会自动打开首屏原文与译文。学习辅助把释义标在原词旁。',
         '英译中的基础词义可离线查看。段落翻译、整页翻译和语境讲解等功能需要另行允许联网 AI，才会发送对应文字。屏幕图片不会上传或自动存入相册。',
       ],
       accept: '了解，继续',

@@ -19,6 +19,8 @@ internal class NativePageTranslationPanel(
     title: String = "整页对照",
     private var maxPanelHeight: Int? = null,
     snapshotLabel: String? = null,
+    onReadCurrentScreen: (() -> Unit)? = null,
+    private val onOpenReaderApp: (() -> Unit)? = null,
 ) : LinearLayout(context) {
     private val content = LinearLayout(context).apply { orientation = VERTICAL }
     private val scroll = ScrollView(context).apply { addView(content) }
@@ -41,9 +43,15 @@ internal class NativePageTranslationPanel(
         }, LayoutParams(0, -2, 1f))
         heading.addView(action("关闭面板", onClose))
         addView(heading)
-        snapshotLabel?.let { source -> addView(label(source, 13f, true).apply {
-            setPadding(dp(20), 0, dp(20), dp(5))
-        }) }
+        snapshotLabel?.let { source ->
+            val row = LinearLayout(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(20), 0, dp(8), 0)
+            }
+            row.addView(label(source, 13f, true), LayoutParams(0, -2, 1f))
+            onReadCurrentScreen?.let { row.addView(action("读取当前屏", it)) }
+            addView(row)
+        }
         addView(scroll, LayoutParams(-1, 0, 1f))
         addView(NativeReadingStyle.divider(context))
         addView(action("停止阅读", onStop).apply { setTextColor(NativeReadingStyle.warning) })
@@ -68,7 +76,7 @@ internal class NativePageTranslationPanel(
         content.setPadding(dp(16), dp(2), dp(16), dp(12))
         val translated = parts.count { it.translation != null }
         val status = if (loading) "正在翻译" else "已翻译"
-        content.addView(label("$status $translated / ${parts.size} 段", 13f, true))
+        if (parts.isNotEmpty()) content.addView(label("$status $translated / ${parts.size} 段", 13f, true))
         if (loading) {
             val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
                 isIndeterminate = translated == 0
@@ -83,6 +91,7 @@ internal class NativePageTranslationPanel(
         }
         if (error == NativeAiConsent.prompt) {
             content.addView(label(error, 15f, true))
+            onOpenReaderApp?.let { content.addView(action("打开语渡", it)) }
         } else if (error != null) {
             content.addView(label(error, 15f, false).apply { setTextColor(NativeReadingStyle.warning) })
             val recovery = if (error.contains("相同语言")) {
@@ -93,8 +102,8 @@ internal class NativePageTranslationPanel(
             content.addView(recovery)
         }
         if (parts.isEmpty() && !loading && error == null) {
-            content.addView(label("当前页没有文字，请关闭面板后停稳页面。", 16f, true))
-            content.addView(action("收起并重新识别", onRetry))
+            content.addView(label("当前屏没有识别到可读正文。请停在 PDF 的文字区域，再次识别。", 16f, true))
+            content.addView(action("重新识别当前屏", onRetry))
         }
         parts.forEach { part ->
             val pair = LinearLayout(context).apply {

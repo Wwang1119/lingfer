@@ -284,7 +284,7 @@ internal class ReadingCaptureFrame(
 /** One explicit request can outlive a menu but cannot cross a page or settings change. */
 internal class PendingPageComparison {
     class Request(
-        val frame: ReadingCaptureFrame,
+        val frame: ReadingCaptureFrame?,
         val settings: String,
         val readyAt: Long,
         val expiresAt: Long,
@@ -293,7 +293,7 @@ internal class PendingPageComparison {
     private val pending = AtomicReference<Request?>()
     val waiting get() = pending.get() != null
 
-    fun waitFor(frame: ReadingCaptureFrame, settings: String, readyAt: Long, expiresAt: Long): Request =
+    fun waitFor(frame: ReadingCaptureFrame?, settings: String, readyAt: Long, expiresAt: Long): Request =
         Request(frame, settings, readyAt, expiresAt).also { pending.set(it) }
 
     fun cancel(): Boolean = pending.getAndSet(null) != null
@@ -302,7 +302,7 @@ internal class PendingPageComparison {
 
     fun observe(frame: ReadingCaptureFrame): Boolean {
         val request = pending.get() ?: return false
-        return frame.capturedAt >= request.readyAt && !request.frame.matches(frame) && expire(request)
+        return frame.capturedAt >= request.readyAt && request.frame?.matches(frame) == false && expire(request)
     }
 
     fun take(frame: ReadingCaptureFrame, settings: String, now: Long, readable: Boolean): Boolean {
@@ -313,7 +313,7 @@ internal class PendingPageComparison {
             return false
         }
         if (frame.capturedAt < request.readyAt) return false
-        if (!request.frame.matches(frame)) {
+        if (request.frame?.matches(frame) == false) {
             expire(request)
             return false
         }
@@ -630,6 +630,13 @@ private fun verifyPendingPageComparison() {
     val comparison = PendingPageComparison()
     val chosen = "zh|en|translation"
     val earlier = "en|zh|translation"
+    comparison.waitFor(null, chosen, readyAt = 1240, expiresAt = 5500)
+    check(!comparison.take(frame(1100), chosen, 1500, readable = true))
+    check(!comparison.take(frame(1500), chosen, 1550, readable = false))
+    check(comparison.take(frame(1500), chosen, 1600, readable = true))
+    check(!comparison.take(frame(1500), chosen, 1700, readable = true)) { "An unpinned screen refresh reopened twice" }
+    comparison.waitFor(null, chosen, readyAt = 1240, expiresAt = 5500)
+    check(comparison.cancel() && !comparison.take(frame(1500), chosen, 1600, readable = true))
     val request = comparison.waitFor(original, chosen, readyAt = 1240, expiresAt = 5500)
     check(!comparison.observe(frame(1100, pixel = 220))) { "The closing menu displaced the requested page" }
     check(!comparison.take(frame(1100), chosen, 1400, readable = true))

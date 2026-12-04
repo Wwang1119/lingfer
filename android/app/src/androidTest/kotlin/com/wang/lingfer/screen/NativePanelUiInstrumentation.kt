@@ -750,7 +750,7 @@ class NativePanelUiInstrumentation : Instrumentation() {
                 var paused = false
                 var stopped = false
                 var refreshed = false
-                var openedPage = false
+                var openedPages = 0
                 var chosen: PageParagraph? = null
                 val changes = mutableListOf<ReadingOptions>()
                 val paragraph = PageParagraph("first", "An easy paragraph with no selected words.")
@@ -758,7 +758,7 @@ class NativePanelUiInstrumentation : Instrumentation() {
                     targetContext, ReadingOptions.load(prefs), false, emptyList(),
                     onClose = {}, onPause = { paused = true }, onRefresh = { refreshed = true }, onStop = { stopped = true },
                     onPreferences = { options -> options.saveMenuChanges(prefs); changes += options },
-                    onWord = {}, onPage = { openedPage = true },
+                    onWord = {}, onPage = { openedPages++ },
                     paragraphs = listOf(paragraph), onParagraph = { chosen = it },
                     detectedLanguage = "fr", openTargetLanguage = openTargetLanguage,
                 )
@@ -776,7 +776,7 @@ class NativePanelUiInstrumentation : Instrumentation() {
                 tap("查看本页对照")
                 tap("选段翻译")
                 tap(paragraph.source)
-                check(openedPage && chosen == paragraph && changes.isEmpty())
+                check(openedPages == 1 && chosen == paragraph && changes.isEmpty())
                 tap("返回")
                 tap("本页词卡")
                 check(labels().none { it.contains("重新识别") })
@@ -789,7 +789,12 @@ class NativePanelUiInstrumentation : Instrumentation() {
                 check(buttons().single { it.text == "学习辅助" }.isSelected)
                 tap("对照阅读")
                 check("阅读方式 · 对照阅读" in labels() && ReadingOptions.load(prefs).mode == "translation")
+                check(openedPages == 2) { "Selecting comparison saved the mode but never opened the translation" }
                 check("选段翻译" !in labels() && "本页词卡" !in labels())
+                val persistedChanges = changes.size
+                tap("阅读方式 · 对照阅读")
+                tap("对照阅读")
+                check(openedPages == 3 && changes.size == persistedChanges) { "Tapping the selected mode must still show the page" }
                 tap("阅读方式 · 对照阅读")
                 tap("学习辅助")
 
@@ -827,10 +832,29 @@ class NativePanelUiInstrumentation : Instrumentation() {
                 check(stopped)
 
                 var targetPicker: NativeReadingMenu? = null
+                var requestedFresh = 0
+                var openedApp = false
+                var dismissed = false
                 val panel = NativePageTranslationPanel(
-                    targetContext, onClose = {}, onRetry = {}, onStop = {},
+                    targetContext, onClose = { dismissed = true }, onRetry = { requestedFresh++ }, onStop = {},
                     onChooseTargetLanguage = { targetPicker = makeMenu(openTargetLanguage = true) },
+                    snapshotLabel = "打开时的原文", onReadCurrentScreen = { requestedFresh++ }, onOpenReaderApp = { openedApp = true },
                 )
+                fun panelText() = all(panel).filterIsInstance<TextView>().map { it.text.toString() }
+                panel.show(listOf(paragraph), true, null)
+                check("正在翻译 0 / 1 段" in panelText() && paragraph.source in panelText())
+                panel.show(listOf(paragraph.copy(translation = "一段无需标词的正文。")), false, null)
+                check("已翻译 1 / 1 段" in panelText() && "一段无需标词的正文。" in panelText())
+                tap("读取当前屏", panel)
+                panel.show(emptyList(), false, null)
+                check(panelText().none { "0 / 0" in it } && panelText().any { "没有识别到" in it })
+                tap("重新识别当前屏", panel)
+                tap("关闭面板", panel)
+                check(requestedFresh == 2 && dismissed)
+                panel.show(listOf(paragraph), false, NativeAiConsent.prompt)
+                tap("打开语渡", panel)
+                check(openedApp)
+
                 panel.show(listOf(paragraph), false, "原文和译文设为了相同语言。")
                 tap("切换译文语言", panel)
                 val picker = checkNotNull(targetPicker)
@@ -838,6 +862,7 @@ class NativePanelUiInstrumentation : Instrumentation() {
                 check("自动识别" !in labels(picker) && "翻译语言 · 自动识别 → 中文" !in labels(picker))
                 tap("英语", picker)
                 check("翻译语言 · 自动识别 → 英语" in labels(picker) && ReadingOptions.load(prefs).target == "en")
+                check(openedPages == 4) { "The same-language recovery must return directly to comparison" }
             } finally {
                 prefs.edit().clear().apply()
             }

@@ -107,7 +107,10 @@ internal class NativeReadingMenu(
             val selected = if (isSource) options.source else options.target
             ReadingOptions.languages.forEach { (code, name) ->
                 if (isSource || code != "auto") {
-                    option(name, code == selected) { select(options.withLanguage(isSource, code)) }
+                    option(name, code == selected) {
+                        select(options.withLanguage(isSource, code))
+                        if (openTargetLanguage && !isSource) onPage()
+                    }
                 }
             }
         }
@@ -119,7 +122,10 @@ internal class NativeReadingMenu(
         }
         modes = {
             screen("阅读方式", root)
-            option("对照阅读", options.mode == "translation") { select(options.copy(mode = "translation")) }
+            option("对照阅读", options.mode == "translation") {
+                select(options.copy(mode = "translation"))
+                onPage()
+            }
             option("学习辅助", options.mode == "learning") { select(options.copy(mode = "learning")) }
             if (options.mode == "learning") {
                 val scope = options.learningScope(detectedLanguage)
