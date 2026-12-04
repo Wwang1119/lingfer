@@ -1,0 +1,1253 @@
+diff --git a/lib/pdf_probe/pdf_locate.dart b/lib/pdf_probe/pdf_locate.dart
+new file mode 100644
+index 0000000..287cd08
+--- /dev/null
++++ b/lib/pdf_probe/pdf_locate.dart
+@@ -0,0 +1,99 @@
++import 'dart:ui';
++
++import 'pdf_probe_models.dart';
++import 'pdf_text_norm.dart';
++
++LocateDecision locateSelection(PdfSelectionSnapshot snapshot) {
++  final lines = snapshot.lines;
++  if (lines.isEmpty) return const LocateRejected(LocateFailure.noLines);
++  if (lines.any((line) => line.text.isEmpty)) {
++    return const LocateRejected(LocateFailure.emptyLineText);
++  }
++  if (lines.any((line) => line.pageNumber < 1)) {
++    return const LocateRejected(LocateFailure.invalidPage);
++  }
++  final page = lines.first.pageNumber;
++  if (lines.any((line) => line.pageNumber != page)) {
++    return const LocateRejected(LocateFailure.crossPage);
++  }
++  if (lines.any((line) => !_finitePositive(line.bounds))) {
++    return const LocateRejected(LocateFailure.badBounds);
++  }
++  if (lines.any((line) => line.pageSize == null)) {
++    return const LocateRejected(LocateFailure.pageSizeUnavailable);
++  }
++  if (lines.any((line) => !_insidePage(line.bounds, line.pageSize!))) {
++    return const LocateRejected(LocateFailure.boundsOutsidePage);
++  }
++  if (_orderUnproven(lines)) {
++    return const LocateRejected(LocateFailure.orderAmbiguous);
++  }
++  final callback = snapshot.selectedText;
++  if (callback == null ||
++      !selectionTextsEqual(callback, lines.map((line) => line.text))) {
++    return const LocateRejected(LocateFailure.textMismatch);
++  }
++  if (snapshot.evidence != PageEvidenceKind.externalFixture) {
++    return const LocateRejected(LocateFailure.pageIdentityUnproven);
++  }
++  final hash = snapshot.fileHash;
++  if (hash == null || hash.isEmpty) {
++    return const LocateRejected(LocateFailure.fileHashMissing);
++  }
++  return LocateCommitted(
++    PdfAnchor(
++      fileHash: hash,
++      pageNumber: page,
++      lines: List<PdfLineSnapshot>.unmodifiable(lines),
++    ),
++  );
++}
++
++bool _finitePositive(Rect bounds) {
++  return bounds.left.isFinite &&
++      bounds.top.isFinite &&
++      bounds.right.isFinite &&
++      bounds.bottom.isFinite &&
++      bounds.width > 0 &&
++      bounds.height > 0;
++}
++
++bool _insidePage(Rect bounds, Size pageSize) {
++  if (!(pageSize.width > 0) || !(pageSize.height > 0)) return false;
++  return bounds.left >= 0 &&
++      bounds.top >= 0 &&
++      bounds.right <= pageSize.width &&
++      bounds.bottom <= pageSize.height;
++}
++
++/// Overlapping boxes, or horizontally disjoint boxes, do not have a reading
++/// order this probe can prove. The check does not reorder lines and is not a
++/// column detector.
++bool _orderUnproven(List<PdfLineSnapshot> lines) {
++  for (var i = 0; i < lines.length; i += 1) {
++    for (var j = i + 1; j < lines.length; j += 1) {
++      final a = lines[i].bounds;
++      final b = lines[j].bounds;
++      if (_positiveIntersection(a, b) || _horizontallyDisjoint(a, b)) {
++        return true;
++      }
++    }
++  }
++  return false;
++}
++
++bool _positiveIntersection(Rect a, Rect b) {
++  final width = _overlap(a.left, a.right, b.left, b.right);
++  final height = _overlap(a.top, a.bottom, b.top, b.bottom);
++  return width > 0 && height > 0;
++}
++
++double _overlap(double a0, double a1, double b0, double b1) {
++  final start = a0 > b0 ? a0 : b0;
++  final end = a1 < b1 ? a1 : b1;
++  return end - start;
++}
++
++bool _horizontallyDisjoint(Rect a, Rect b) {
++  return a.right <= b.left || b.right <= a.left;
++}
+diff --git a/lib/pdf_probe/pdf_offline_probe_view.dart b/lib/pdf_probe/pdf_offline_probe_view.dart
+new file mode 100644
+index 0000000..51be448
+--- /dev/null
++++ b/lib/pdf_probe/pdf_offline_probe_view.dart
+@@ -0,0 +1,131 @@
++import 'package:flutter/material.dart';
++
++import 'pdf_probe_models.dart';
++import 'pdf_probe_session.dart';
++
++String locateFailureLabel(LocateFailure failure) {
++  return switch (failure) {
++    LocateFailure.noLines => '没有可定位的行',
++    LocateFailure.emptyLineText => '有空行，已失败关闭',
++    LocateFailure.invalidPage => '页码无效，已失败关闭',
++    LocateFailure.crossPage => '选区跨页，已失败关闭',
++    LocateFailure.badBounds => '行框无效，已失败关闭',
++    LocateFailure.pageSizeUnavailable => '没有页面尺寸，已失败关闭',
++    LocateFailure.boundsOutsidePage => '行框超出页面，已失败关闭',
++    LocateFailure.orderAmbiguous => '行序无法证明，已失败关闭',
++    LocateFailure.textMismatch => '文本与行不一致，已失败关闭',
++    LocateFailure.fileHashMissing => '没有文件身份，已失败关闭',
++    LocateFailure.pageIdentityUnproven => '未能确认选区所在页',
++  };
++}
++
++String restoreVerdictLabel(RestoreVerdict verdict) {
++  return switch (verdict) {
++    RestoreVerdict.selectionRestored => '原句已恢复',
++    RestoreVerdict.unverified => '回位未验证',
++    RestoreVerdict.failed => '回位失败',
++  };
++}
++
++/// Offline probe surface. It is not registered from the shelf, catalog,
++/// Finder import, text reader, or scan reader.
++class PdfOfflineProbeView extends StatelessWidget {
++  const PdfOfflineProbeView({
++    super.key,
++    required this.session,
++    required this.readViewport,
++  });
++
++  final PdfProbeSession session;
++  final PdfViewport Function() readViewport;
++
++  @override
++  Widget build(BuildContext context) {
++    return AnimatedBuilder(
++      animation: session,
++      builder: (context, _) {
++        final decision = session.decision;
++        final anchor = session.anchor;
++        final leave = session.leaveRecord;
++        final verdict = session.reopenVerdict;
++        return Material(
++          color: const Color(0xFFF6F4EE),
++          child: Column(
++            crossAxisAlignment: CrossAxisAlignment.stretch,
++            children: [
++              const SizedBox(
++                key: Key('pdf-probe-page-slot'),
++                height: 180,
++                child: ColoredBox(color: Color(0xFFE7E1D6)),
++              ),
++              Padding(
++                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
++                child: DecoratedBox(
++                  key: const Key('pdf-probe-card'),
++                  decoration: BoxDecoration(
++                    color: const Color(0xFFFFFCF8),
++                    borderRadius: BorderRadius.circular(12),
++                    border: Border.all(color: const Color(0x14000000)),
++                  ),
++                  child: Padding(
++                    padding: const EdgeInsets.all(12),
++                    child: Column(
++                      crossAxisAlignment: CrossAxisAlignment.start,
++                      children: [
++                        const Text('离线占位，未请求模型'),
++                        const SizedBox(height: 8),
++                        Text(
++                          decision is LocateRejected
++                              ? locateFailureLabel(decision.failure)
++                              : (anchor == null ? '尚未提交锚点' : '锚点已由夹具页证据提交'),
++                          key: const Key('pdf-probe-status'),
++                        ),
++                        if (anchor != null) ...[
++                          const SizedBox(height: 8),
++                          for (var i = 0; i < anchor.lines.length; i += 1)
++                            Text(
++                              anchor.lines[i].text,
++                              key: Key('pdf-probe-line-$i'),
++                            ),
++                        ],
++                        if (session.annotation != null) ...[
++                          const SizedBox(height: 8),
++                          Text(
++                            '内存标注已记录，尚未验证是否压住字形',
++                            key: const Key('pdf-probe-annotation'),
++                          ),
++                        ],
++                        if (session.nativeCleared)
++                          const Text('已收到无标签清除信号，锚点未因此撤销'),
++                        if (leave != null) ...[
++                          const SizedBox(height: 8),
++                          Text(
++                            '离开时 zoom ${leave.viewport.zoom} '
++                            'x ${leave.viewport.scrollX} '
++                            'y ${leave.viewport.scrollY}',
++                            key: const Key('pdf-probe-leave-viewport'),
++                          ),
++                        ],
++                        if (verdict != null)
++                          Text(
++                            restoreVerdictLabel(verdict),
++                            key: const Key('pdf-probe-verdict'),
++                          ),
++                        const SizedBox(height: 8),
++                        TextButton(
++                          key: const Key('pdf-probe-leave'),
++                          onPressed: () => session.leave(readViewport()),
++                          child: const Text('记录离开时视野'),
++                        ),
++                      ],
++                    ),
++                  ),
++                ),
++              ),
++            ],
++          ),
++        );
++      },
++    );
++  }
++}
+diff --git a/lib/pdf_probe/pdf_probe_models.dart b/lib/pdf_probe/pdf_probe_models.dart
+new file mode 100644
+index 0000000..c1d414c
+--- /dev/null
++++ b/lib/pdf_probe/pdf_probe_models.dart
+@@ -0,0 +1,218 @@
++import 'dart:ui';
++
++/// Where a page number on a captured line came from.
++///
++/// [publicCurrentPageGetter] is the public `getSelectedTextLines` result.
++/// That getter reads the canvas of `controller.pageNumber`, so a matching
++/// page number is not independent proof of the gesture's page.
++/// [externalFixture] is written by a test as its own ground truth. The
++/// Syncfusion adapter is not allowed to produce it.
++enum PageEvidenceKind { publicCurrentPageGetter, externalFixture }
++
++enum PdfOrientation { portrait, landscape }
++
++class PdfViewport {
++  const PdfViewport({
++    required this.zoom,
++    required this.scrollX,
++    required this.scrollY,
++    required this.width,
++    required this.height,
++    required this.orientation,
++  });
++
++  final double zoom;
++  final double scrollX;
++  final double scrollY;
++  final double width;
++  final double height;
++  final PdfOrientation orientation;
++
++  static const identity = PdfViewport(
++    zoom: 1,
++    scrollX: 0,
++    scrollY: 0,
++    width: 400,
++    height: 800,
++    orientation: PdfOrientation.portrait,
++  );
++}
++
++class PdfLineSnapshot {
++  const PdfLineSnapshot({
++    required this.pageNumber,
++    required this.text,
++    required this.bounds,
++    required this.pageSize,
++  });
++
++  final int pageNumber;
++  final String text;
++  final Rect bounds;
++  final Size? pageSize;
++}
++
++class PdfSelectionSnapshot {
++  const PdfSelectionSnapshot({
++    required this.selectedText,
++    required this.globalSelectedRegion,
++    required this.controllerPageNumber,
++    required this.lines,
++    required this.evidence,
++    required this.fileHash,
++  });
++
++  final String? selectedText;
++  final Rect? globalSelectedRegion;
++  final int? controllerPageNumber;
++  final List<PdfLineSnapshot> lines;
++  final PageEvidenceKind evidence;
++  final String? fileHash;
++
++  bool get isUntaggedClear => selectedText == null || selectedText!.isEmpty;
++
++  PdfSelectionSnapshot copy() {
++    return PdfSelectionSnapshot(
++      selectedText: selectedText,
++      globalSelectedRegion: globalSelectedRegion,
++      controllerPageNumber: controllerPageNumber,
++      lines: List<PdfLineSnapshot>.unmodifiable(lines),
++      evidence: evidence,
++      fileHash: fileHash,
++    );
++  }
++}
++
++enum LocateFailure {
++  noLines,
++  emptyLineText,
++  invalidPage,
++  crossPage,
++  badBounds,
++  pageSizeUnavailable,
++  boundsOutsidePage,
++  orderAmbiguous,
++  textMismatch,
++  fileHashMissing,
++  pageIdentityUnproven,
++}
++
++class PdfAnchor {
++  const PdfAnchor({
++    required this.fileHash,
++    required this.pageNumber,
++    required this.lines,
++  });
++
++  final String fileHash;
++  final int pageNumber;
++  final List<PdfLineSnapshot> lines;
++}
++
++class MemoryAnnotation {
++  const MemoryAnnotation({
++    required this.generation,
++    required this.pageNumber,
++    required this.lineBounds,
++  });
++
++  final int generation;
++  final int pageNumber;
++  final List<Rect> lineBounds;
++}
++
++sealed class LocateDecision {
++  const LocateDecision();
++}
++
++class LocateRejected extends LocateDecision {
++  const LocateRejected(this.failure);
++
++  final LocateFailure failure;
++}
++
++class LocateCommitted extends LocateDecision {
++  const LocateCommitted(this.anchor);
++
++  final PdfAnchor anchor;
++}
++
++class PdfRestorePlan {
++  const PdfRestorePlan({
++    required this.initialZoomLevel,
++    required this.initialScrollX,
++    required this.initialScrollY,
++    required this.initialPageNumber,
++    required this.usePageStorageKey,
++  });
++
++  final double initialZoomLevel;
++  final double initialScrollX;
++  final double initialScrollY;
++  final int initialPageNumber;
++  final bool usePageStorageKey;
++}
++
++class PdfLeaveRecord {
++  const PdfLeaveRecord({
++    required this.viewport,
++    required this.anchor,
++    required this.annotation,
++    required this.failure,
++  });
++
++  final PdfViewport viewport;
++  final PdfAnchor? anchor;
++  final MemoryAnnotation? annotation;
++  final LocateFailure? failure;
++}
++
++/// Observations supplied by a caller. Null visual fields mean they were not
++/// observed. This probe never fills them from a device.
++class ReadbackObservation {
++  const ReadbackObservation({
++    required this.zoom,
++    required this.scrollX,
++    required this.scrollY,
++    required this.width,
++    required this.height,
++    required this.orientation,
++    required this.sentenceVisible,
++    required this.highlightOnGlyphs,
++    required this.cardOccludesSentence,
++    required this.stableFrameCount,
++  });
++
++  final double zoom;
++  final double scrollX;
++  final double scrollY;
++  final double width;
++  final double height;
++  final PdfOrientation orientation;
++  final bool? sentenceVisible;
++  final bool? highlightOnGlyphs;
++  final bool? cardOccludesSentence;
++  final int stableFrameCount;
++
++  factory ReadbackObservation.unknownMatchingGeometry(PdfLeaveRecord record) {
++    final viewport = record.viewport;
++    return ReadbackObservation(
++      zoom: viewport.zoom,
++      scrollX: viewport.scrollX,
++      scrollY: viewport.scrollY,
++      width: viewport.width,
++      height: viewport.height,
++      orientation: viewport.orientation,
++      sentenceVisible: null,
++      highlightOnGlyphs: null,
++      cardOccludesSentence: null,
++      stableFrameCount: 0,
++    );
++  }
++}
++
++enum RestoreVerdict { selectionRestored, unverified, failed }
++
++/// Proposed only. [classifyRestore] does not treat these deltas as a pass.
++const double kProposedUncalibratedZoomDelta = 0.01;
++const double kProposedUncalibratedScrollDelta = 1.0;
+diff --git a/lib/pdf_probe/pdf_probe_session.dart b/lib/pdf_probe/pdf_probe_session.dart
+new file mode 100644
+index 0000000..04e6530
+--- /dev/null
++++ b/lib/pdf_probe/pdf_probe_session.dart
+@@ -0,0 +1,99 @@
++import 'package:flutter/foundation.dart';
++
++import 'pdf_locate.dart';
++import 'pdf_probe_models.dart';
++import 'pdf_restore.dart';
++
++/// Offline selection session.
++///
++/// An untagged null callback does not say whether the SDK or the user cleared
++/// the native selection. It never removes a committed anchor. A later non-empty
++/// callback is a new attempt and can replace that anchor when it fails.
++class PdfProbeSession extends ChangeNotifier {
++  PdfSelectionSnapshot? frozenSnapshot;
++  int snapshotSeq = 0;
++  int _appliedSeq = 0;
++  int _annotationGeneration = 0;
++  int annotationApplications = 0;
++
++  LocateDecision? decision;
++  PdfAnchor? anchor;
++  MemoryAnnotation? annotation;
++  bool nativeCleared = false;
++  PdfViewport? viewportAtSelection;
++  PdfLeaveRecord? leaveRecord;
++  RestoreVerdict? reopenVerdict;
++
++  static const int outboundRequestCount = 0;
++
++  void onCallback(
++    PdfSelectionSnapshot incoming, {
++    required PdfViewport viewportNow,
++  }) {
++    if (incoming.isUntaggedClear) {
++      nativeCleared = true;
++      notifyListeners();
++      return;
++    }
++    snapshotSeq += 1;
++    frozenSnapshot = incoming.copy();
++    viewportAtSelection = viewportNow;
++    nativeCleared = false;
++    notifyListeners();
++  }
++
++  void applyPending() {
++    final snapshot = frozenSnapshot;
++    if (snapshot == null || snapshot.isUntaggedClear) return;
++    if (_appliedSeq == snapshotSeq) return;
++    _appliedSeq = snapshotSeq;
++    final next = locateSelection(snapshot);
++    decision = next;
++    if (next is LocateCommitted) {
++      anchor = next.anchor;
++      _annotationGeneration += 1;
++      annotation = MemoryAnnotation(
++        generation: _annotationGeneration,
++        pageNumber: next.anchor.pageNumber,
++        lineBounds: List.unmodifiable(
++          next.anchor.lines.map((line) => line.bounds),
++        ),
++      );
++      annotationApplications = 1;
++    } else {
++      anchor = null;
++      annotation = null;
++      annotationApplications = 0;
++    }
++    notifyListeners();
++  }
++
++  PdfLeaveRecord leave(PdfViewport viewportNow) {
++    final current = decision;
++    final record = PdfLeaveRecord(
++      viewport: viewportNow,
++      anchor: anchor,
++      annotation: annotation,
++      failure: current is LocateRejected ? current.failure : null,
++    );
++    leaveRecord = record;
++    notifyListeners();
++    return record;
++  }
++
++  /// In-memory reopen. [observation] defaults to unknown visuals, so the
++  /// verdict stays unverified. The annotation is counted once.
++  void reopen(PdfLeaveRecord record, {ReadbackObservation? observation}) {
++    final seen =
++        observation ?? ReadbackObservation.unknownMatchingGeometry(record);
++    reopenVerdict = classifyRestore(record, seen);
++    leaveRecord = record;
++    anchor = record.anchor;
++    annotation = record.annotation;
++    decision = record.failure == null
++        ? (record.anchor == null ? null : LocateCommitted(record.anchor!))
++        : LocateRejected(record.failure!);
++    annotationApplications = record.annotation == null ? 0 : 1;
++    notifyListeners();
++  }
++}
+diff --git a/lib/pdf_probe/pdf_restore.dart b/lib/pdf_probe/pdf_restore.dart
+new file mode 100644
+index 0000000..a4db458
+--- /dev/null
++++ b/lib/pdf_probe/pdf_restore.dart
+@@ -0,0 +1,62 @@
++import 'pdf_probe_models.dart';
++
++PdfRestorePlan planRestore(PdfLeaveRecord record) {
++  return PdfRestorePlan(
++    initialZoomLevel: record.viewport.zoom,
++    initialScrollX: record.viewport.scrollX,
++    initialScrollY: record.viewport.scrollY,
++    initialPageNumber: 1,
++    usePageStorageKey: false,
++  );
++}
++
++bool withinProposedUncalibratedTolerance({
++  required PdfViewport leave,
++  required ReadbackObservation observation,
++}) {
++  final zoomGap = (observation.zoom - leave.zoom).abs();
++  final xGap = (observation.scrollX - leave.scrollX).abs();
++  final yGap = (observation.scrollY - leave.scrollY).abs();
++  return zoomGap <= kProposedUncalibratedZoomDelta &&
++      xGap <= kProposedUncalibratedScrollDelta &&
++      yGap <= kProposedUncalibratedScrollDelta;
++}
++
++bool geometryChanged(PdfViewport leave, ReadbackObservation observation) {
++  return observation.width != leave.width ||
++      observation.height != leave.height ||
++      observation.orientation != leave.orientation;
++}
++
++bool _numbersMatchLeave(PdfViewport leave, ReadbackObservation observation) {
++  return observation.zoom == leave.zoom &&
++      observation.scrollX == leave.scrollX &&
++      observation.scrollY == leave.scrollY;
++}
++
++/// Three stable frames are ignored on purpose. A numeric match is not a pass.
++RestoreVerdict classifyRestore(
++  PdfLeaveRecord record,
++  ReadbackObservation observation,
++) {
++  if (geometryChanged(record.viewport, observation)) {
++    return RestoreVerdict.unverified;
++  }
++  final sentence = observation.sentenceVisible;
++  final glyphs = observation.highlightOnGlyphs;
++  final occludes = observation.cardOccludesSentence;
++  if (sentence == null || glyphs == null || occludes == null) {
++    return RestoreVerdict.unverified;
++  }
++  final numbersMatch = _numbersMatchLeave(record.viewport, observation);
++  final anchor = record.anchor;
++  if (numbersMatch &&
++      sentence &&
++      glyphs &&
++      !occludes &&
++      anchor != null &&
++      anchor.lines.isNotEmpty) {
++    return RestoreVerdict.selectionRestored;
++  }
++  return RestoreVerdict.failed;
++}
+diff --git a/lib/pdf_probe/pdf_text_norm.dart b/lib/pdf_probe/pdf_text_norm.dart
+new file mode 100644
+index 0000000..0725e6c
+--- /dev/null
++++ b/lib/pdf_probe/pdf_text_norm.dart
+@@ -0,0 +1,41 @@
++/// Selection text comparison for the offline probe.
++///
++/// The whole string is normalized in two steps only: CR and CRLF become LF,
++/// then only leading and trailing U+0020 and U+000A are removed. This is an
++/// upper bound. It does not trim other Unicode whitespace, apply NFC, or
++/// collapse spaces inside the string.
++library;
++
++String unifyNewlines(String value) {
++  return value.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
++}
++
++String trimAsciiSpaceAndLineFeed(String value) {
++  var start = 0;
++  var end = value.length;
++  while (start < end) {
++    final unit = value.codeUnitAt(start);
++    if (unit != 0x20 && unit != 0x0A) break;
++    start += 1;
++  }
++  while (end > start) {
++    final unit = value.codeUnitAt(end - 1);
++    if (unit != 0x20 && unit != 0x0A) break;
++    end -= 1;
++  }
++  return value.substring(start, end);
++}
++
++String normalizeSelectionText(String value) {
++  return trimAsciiSpaceAndLineFeed(unifyNewlines(value));
++}
++
++String joinCapturedLines(Iterable<String> lines) {
++  return lines.join('\n');
++}
++
++bool selectionTextsEqual(String callbackText, Iterable<String> lineTexts) {
++  final left = normalizeSelectionText(callbackText);
++  final right = normalizeSelectionText(joinCapturedLines(lineTexts));
++  return left == right;
++}
+diff --git a/lib/pdf_probe/syncfusion_selection_snapshot.dart b/lib/pdf_probe/syncfusion_selection_snapshot.dart
+new file mode 100644
+index 0000000..acc0151
+--- /dev/null
++++ b/lib/pdf_probe/syncfusion_selection_snapshot.dart
+@@ -0,0 +1,38 @@
++import 'dart:ui';
++
++import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
++
++import 'pdf_probe_models.dart';
++
++/// Copies a Syncfusion callback into a probe snapshot at the moment of the call.
++///
++/// The closures are invoked synchronously, before this function returns. The
++/// evidence kind is always [PageEvidenceKind.publicCurrentPageGetter]. The
++/// production PDF page does not call this function.
++PdfSelectionSnapshot snapshotPublicSelection({
++  required String? selectedText,
++  required Rect? globalSelectedRegion,
++  required int Function() readControllerPageNumber,
++  required List<PdfTextLine> Function() readLinesNow,
++  required Map<int, Size> pageSizesByReportedPage,
++  String? fileHash,
++}) {
++  final controllerPageNumber = readControllerPageNumber();
++  final lines = List<PdfTextLine>.of(readLinesNow());
++  return PdfSelectionSnapshot(
++    selectedText: selectedText,
++    globalSelectedRegion: globalSelectedRegion,
++    controllerPageNumber: controllerPageNumber,
++    fileHash: fileHash,
++    evidence: PageEvidenceKind.publicCurrentPageGetter,
++    lines: List<PdfLineSnapshot>.unmodifiable([
++      for (final line in lines)
++        PdfLineSnapshot(
++          pageNumber: line.pageNumber,
++          text: line.text,
++          bounds: line.bounds,
++          pageSize: pageSizesByReportedPage[line.pageNumber],
++        ),
++    ]),
++  );
++}
+diff --git a/test/pdf_offline_probe_test.dart b/test/pdf_offline_probe_test.dart
+new file mode 100644
+index 0000000..85fcece
+--- /dev/null
++++ b/test/pdf_offline_probe_test.dart
+@@ -0,0 +1,479 @@
++import 'package:flutter/material.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:lingfer/pdf_probe/pdf_locate.dart';
++import 'package:lingfer/pdf_probe/pdf_offline_probe_view.dart';
++import 'package:lingfer/pdf_probe/pdf_probe_models.dart';
++import 'package:lingfer/pdf_probe/pdf_probe_session.dart';
++import 'package:lingfer/pdf_probe/pdf_restore.dart';
++import 'package:lingfer/pdf_probe/pdf_text_norm.dart';
++
++const _page = Size(200, 400);
++
++PdfLineSnapshot _line(
++  String text,
++  Rect bounds, {
++  int page = 2,
++  Size? pageSize = _page,
++}) {
++  return PdfLineSnapshot(
++    pageNumber: page,
++    text: text,
++    bounds: bounds,
++    pageSize: pageSize,
++  );
++}
++
++PdfSelectionSnapshot _snapshot({
++  required String? text,
++  required List<PdfLineSnapshot> lines,
++  PageEvidenceKind evidence = PageEvidenceKind.externalFixture,
++  int controllerPageNumber = 1,
++  String? fileHash = 'hash-h',
++}) {
++  return PdfSelectionSnapshot(
++    selectedText: text,
++    globalSelectedRegion: const Rect.fromLTWH(0, 0, 10, 10),
++    controllerPageNumber: controllerPageNumber,
++    lines: lines,
++    evidence: evidence,
++    fileHash: fileHash,
++  );
++}
++
++PdfSelectionSnapshot _singleColumn({
++  required String text,
++  PageEvidenceKind evidence = PageEvidenceKind.externalFixture,
++  int linePage = 2,
++  int controllerPage = 1,
++}) {
++  final parts = text.split('\n');
++  return _snapshot(
++    text: text,
++    evidence: evidence,
++    controllerPageNumber: controllerPage,
++    lines: [
++      for (var i = 0; i < parts.length; i += 1)
++        _line(
++          parts[i],
++          Rect.fromLTWH(10, 20.0 + (i * 24), 120, 12),
++          page: linePage,
++        ),
++    ],
++  );
++}
++
++void main() {
++  group('text comparison upper bound', () {
++    test('unifies newlines and trims only whole-string ASCII space and LF', () {
++      expect(
++        selectionTextsEqual('  Hello\r\nworld  \n', const ['Hello', 'world']),
++        isTrue,
++      );
++      expect(selectionTextsEqual('Hello', const ['Hello']), isTrue);
++    });
++
++    test('does not treat other differences as equal', () {
++      final ledger = <String>[];
++      void reject(String id, String callback, List<String> lines) {
++        expect(selectionTextsEqual(callback, lines), isFalse, reason: id);
++        ledger.add(id);
++      }
++
++      reject('unicode-minus', '−5', const ['5']);
++      reject('unit-space', '10 m', const ['10 mm']);
++      reject('hyphen-word', 'co-op', const ['coop']);
++      reject('ligature', 'ﬁ', const ['fi']);
++      reject('nfc', 'e\u0301', const ['é']);
++      reject('internal-space', '10  m', const ['10 m']);
++      reject('leading-nbsp', '\u00A0Hello', const ['Hello']);
++      reject('trailing-nbsp', 'Hello\u00A0', const ['Hello']);
++      reject('leading-tab', '\tHello', const ['Hello']);
++      expect(ledger, [
++        'unicode-minus',
++        'unit-space',
++        'hyphen-word',
++        'ligature',
++        'nfc',
++        'internal-space',
++        'leading-nbsp',
++        'trailing-nbsp',
++        'leading-tab',
++      ]);
++    });
++  });
++
++  group('locate', () {
++    test('current page plus identical text is not an independent page', () {
++      final snapshot = _singleColumn(
++        text: 'Same sentence',
++        evidence: PageEvidenceKind.publicCurrentPageGetter,
++        linePage: 1,
++        controllerPage: 1,
++      );
++      expect(snapshot.lines.single.pageNumber, snapshot.controllerPageNumber);
++      expect(
++        selectionTextsEqual(
++          snapshot.selectedText!,
++          snapshot.lines.map((line) => line.text),
++        ),
++        isTrue,
++      );
++      final decision = locateSelection(snapshot);
++      expect(decision, isA<LocateRejected>());
++      expect(
++        (decision as LocateRejected).failure,
++        LocateFailure.pageIdentityUnproven,
++      );
++    });
++
++    test(
++      'empty lines, bad bounds, cross page, and column-like boxes fail closed',
++      () {
++        expect(
++          (locateSelection(_snapshot(text: 'A', lines: const []))
++                  as LocateRejected)
++              .failure,
++          LocateFailure.noLines,
++        );
++        expect(
++          (locateSelection(
++                    _snapshot(
++                      text: 'A',
++                      lines: [_line('', const Rect.fromLTWH(10, 20, 40, 12))],
++                    ),
++                  )
++                  as LocateRejected)
++              .failure,
++          LocateFailure.emptyLineText,
++        );
++        expect(
++          (locateSelection(
++                    _snapshot(
++                      text: 'A',
++                      lines: [_line('A', const Rect.fromLTWH(10, 20, 0, 12))],
++                    ),
++                  )
++                  as LocateRejected)
++              .failure,
++          LocateFailure.badBounds,
++        );
++        expect(
++          (locateSelection(
++                    _snapshot(
++                      text: 'A\nB',
++                      lines: [
++                        _line(
++                          'A',
++                          const Rect.fromLTWH(10, 20, 40, 12),
++                          page: 1,
++                        ),
++                        _line(
++                          'B',
++                          const Rect.fromLTWH(10, 40, 40, 12),
++                          page: 2,
++                        ),
++                      ],
++                    ),
++                  )
++                  as LocateRejected)
++              .failure,
++          LocateFailure.crossPage,
++        );
++        expect(
++          (locateSelection(
++                    _snapshot(
++                      text: 'Left\nRight',
++                      lines: [
++                        _line('Left', const Rect.fromLTWH(10, 20, 40, 12)),
++                        _line('Right', const Rect.fromLTWH(120, 20, 40, 12)),
++                      ],
++                    ),
++                  )
++                  as LocateRejected)
++              .failure,
++          LocateFailure.orderAmbiguous,
++        );
++      },
++    );
++
++    test('a fixture page can commit when geometry and text agree', () {
++      final decision = locateSelection(_singleColumn(text: 'Second sentence'));
++      expect(decision, isA<LocateCommitted>());
++      final anchor = (decision as LocateCommitted).anchor;
++      expect(anchor.pageNumber, 2);
++      expect(anchor.fileHash, 'hash-h');
++      expect(anchor.lines.single.text, 'Second sentence');
++    });
++  });
++
++  group('session stand-in, not a Syncfusion controller', () {
++    late PdfProbeSession session;
++    var viewport = const PdfViewport(
++      zoom: 1,
++      scrollX: 0,
++      scrollY: 0,
++      width: 400,
++      height: 800,
++      orientation: PdfOrientation.portrait,
++    );
++
++    setUp(() {
++      session = PdfProbeSession();
++      viewport = const PdfViewport(
++        zoom: 1,
++        scrollX: 0,
++        scrollY: 0,
++        width: 400,
++        height: 800,
++        orientation: PdfOrientation.portrait,
++      );
++    });
++
++    test('the callback copy is fixed before a later list edit', () {
++      final lines = [_line('Hello', const Rect.fromLTWH(10, 20, 80, 12))];
++      session.onCallback(
++        _snapshot(text: 'Hello', lines: lines),
++        viewportNow: viewport,
++      );
++      lines[0] = _line('Changed', const Rect.fromLTWH(10, 20, 80, 12));
++      session.applyPending();
++      final anchor = session.anchor;
++      expect(anchor, isNotNull);
++      expect(anchor!.lines.single.text, 'Hello');
++      expect(PdfProbeSession.outboundRequestCount, 0);
++    });
++
++    test('an untagged clear does not drop a pending or committed anchor', () {
++      session.onCallback(_singleColumn(text: 'Keep me'), viewportNow: viewport);
++      session.onCallback(
++        _snapshot(text: null, lines: const []),
++        viewportNow: viewport,
++      );
++      session.applyPending();
++      expect(session.nativeCleared, isTrue);
++      expect(session.anchor?.lines.single.text, 'Keep me');
++      expect(session.annotationApplications, 1);
++
++      session.onCallback(
++        _snapshot(text: '', lines: const []),
++        viewportNow: viewport,
++      );
++      expect(session.anchor?.lines.single.text, 'Keep me');
++      expect(session.annotation, isNotNull);
++    });
++
++    test('a new unproven callback removes the previous anchor', () {
++      session.onCallback(_singleColumn(text: 'Keep me'), viewportNow: viewport);
++      session.applyPending();
++      session.onCallback(
++        _singleColumn(
++          text: 'Same sentence',
++          evidence: PageEvidenceKind.publicCurrentPageGetter,
++          linePage: 1,
++          controllerPage: 1,
++        ),
++        viewportNow: viewport,
++      );
++      session.applyPending();
++      expect(session.anchor, isNull);
++      expect(session.annotation, isNull);
++      final decision = session.decision;
++      expect(decision, isA<LocateRejected>());
++      expect(
++        (decision as LocateRejected).failure,
++        LocateFailure.pageIdentityUnproven,
++      );
++    });
++
++    test(
++      'leave stores the viewport at leave, and restore does not use it as a pass',
++      () {
++        session.onCallback(
++          _singleColumn(text: 'Second sentence'),
++          viewportNow: viewport,
++        );
++        session.applyPending();
++        viewport = const PdfViewport(
++          zoom: 2.5,
++          scrollX: 40,
++          scrollY: 80,
++          width: 400,
++          height: 800,
++          orientation: PdfOrientation.portrait,
++        );
++        final record = session.leave(viewport);
++        expect(record.viewport.zoom, 2.5);
++        expect(record.viewport.scrollX, 40);
++        expect(session.viewportAtSelection?.zoom, 1);
++
++        final plan = planRestore(record);
++        expect(plan.initialZoomLevel, 2.5);
++        expect(plan.initialScrollX, 40);
++        expect(plan.initialScrollY, 80);
++        expect(plan.initialPageNumber, 1);
++        expect(plan.usePageStorageKey, isFalse);
++
++        final unknown = ReadbackObservation.unknownMatchingGeometry(record);
++        expect(classifyRestore(record, unknown), RestoreVerdict.unverified);
++        expect(
++          classifyRestore(
++            record,
++            ReadbackObservation(
++              zoom: record.viewport.zoom,
++              scrollX: record.viewport.scrollX,
++              scrollY: record.viewport.scrollY,
++              width: record.viewport.width,
++              height: record.viewport.height,
++              orientation: record.viewport.orientation,
++              sentenceVisible: null,
++              highlightOnGlyphs: null,
++              cardOccludesSentence: null,
++              stableFrameCount: 3,
++            ),
++          ),
++          RestoreVerdict.unverified,
++        );
++      },
++    );
++
++    test(
++      'proposed numeric slack and geometry changes are not selectionRestored',
++      () {
++        final record = PdfLeaveRecord(
++          viewport: viewport,
++          anchor: const PdfAnchor(fileHash: 'hash-h', pageNumber: 2, lines: []),
++          annotation: null,
++          failure: null,
++        );
++        final closeButNotExact = ReadbackObservation(
++          zoom: viewport.zoom + 0.005,
++          scrollX: viewport.scrollX,
++          scrollY: viewport.scrollY,
++          width: viewport.width,
++          height: viewport.height,
++          orientation: viewport.orientation,
++          sentenceVisible: true,
++          highlightOnGlyphs: true,
++          cardOccludesSentence: false,
++          stableFrameCount: 3,
++        );
++        expect(
++          withinProposedUncalibratedTolerance(
++            leave: viewport,
++            observation: closeButNotExact,
++          ),
++          isTrue,
++        );
++        expect(
++          classifyRestore(record, closeButNotExact),
++          RestoreVerdict.failed,
++        );
++
++        final rotated = ReadbackObservation(
++          zoom: viewport.zoom,
++          scrollX: viewport.scrollX,
++          scrollY: viewport.scrollY,
++          width: 800,
++          height: 400,
++          orientation: PdfOrientation.landscape,
++          sentenceVisible: true,
++          highlightOnGlyphs: true,
++          cardOccludesSentence: false,
++          stableFrameCount: 3,
++        );
++        expect(classifyRestore(record, rotated), RestoreVerdict.unverified);
++      },
++    );
++
++    test(
++      'injected gates can reach selectionRestored only inside this test',
++      () {
++        session.onCallback(
++          _singleColumn(text: 'Second sentence'),
++          viewportNow: viewport,
++        );
++        session.applyPending();
++        final record = session.leave(viewport);
++        final injected = ReadbackObservation(
++          zoom: viewport.zoom,
++          scrollX: viewport.scrollX,
++          scrollY: viewport.scrollY,
++          width: viewport.width,
++          height: viewport.height,
++          orientation: viewport.orientation,
++          sentenceVisible: true,
++          highlightOnGlyphs: true,
++          cardOccludesSentence: false,
++          stableFrameCount: 1,
++        );
++        expect(
++          classifyRestore(record, injected),
++          RestoreVerdict.selectionRestored,
++        );
++      },
++    );
++  });
++
++  testWidgets(
++    'probe card stays outside the page slot and does not show an unproven sentence',
++    (tester) async {
++      final session = PdfProbeSession();
++      var viewport = PdfViewport.identity;
++      await tester.pumpWidget(
++        MaterialApp(
++          home: PdfOfflineProbeView(
++            session: session,
++            readViewport: () => viewport,
++          ),
++        ),
++      );
++
++      session.onCallback(
++        _singleColumn(
++          text: 'ALPHA-SENTENCE',
++          evidence: PageEvidenceKind.publicCurrentPageGetter,
++          linePage: 1,
++          controllerPage: 1,
++        ),
++        viewportNow: viewport,
++      );
++      session.applyPending();
++      await tester.pump();
++
++      expect(find.text('未能确认选区所在页'), findsOneWidget);
++      expect(find.text('ALPHA-SENTENCE'), findsNothing);
++      expect(find.text('离线占位，未请求模型'), findsOneWidget);
++      expect(find.text('原句已恢复'), findsNothing);
++
++      final page = tester.getRect(find.byKey(const Key('pdf-probe-page-slot')));
++      final card = tester.getRect(find.byKey(const Key('pdf-probe-card')));
++      expect(page.overlaps(card), isFalse);
++
++      viewport = const PdfViewport(
++        zoom: 2.5,
++        scrollX: 40,
++        scrollY: 80,
++        width: 400,
++        height: 800,
++        orientation: PdfOrientation.portrait,
++      );
++      await tester.tap(find.byKey(const Key('pdf-probe-leave')));
++      await tester.pump();
++      expect(find.text('离开时 zoom 2.5 x 40.0 y 80.0'), findsOneWidget);
++
++      final reopened = PdfProbeSession();
++      reopened.reopen(session.leaveRecord!);
++      await tester.pumpWidget(
++        MaterialApp(
++          home: PdfOfflineProbeView(
++            session: reopened,
++            readViewport: () => viewport,
++          ),
++        ),
++      );
++      expect(find.text('回位未验证'), findsOneWidget);
++      expect(find.text('原句已恢复'), findsNothing);
++      expect(reopened.annotationApplications, 0);
++    },
++  );
++}
+diff --git a/test/pdf_public_snapshot_test.dart b/test/pdf_public_snapshot_test.dart
+new file mode 100644
+index 0000000..293717f
+--- /dev/null
++++ b/test/pdf_public_snapshot_test.dart
+@@ -0,0 +1,32 @@
++import 'dart:ui';
++
++import 'package:flutter_test/flutter_test.dart';
++import 'package:lingfer/pdf_probe/pdf_probe_models.dart';
++import 'package:lingfer/pdf_probe/syncfusion_selection_snapshot.dart';
++import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
++
++void main() {
++  test(
++    'the public snapshot copies lines immediately and cannot mint fixture evidence',
++    () {
++      var reads = 0;
++      final snapshot = snapshotPublicSelection(
++        selectedText: 'Hello',
++        globalSelectedRegion: const Rect.fromLTWH(0, 0, 8, 8),
++        readControllerPageNumber: () => 1,
++        readLinesNow: () {
++          reads += 1;
++          return [PdfTextLine(const Rect.fromLTWH(1, 2, 3, 4), 'Hello', 2)];
++        },
++        pageSizesByReportedPage: const {2: Size(10, 20)},
++        fileHash: 'h',
++      );
++      expect(reads, 1);
++      expect(snapshot.evidence, PageEvidenceKind.publicCurrentPageGetter);
++      expect(snapshot.controllerPageNumber, 1);
++      expect(snapshot.lines.single.pageNumber, 2);
++      expect(snapshot.lines.single.text, 'Hello');
++      expect(snapshot.lines.single.pageSize, const Size(10, 20));
++    },
++  );
++}

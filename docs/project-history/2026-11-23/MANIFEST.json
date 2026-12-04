@@ -1,0 +1,12 @@
+{
+  "created": "2026-11-30T00:52+08:00",
+  "file_count": 93,
+  "total_bytes": 31032357,
+  "excluded": [
+    "API request/response raw JSON, input prompts, stream/reasoning logs, run scripts",
+    "balance/credit/quota snapshots",
+    "DeepSeek B1 first empty official body (0-byte, finish=length; hash e3b0c442… recorded only in README)",
+    "uncommitted interrupted token-generation patch (never verified complete, never pushed)",
+    "keys, tokens, .env, cookies, personal-archive material"
+  ]
+}

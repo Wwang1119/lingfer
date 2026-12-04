@@ -1,0 +1,147 @@
+### A. 总体结论
+
+**结论：须先补关键测试或探针能力再进入下一阶段。**
+
+当前 B1 提交（契约 `9bf515f0d7f49c0e0aedd89c64a7eeafc97475b7`、实现 `9d42e38f4a6b6ec105909b97f7863ef5b48ea8e3`）保持了生产入口未动、零联网/零持久化、拒绝 `publicCurrentPageGetter` 自证等正确收敛，但本质上仍是**纯 Dart 离线契约与状态机脚手架**，而非可运行的真实控件探针；并且即使按离线逻辑桩口径衡量，也存在多项材料内可复核的 P0/P1 缺陷（混淆变量的假回归测例、`classifyRestore` 漏检、行框倒序漏检、空白规范化绕过、未提交清选被吞、生产适配路径页身份零可达死路）。因此不可直接宣称 B1 探针收口或据此进入 B2。
+
+**明确反对写入完成声明的句子：**
+- 「14 个测试全部通过，证明 Syncfusion 33.1.45 SDK 选区、标注或回位行为已通过验证。」（14 个测试未创建 `SfPdfViewer`、未加载真实 PDF。）
+- 「B1 已交付可运行的原版 PDF 离线控件探针。」（`PdfOfflineProbeView` 页面区仅为 `ColoredBox` 占位，唯一导入 SDK 的 `snapshotPublicSelection` 未被任何生产/视图代码调用。）
+- 「`selectionRestored` 及不遮挡逻辑已获验证。」（单测由手工注入布尔值循环触发，组件测试只验证了竖向 `Column` 内静态块不重叠。）
+- 「测试已证明拟议容差（拟议、未执行：`zoom` 差值 `0.01`、`scroll` 差值 `1.0`）不会被判成 `selectionRestored`。」（该测例构造了 `lines: []` 的空锚点，属于混淆变量，未真正证伪容差分支。）
+- 「`outboundRequestCount == 0` 证明探针运行时零出网。」（该字段为 `static const int = 0`，断言永真不可证伪。）
+- 「生产适配路径已具备独立页身份证明能力 / 已验证行框规则的真实误拒率 / 可推进 B2 联网与持久化或宣称跨端安全。」
+
+---
+
+### B. 全部 P0 与 P1 审查项
+
+#### P0-1：未创建 `SfPdfViewer` 且适配器孤立，现有探针仅为脚手架而非真实控件探针（回应问题 1）
+- **事项**：`PdfOfflineProbeView` 用固定色块代替 PDF 控件，`syncfusion_selection_snapshot.dart` 未接入会话或视图，无法提供最小真实控件观察，也未解决 33.1.45 下页面尺寸来源问题。
+- **材料证据定位**：
+  - 审查包「未执行」："没有创建 `SfPdfViewer`，没有跑 pdfium 渲染，没有拖选真实或合成 PDF 页面"；"`snapshotPublicSelection` 只在单测里用手工构造的 `PdfTextLine` 调用"。
+  - `lib/pdf_probe/pdf_offline_probe_view.dart` L56-60：页面槽位是 `const SizedBox(key: Key('pdf-probe-page-slot'), height: 180, child: ColoredBox(color: Color(0xFFE7E1D6)))`，无 `SfPdfViewer`、`PdfViewerController`、`GlobalKey<SfPdfViewerState>`。
+  - `lib/pdf_probe/syncfusion_selection_snapshot.dart` L12-38：全目录唯一导入 `syncfusion_flutter_pdfviewer` 的文件，但在 `lib/pdf_probe/` 下零调用方；L17 要求外部提供 `Map<int, Size> pageSizesByReportedPage`，却无 33.1.45 尺寸采集代码。
+  - `test/pdf_offline_probe_test.dart` L440-442：仅对 `Column` 中两个静态子项断言 `page.overlaps(card)` 为 `false`。
+- **判定**：**已证缺陷**（离线不改生产入口属于**合理桩**，但以脚手架承担“离线探针”进入下一阶段会让后续建立在错误能力假设上；Linux headless 能否跑起 pdfium 属**待证风险**）。
+- **最小修复**：不改现有生产入口，新增独立隔离的最小真实控件观察壳（如独立 probe 页面/集成观察入口），挂载锁定 `33.1.45` 的 `SfPdfViewer`（加载本地合成/样本 PDF 字节），实接 `GlobalKey<SfPdfViewerState>`、`PdfViewerController`、`onTextSelectionChanged` -> `snapshotPublicSelection` -> `PdfProbeSession`，实测记录 `pageSizesByReportedPage` 获取方式、`addAnnotation` 后的真实回调序列、以及 `planRestore` 注入 `initialZoomLevel`/`initialScrollOffset` 后的真实读回（结果仍标 `unverified`，不得宣称通过）。
+- **可证伪补测**：
+  - **通过**：在最小真实控件观察测试/集成用例中，真实 `SfPdfViewer` 触发 `onTextSelectionChanged` 后同步经 `snapshotPublicSelection` 冻结快照、无 `HttpOverrides` 拦截到的网络请求，且在页身份未证明时卡片仅显失败关闭状态、不呈现未定位 `selectedText`。
+  - **失败**：若真实控件回调链路无法获得非空 `pageSizesByReportedPage`、`getSelectedTextLines()` 抛异常、产生任意外联请求、或失败关闭时把 `selectedText` 渲染到卡片，则测试失败。
+
+#### P0-2：`pageIdentityUnproven` 在生产适配路径构成零可达死路（回应问题 2）
+- **事项**：拒绝 `publicCurrentPageGetter` 是正确的失败关闭，但当前模型与适配器把生产路径锁死为永远无法提交锚点，缺少独立页身份证据能力定义与 33.1.45 可行性门禁。
+- **材料证据定位**：
+  - `lib/pdf_probe/pdf_probe_models.dart` L10：`enum PageEvidenceKind { publicCurrentPageGetter, externalFixture }`（仅两值）。
+  - `lib/pdf_probe/pdf_locate.dart` L36-38：`if (snapshot.evidence != PageEvidenceKind.externalFixture) { return const LocateRejected(LocateFailure.pageIdentityUnproven); }`。
+  - `lib/pdf_probe/syncfusion_selection_snapshot.dart` L27：固定写入 `evidence: PageEvidenceKind.publicCurrentPageGetter`。
+  - `docs/reviews/pdf-original-continuous-reading-phase-a.md` B1.2："生产适配代码不得制造这种证据。真实控件适配只允许标记 `publicCurrentPageGetter`。"
+- **判定**：拒绝 `publicCurrentPageGetter` 自证属于**当前阶段合理桩/正确失败关闭**；但缺少独立页证据接口与验证路径属于**已证缺陷**，Syncfusion 33.1.45 公开 API 能否在连续滚动下提供独立于 `controller.pageNumber` 的页证据属于**待证风险**。
+- **最小修复**（绝不放宽为 `controller.pageNumber` + 同文自证）：保留 `publicCurrentPageGetter` 必拒规则，将 `PageEvidenceKind` 演进为可校验的独立证据类型（例如：明确区分“未证明的当前页取值器”、“仅测试夹具”、以及“独立于当前页取值器的页证据”——如基于已渲染页屏幕矩形与 `globalSelectedRegion` 的唯一非歧义命中证明，或已验文档总页数恒为 1 的单页确定性证据），并在最小真实 `SfPdfViewer` 33.1.45 探针中先行验证该独立证据是否可被公开 API 产出；若 33.1.45 确实拿不到任何独立页证据，则立刻将其作为阻塞发现上报架构决策（如切换单页视图、补页坐标映射或评估替换控件），而不是带着死路进入 B2。
+- **可证伪补测**：
+  - **通过**：`publicCurrentPageGetter` 即使 `line.pageNumber == controllerPageNumber` 且文本一致仍返回 `LocateFailure.pageIdentityUnproven`；仅当独立页证据明确指向唯一页且与 `line.pageNumber` 一致、无邻页几何歧义时才返回 `LocateCommitted`。
+  - **失败**：若 `publicCurrentPageGetter` 被放行提交，或独立页证据页码与 `line.pageNumber` 冲突/跨页模糊时仍返回 `LocateCommitted`，则测试失败。
+
+#### P0-3：`classifyRestore` 漏检多项 B1.5 必要条件、拟议容差防放行测例因空行锚点混淆失效，且 `selectionRestored` 测例循环自证（回应问题 4）
+- **事项**：(1) 唯一测试拟议容差不被判通过的测例构造了 `lines: []` 空锚点，导致断言不可证伪；(2) 唯一触发 `selectionRestored` 的测例纯靠手工注入布尔值循环喂入，与真实可见性/字形/遮挡毫无因果；(3) `classifyRestore` 漏检 `annotation`、锚点不变式、`stableFrameCount`、非有限几何值，且部分 `null` 视觉项会掩盖已观测到的 `false` 失败。
+- **材料证据定位**：
+  - **混淆变量测例**：`test/pdf_offline_probe_test.dart` L337-342 `anchor: const PdfAnchor(fileHash: 'hash-h', pageNumber: 2, lines: [])` 与 L361-364 `expect(classifyRestore(record, closeButNotExact), RestoreVerdict.failed)`；对照 `lib/pdf_probe/pdf_restore.dart` L53-59，即使删掉 `numbersMatch` 或放行拟议容差，因 `anchor.lines.isNotEmpty` 为假，测试仍会通过。
+  - **循环自证测例**：`test/pdf_offline_probe_test.dart` L379-406（`'injected gates can reach selectionRestored only inside this test'`）手工注入 `sentenceVisible: true, highlightOnGlyphs: true, cardOccludesSentence: false` 且直接复制 `leave.viewport`，`lib/pdf_probe/` 内无任何真实观测生产方。
+  - **`classifyRestore` 漏检**：`lib/pdf_probe/pdf_restore.dart` L38-62 完全未检查 `record.annotation` 是否存在且匹配锚点页码/行框、未检查 `record.failure == null` 与 `anchor.fileHash.isNotEmpty`/`pageNumber >= 1`、完全忽略 `observation.stableFrameCount`（传 `0` 亦可过，违背契约 B1.5 第 5 条“稳定读回”）、未拦截 `width <= 0`/`zoom <= 0`/`double.infinity`；L48 在 `sentence == false` 且 `glyphs == null` 时先返回 `unverified` 而掩盖已证失败。
+- **判定**：**已证缺陷**（直接触发 P0 标准：会把缺标注/零稳定帧/已观测遮挡等失败写成通过或未验证，且容差防放行测例假绿）。
+- **最小修复**：
+  - 在 `classifyRestore` 中补齐：视口宽高与缩放必须有限且大于 0；若任一已观测视觉项已明确失败（`sentence == false || glyphs == false || occludes == true`）直接返回 `failed`，仅在无明确失败且存在未知项时返回 `unverified`；`selectionRestored` 额外要求 `record.failure == null`、`record.annotation != null` 且页码和行框与 `anchor` 逐项一致、`anchor` 不变式完整、`observation.stableFrameCount >= 1`（仍不把三帧或拟议容差当通过）。
+  - 修复 L337-364 测例：改用带有效非空行与匹配 `MemoryAnnotation` 的 `PdfLeaveRecord`，单变量验证拟议容差（拟议、未执行：`zoom` 偏 `0.005` 在拟议 `0.01` 内、`scroll` 偏 `0.5` 在拟议 `1.0` 内）均必返 `failed`；将注入布尔值单测明确限定为纯状态机真值表测试，并补齐单因子负例矩阵。
+- **可证伪补测**：
+  - **通过**：给定有效非空 `anchor` + 匹配 `annotation` + 视觉全真 + `stableFrameCount >= 1` 时，仅令 `zoom` 偏离 `0.005`（拟议、未执行）或 `scrollX/scrollY` 偏离 `0.5`（拟议、未执行）必返 `RestoreVerdict.failed`；仅将 `annotation` 置空、`stableFrameCount` 置 `0`、或单翻 `sentenceVisible=false`/`highlightOnGlyphs=false`/`cardOccludesSentence=true` 均不得返回 `selectionRestored`；`cardOccludesSentence=true` 配 `highlightOnGlyphs=null` 必返 `failed`。
+  - **失败**：若上述任一单因子破坏仍返回 `selectionRestored`，或明确遮挡/不可见被 `null` 项掩盖为 `unverified`，则测试失败。
+
+#### P0-4：行框序校验漏检竖直倒序/乱序行，纯空白规范化既可提交空锚点又会误撤已提交锚点（回应问题 5）
+- **事项**：(1) `_orderUnproven` 未校验捕获顺序下的从上到下竖直单调序，倒序/乱序行框可通过定位；(2) `selectionTextsEqual` 与 `locateSelection` 未拒绝规范化后为空串的空白选区，同时 `isUntaggedClear` 未按契约 B1.2 处理纯空白回调，导致空白清选反而撤销已有锚点；(3) `_insidePage` 未拦截非有限 `pageSize`。
+- **材料证据定位**：
+  - `lib/pdf_probe/pdf_locate.dart` L72-99：`_orderUnproven` 只检查 `_positiveIntersection(a, b) || _horizontallyDisjoint(a, b)`，若行 0 为 `y=100..112`、行 1 为 `y=20..32`（横向重合、无交集、但竖直倒序），`_orderUnproven` 返回 `false` 并提交锚点。
+  - `lib/pdf_probe/pdf_text_norm.dart` L37-41 与 `lib/pdf_probe/pdf_locate.dart` L9：`selectionTextsEqual(' ', [' '])` 与 `selectionTextsEqual('  \r\n', ['\n'])` 规范化后均为 `'' == ''` 返回 `true`，且 `' '.isEmpty` 为 `false`，可通过 `locateSelection` 提交空语义锚点。
+  - `lib/pdf_probe/pdf_probe_models.dart` L72：`isUntaggedClear => selectedText == null || selectedText!.isEmpty`，未覆盖契约 B1.2 原文（"`null` 或**空白**回调不撤销已经提交的逻辑锚点"），导致纯空白回调进入 `applyPending()` 失败并清空已提交锚点（`pdf_probe_session.dart` L64-66）。
+  - `lib/pdf_probe/pdf_locate.dart` L61-67：`_insidePage` 只判 `pageSize.width > 0 && pageSize.height > 0`，`Size(double.infinity, 400)` 可绕过检查，且未校验同页各行 `pageSize` 一致。
+- **判定**：**已证缺陷**（直接触发 P0 标准：非法倒序选区与空白选区被误提交为 `LocateCommitted`）。
+- **最小修复**：
+  - `_orderUnproven` 增加相邻/成对捕获序单调约束（对 `i < j`，要求 `a.bottom <= b.top`，否则判 `LocateFailure.orderAmbiguous`，仍不重排）。
+  - `locateSelection` 增加规范化后非空检查（`normalizeSelectionText(callback).isEmpty` 失败关闭）；`isUntaggedClear` 按 B1.2 与 B1.3 对齐，当 `selectedText == null || normalizeSelectionText(selectedText!).isEmpty` 且 `lines.isEmpty` 时视为无标签清除信号（若 `lines` 非空但规范化为空，则拒绝提交）。
+  - `_insidePage` 增加 `pageSize.width.isFinite && pageSize.height.isFinite` 及同页多行 `pageSize` 一致性检查。
+- **可证伪补测**：
+  - **通过**：行 0 在 `y=100..112`、行 1 在 `y=20..32` 返回 `LocateFailure.orderAmbiguous`；`selectedText: ' '` 配 `lines: [line(' ')]` 被拒绝不提交；`selectedText: '  \r\n '` 配 `lines: []` 触发无标签清除且保留已提交锚点；`pageSize: Size(double.infinity, 400)` 返回失败关闭。
+  - **失败**：上述任一非法用例返回 `LocateCommitted`，或纯空白清除回调清空已提交锚点，则测试失败。
+
+#### P1-1：无标签 `null`/空回调吞掉未提交选区取消，且缺失用户显式关闭已提交锚点路径（回应问题 3）
+- **事项**：`onCallback` 收到 `isUntaggedClear` 时直接返回，不取消尚未 `applyPending()` 的待提交快照，导致已取消手势在防抖后仍提交锚点；同时整个会话与 UI 没有任何用户主动撤销/关闭锚点的操作入口。
+- **材料证据定位**：
+  - `lib/pdf_probe/pdf_probe_session.dart` L33-37：`if (incoming.isUntaggedClear) { nativeCleared = true; notifyListeners(); return; }`，未处理 `snapshotSeq > _appliedSeq` 的未提交 `frozenSnapshot`。
+  - `test/pdf_offline_probe_test.dart` L245-254：测例 `'an untagged clear does not drop a pending or committed anchor'` 在 `applyPending()` 前发 `null` 仍断言提交 `'Keep me'`，超出契约 B1.2（仅保护“**已经提交的逻辑锚点**”）。
+  - `lib/pdf_probe/pdf_probe_session.dart` 与 `lib/pdf_probe/pdf_offline_probe_view.dart` 全文：无显式 `dismissAnchor()` 方法或短卡关闭按钮。
+- **判定**：**已证缺陷**（实现超出契约范围吞掉未提交取消，且用户侧无关闭出口；真实 `addAnnotation` 触发无标签 `null` 的具体时序属**待证风险**）。
+- **最小修复**（与「程序清选不得误撤锚点」并存）：
+  - **分态处理**：无标签清选到达时，若存在未提交快照（`snapshotSeq > _appliedSeq`），清空 `frozenSnapshot` 并令 `_appliedSeq = snapshotSeq`（取消尚未提交的手势），但**绝不撤销已经提交的 `anchor` 和 `annotation`**（仍不凭自造代际猜测 SDK `null` 来源）。
+  - **显式关闭路径**：新增独立于 SDK 回调的用户显式动作 `dismissAnchor()`（由短卡关闭按钮触发），显式清除 `anchor`、`annotation`、`decision` 与 `frozenSnapshot`。
+- **可证伪补测**：
+  - **通过**：`onCallback(A)` -> `onCallback(null)` -> `applyPending()` 后 `anchor == null`；`onCallback(A)` -> `applyPending()` -> `onCallback(null)` 后已提交 `anchor` 与 `annotation` 仍在；随后调用 `dismissAnchor()` 后 `anchor == null` 且 `annotation == null`。
+  - **失败**：若未提交选区在收到 `null` 后仍被 `applyPending()` 提交，或已提交锚点被无标签 `null` 撤销，或 `dismissAnchor()` 无法清空状态，则测试失败。
+
+#### P1-2：代际（`snapshotSeq` / `_annotationGeneration`）、重放计数与 `reopen()` 存在状态滞留、代际回退与不可证伪断言（回应问题 5）
+- **事项**：`reopen()` 未同步 `_annotationGeneration`、未清理残留 `frozenSnapshot`/`_appliedSeq`/`nativeCleared`；`annotationApplications` 为硬编码 `= 1` 无法捕获重复重放；`outboundRequestCount` 为常量永真断言；所有代际与幂等性均零测试覆盖。
+- **材料证据定位**：
+  - `lib/pdf_probe/pdf_probe_session.dart` L86-98：`reopen()` 未清空 `frozenSnapshot`、未同步 `_appliedSeq = snapshotSeq`、未用 `record.annotation?.generation` 推进 `_annotationGeneration`（新会话 `reopen` 载入 `generation: 5` 后，下次提交生成 `generation: 1`）。
+  - `lib/pdf_probe/pdf_probe_session.dart` L62、L96：`annotationApplications = 1;` 与 `record.annotation == null ? 0 : 1;` 为直接赋值而非真实递增计数。
+  - `lib/pdf_probe/pdf_probe_session.dart` L27 与 `test/pdf_offline_probe_test.dart` L242：`static const int outboundRequestCount = 0;` 与 `expect(PdfProbeSession.outboundRequestCount, 0)` 永真。
+  - `test/pdf_offline_probe_test.dart` L465-476：全文唯一调用 `reopen()` 的测试传入的是 `anchor == null` 的失败记录，从未测非空锚点 `reopen()`、未测 `snapshotSeq`、未测 `annotation.generation` 递增、未测重复 `applyPending()`。
+- **判定**：**已证缺陷**。
+- **最小修复**：`reopen()` 清空 `frozenSnapshot`、同步 `_appliedSeq = snapshotSeq`、重置 `nativeCleared = false` 与 `viewportAtSelection = null`，并将 `_annotationGeneration` 至少推进至 `record.annotation?.generation ?? 0`；将 `annotationApplications` 改为按实际重放动作递增（并配合周期防重放保护）；在测试中用 `HttpOverrides` 拦截任何真实出网请求以替代永真常量断言。
+- **可证伪补测**：
+  - **通过**：连续 `onCallback(A)`、`onCallback(B)` 后 `applyPending()` 仅提交 B 且 `snapshotSeq == 2`；重复调用 `applyPending()` 不增加 `annotation.generation` 与重放计数；对 `generation == 5` 的记录 `reopen()` 后再提交新锚点，新 `generation >= 6`，且 `reopen()` 前遗留未 apply 的 `frozenSnapshot` 不会在 `reopen()` 后覆写恢复锚点。
+  - **失败**：若重复 `applyPending()` 触发二次重放、新代际回退至 `<= 5`、或残留待提交快照污染 `reopen()` 状态，则测试失败。
+
+#### P1-3：行框合法性、单维度几何变化、窄规范化与快照防御复制存在系统性测试缺口（回应问题 5）
+- **事项**：11 个 `LocateFailure` 中有 5 个零测试；矩形重叠、单维度几何变化（如折叠屏仅宽变）、B1.3 行间空格保留与单独 CR、以及 `snapshotPublicSelection` 外部列表可变性均未测试。
+- **材料证据定位**：
+  - `lib/pdf_probe/pdf_locate.dart` L7-41 对照 `test/pdf_offline_probe_test.dart` L129-196：`invalidPage`、`pageSizeUnavailable`、`boundsOutsidePage`、`textMismatch`、`fileHashMissing` 共 5 项枚举零测试；`badBounds` 未测 `NaN`/`Infinity`/负宽高；`orderAmbiguous` 未测 `_positiveIntersection` 重叠框与边界相切。
+  - `test/pdf_offline_probe_test.dart` L66-102：漏测 B1.3 规定的单独 `\r`、行间首尾空格保留（`['Hello ', 'world']` vs `'Hello\nworld'` 须拒、`[' Hello', 'world ']` vs `'Hello\nworld'` 须过）、大小写、全半角、`U+3000`、尾随 TAB、行序反转。
+  - `test/pdf_offline_probe_test.dart` L366-377：只测了 `width`/`height`/`orientation` 三者同时变化，未测仅 `width` 变化（Fold5 折叠/展开）或仅 `height` 变化。
+  - `test/pdf_public_snapshot_test.dart` L10-31：未在调用后篡改 `readLinesNow()` 返回的源列表以验证防御复制，也未把结果送入 `locateSelection` 做端到端拒绝验证。
+- **判定**：**已证缺陷**（纯逻辑/回归覆盖缺口；真实 PDF 下严格规则的误拒率属**待证风险**）。
+- **最小修复**：在离线单测中补齐 11 个 `LocateFailure` 全覆盖、重叠/非有限几何测试、单维度几何变化测试、B1.3 窄规范化全边界测试、以及 `snapshotPublicSelection` 源列表篡改隔离与端到端拒绝测试，并在测试分组说明中保持标注「离线纯逻辑/合成夹具单测，不代表 SDK 或真机通过」。
+- **可证伪补测**：
+  - **通过**：全部 11 个 `LocateFailure` 各自被单一故障输入精准命中；`['Hello ', 'world']` 与 `'Hello\nworld'` 判不相等、`[' Hello', 'world ']` 与 `'Hello\nworld'` 判相等；仅改 `width` 时 `classifyRestore` 返 `unverified`；篡改 `readLinesNow()` 原列表不影响 `snapshot.lines` 且送入 `locateSelection` 返 `pageIdentityUnproven`。
+  - **失败**：若任一枚举未命中、行间空格被误裁、单维度几何变化未返 `unverified`、或 `snapshot.lines` 随原列表变更，则测试失败。
+
+---
+
+### C. 分类清单与下一最小修补顺序
+
+#### 1. 已证缺陷（材料内可复核）
+- `PdfOfflineProbeView` 无 `SfPdfViewer` 实控接线，`snapshotPublicSelection` 孤立未调用且缺 `pageSizesByReportedPage` 采集路径（P0-1）。
+- `PageEvidenceKind` + `locateSelection` 使生产适配路径零可达，缺少独立页证据模型与可行性门禁（P0-2）。
+- `test/pdf_offline_probe_test.dart` L339 测例用空行锚点混淆了拟议容差防放行验证；`classifyRestore` 漏检 `annotation`、锚点不变式、`stableFrameCount`、非有限几何值，且用 `unverified` 掩盖部分已观测失败（P0-3）。
+- `_orderUnproven` 漏检竖直倒序/乱序行；空规范化文本可提交空锚点；纯空白清选回调未走 `isUntaggedClear` 反而误撤已提交锚点；`_insidePage` 漏检非有限 `pageSize`（P0-4）。
+- 无标签 `null`/空回调吞掉尚未 `applyPending()` 的选区取消，且缺少用户显式关闭锚点路径（P1-1）。
+- `reopen()` 残留待提交快照并可能引发 `_annotationGeneration` 回退；`annotationApplications` 赋值不可证伪；`outboundRequestCount` 常量断言永真（P1-2）。
+- 5 个 `LocateFailure` 枚举、重叠行框、单维度几何变化、B1.3 整串 vs 逐行裁剪与字符边界、`snapshotPublicSelection` 防御复制均缺测（P1-3）。
+- （环境/基线提示，非 B1 引入）全仓 `flutter analyze` 因未改动的 `lib/screens/reading/reading_screen.dart` 存在 10 条既有告警而退出码 1；临时安装的 Flutter 3.41.9 未锁定在仓库中。
+
+#### 2. 待证风险（尚未实测，不得当作已复现或已通过）
+- Syncfusion 33.1.45 公开 API 在连续滚动下是否能提供任何独立于 `controller.pageNumber` 的页身份证据（若不能，可能阻塞当前控件选型或需要单页视图/底层方案）。
+- Syncfusion 33.1.45 真实 `addAnnotation` 触发无标签清选的真实时序，以及加载后 `initialZoomLevel`/`initialScrollOffset` 移动端漂移与稳定读回行为。
+- 严格规则（`_positiveIntersection` 拒轻微行高重叠、`_horizontallyDisjoint` 拒横向不相交、B1.3 窄规范化）在真实多栏/换页/连字符 PDF 上的实际误拒率。
+- 拟议容差（拟议、未执行：`zoom` `0.01`、`scroll` `1.0`）与真实短卡遮挡率在 Android/Fold5（含折叠展开与旋转）及 iOS 回归上的实测表现。
+- 旋转页与非标准 CropBox 坐标体系的兼容性；Linux 测试环境能否运行真实 `SfPdfViewer` / pdfium 渲染。
+
+#### 3. 当前阶段合理桩（应继续保持）
+- 不修改 `PdfReaderPage`、书架、探索、Finder、`ReadingScreen`、扫描页、`AiTranslationService`、`pubspec.yaml`、`pubspec.lock` 的隔离策略。
+- B1 零 HTTP、零同意存储、零 AI 缓存写入、以及对 `publicCurrentPageGetter` 坚持失败关闭且不展示未定位 `selectedText`。
+- 选句时视野与离开时视野分离；`planRestore` 固定 `initialPageNumber = 1` 且禁用 `PageStorageKey`；几何变化默认 `unverified`；不冻结正式容差。
+- 契约层先行收束 B1.3 窄规范化上限与 B1.6 未来身份/归属/撤销/删书规则。
+
+#### 4. 建议的下一最小修补顺序
+1. **先修纯逻辑与测例里的 P0 缺陷（离线可立即完成）**：修复 `locateSelection`（竖直倒序、空规范化、非有限 `pageSize`）与 `classifyRestore`（补齐 `annotation`/不变式/`stableFrameCount`/失败优先于 `unverified`），消除 L339 混淆测例并补全 P1-3 回归矩阵。
+2. **修会话状态机 P1 缺陷**：在 `PdfProbeSession` 中拆分“未提交快照被无标签清选取消”与“已提交锚点不被无标签清选误撤 + 显式 `dismissAnchor()`”，修补 `reopen()` 代际对齐与残留清理，用 `HttpOverrides` 替代永真零出网断言。
+3. **补最小真实 `SfPdfViewer` 观察壳并打通独立页身份门禁（P0-1 + P0-2）**：在不改动生产入口的前提下挂载真实 33.1.45 `SfPdfViewer` 观察页，实测 `pageSizesByReportedPage` 获取方式、同步回调与 `addAnnotation` 清选时序，并验证 33.1.45 是否存在独立于 `controller.pageNumber` 的页身份证据；在拿到该实证结论并完成 Android/Fold5 离线首探与正式容差冻结前，不进入 B2。
+
+<<<NEON_B1_INDEPENDENT_COMPLETE>>>
