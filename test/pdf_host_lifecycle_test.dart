@@ -254,6 +254,55 @@ void main() {
     expect(second.verdict, isNot(RestoreVerdict.selectionRestored));
   });
 
+  test(
+    'continuous scroll that changes the observed page still restores the leave offset',
+    () {
+      applyPdfHostSignal(
+        session: session,
+        signal: PdfHostSignal.background,
+        current: portrait(),
+      );
+      final observation = noteViewerPageObservation(
+        session: session,
+        continuousLayout: true,
+        current: portrait(scrollY: 520),
+      );
+      expect(observation, isNull);
+      expect(session.pageMovedBeforeRestore, isFalse);
+      final effect = decideManualReopen(
+        session: session,
+        current: portrait(scrollY: 520),
+      );
+      expect(effect.appliedOffset, isTrue);
+      expect(effect.plan?.initialScrollX, 0);
+      expect(effect.plan?.initialScrollY, 0);
+      expect(effect.verdict, RestoreVerdict.unverified);
+      expect(effect.verdict, isNot(RestoreVerdict.selectionRestored));
+    },
+  );
+
+  test('a single-page turn still blocks the saved offset', () {
+    applyPdfHostSignal(
+      session: session,
+      signal: PdfHostSignal.background,
+      current: portrait(),
+    );
+    final observation = noteViewerPageObservation(
+      session: session,
+      continuousLayout: false,
+      current: portrait(scrollY: 520),
+    );
+    expect(observation, isNotNull);
+    expect(session.pageMovedBeforeRestore, isTrue);
+    final effect = decideManualReopen(
+      session: session,
+      current: portrait(scrollY: 520),
+    );
+    expect(effect.appliedOffset, isFalse);
+    expect(effect.plan, isNull);
+    expect(effect.verdict, isNot(RestoreVerdict.selectionRestored));
+  });
+
   test('manual reopen does not jump after a page change', () {
     applyPdfHostSignal(
       session: session,
