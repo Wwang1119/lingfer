@@ -18,7 +18,7 @@ enum ReadingLanguage {
 
   static ReadingLanguage parse(
     Object? value, {
-    ReadingLanguage fallback = en,
+    ReadingLanguage fallback = auto,
   }) => values.where((v) => v.code == value).firstOrNull ?? fallback;
 }
 
@@ -34,7 +34,7 @@ enum GeneralDifficulty {
 
 enum ReadingMode {
   learning('学习辅助'),
-  translation('整页对照');
+  translation('对照阅读');
 
   const ReadingMode(this.label);
   final String label;
@@ -46,7 +46,7 @@ class ReadingPreferences {
     this.target = ReadingLanguage.zh,
     this.automatic = true,
     this.difficulty = GeneralDifficulty.intermediate,
-    this.mode = ReadingMode.learning,
+    this.mode = ReadingMode.translation,
   });
 
   final ReadingLanguage source;

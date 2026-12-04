@@ -118,136 +118,75 @@ class _ReadingContextBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final translation = controller.preferences.mode == ReadingMode.translation;
-    final scopeLabel = translation
-        ? '阅读方式'
-        : embedded && !controller.usesEnglishScope
-        ? '学习难度'
-        : '学习范围';
-    final scope = translation
-        ? '整页对照'
-        : controller.usesEnglishScope
-        ? _shortLevel(controller.level)
-        : controller.preferences.difficulty.label;
-    void openScope() {
-      if (!translation && controller.usesEnglishScope) {
-        _showLevels(context, controller);
-      } else {
-        showReadingPreferences(context, controller);
-      }
-    }
-
-    final language = controller.preferences.directionLabel;
-    void openLanguages() => showReadingPreferences(context, controller);
-    if (embedded) {
-      final scopeButton = _ReadingSettingButton(
-        key: const ValueKey('learning-range'),
-        label: scopeLabel,
-        value: scope,
-        onPressed: controller.loading ? null : openScope,
-      );
-      final languageButton = _ReadingSettingButton(
-        label: '语言方向',
-        value: language,
-        onPressed: openLanguages,
-      );
-      return LayoutBuilder(
-        builder: (context, constraints) {
-          if (constraints.maxWidth < 240 ||
-              MediaQuery.textScalerOf(context).scale(14) > 23) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                scopeButton,
-                const Divider(height: 1, indent: 16, endIndent: 16),
-                languageButton,
-              ],
-            );
-          }
-          return IntrinsicHeight(
-            child: Row(
-              children: [
-                Expanded(flex: 4, child: scopeButton),
-                const VerticalDivider(
-                  width: 1,
-                  thickness: 1,
-                  indent: 13,
-                  endIndent: 13,
-                  color: LingferColors.line,
-                ),
-                Expanded(flex: 6, child: languageButton),
-              ],
-            ),
-          );
-        },
-      );
-    }
-    return LingferGlassSurface(
-      radius: 26,
-      shadow: false,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-        child: Row(
-          children: [
-            Semantics(
-              label: scopeLabel,
-              child: TextButton(
-                key: const ValueKey('learning-range'),
-                onPressed: controller.loading ? null : openScope,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      scope,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: LingferColors.ink,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    const Icon(
-                      CupertinoIcons.chevron_down,
-                      size: 10,
-                      color: LingferColors.muted,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            Container(height: 16, width: .5, color: LingferColors.line),
-            Expanded(
-              child: TextButton(
-                onPressed: openLanguages,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        language,
-                        maxLines: 2,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: LingferColors.muted,
-                          fontWeight: FontWeight.w400,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    const Icon(
-                      CupertinoIcons.chevron_down,
-                      size: 10,
-                      color: LingferColors.muted,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+    final preferences = controller.preferences;
+    final modeButton = ReadingModeToggle(
+      key: const ValueKey('home-reading-mode'),
+      controller: controller,
     );
+    final languageButton = _ReadingSettingButton(
+      label: '翻译语言',
+      value: preferences.directionLabel,
+      onPressed: () => showReadingPreferences(context, controller),
+    );
+    final options = LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 350 ||
+            MediaQuery.textScalerOf(context).scale(14) > 20) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              modeButton,
+              const Divider(height: 1, indent: 16, endIndent: 16),
+              languageButton,
+            ],
+          );
+        }
+        return IntrinsicHeight(
+          child: Row(
+            children: [
+              Expanded(child: modeButton),
+              const VerticalDivider(
+                width: 1,
+                indent: 13,
+                endIndent: 13,
+                color: LingferColors.line,
+              ),
+              Expanded(child: languageButton),
+            ],
+          ),
+        );
+      },
+    );
+    final controls =
+        preferences.source == ReadingLanguage.auto &&
+            preferences.target == ReadingLanguage.zh
+        ? options
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              options,
+              const Divider(height: 1, indent: 16, endIndent: 16),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  key: const ValueKey('home-chinese-comparison'),
+                  onPressed: controller.loading
+                      ? null
+                      : () => controller.setReadingPreferences(
+                          controller.preferences.copyWith(
+                            source: ReadingLanguage.auto,
+                            target: ReadingLanguage.zh,
+                            mode: ReadingMode.translation,
+                          ),
+                        ),
+                  child: const Text('中文对照'),
+                ),
+              ),
+            ],
+          );
+    return embedded
+        ? controls
+        : LingferGlassSurface(radius: 26, shadow: false, child: controls);
   }
 }
 
@@ -306,26 +245,17 @@ class _ReadingSettingButton extends StatelessWidget {
 }
 
 class _LevelRow extends StatelessWidget {
-  const _LevelRow({required this.controller, this.embedded = false});
+  const _LevelRow({required this.controller});
   final CompanionController controller;
-  final bool embedded;
   @override
   Widget build(BuildContext context) {
-    if (controller.preferences.mode == ReadingMode.translation) {
-      return ListTile(
-        title: const Text('整页对照'),
-        subtitle: const Text('完整译文 · 联网 · 不筛难度'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => showReadingPreferences(context, controller),
-      );
-    }
     if (!controller.usesEnglishScope) {
       return Padding(
         padding: const EdgeInsets.all(12),
         child: GeneralDifficultyControl(controller: controller),
       );
     }
-    final tile = ListTile(
+    return ListTile(
       key: const ValueKey('learning-range'),
       contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
       leading: const Icon(
@@ -348,7 +278,6 @@ class _LevelRow extends StatelessWidget {
       ),
       onTap: controller.loading ? null : () => _showLevels(context, controller),
     );
-    return embedded ? tile : _Surface(padding: EdgeInsets.zero, child: tile);
   }
 }
 

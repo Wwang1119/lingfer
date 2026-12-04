@@ -150,6 +150,8 @@ class _AndroidReadingPreferencesSheetState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        ReadingModeToggle(controller: widget.controller),
+        const SizedBox(height: 12),
         Material(
           color: const Color(0xFFE8EEEA),
           borderRadius: BorderRadius.circular(22),
@@ -199,20 +201,7 @@ class _AndroidReadingPreferencesSheetState
             },
           ),
         ),
-        const SizedBox(height: 24),
-        sectionTitle('阅读方式'),
         const SizedBox(height: 8),
-        for (final mode in ReadingMode.values)
-          _ReadingChoiceRow(
-            key: ValueKey('reading-mode-${mode.name}'),
-            title: mode.label,
-            selected: p.mode == mode,
-            onTap: () {
-              if (p.mode != mode) update(p.copyWith(mode: mode));
-            },
-          ),
-        const SizedBox(height: 8),
-        if (!learning) note('逐段翻译全部原文，已完成的译文可在重试时保留。'),
         if (learning &&
             p.source == ReadingLanguage.auto &&
             p.target == ReadingLanguage.zh)

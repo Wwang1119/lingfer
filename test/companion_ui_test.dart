@@ -1,22 +1,82 @@
 import 'package:lingfer/services/ai_consent_store.dart';
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:lingfer/app/app_state.dart';
 import 'package:lingfer/main.dart';
 import 'package:lingfer/models/book.dart';
 import 'package:lingfer/widgets/book_display_title.dart';
 import 'package:lingfer/models/vocabulary_level.dart';
+import 'package:lingfer/features/companion/annotations/annotated_image_reader.dart';
 import 'package:lingfer/features/companion/companion_controller.dart';
 import 'package:lingfer/features/companion/companion_shell.dart';
 import 'package:lingfer/features/companion/lingfer_theme.dart';
 import 'package:lingfer/features/companion/reading_assistant.dart';
 import 'package:lingfer/features/companion/reading_preferences.dart';
+import 'package:lingfer/features/companion/screen_reader_bridge.dart';
 import 'package:lingfer/features/companion/vocabulary_engine.dart';
+
+class _InterruptedReadingBridge extends ScreenReaderBridge {
+  static const original = 'A stored page stays readable after interruption.';
+  static const translated = '中断后仍可阅读这个已保存的页面。';
+  bool active = false;
+  bool pending = true;
+  bool approve = false;
+  int startRequests = 0;
+
+  @override
+  bool get supported => true;
+  @override
+  bool get hasNativeCompanion => true;
+  @override
+  bool get supportsLiveCapture => false;
+
+  @override
+  Future<Map<String, dynamic>> status() async => {
+    'running': active,
+    'overlayAllowed': true,
+    'resumePending': pending,
+    'lastText': original,
+    'persistedReadingPreferences': {'readingMode': 'learning'},
+    if (pending)
+      'resumeTranslationSegments': [
+        {'id': 'p0', 'source': original, 'translation': translated},
+      ],
+  };
+
+  @override
+  Future<void> configure({
+    required String level,
+    required List<String> known,
+    required String proxyUrl,
+    required String appSecret,
+    required String saved,
+    Map<String, Object?> readingPreferences = const {},
+  }) async {}
+
+  @override
+  Future<bool> start() async {
+    startRequests++;
+    if (approve) {
+      active = true;
+      pending = false;
+    }
+    return approve;
+  }
+
+  @override
+  Future<void> stop() async {
+    active = false;
+    pending = false;
+  }
+}
 
 void viewport(WidgetTester tester, Size size) {
   tester.view.physicalSize = size;
@@ -96,6 +156,71 @@ void main() {
       AiConsentStore.versionKey: AiConsentStore.currentVersion,
       AiConsentStore.allowedKey: true,
     }),
+  );
+
+  testWidgets(
+    'Interruption keeps the local reading and asks for authorization only after a tap',
+    (tester) async {
+      viewport(tester, const Size(344, 842));
+      SharedPreferences.setMockInitialValues({'screen_disclosure_v2': true});
+      final bridge = _InterruptedReadingBridge();
+      final app = AppState();
+      addTearDown(app.dispose);
+      await tester.runAsync(VocabularyEngine.load);
+      await tester.pumpWidget(
+        AppScope(
+          state: app,
+          child: MaterialApp(
+            theme: lingferTheme(),
+            home: CompanionShell(screenReaderBridge: bridge),
+          ),
+        ),
+      );
+      await settleResources(tester);
+      expect(find.text('继续随屏阅读'), findsOneWidget);
+      expect(bridge.startRequests, 0);
+
+      final lastReading = find.text('查看记录');
+      final home = find.byKey(const ValueKey('reading-home-scroll'));
+      await tester.scrollUntilVisible(
+        lastReading,
+        240,
+        scrollable: find
+            .descendant(of: home, matching: find.byType(Scrollable))
+            .first,
+      );
+      await tester.ensureVisible(lastReading);
+      await tester.pumpAndSettle();
+      await tester.tap(lastReading);
+      await tester.pumpAndSettle();
+      expect(find.text(_InterruptedReadingBridge.original), findsOneWidget);
+      expect(find.text(_InterruptedReadingBridge.translated), findsOneWidget);
+      expect(find.text('重试未完成段落'), findsNothing);
+      expect(bridge.startRequests, 0);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.drag(home, const Offset(0, 620));
+      await tester.pumpAndSettle();
+
+      final resume = find.text('继续随屏阅读');
+      await tester.tap(resume);
+      await tester.pumpAndSettle();
+      expect(bridge.startRequests, 1);
+      expect(resume, findsOneWidget);
+      bridge.approve = true;
+      await tester.tap(resume);
+      await tester.pumpAndSettle();
+      expect(bridge.startRequests, 2);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(resume, findsNothing);
+      await tester.tap(find.text('停止随屏阅读'));
+      await tester.pumpAndSettle();
+      expect(resume, findsNothing);
+      expect(find.text('开启随屏阅读'), findsOneWidget);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
 
   testWidgets(
@@ -293,6 +418,141 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
 
+  testWidgets(
+    'Home switches comparison without changing a saved language pair',
+    (tester) async {
+      viewport(tester, const Size(344, 842));
+      const savedKey = 'companion_reading_preferences_v1';
+      SharedPreferences.setMockInitialValues({
+        AiConsentStore.versionKey: AiConsentStore.currentVersion,
+        AiConsentStore.allowedKey: false,
+        savedKey: jsonEncode(
+          const ReadingPreferences(
+            source: ReadingLanguage.fr,
+            target: ReadingLanguage.en,
+            mode: ReadingMode.learning,
+          ).toJson(),
+        ),
+      });
+      await tester.runAsync(VocabularyEngine.load);
+      await tester.pumpWidget(const LingferRoot());
+      await settleResources(tester);
+
+      final toggle = find.byKey(const ValueKey('home-reading-mode'));
+      bool comparing() => tester
+          .widget<SwitchListTile>(
+            find.descendant(of: toggle, matching: find.byType(SwitchListTile)),
+          )
+          .value;
+      expect(comparing(), isFalse);
+      expect(find.text('法语 → 英语'), findsOneWidget);
+      await tapLanguageControl(tester, toggle);
+      expect(comparing(), isTrue);
+      expect(find.text('法语 → 英语'), findsOneWidget);
+
+      final reset = find.byKey(const ValueKey('home-chinese-comparison'));
+      await tapLanguageControl(tester, reset);
+      await tester.drag(
+        find.byKey(const ValueKey('reading-home-scroll')),
+        const Offset(0, 400),
+      );
+      await tester.pumpAndSettle();
+      expect(comparing(), isTrue);
+      expect(find.text('自动识别 → 中文'), findsOneWidget);
+      expect(reset, findsNothing);
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        jsonDecode(prefs.getString(savedKey)!),
+        containsPair('readingMode', 'translation'),
+      );
+      expect(
+        jsonDecode(prefs.getString(savedKey)!),
+        containsPair('targetLanguage', 'zh'),
+      );
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    }),
+  );
+
+  testWidgets('A new phone reader opens the paragraph comparison by default', (
+    tester,
+  ) async {
+    viewport(tester, const Size(344, 842));
+    SharedPreferences.setMockInitialValues({
+      AiConsentStore.versionKey: AiConsentStore.currentVersion,
+      AiConsentStore.allowedKey: false,
+    });
+    final controller = CompanionController();
+    addTearDown(controller.dispose);
+    const text = 'The first page is ready, and we can read it together.';
+    await openReader(tester, controller, text);
+    expect(controller.preferences.mode, ReadingMode.translation);
+    expect(
+      DefaultTabController.of(tester.element(find.byType(TabBar))).index,
+      1,
+    );
+    expect(
+      find.byKey(const PageStorageKey('page-translation')),
+      findsOneWidget,
+    );
+    expect(find.text(text), findsOneWidget);
+  });
+
+  testWidgets(
+    'Image OCR opens the comparison and returns to the original photo',
+    (tester) async {
+      viewport(tester, const Size(344, 842));
+      SharedPreferences.setMockInitialValues({
+        AiConsentStore.versionKey: AiConsentStore.currentVersion,
+        AiConsentStore.allowedKey: false,
+      });
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final channel = MethodChannel(
+        Platform.isAndroid ? 'lingfer/image_ocr' : 'lingfer/vision_ocr',
+      );
+      const text = 'The second page is ready, and we can read it together.';
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'recognizeTextLayout');
+        expect((call.arguments as Map)['language'], 'auto');
+        return {
+          'imageWidth': 320,
+          'imageHeight': 500,
+          'detectedLanguage': 'en',
+          'lines': [
+            {'text': text},
+          ],
+        };
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final controller = CompanionController();
+      addTearDown(controller.dispose);
+      await tester.runAsync(controller.initialize);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: lingferTheme(),
+          home: AnnotatedImageReader(
+            controller: controller,
+            imagePath: 'test/fixtures/reading-sample.png',
+          ),
+        ),
+      );
+      await settleResources(tester);
+      expect(find.text(text), findsOneWidget);
+      expect(
+        find.byKey(const PageStorageKey('page-translation')),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('原图'));
+      await tester.pumpAndSettle();
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      await tester.tap(find.text('对照'));
+      await tester.pumpAndSettle();
+      expect(find.text(text), findsOneWidget);
+    },
+  );
+
   testWidgets('Compact phone keeps entry, level sheet and keyboard usable', (
     tester,
   ) async {
@@ -301,12 +561,18 @@ void main() {
     await tester.pumpWidget(const LingferRoot());
     await settleResources(tester);
     expect(find.byType(NavigationBar), findsNothing);
+    await tapLanguageControl(
+      tester,
+      find.byKey(const ValueKey('home-reading-mode')),
+    );
+    await tester.tap(find.byKey(const ValueKey('open-settings')));
+    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('learning-range')),
       220,
       scrollable: find
           .descendant(
-            of: find.byKey(const ValueKey('reading-home-scroll')),
+            of: find.byKey(const PageStorageKey('settings-scroll')),
             matching: find.byType(Scrollable),
           )
           .first,
@@ -326,7 +592,9 @@ void main() {
     );
     await tester.tap(find.text('托福'));
     await tester.pumpAndSettle();
-    expect(find.text('托福'), findsOneWidget);
+    expect(find.textContaining('托福'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await Scrollable.ensureVisible(
       tester.element(find.text('粘贴文字')),
       alignment: .5,
@@ -352,7 +620,8 @@ void main() {
     'Unfolded view shows original and vocabulary together and restores familiar word',
     (tester) async {
       viewport(tester, const Size(690, 820));
-      final controller = CompanionController();
+      final controller = CompanionController()
+        ..preferences = const ReadingPreferences(mode: ReadingMode.learning);
       addTearDown(controller.dispose);
       await openReader(
         tester,
@@ -381,7 +650,8 @@ void main() {
     tester,
   ) async {
     viewport(tester, const Size(320, 640));
-    final controller = CompanionController();
+    final controller = CompanionController()
+      ..preferences = const ReadingPreferences(mode: ReadingMode.learning);
     addTearDown(controller.dispose);
     await openReader(
       tester,
@@ -420,7 +690,8 @@ void main() {
                 ),
         ),
       );
-      final controller = CompanionController(assistant: assistant);
+      final controller = CompanionController(assistant: assistant)
+        ..preferences = const ReadingPreferences(mode: ReadingMode.learning);
       addTearDown(controller.dispose);
       await openReader(
         tester,

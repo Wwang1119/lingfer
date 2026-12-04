@@ -15,11 +15,13 @@ internal class NativePageTranslationPanel(
     private val onClose: () -> Unit,
     private val onRetry: () -> Unit,
     private val onStop: () -> Unit,
-    private val onSettings: () -> Unit = {},
+    private val onChooseTargetLanguage: () -> Unit = {},
     title: String = "整页对照",
-    private val maxPanelHeight: Int? = null,
+    private var maxPanelHeight: Int? = null,
+    snapshotLabel: String? = null,
 ) : LinearLayout(context) {
     private val content = LinearLayout(context).apply { orientation = VERTICAL }
+    private val scroll = ScrollView(context).apply { addView(content) }
     private fun dp(value: Int) = NativeReadingStyle.dp(context, value.toFloat())
 
     init {
@@ -39,7 +41,10 @@ internal class NativePageTranslationPanel(
         }, LayoutParams(0, -2, 1f))
         heading.addView(action("关闭面板", onClose))
         addView(heading)
-        addView(ScrollView(context).apply { addView(content) }, LayoutParams(-1, 0, 1f))
+        snapshotLabel?.let { source -> addView(label(source, 13f, true).apply {
+            setPadding(dp(20), 0, dp(20), dp(5))
+        }) }
+        addView(scroll, LayoutParams(-1, 0, 1f))
         addView(NativeReadingStyle.divider(context))
         addView(action("停止阅读", onStop).apply { setTextColor(NativeReadingStyle.warning) })
     }
@@ -51,7 +56,14 @@ internal class NativePageTranslationPanel(
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(available, MeasureSpec.AT_MOST))
     }
 
+    fun limitHeight(height: Int) {
+        if (maxPanelHeight == height) return
+        maxPanelHeight = height
+        requestLayout()
+    }
+
     fun show(parts: List<PageParagraph>, loading: Boolean, error: String?) {
+        val previousScroll = scroll.scrollY
         content.removeAllViews()
         content.setPadding(dp(16), dp(2), dp(16), dp(12))
         val translated = parts.count { it.translation != null }
@@ -74,7 +86,7 @@ internal class NativePageTranslationPanel(
         } else if (error != null) {
             content.addView(label(error, 15f, false).apply { setTextColor(NativeReadingStyle.warning) })
             val recovery = if (error.contains("相同语言")) {
-                action("更改语言或阅读方式", onSettings)
+                action("切换译文语言", onChooseTargetLanguage)
             } else {
                 action("重试未完成段落", onRetry)
             }
@@ -97,6 +109,7 @@ internal class NativePageTranslationPanel(
             })
             content.addView(pair, LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         }
+        if (previousScroll != 0) scroll.post { scroll.scrollTo(0, previousScroll) }
     }
 
     private fun label(value: String, size: Float, muted: Boolean) = TextView(context).apply {

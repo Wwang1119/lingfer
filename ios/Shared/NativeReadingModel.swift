@@ -51,7 +51,7 @@ final class ShareReadingModel: ObservableObject {
     if aiConsentAllowed {refresh()}
     else {notice="仅本机阅读 · 已保存内容与离线词义仍可使用。"}
   }
-  @Published var readingMode = CompanionStore.defaults.string(forKey:"readingMode") ?? "learning"
+  @Published var readingMode = CompanionStore.defaults.string(forKey:"readingMode") ?? CompanionStore.defaultReadingMode
   @Published var pageParts: [SharePagePart] = []
   var onPageChange: (() -> Void)?
   private var pageCache: [String:String] = [:]

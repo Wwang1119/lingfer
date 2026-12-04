@@ -7,6 +7,31 @@ import 'lingfer_glass.dart';
 
 part 'android_reading_preferences_sheet.dart';
 
+class ReadingModeToggle extends StatelessWidget {
+  const ReadingModeToggle({super.key, required this.controller});
+  final CompanionController controller;
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: controller,
+    builder: (context, _) => SwitchListTile.adaptive(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+      title: Text(
+        ReadingMode.translation.label,
+        style: LingferType.interfaceText.copyWith(fontWeight: FontWeight.w500),
+      ),
+      value: controller.preferences.mode == ReadingMode.translation,
+      onChanged: controller.loading
+          ? null
+          : (enabled) => controller.setReadingPreferences(
+              controller.preferences.copyWith(
+                mode: enabled ? ReadingMode.translation : ReadingMode.learning,
+              ),
+            ),
+    ),
+  );
+}
+
 class ReadingLanguageControl extends StatelessWidget {
   const ReadingLanguageControl({
     super.key,
@@ -36,14 +61,6 @@ class ReadingLanguageControl extends StatelessWidget {
         title: Text(
           controller.preferences.directionLabel,
           style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
-        ),
-        subtitle: Text(
-          controller.preferences.mode == ReadingMode.translation
-              ? '完整译文 · 不按难度筛选'
-              : Platform.isAndroid && controller.preferences.automatic
-              ? '原词定位 · 页面变化后自动更新'
-              : '在原文位置查看译义',
-          style: const TextStyle(fontSize: 12, color: LingferColors.muted),
         ),
         trailing: const Icon(
           Icons.chevron_right_rounded,
@@ -119,29 +136,8 @@ Future<void> _showDefaultReadingPreferences(
               ],
             ),
             const SizedBox(height: 16),
-            DropdownButtonFormField<ReadingMode>(
-              initialValue: controller.preferences.mode,
-              decoration: const InputDecoration(labelText: '阅读方式'),
-              items: ReadingMode.values
-                  .map(
-                    (mode) =>
-                        DropdownMenuItem(value: mode, child: Text(mode.label)),
-                  )
-                  .toList(),
-              onChanged: (mode) {
-                if (mode != null) {
-                  controller.setReadingPreferences(
-                    controller.preferences.copyWith(mode: mode),
-                  );
-                }
-              },
-            ),
+            ReadingModeToggle(controller: controller),
             const SizedBox(height: 12),
-            if (controller.preferences.mode == ReadingMode.translation)
-              const Padding(
-                padding: EdgeInsets.only(bottom: 12),
-                child: Text('逐段对照原文和完整译文，需要联网；不按难度筛选，也不排除熟词。'),
-              ),
             if (controller.preferences.source == ReadingLanguage.auto &&
                 controller.preferences.mode == ReadingMode.learning &&
                 controller.preferences.target == ReadingLanguage.zh)

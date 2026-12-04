@@ -27,12 +27,19 @@ class NativePanelUiInstrumentation : Instrumentation() {
             check(!NativeOcrEngine.languageSample(mixed).contains("打开")) {"Browser chrome dominated the article language sample"}
             check(NativeOcrEngine.languageSample("这是一篇中文小说，人物正在讨论下一步计划。").contains("中文小说"))
             verifyOverlayReadingRules()
+            verifyPdfShareIntents(targetContext)
+            verifyResumeSnapshot()
             verifyOcrOverlayIsolation()
+            verifyBrowserTranslationBar()
+            verifyBrowserAddressToolbar()
+            verifySingleColumnReadingOrder()
+            verifyFloatingPanelPlacement()
             verifyAnnotationGeometry()
             verifyWordAnnotations()
-            runOnMainSync { verifyParagraphAnnotations(targetContext) }
+            verifyOnMain { verifyParagraphAnnotations(targetContext) }
             verifyTranslationReuse()
             verifyFullPageTranslation()
+            verifyScreenReadingDirections()
             verifySelectedParagraph()
             verifyAiConsent()
             verifyMenuNavigation()
@@ -46,6 +53,12 @@ class NativePanelUiInstrumentation : Instrumentation() {
             finish(Activity.RESULT_CANCELED,output)
         }
     }
+    private fun verifyOnMain(action: () -> Unit) {
+        var failure: Throwable? = null
+        runOnMainSync { failure = runCatching(action).exceptionOrNull() }
+        failure?.let { throw it }
+    }
+
     private fun verifyOcrOverlayIsolation() {
         val source = Bitmap.createBitmap(240, 120, Bitmap.Config.ARGB_8888)
         source.eraseColor(android.graphics.Color.BLACK)
@@ -89,15 +102,207 @@ class NativePanelUiInstrumentation : Instrumentation() {
         listOf("Abstract", "3 Model Architecture", "注意力机制", "In practice, we compute the attention function").forEach {
             check(OcrPage.isReadingParagraph(it))
         }
-        val body = "In practice, we compute the attention function on a set of queries."
+        val paragraphText = "In practice, we compute the attention function on a set of queries."
         val rows = listOf("Introduction" to 20f, "Linear" to 200f, "SoftMax" to 240f, "MatMul" to 290f,
-            body to 20f, body to 20f, body to 20f).mapIndexed { i, (text, left) ->
+            paragraphText to 20f, paragraphText to 20f, paragraphText to 20f).mapIndexed { i, (text, left) ->
             val y = if (i in 1..3) 40f else i * 32f
             OcrLine("l$i", text, android.graphics.RectF(left, y, if (i >= 4) 390f else left + 55, y + 16),
                 0, emptyList(), "b$i")
         }
         val paragraphs = OcrPage(rows, 400, 400).readingParagraphs
-        check(paragraphs.map { it.source } == listOf("Introduction", body, body, body)) { "Diagram labels entered paragraph translation" }
+        check(paragraphs.map { it.source } == listOf("Introduction", paragraphText, paragraphText, paragraphText)) { "Diagram labels entered paragraph translation" }
+    }
+
+    private fun verifyBrowserTranslationBar() {
+        // Use the proportions of Edge's two controls on the Fold5 capture.
+        val source = OcrLine("source", "英语", android.graphics.RectF(316f, 135f, 353f, 153f), 0, emptyList())
+        val target = OcrLine("target", "中文(简体中文)v", android.graphics.RectF(410f, 135f, 550f, 154f), 3, emptyList())
+        val proseStart = target.start + target.text.length + 1
+        val prose = OcrLine("prose", "English readers may choose to keep the original.",
+            android.graphics.RectF(30f, 187f, 790f, 211f), proseStart,
+            listOf(OcrWord("English", android.graphics.RectF(30f, 187f, 114f, 211f), proseStart, proseStart + 7)))
+        fun clean(lines: List<OcrLine>, screen: Boolean = true) =
+            OcrPage.suppressOverlayNoise(lines, 1000, 1074, emptyList(), screen)
+
+        val page = OcrPage(OcrPage.indexParagraphs(clean(listOf(source, target, prose))), 1000, 1074)
+        check(page.readingParagraphs.map { it.source } == listOf(prose.text)) {
+            "Edge translation controls entered page translation"
+        }
+        val firstWord = page.words.single()
+        check(page.lines.single().start == 0 && page.text.substring(firstWord.start, firstWord.end) == "English") {
+            "Removing browser chrome broke text anchors"
+        }
+        val merged = target.copy(text = "英语 → 中文（简体中文）⌄",
+            box = android.graphics.RectF(316f, 135f, 550f, 154f))
+        check(clean(listOf(merged, prose)) == listOf(prose))
+        check(clean(listOf(source, prose)) == listOf(source, prose)) { "A standalone language heading was removed" }
+        check(clean(listOf(target, prose)) == listOf(target, prose)) { "An unpaired label was removed" }
+        val sameRowProse = prose.copy(box = android.graphics.RectF(562f, 136f, 990f, 154f))
+        check(clean(listOf(source, target, sameRowProse)) == listOf(sameRowProse)) { "Prose beside the controls was removed" }
+        val inlineProse = merged.copy(text = "${merged.text} English readers may keep the original.")
+        check(clean(listOf(inlineProse)) == listOf(inlineProse)) { "Prose merged into an OCR line was removed" }
+        val documentLabel = target.copy(text = "中文（简体中文）")
+        check(clean(listOf(source, documentLabel)) == listOf(source, documentLabel)) { "Parallel document headings were removed" }
+        val lowerLabel = target.copy(box = android.graphics.RectF(target.box).apply { offset(0f, 30f) })
+        check(clean(listOf(source, lowerLabel)) == listOf(source, lowerLabel)) { "Different rows were treated as a toolbar" }
+        val middleOfPage = listOf(source, target).map { line ->
+            line.copy(box = android.graphics.RectF(line.box).apply { offset(0f, 300f) })
+        }
+        check(clean(middleOfPage) == middleOfPage) { "Text below the toolbar band was removed" }
+        check(clean(listOf(source, target), screen = false) == listOf(source, target)) { "Image OCR lost document text" }
+    }
+
+    private fun verifyBrowserAddressToolbar() {
+        // Match the Fold5 Edge screenshot's centered address and right-hand chat
+        // control. Approximate the cropped tab row using the adjacent-bar fixture.
+        fun line(id: String, text: String, x: Float, y: Float, right: Float, height: Float = 20f) =
+            OcrLine(id, text, android.graphics.RectF(x, y, right, y + height), 0, emptyList())
+        val tabs = listOf(
+            line("tab1", "Alice", 80f, 65f, 125f),
+            line("tab2", "Alice", 260f, 66f, 305f),
+            line("tab3", "D渡船", 435f, 64f, 495f),
+        )
+        val address = line("address", "127.0.0.1:28823/zh.htı", 351f, 115f, 559f, 22f)
+        val chat = line("chat", "聊天", 918f, 116f, 958f)
+        val heading = line("heading", "渡船时刻", 36f, 190f, 182f, 32f)
+        val prose = line("prose", "河面上的渡船载着十二辆自行车，远处开始下雨。", 36f, 246f, 750f, 31f)
+        val original = tabs + listOf(address, chat, heading, prose)
+        fun clean(lines: List<OcrLine>, screen: Boolean = true) =
+            OcrPage.suppressOverlayNoise(lines, 1000, 1074, emptyList(), screen)
+
+        val withAnchor = heading.copy(start = 96, words = listOf(OcrWord("渡船", heading.box, 96, 98)))
+        val page = OcrPage(OcrPage.indexParagraphs(clean(tabs + listOf(address, chat, withAnchor, prose))), 1000, 1074)
+        check(page.lines.map { it.id } == listOf("heading", "prose"))
+        val firstWord = page.words.single()
+        check(firstWord.start == 0 && page.text.substring(firstWord.start, firstWord.end) == "渡船")
+
+        // A clipped address and repeated, spaced tabs corroborate the layout
+        // when the Edge action cannot be recognized.
+        val clipped = address.copy(text = "127.0.0.1:28823/zh.ht…")
+        check(clean(tabs + listOf(clipped, heading)) == listOf(heading))
+        check(clean(original, screen = false) == original)
+        check(clean(listOf(address, chat, heading)) == listOf(address, chat, heading))
+
+        val pdfHeadings = listOf(tabs.first(), tabs.last())
+        val printed = pdfHeadings + listOf(address, heading, prose)
+        check(clean(printed) == printed) { "An ordinary PDF line containing a printed URL was removed" }
+        val publicUrl = address.copy(text = "https://example.com/references")
+        val publicDocument = tabs + listOf(publicUrl, heading, prose)
+        check(clean(publicDocument) == publicDocument) { "A printed link and column titles were mistaken for Edge" }
+        check(clean(tabs + listOf(publicUrl, chat, heading)) == listOf(heading))
+        val bareUrl = address.copy(text = "m.example.co.uk/articles/ferry")
+        check(clean(tabs + listOf(bareUrl, chat, heading)) == listOf(heading))
+        val barePrinted = tabs + listOf(bareUrl, heading, prose)
+        check(clean(barePrinted) == barePrinted) { "A full printed URL without a scheme was removed" }
+        val publicClipped = bareUrl.copy(text = "m.example.co.uk/articles/fe…")
+        check(clean(tabs + listOf(publicClipped, heading)) == listOf(heading))
+        check(clean(pdfHeadings + listOf(publicClipped, heading)) == pdfHeadings + listOf(publicClipped, heading))
+
+        val sameRowProse = line("sidebar", "Readers may consult the original document for more detail.",
+            615f, 116f, 880f, 21f)
+        check(clean(original + sameRowProse) == listOf(heading, prose, sameRowProse))
+        val titleBelow = tabs.last().copy(box = android.graphics.RectF(35f, 170f, 115f, 191f))
+        check(clean(tabs.take(2) + listOf(address, chat, titleBelow, prose)) == listOf(titleBelow, prose))
+
+        // Expanded Fold5 address row with no readable tab title above it.
+        val foldAddress = line("foldAddress", "127.0.0.1:28823/en.htı", 623f, 247f, 1016f, 37f)
+        val foldChat = line("foldChat", "聊天", 1568f, 236f, 1739f, 48f)
+        val refresh = line("refresh", "C", 1158f, 239f, 1245f, 45f)
+        val tabCount = line("tabCount", "12", 1338f, 250f, 1370f, 28f)
+        // ML Kit read the live toolbar's three-line menu as 三.
+        val menu = line("menu", "三", 1453f, 244f, 1499f, 37f)
+        val foldHeading = line("foldTitle", "The Morning Ferry", 62f, 441f, 679f, 73f)
+        fun cleanFold(lines: List<OcrLine>, screen: Boolean = true) =
+            OcrPage.suppressOverlayNoise(lines, 1812, 2176, emptyList(), screen)
+
+        val foldToolbar = listOf(menu, foldAddress, foldChat, foldHeading)
+        check(cleanFold(foldToolbar) == listOf(foldHeading)) { "The single Edge address row entered the article" }
+        val singleRowPublic = listOf(foldAddress.copy(text = bareUrl.text), tabCount,
+            foldChat.copy(text = "• Copilot"), foldHeading)
+        check(cleanFold(singleRowPublic) == listOf(foldHeading))
+        check(cleanFold(foldToolbar, screen = false) == foldToolbar)
+
+        val reference = foldAddress.copy(text = publicUrl.text)
+        val printedWithAction = listOf(reference, foldChat, foldHeading)
+        check(cleanFold(printedWithAction) == printedWithAction)
+        val printedWithCount = listOf(reference, tabCount, foldHeading)
+        check(cleanFold(printedWithCount) == printedWithCount)
+        val otherRow = listOf(reference, refresh.copy(box = android.graphics.RectF(1158f, 305f, 1245f, 350f)),
+            foldChat, foldHeading)
+        check(cleanFold(otherRow) == otherRow) { "A nearby PDF label was treated as an address control" }
+        val leftOfLink = listOf(reference, refresh.copy(box = android.graphics.RectF(500f, 239f, 587f, 284f)), foldChat, foldHeading)
+        check(cleanFold(leftOfLink) == leftOfLink)
+
+        val shortControls = listOf(line("tabFragment", "A", 82f, 169f, 110f, 26f),
+            line("closeTab", "×", 431f, 169f, 457f, 25f), line("newTab", "+", 820f, 170f, 851f, 26f))
+        check(cleanFold(shortControls + printedWithAction) == listOf(foldHeading))
+        val twoControls = shortControls.takeLast(2) + printedWithAction
+        check(cleanFold(twoControls) == twoControls)
+        val printedColumns = shortControls.zip(listOf("卷", "篇", "表")) { item, label -> item.copy(text = label) } + printedWithAction
+        check(cleanFold(printedColumns) == printedColumns) { "A printed URL with column headings was removed" }
+    }
+
+    private fun verifySingleColumnReadingOrder() {
+        fun row(id: String, text: String, x: Float, y: Float, width: Float, height: Float) =
+            OcrLine(id, text, android.graphics.RectF(x, y, x + width, y + height), 0, emptyList())
+        fun withWord(line: OcrLine, word: String, left: Float, right: Float): OcrLine {
+            val start = line.text.indexOf(word)
+            val box = android.graphics.RectF(left, line.box.top, right, line.box.bottom)
+            return line.copy(words = listOf(OcrWord(word, box, start, start + word.length)))
+        }
+        fun page(rows: List<OcrLine>, screen: Boolean = true): OcrPage {
+            var offset = 0
+            val raw = rows.map { line ->
+                val words = line.words.map { it.copy(start = it.start + offset, end = it.end + offset) }
+                line.copy(start = offset, words = words).also { offset += line.text.length + 1 }
+            }
+            return OcrPage.fromLines(raw, 1812, 2176, emptyList(), screen)
+        }
+
+        // Public Fold5 Edge article: measured line boxes in page coordinates,
+        // with the short wrap rows occurring before their heads in the ML Kit result.
+        val title = withWord(row("title", "The Morning Ferry", 62f, 441f, 617f, 73f), "Ferry", 498f, 679f)
+        val first = withWord(row("first", "At seven in the morning, the first ferry leaves the north bank carrying",
+            64f, 610f, 1661f, 63f), "ferry", 850f, 981f)
+        val firstTail = row("firstTail", "twelve bicycles.", 61f, 705f, 395f, 64f)
+        val second = row("second", "The captain watches the river and tells the passengers it may rain", 62f, 862f, 1599f, 56f)
+        val secondTail = row("secondTail", "this afternoon.", 61f, 953f, 367f, 58f)
+        val third = row("third", "When fog covers the water, the boat waits beside the dock.", 67f, 1109f, 1433f, 59f)
+        val address = row("address", "127.0.0.1:28823/en.htı", 623f, 247f, 393f, 37f)
+        val chat = row("chat", "聊天", 1568f, 236f, 171f, 48f)
+        val tabs = listOf(row("tabA", "Alice", 82f, 178f, 101f, 33f), row("tabB", "渡船", 360f, 178f, 91f, 33f))
+        val scrambled = tabs + listOf(title, firstTail, address, secondTail, chat, first, second, third)
+        val result = page(scrambled)
+        val firstParagraph = "${first.text} ${firstTail.text}"
+        val secondParagraph = "${second.text} ${secondTail.text}"
+        check(result.lines.map { it.id } == listOf(title, first, firstTail, second, secondTail, third).map { it.id })
+        check(result.readingParagraphs.map { it.source } == listOf(title.text, firstParagraph, secondParagraph, third.text)) {
+            "Reordered screen OCR lost the heading or a wrapped paragraph: ${result.readingParagraphs}"
+        }
+
+        val selected = result.words.single { it.text == "ferry" }
+        check(selected.start > result.text.indexOf("Ferry"))
+        check(result.text.substring(selected.start, selected.end) == "ferry")
+        val hit = WordHit("ferry", "ferry", "渡船", emptySet(), firstParagraph,
+            sourceStart = selected.start, sourceEnd = selected.end)
+        check(result.paragraphFor(hit)?.source == firstParagraph)
+        val anchor = checkNotNull(result.anchor(hit))
+        val originalBox = first.words.single().box
+        check(anchor.left == originalBox.left && anchor.top == originalBox.top &&
+            anchor.right == originalBox.right && anchor.bottom == originalBox.bottom) {
+            "The repeated word moved to the heading after the OCR offsets were rebuilt"
+        }
+
+        check(page(scrambled, screen = false).lines.map { it.id } == scrambled.map { it.id })
+        val leftColumn = listOf(first, firstTail, second, secondTail, third).map {
+            it.copy(box = android.graphics.RectF(it.box.left, it.box.top, 785f, it.box.bottom), words = emptyList())
+        }
+        val rightColumn = listOf(row("rightA", "Timetable notes", 960f, 610f, 365f, 62f),
+            row("rightB", "Local fares", 960f, 705f, 350f, 64f))
+        val columns = leftColumn + rightColumn
+        check(page(columns).lines.map { it.id } == columns.map { it.id }) { "Two columns were interleaved" }
+        val staggered = leftColumn + row("aside", "Weekend trips", 960f, 787f, 361f, 47f)
+        check(page(staggered).lines.map { it.id } == staggered.map { it.id }) { "A staggered second column was interleaved" }
     }
 
     private fun verifyAnnotationGeometry() {
@@ -122,7 +327,7 @@ class NativePanelUiInstrumentation : Instrumentation() {
         plate.draw(android.graphics.Canvas(firstFrame));plate.draw(android.graphics.Canvas(secondFrame))
         check(firstFrame.getPixel(50,50)==secondFrame.getPixel(50,50) && android.graphics.Color.alpha(secondFrame.getPixel(50,50))==255) {"Glass material changed opacity after a redraw"}
         plate.release();background.recycle();firstFrame.recycle();secondFrame.recycle()
-        runOnMainSync {
+        verifyOnMain {
             val orb=NativeFloatingOrb(targetContext)
             val size=NativeReadingStyle.dp(targetContext,48f)
             orb.layout(0,0,size,size)
@@ -137,7 +342,7 @@ class NativePanelUiInstrumentation : Instrumentation() {
         }
     }
     private fun verifyWordAnnotations() {
-        runOnMainSync {
+        verifyOnMain {
             val display = Rect(0, 0, 1080, 2400)
             val available = Rect(0, 0, 1080, 2280)
             val candidates = listOf(display, available, Rect(0, 72, 1080, 2280))
@@ -280,6 +485,54 @@ class NativePanelUiInstrumentation : Instrumentation() {
             check(sameLanguageRejected && displayed.map{it.source}==lines.map{it.text} && calls==2) {"Same-language error lost original text or requested the service"}
         } finally {translator.close()}
     }
+    private fun verifyScreenReadingDirections() {
+        val chinese = "语言选项决定翻译结果，本段原文会保留在阅读面板中。"
+        val english = "The original passage remains visible while the translation is being prepared."
+        val sample = NativeOcrEngine.languageSample("Reading Mode\n$chinese\n$chinese")
+        check(!sample.contains("Reading Mode"))
+        check(NativeOcrEngine.detectedLanguage("und", sample) == "zh")
+        check(NativeOcrEngine.detectedLanguage("und", "Menu 中文") == "und")
+        check(NativeOcrEngine.detectedLanguage("zh", english) == "und")
+        check(NativeOcrEngine.detectedLanguage("en-US", english) == "en")
+
+        val prefs = targetContext.getSharedPreferences("lingfer_translation_direction_qa", android.content.Context.MODE_PRIVATE)
+        val prompts = mutableListOf<String>()
+        val translator = MultilingualTranslator(prefs, OfflineVocabulary(targetContext), { true }) { system, user ->
+            prompts.add(system)
+            val part = org.json.JSONObject(user).getJSONArray("segments").getJSONObject(0)
+            val translation = if (system.contains("目标为英语")) english else chinese
+            val item = org.json.JSONObject().put("segmentId", part.getString("id")).put("translation", translation)
+            org.json.JSONObject().put("items", org.json.JSONArray().put(item)).toString()
+        }
+        val options = ReadingOptions("auto", "en", "cet4", "basic", true, "translation")
+        val original = listOf(PageParagraph("p0", chinese))
+        try {
+            val chineseToEnglish = translator.translateParagraphs(original, "zh", options) {}
+            check(chineseToEnglish.single().translation == english && prompts.last().contains("原文为中文，目标为英语"))
+            val englishToChinese = translator.translateParagraphs(
+                listOf(PageParagraph("p1", english)), "en", options.copy(target = "zh"),
+            ) {}
+            check(englishToChinese.single().translation == chinese && prompts.last().contains("原文为英语，目标为中文"))
+
+            val explicit = translator.translateParagraphs(original, "en", options.copy(source = "zh")) {}
+            check(explicit == chineseToEnglish && prompts.size == 2) { "Explicit Chinese did not take precedence over auto detection" }
+            val uncertain = translator.translateParagraphs(original, "und", options) {}
+            check(uncertain == chineseToEnglish && prompts.size == 3 &&
+                prompts.last().contains("请根据每段内容识别原文语言，目标为英语"))
+
+            val sameLanguage = runCatching { translator.translateParagraphs(original, "zh", options.copy(target = "zh")) {} }
+            check(sameLanguage.exceptionOrNull()?.message?.contains("相同语言") == true && prompts.size == 3)
+
+            val newIds = listOf(original.single().copy(id = "new"))
+            val originalDirection = TranslationDirection("zh", "en")
+            check(reusePageTranslations(newIds, chineseToEnglish, originalDirection, originalDirection).single().translation == english)
+            check(reusePageTranslations(newIds, chineseToEnglish, originalDirection, TranslationDirection("zh", "fr")) == newIds)
+            check(reusePageTranslations(newIds, chineseToEnglish, originalDirection, TranslationDirection("en", "en")) == newIds)
+        } finally {
+            translator.close()
+        }
+    }
+
     private fun verifyScrolledPageRequests() {
         val prefs = targetContext.getSharedPreferences("lingfer_scrolled_page_qa", android.content.Context.MODE_PRIVATE)
         val options = ReadingOptions("en", "zh", "cet4", "basic", true, "translation")
@@ -325,7 +578,7 @@ class NativePanelUiInstrumentation : Instrumentation() {
 
         val requests = mutableListOf<String>()
         val prefs = targetContext.getSharedPreferences("lingfer_paragraph_qa", android.content.Context.MODE_PRIVATE)
-        val options = ReadingOptions("auto", "zh", "cet4", "intermediate", true)
+        val options = ReadingOptions("auto", "zh", "cet4", "intermediate", true, "learning")
         var allowed = true
         val translation = "他们照料着一座果园。那些树很老了。"
         val translator = MultilingualTranslator(prefs, OfflineVocabulary(targetContext), { allowed }) { _, user ->
@@ -357,7 +610,7 @@ class NativePanelUiInstrumentation : Instrumentation() {
             check(longResult.single().source == longParagraph.source && longResult.single().translation != null)
             check(requests.size == 2 && requests.joinToString("") == longParagraph.source)
             check(requests.none { Character.isLowSurrogate(it.first()) || Character.isHighSurrogate(it.last()) })
-            runOnMainSync {
+            verifyOnMain {
                 var opened = false
                 val card = NativeReadingPanel(targetContext, hit, "cet4", "学习范围", listOf("cet4" to "四级"), listOf(hit), "[]",
                     onSave = {}, onKnown = {}, onExplain = {}, onClose = {}, onRefresh = {}, onStop = {}, onScope = {}, onWord = {},
@@ -413,7 +666,7 @@ class NativePanelUiInstrumentation : Instrumentation() {
             val raw = rows.mapIndexed { i, (text, bounds) ->
                 OcrLine("s$i", text, bounds, offset, emptyList(), if (oneBlock) "all" else "b$i").also { offset += text.length + 1 }
             }
-            val page = OcrPage(OcrPage.groupParagraphs(raw), 1080, 2400)
+            val page = OcrPage(OcrPage.indexParagraphs(raw), 1080, 2400)
             check(page.paragraphs.map { it.source } == listOf(rows.first().first, first, second, "Other column", "NEXT TITLE")) {
                 "Visual line wrapping changed the public article's paragraphs: ${page.paragraphs}"
             }
@@ -431,7 +684,7 @@ class NativePanelUiInstrumentation : Instrumentation() {
             calls++
             "已授权的语境讲解"
         }
-        val options = ReadingOptions("auto", "zh", "cet4", "intermediate", true)
+        val options = ReadingOptions("auto", "zh", "cet4", "intermediate", true, "learning")
         val line = OcrLine("s0", "We maintain a healthy habit.", android.graphics.RectF(0f, 0f, 300f, 50f), 0, emptyList())
         val page = OcrPage(listOf(line), 300, 500, "en")
         fun assertDenied(operation: () -> Unit) {
@@ -464,63 +717,133 @@ class NativePanelUiInstrumentation : Instrumentation() {
         }
     }
 
-    private fun verifyMenuNavigation() {
-        runOnMainSync {
-            var selected="";var stopped=false;var language=""
-            var refreshed = false
-            var openedPage = false; var changedMode = false; var chosen: PageParagraph? = null
-            val paragraph = PageParagraph("first", "An easy paragraph with no selected words.")
-            val menu=NativeReadingMenu(targetContext,ReadingOptions("auto","zh","cet6","intermediate",true),false,emptyList(),
-                onClose={},onPause={},onRefresh={refreshed=true},onStop={stopped=true},onScope={selected=it},onLanguage={key,value->language="$key=$value"},onWord={},onApp={},
-                onMode = { changedMode = true }, onPage = { openedPage = true }, paragraphs = listOf(paragraph), onParagraph = { chosen = it })
-            fun buttons()=all(menu).filterIsInstance<Button>().filter{it.visibility==View.VISIBLE}
-            fun tap(prefix:String)=buttons().first{it.text.toString().startsWith(prefix)}.performClick()
-            check(buttons().none{it.text.toString().startsWith("原文") || it.text.toString().startsWith("学习范围")}) {"Root menu still exposes detailed settings"}
-            check(buttons().indexOfFirst { it.text == "选段翻译" } < buttons().indexOfFirst { it.text == "整页对照" })
-            tap("整页对照"); tap("选段翻译"); tap(paragraph.source)
-            check(openedPage && chosen == paragraph && !changedMode) { "Temporary reading changed mode or required a vocabulary hit" }
-            tap("返回")
-            tap("本页词卡")
-            tap("收起并重新识别")
-            check(refreshed) {"An empty word list must offer a way to scan the page again"}
-            tap("返回")
-            tap("阅读设置")
-            check(buttons().any{it.text.toString().startsWith("学习范围")})
-            tap("翻译语言")
-            check(buttons().any{it.text.toString().startsWith("原文")})
-            tap("译文");tap("中文")
-            check(language=="targetLanguage=zh") {"Language menu did not forward the selected target"}
-            tap("返回")
-            tap("返回");tap("学习范围");tap("六级")
-            check(selected=="cet6") {"Categorizing the menu broke the existing scope callback"}
-            tap("返回");tap("返回");tap("更多")
-            check(buttons().any{it.text.toString().startsWith("重新识别")})
-            tap("停止阅读");check(stopped)
+    private fun verifyResumeSnapshot() {
+        val prefs = targetContext.getSharedPreferences("lingfer_projection_interruption_qa", android.content.Context.MODE_PRIVATE)
+        val original = "The stored page can be opened after an interruption."
+        val translations = "[{\"id\":\"p0\",\"source\":\"$original\",\"translation\":\"已保留的译文\"}]"
+        try {
+            prefs.edit().clear().apply()
+            ScreenReaderState.setResumePending(prefs, true)
+            check(!ScreenReaderState.hasResumeSnapshot(prefs))
+            prefs.edit().putString("lastText", original).putString("lastTranslationSegments", translations).apply()
+            ScreenReaderState.setResumePending(prefs, true)
+            check(ScreenReaderState.hasResumeSnapshot(prefs))
+            ScreenReaderState.setResumePending(prefs, false)
+            check(!ScreenReaderState.hasResumeSnapshot(prefs))
+            check(prefs.getString("lastText", null) == original)
+            check(prefs.getString("lastTranslationSegments", null) == translations)
+        } finally {
+            prefs.edit().clear().apply()
+        }
+    }
 
-            val settings = targetContext.getSharedPreferences("lingfer_menu_navigation_qa", android.content.Context.MODE_PRIVATE)
-            settings.edit().putString("level", "cet6").putString("generalDifficulty", "intermediate").apply()
-            val french = ReadingOptions.load(settings).copy(source = "auto", target = "zh")
-            val scope = french.learningScope("fr")
-            check(french.learningScope().value == "cet6" && french.learningScope("zh").value == "cet6")
-            val frenchMenu = NativeReadingMenu(
-                targetContext, french, false, emptyList(),
-                onClose = {}, onPause = {}, onRefresh = {}, onStop = {},
-                onScope = { scope.save(settings, it) }, onLanguage = { _, _ -> }, onWord = {}, onApp = {},
-                detectedLanguage = "fr",
-            )
-            fun frenchButtons() = all(frenchMenu).filterIsInstance<Button>().filter { it.visibility == View.VISIBLE }
-            check(all(frenchMenu).filterIsInstance<TextView>().any { it.text.contains("学习辅助 · 进阶") })
-            frenchButtons().first { it.text.toString() == "阅读设置" }.performClick()
-            frenchButtons().first { it.text.toString() == "参考难度 · 进阶" }.performClick()
-            check(frenchButtons().any { it.text.toString() == "进阶" && it.isSelected })
-            check(frenchButtons().none { it.text.toString() == "六级" })
-            frenchButtons().first { it.text.toString() == "高阶" }.performClick()
-            val saved = ReadingOptions.load(settings)
-            check(saved.copy(source = "fr").learningScope().label == "高阶" && saved.level == "cet6") {
-                "Changing French reading difficulty must preserve the English exam range"
+    private fun verifyMenuNavigation() {
+        verifyOnMain {
+            val prefs = targetContext.getSharedPreferences("lingfer_menu_navigation_qa", android.content.Context.MODE_PRIVATE)
+            prefs.edit().clear().apply()
+            try {
+                val defaults = ReadingOptions.load(prefs)
+                check(defaults.source == "auto" && defaults.target == "zh" && defaults.mode == "translation")
+                prefs.edit().putString("level", "cet6").putBoolean("automatic", false)
+                    .putString("readingMode", "learning").apply()
+
+                var paused = false
+                var stopped = false
+                var refreshed = false
+                var openedPage = false
+                var chosen: PageParagraph? = null
+                val changes = mutableListOf<ReadingOptions>()
+                val paragraph = PageParagraph("first", "An easy paragraph with no selected words.")
+                fun makeMenu(openTargetLanguage: Boolean = false) = NativeReadingMenu(
+                    targetContext, ReadingOptions.load(prefs), false, emptyList(),
+                    onClose = {}, onPause = { paused = true }, onRefresh = { refreshed = true }, onStop = { stopped = true },
+                    onPreferences = { options -> options.saveMenuChanges(prefs); changes += options },
+                    onWord = {}, onPage = { openedPage = true },
+                    paragraphs = listOf(paragraph), onParagraph = { chosen = it },
+                    detectedLanguage = "fr", openTargetLanguage = openTargetLanguage,
+                )
+                val menu = makeMenu()
+                fun buttons(view: View = menu) = all(view).filterIsInstance<Button>().filter { it.visibility == View.VISIBLE }
+                fun labels(view: View = menu) = buttons(view).map { it.text.toString() }
+                fun tap(label: String, view: View = menu) {
+                    val button = buttons(view).single { it.text.toString() == label }
+                    check(button.performClick())
+                }
+
+                check(labels().drop(1).take(2) == listOf("翻译语言 · 自动识别 → 中文", "阅读方式 · 学习辅助"))
+                check(labels().none { it in setOf("更多", "阅读设置", "对照阅读") || it.startsWith("回到") })
+                check(labels().count { it == "重新识别当前页" } == 1)
+                tap("查看本页对照")
+                tap("选段翻译")
+                tap(paragraph.source)
+                check(openedPage && chosen == paragraph && changes.isEmpty())
+                tap("返回")
+                tap("本页词卡")
+                check(labels().none { it.contains("重新识别") })
+                tap("返回")
+                tap("重新识别当前页")
+                tap("暂停识别")
+                check(refreshed && paused)
+
+                tap("阅读方式 · 学习辅助")
+                check(buttons().single { it.text == "学习辅助" }.isSelected)
+                tap("对照阅读")
+                check("阅读方式 · 对照阅读" in labels() && ReadingOptions.load(prefs).mode == "translation")
+                check("选段翻译" !in labels() && "本页词卡" !in labels())
+                tap("阅读方式 · 对照阅读")
+                tap("学习辅助")
+
+                tap("翻译语言 · 自动识别 → 中文")
+                tap("译文 · 中文")
+                check(buttons().single { it.text == "中文" }.isSelected)
+                check("自动识别" !in labels())
+                tap("法语")
+                check("翻译语言 · 自动识别 → 法语" in labels() && ReadingOptions.load(prefs).target == "fr")
+                tap("翻译语言 · 自动识别 → 法语")
+                tap("原文 · 自动识别")
+                val beforeCollision = changes.size
+                tap("法语")
+                check(changes.size == beforeCollision + 1)
+                check("翻译语言 · 法语 → 中文" in labels())
+                val collision = ReadingOptions.load(prefs)
+                check(collision.source == "fr" && collision.target == "zh" && !collision.automatic)
+                tap("翻译语言 · 法语 → 中文")
+                tap("原文 · 法语")
+                tap("自动识别")
+                tap("阅读方式 · 学习辅助")
+                tap("参考难度 · 进阶")
+                check(buttons().single { it.text == "进阶" }.isSelected)
+                check("六级" !in labels())
+                tap("高阶")
+                val saved = ReadingOptions.load(prefs)
+                check(saved.learningScope("fr").value == "advanced" && saved.learningScope("en").value == "cet6") {
+                    "Changing French reading difficulty must preserve the English exam range"
+                }
+                val reopened = makeMenu()
+                check("翻译语言 · 自动识别 → 中文" in labels(reopened))
+                tap("阅读方式 · 学习辅助", reopened)
+                check("参考难度 · 高阶" in labels(reopened))
+                tap("停止阅读")
+                check(stopped)
+
+                var targetPicker: NativeReadingMenu? = null
+                val panel = NativePageTranslationPanel(
+                    targetContext, onClose = {}, onRetry = {}, onStop = {},
+                    onChooseTargetLanguage = { targetPicker = makeMenu(openTargetLanguage = true) },
+                )
+                panel.show(listOf(paragraph), false, "原文和译文设为了相同语言。")
+                tap("切换译文语言", panel)
+                val picker = checkNotNull(targetPicker)
+                check(all(picker).filterIsInstance<TextView>().any { it.text == "译文语言" })
+                check("自动识别" !in labels(picker) && "翻译语言 · 自动识别 → 中文" !in labels(picker))
+                tap("英语", picker)
+                check("翻译语言 · 自动识别 → 英语" in labels(picker) && ReadingOptions.load(prefs).target == "en")
+            } finally {
+                prefs.edit().clear().apply()
             }
         }
     }
+
     private fun verifyTranslationReuse() {
         val prefs=targetContext.getSharedPreferences("lingfer_cache_regression",android.content.Context.MODE_PRIVATE)
         val vocabulary=OfflineVocabulary(targetContext)
@@ -546,7 +869,7 @@ class NativePanelUiInstrumentation : Instrumentation() {
             return OcrPage(lines,1000,1600,"zh")
         }
         try {
-            val options=ReadingOptions("auto","zh","cet4","intermediate",true)
+            val options=ReadingOptions("auto","zh","cet4","intermediate",true,"learning")
             val original=translator.analyze(page(false),options,emptySet())
             check(original.single().word=="maintain" && original.single().targetLanguage=="en") {"Chinese reading did not retain its English exam scope"}
             val menu=page(true)
@@ -566,7 +889,7 @@ class NativePanelUiInstrumentation : Instrumentation() {
         lateinit var panel:NativeReadingPanel
         var requests=0;var saves=0;var chosen="";var closed=false;var stopped=false
         fun remove(){if(panel.isAttachedToWindow) windows.removeViewImmediate(panel)}
-        runOnMainSync {
+        verifyOnMain {
             panel=NativeReadingPanel(context,fixture,"cet4","学习范围",choices,listOf(fixture),"[]",
                 onSave={saves++},onKnown={},onExplain={requests++;panel.showLoading()},
                 onClose={closed=true;remove()},onRefresh={},onStop={stopped=true;remove()},
@@ -581,13 +904,13 @@ class NativePanelUiInstrumentation : Instrumentation() {
             check(views.filterIsInstance<TextView>().any{it.text.toString()==fixture.context}) {"Original sentence cleared while loading"}
             check(views.filterIsInstance<TextView>().any{it.text.toString()==fixture.translation}) {"Offline meaning cleared while loading"}
             check(views.filterIsInstance<Button>().first{it.text.toString()=="正在讲解"}.isEnabled.not()) {"Loading retry was not disabled"}
-            runOnMainSync { panel.showOffline(null) }
+            verifyOnMain { panel.showOffline(null) }
             check(views.filterIsInstance<TextView>().any { it.text.toString() == NativeAiConsent.prompt })
             check(views.filterIsInstance<TextView>().any { it.text.toString() == fixture.translation })
             check(views.filterIsInstance<TextView>().any { it.text.toString() == fixture.context })
             check(views.filterIsInstance<Button>().none { it.text.contains("讲解") && it.visibility == View.VISIBLE })
-            runOnMainSync {panel.showAnswer("详解暂未响应，原词译义和收藏仍可使用。")}
-            runOnMainSync {
+            verifyOnMain {panel.showAnswer("详解暂未响应，原词译义和收藏仍可使用。")}
+            verifyOnMain {
                 val message=all(panel).filterIsInstance<TextView>().first{it.text.toString()=="详解暂未响应，原词译义和收藏仍可使用。"}
                 message.requestRectangleOnScreen(Rect(0,0,message.width,minOf(message.height,all(panel).filterIsInstance<ScrollView>().first().height)),true)
             }
@@ -597,22 +920,22 @@ class NativePanelUiInstrumentation : Instrumentation() {
             check(views.filterIsInstance<TextView>().any{it.text.toString()==fixture.translation}) {"Offline meaning cleared on error"}
             val retry=views.filterIsInstance<Button>().first{it.text.toString()=="重新请求讲解"}
             check(retry.isEnabled)
-            runOnMainSync {retry.performClick()}
+            verifyOnMain {retry.performClick()}
             check(requests==1) {"Retry did not call the supplied callback"}
-            runOnMainSync {panel.showAnswer("本句 maintain 表示坚持认为或主张，后接 that 从句。");all(panel).filterIsInstance<ImageButton>().first().performClick()}
+            verifyOnMain {panel.showAnswer("本句 maintain 表示坚持认为或主张，后接 that 从句。");all(panel).filterIsInstance<ImageButton>().first().performClick()}
             check(saves==1)
             check(all(panel).filterIsInstance<ImageButton>().first().contentDescription.toString().startsWith("已收藏"))
             capture("case-$index-retry-saved")
             val scope=all(panel).filterIsInstance<Button>().first{it.text.toString().contains("四级")}
-            runOnMainSync {scope.performClick()}
+            verifyOnMain {scope.performClick()}
             val scopeViews=all(panel).filterIsInstance<Button>()
             check(choices.all{(_,name)->scopeViews.any{it.text.toString().startsWith(name)}}) {"Scope list missing an exam range"}
-            runOnMainSync {scopeViews.first{it.text.toString()=="六级"}.performClick()}
+            verifyOnMain {scopeViews.first{it.text.toString()=="六级"}.performClick()}
             check(chosen=="cet6")
-            runOnMainSync {all(panel).filterIsInstance<Button>().first{it.text.toString()==if(index==1) "停止阅读" else "关闭"}.performClick()}
+            verifyOnMain {all(panel).filterIsInstance<Button>().first{it.text.toString()==if(index==1) "停止阅读" else "关闭"}.performClick()}
             check(if(index==1) stopped else closed)
             check(panel.parent==null)
-        } finally {runOnMainSync {remove()}}
+        } finally {verifyOnMain {remove()}}
     }
     private fun all(view:View):List<View> = listOf(view)+if(view is ViewGroup) (0 until view.childCount).flatMap{all(view.getChildAt(it))} else emptyList()
     private fun capture(name:String) {

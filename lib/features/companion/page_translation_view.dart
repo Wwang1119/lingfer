@@ -9,11 +9,13 @@ class PageTranslationView extends StatelessWidget {
     required this.loading,
     required this.error,
     required this.onRetry,
+    this.saved = false,
   });
   final List<TranslatedParagraph> parts;
   final bool loading;
   final String? error;
-  final VoidCallback onRetry;
+  final VoidCallback? onRetry;
+  final bool saved;
 
   @override
   Widget build(BuildContext context) => ListView(
@@ -23,7 +25,7 @@ class PageTranslationView extends StatelessWidget {
       Text('整页对照', style: Theme.of(context).textTheme.titleLarge),
       const SizedBox(height: 8),
       Text(
-        '已翻译 ${parts.where((p) => p.translation != null).length} / ${parts.length} 段 · 需要联网',
+        '已翻译 ${parts.where((p) => p.translation != null).length} / ${parts.length} 段${saved ? '' : ' · 需要联网'}',
         style: const TextStyle(color: LingferColors.muted),
       ),
       if (loading)
@@ -34,14 +36,15 @@ class PageTranslationView extends StatelessWidget {
       if (error != null) ...[
         const SizedBox(height: 12),
         Text(error!, style: const TextStyle(color: LingferColors.warning)),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: loading ? null : onRetry,
-            icon: const Icon(Icons.refresh),
-            label: const Text('重试未完成段落'),
+        if (onRetry != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: loading ? null : onRetry,
+              icon: const Icon(Icons.refresh),
+              label: const Text('重试未完成段落'),
+            ),
           ),
-        ),
       ],
       for (final p in parts)
         Padding(

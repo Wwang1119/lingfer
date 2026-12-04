@@ -23,6 +23,8 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+private const val SOURCE_WASH_WINDOW_ALPHA = .5f
+
 /** Invisible first-line hits, and the open note. The resting page has nothing drawn on it. */
 internal class ParagraphAnnotations(
     private val context: Context,
@@ -46,10 +48,16 @@ internal class ParagraphAnnotations(
     private var knownSources: Set<String> = emptySet()
     private var loading = false
     private var error: String? = null
-    private var pinned: Anchor? = null
+    private var pinned: PageParagraph? = null
+    private var pinnedPage: OcrPage? = null
+    private var pinnedId: String? = null
+    private var canRelocate = false
     private var pinnedBox: RectF? = null
     private var displayed: Note? = null
-    private var card: View? = null
+    private var card: LinearLayout? = null
+    private var manualOrb: Rect? = null
+    private var detachedScrollY = 0
+    val hasSelection: Boolean get() = pinned != null
     var persistentRegion: RectF? = null
         private set
     var regions: List<RectF> = emptyList()
@@ -66,20 +74,20 @@ internal class ParagraphAnnotations(
         val previousSources = knownSources
         knownSources = incoming.values.map { it.source }.filter { it.isNotBlank() }.toSet()
         val viewportChanged = viewport != screenArea
+        if (viewportChanged) pinnedBox = null
         val rebuild = this.page != page || viewportChanged || this.parts.keys != incoming.keys
         this.parts = incoming
         this.loading = loading
         this.error = error
         this.avoid = avoid.map(::RectF)
         this.page = page
-        viewport = Rect(screenArea)
-        safe = RectF(screenArea).apply {
-            inset(dp(4).toFloat(), 0f)
-            top += dp(25)
-            bottom -= dp(27)
-        }
+        setViewport(screenArea)
         val anchor = pinned
         val located = anchor?.let { current -> locate(page, incoming, current) }
+        if (located != null) {
+            pinnedPage = page
+            pinnedId = located.part.id
+        }
         val samePage = sharesPage(previousSources, knownSources)
         val motion = if (anchor == null) "none" else cardMotion(
             sourceVisible = located != null,
@@ -91,25 +99,18 @@ internal class ParagraphAnnotations(
         val note = when (motion) {
             "update", "live" -> noteFor(located!!.part)
             "follow" -> (if (!displayed?.translation.isNullOrBlank()) displayed else noteFor(located!!.part))?.copy(cue = null)
-            "keep-covered" -> displayed?.copy(cue = STILL)
-            "departed" -> Note(null, DEPARTED, null)
+            "keep-covered" -> waitingNote(STILL)
+            "departed" -> waitingNote(DEPARTED)
             else -> null
         }
         val boxMoved = located != null && pinnedBox?.let { moved(it, located.box) } == true
-        // A small move follows the paragraph. If the paragraph is still the one on
-        // screen but its box cannot be seen, the card may stay and must say so.
-        // A page turn drops the translation instead of pairing it with new text.
-        val redraw = when (motion) {
-            "none" -> false
-            "keep-covered" -> displayed?.cue != STILL
-            "departed" -> displayed?.message != DEPARTED
-            else -> note != displayed || viewportChanged || boxMoved
-        }
+        val redraw = note != null && (card == null || note != displayed || viewportChanged || boxMoved ||
+            (located != null && wash == null))
         if (!rebuild && !redraw) return
-        val subject = if (motion == "departed" || motion == "keep-covered") anchor else located ?: anchor
         val mode = when {
             motion == "departed" -> "margin"
             motion == "keep-covered" -> "hold"
+            viewportChanged || pinnedBox == null -> "fresh"
             boxMoved -> "follow"
             persistentRegion != null -> "hold"
             else -> "fresh"
@@ -119,14 +120,32 @@ internal class ParagraphAnnotations(
                 removeMarks()
                 if (safe.width() >= dp(42) && safe.height() > dp(20)) addMarks(page)
             }
-            if (redraw && subject != null && note != null) showCard(subject, note, mode)
+            if (redraw && anchor != null && note != null) {
+                showCard(anchor, located, note, mode)
+            }
         }
     }
 
-    private fun locate(page: OcrPage, incoming: Map<String, PageParagraph>, current: Anchor): Anchor? {
-        val part = incoming[current.part.id]?.takeIf { it.source == current.part.source }
-            ?: incoming.values.firstOrNull { sourceRelated(it.source, current.part.source) }
-            ?: return null
+    private fun setViewport(screenArea: Rect) {
+        viewport = Rect(screenArea)
+        safe = RectF(screenArea).apply {
+            inset(dp(4).toFloat(), 0f)
+            top += dp(25)
+            bottom -= dp(27)
+        }
+    }
+
+    private fun locate(page: OcrPage, incoming: Map<String, PageParagraph>, current: PageParagraph): Anchor? {
+        // OCR paragraph IDs apply to a single observation. A new frame must
+        // contain one complete source match before its geometry can be reused.
+        val part = if (page === pinnedPage) {
+            pinnedId?.let(incoming::get)?.takeIf { sameParagraphSource(it.source, current.source) }
+        } else if (canRelocate) {
+            incoming.values.filter { sameParagraphSource(it.source, current.source) }.singleOrNull()
+        } else null
+        if (part == null) return null
+        val recognized = page.paragraphs.firstOrNull { it.id == part.id } ?: return null
+        if (!sameParagraphSource(recognized.source, current.source)) return null
         val lines = lineBoxes(page, part.id)
         if (lines.isEmpty()) return null
         val box = RectF(lines.first()).apply { lines.drop(1).forEach { union(it) } }
@@ -228,8 +247,8 @@ internal class ParagraphAnnotations(
         private var lines = emptyList<RectF>()
         private var originX = 0f
         private var originY = 0f
-        private val dim = Paint().apply { color = Color.argb(14, 34, 40, 40) }
-        private val paper = Paint().apply { color = Color.argb(24, 250, 249, 244) }
+        private val dim = Paint().apply { color = Color.argb((14 / SOURCE_WASH_WINDOW_ALPHA).roundToInt(), 34, 40, 40) }
+        private val paper = Paint().apply { color = Color.argb((24 / SOURCE_WASH_WINDOW_ALPHA).roundToInt(), 250, 249, 244) }
         init {
             setWillNotDraw(false)
             background = null
@@ -294,17 +313,47 @@ internal class ParagraphAnnotations(
         else -> Note(null, "此段暂未译出。", "重试翻译")
     }
 
+    private fun waitingNote(cue: String): Note? = displayed?.let {
+        Note(it.translation, if (it.translation == null) "已保留选中的原文" else null, null, cue)
+    }
+
     private fun select(anchor: Anchor) {
         val live = marks.values.firstOrNull {
             it.anchor.part.id == anchor.part.id && it.anchor.part.source == anchor.part.source
         }?.anchor ?: return
         val part = parts[live.part.id]?.takeIf { it.source == live.part.source } ?: return
-        if (pinned?.part?.id == live.part.id && pinned?.part?.source == live.part.source && card != null && displayed?.message != DEPARTED) return
-        mutate { showCard(Anchor(part, live.box, live.lines), noteFor(part), "fresh") }
+        val frame = page ?: return
+        if (pinnedPage === frame && pinnedId == part.id && card != null && displayed?.cue == null) return
+        mutate {
+            manualOrb = null
+            if (!showCard(part, live, noteFor(part), "fresh", keepScroll = false)) return@mutate
+            pinned = part
+            pinnedPage = frame
+            pinnedId = part.id
+            canRelocate = parts.values.count { sameParagraphSource(it.source, part.source) } == 1
+        }
     }
 
-    private fun showCard(anchor: Anchor, note: Note, mode: String) {
-        if (safe.isEmpty) return
+    fun moveWithOrb(orb: Rect) {
+        val view = card ?: return
+        val region = persistentRegion ?: return
+        manualOrb = Rect(orb)
+        val target = floatingPanelBounds(Rect(safe.left.roundToInt(), safe.top.roundToInt(),
+            safe.right.roundToInt(), safe.bottom.roundToInt()), orb, region.width().roundToInt(),
+            region.height().roundToInt(), dp(8))
+        if (RectF(target) == region) return
+        val params = view.layoutParams as WindowManager.LayoutParams
+        params.x += target.left - region.left.roundToInt()
+        params.y += target.top - region.top.roundToInt()
+        params.height = target.height()
+        mutate {
+            windows.updateViewLayout(view, params)
+            persistentRegion = RectF(target)
+        }
+    }
+
+    private fun showCard(source: PageParagraph, anchor: Anchor?, note: Note, mode: String, keepScroll: Boolean = true): Boolean {
+        if (safe.isEmpty) return false
         val gap = dp(8).toFloat()
         val inner = RectF(safe)
         val wide = safe.width() >= dp(600)
@@ -313,7 +362,7 @@ internal class ParagraphAnnotations(
         val maxHeight = min(dp(420), (safe.height() * .46f).roundToInt())
             .coerceAtLeast(min(dp(148), safe.height().roundToInt().coerceAtLeast(1)))
             .coerceAtMost(safe.height().roundToInt().coerceAtLeast(1))
-        val slot = if (mode == "margin" || note.message == DEPARTED || note.cue == STILL) null else clearSheet(
+        val slot = if (anchor == null || manualOrb != null) null else clearSheet(
             ReadingBox(anchor.box.left, anchor.box.top, anchor.box.right, anchor.box.bottom),
             ReadingBox(inner.left, inner.top, inner.right, inner.bottom),
             maxWidth,
@@ -324,31 +373,42 @@ internal class ParagraphAnnotations(
         )
         val width = (slot?.width ?: maxWidth).roundToInt().coerceAtLeast(1)
         val heightLimit = (slot?.height ?: maxHeight.toFloat()).roundToInt().coerceIn(1, maxHeight)
-        val view = makeCard(anchor, note, width, heightLimit)
+        val view = makeCard(source, note, width, heightLimit)
         view.measure(
             View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(heightLimit, View.MeasureSpec.AT_MOST),
         )
         val height = view.measuredHeight.toFloat()
-        val box = if (slot != null && mode != "hold" && mode != "margin") {
+        val manualBox = manualOrb?.let { orb ->
+            val area = Rect().also { inner.round(it) }
+            RectF(floatingPanelBounds(area, orb, width, view.measuredHeight, dp(8)))
+        }
+        val box = manualBox ?: if (slot != null && mode != "hold" && mode != "margin") {
             RectF(slot.left, slot.top, slot.left + width, (slot.top + height).coerceAtMost(slot.bottom))
         } else when (mode) {
             "margin" -> ParagraphPlacement.fit(inner.left + gap, inner.bottom - height - gap, width.toFloat(), height, inner)
-            "follow" -> followedBox(anchor.box, width.toFloat(), height, inner) ?: freshBox(anchor, width.toFloat(), height, inner, gap)
+            "follow" -> followedBox(anchor!!.box, width.toFloat(), height, inner) ?: freshBox(anchor, width.toFloat(), height, inner, gap)
             "hold" -> persistentRegion?.let { ParagraphPlacement.fit(it.left, it.top, width.toFloat(), height, inner) }
-                ?: freshBox(anchor, width.toFloat(), height, inner, gap)
-            else -> freshBox(anchor, width.toFloat(), height, inner, gap)
+                ?: ParagraphPlacement.fit(inner.left + gap, inner.bottom - height - gap, width.toFloat(), height, inner)
+            else -> freshBox(anchor!!, width.toFloat(), height, inner, gap)
         }
-        if (note.message == DEPARTED || note.cue == STILL || anchor.lines.isEmpty()) removeWash()
-        else showWash(anchor.lines)
-        if (attach(view, box)) {
-            card?.let(::detach)
-            pinned = anchor
-            pinnedBox = RectF(anchor.box)
-            displayed = note
-            card = view
-            persistentRegion = box
+        val previousScroll = if (keepScroll) scrollY() else 0
+        if (anchor == null) removeWash() else showWash(anchor.lines)
+        if (!attach(view, box)) {
+            removeWash()
+            return false
         }
+        card?.let(::detach)
+        pinnedBox = anchor?.box?.let(::RectF) ?: pinnedBox.takeIf { note.cue == STILL }
+        displayed = note
+        card = view
+        persistentRegion = box
+        detachedScrollY = 0
+        if (previousScroll != 0) {
+            val scroll = view.getChildAt(0) as ScrollView
+            scroll.post { if (card === view) scroll.scrollTo(0, previousScroll) }
+        }
+        return true
     }
 
     private fun showWash(lines: List<RectF>) {
@@ -369,7 +429,8 @@ internal class ParagraphAnnotations(
         if (!sameWindow) {
             removeWash()
             val view = SourceWash(context)
-            if (!attach(view, bounds, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)) return
+            // Android uses window opacity to decide whether touches may pass through overlays.
+            if (!attach(view, bounds, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, SOURCE_WASH_WINDOW_ALPHA)) return
             wash = view
         }
         washRects = rects
@@ -414,7 +475,7 @@ internal class ParagraphAnnotations(
         return RectF(placed.left, placed.top, placed.right, placed.bottom)
     }
 
-    private fun makeCard(anchor: Anchor, note: Note, width: Int, maxHeight: Int): View {
+    private fun makeCard(source: PageParagraph, note: Note, width: Int, maxHeight: Int): LinearLayout {
         val face = Typeface.SERIF
         val panel = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -438,9 +499,9 @@ internal class ParagraphAnnotations(
             setLineSpacing(dp(7).toFloat(), 1.12f)
             setTextColor(if (note.translation != null) NativeReadingStyle.ink else NativeReadingStyle.muted)
         })
-        note.cue?.let { cue ->
+        if (note.cue != null) {
             body.addView(TextView(context).apply {
-                text = cue
+                text = source.source
                 textSize = 13f
                 typeface = face
                 setTextColor(NativeReadingStyle.muted)
@@ -458,26 +519,18 @@ internal class ParagraphAnnotations(
                 setOnClickListener { onRecovery() }
             })
         }
-        body.measure(
-            View.MeasureSpec.makeMeasureSpec((width - dp(34)).coerceAtLeast(1), View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
-        )
         val scroll = ScrollView(context).apply {
             contentDescription = "本段译文"
             isFillViewport = false
             addView(body)
         }
-        val reserved = dp(52)
-        val room = (maxHeight - reserved).coerceAtLeast(dp(96))
-        val bodyHeight = if (body.measuredHeight > room) room else LinearLayout.LayoutParams.WRAP_CONTENT
-        panel.addView(scroll, LinearLayout.LayoutParams(-1, bodyHeight))
         val footer = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(8), 0, 0)
         }
         footer.addView(TextView(context).apply {
-            text = anchor.part.source
-            contentDescription = "原文节选：${anchor.part.source.take(96)}"
+            text = source.source
+            contentDescription = "原文节选：${source.source.take(96)}"
             textSize = 13f
             typeface = face
             setTextColor(NativeReadingStyle.muted)
@@ -494,11 +547,28 @@ internal class ParagraphAnnotations(
             setPadding(dp(10), dp(2), 0, dp(2))
             setOnClickListener { mutate { removeCard() } }
         })
+        val cue = note.cue?.let { status -> TextView(context).apply {
+            text = status
+            textSize = 13f
+            typeface = face
+            setTextColor(NativeReadingStyle.muted)
+            setPadding(0, 0, 0, dp(5))
+        } }
+        val contentWidth = View.MeasureSpec.makeMeasureSpec((width - panel.paddingLeft - panel.paddingRight).coerceAtLeast(1), View.MeasureSpec.EXACTLY)
+        val freeHeight = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        body.measure(contentWidth, freeHeight)
+        footer.measure(contentWidth, freeHeight)
+        cue?.measure(contentWidth, freeHeight)
+        val reserved = panel.paddingTop + panel.paddingBottom + footer.measuredHeight + (cue?.measuredHeight ?: 0)
+        val room = (maxHeight - reserved).coerceAtLeast(1)
+        val bodyHeight = min(body.measuredHeight, room)
+        panel.addView(scroll, LinearLayout.LayoutParams(-1, bodyHeight))
+        cue?.let(panel::addView)
         panel.addView(footer)
         return panel
     }
 
-    private fun attach(view: View, bounds: RectF, extraFlags: Int = 0): Boolean {
+    private fun attach(view: View, bounds: RectF, extraFlags: Int = 0, windowAlpha: Float = 1f): Boolean {
         val x = bounds.left.roundToInt()
         val y = bounds.top.roundToInt()
         val params = GlassAnnotations.overlayParams(
@@ -508,12 +578,13 @@ internal class ParagraphAnnotations(
             gravity = Gravity.TOP or Gravity.LEFT
             this.x = x
             this.y = y
+            alpha = windowAlpha
             if (extraFlags != 0) flags = flags or extraFlags
         }
         view.layoutParams = params
         try { windows.addView(view, params) } catch (_: RuntimeException) { return false }
         view.post {
-            if (!view.isAttachedToWindow) return@post
+            if (!view.isAttachedToWindow || params.x != x || params.y != y) return@post
             val location = IntArray(2)
             view.getLocationOnScreen(location)
             if (location[0] != x || location[1] != y) {
@@ -531,13 +602,25 @@ internal class ParagraphAnnotations(
         try { windows.removeView(view) } catch (_: IllegalArgumentException) {}
     }
 
-    private fun removeCard() {
+    private fun scrollY(): Int = (card?.getChildAt(0) as? ScrollView)?.scrollY ?: detachedScrollY
+
+    private fun detachCardWindow() {
+        detachedScrollY = scrollY()
         card?.let(::detach)
         card = null
+        persistentRegion = null
+    }
+
+    private fun removeCard() {
+        manualOrb = null
+        detachCardWindow()
         pinned = null
+        pinnedPage = null
+        pinnedId = null
+        canRelocate = false
         pinnedBox = null
         displayed = null
-        persistentRegion = null
+        detachedScrollY = 0
         removeWash()
     }
 
@@ -569,21 +652,43 @@ internal class ParagraphAnnotations(
         }
     }
 
+    /** Carry only the selected content across a configuration change. */
+    fun resizeViewport(screenArea: Rect) {
+        val source = pinned
+        val note = waitingNote(LOCATING)
+        setViewport(screenArea)
+        page = null
+        pinnedPage = null
+        pinnedId = null
+        pinnedBox = null
+        knownSources = emptySet()
+        mutate {
+            removeMarks()
+            removeWash()
+            if (source != null && note != null && !showCard(source, null, note, "margin")) {
+                detachCardWindow()
+                displayed = note
+            }
+        }
+    }
+
     fun clear() {
         page = null
         parts = emptyMap()
         knownSources = emptySet()
-        if (marks.isNotEmpty() || card != null || wash != null) mutate {
+        if (marks.isNotEmpty() || hasSelection || wash != null) mutate {
             removeMarks()
             removeCard()
         }
     }
 
-    private fun moved(a: RectF, b: RectF) = abs(a.centerX() - b.centerX()) > 2f || abs(a.centerY() - b.centerY()) > 2f
+    private fun moved(a: RectF, b: RectF) = abs(a.left - b.left) > 2f || abs(a.top - b.top) > 2f ||
+        abs(a.right - b.right) > 2f || abs(a.bottom - b.bottom) > 2f
 
     companion object {
-        const val DEPARTED = "原段已离开这一页"
-        const val STILL = "还停在原来的这一段"
+        const val DEPARTED = "原段未出现在当前视野"
+        const val STILL = "当前画面暂未定位原段"
+        const val LOCATING = "正在重新定位原段"
     }
 }
 
@@ -645,6 +750,7 @@ internal fun bindOverlayTap(
     onTap: () -> Unit,
 ) {
     val tap = OverlayTap(slop.toFloat())
+    val interactiveAlpha = params.alpha
     view.setOnTouchListener { _, event ->
         val fire = tap.onTouch(event.actionMasked, event.x, event.y)
         if (event.actionMasked == MotionEvent.ACTION_DOWN) onArm()
@@ -654,10 +760,12 @@ internal fun bindOverlayTap(
             view.isClickable = false
             if (params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE == 0) {
                 params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or OVERLAY_FLAG_SLIPPERY
+                params.alpha = 0f
                 try { windows.updateViewLayout(view, params) } catch (_: RuntimeException) {}
                 view.postDelayed({
                     view.isClickable = true
                     params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+                    params.alpha = interactiveAlpha
                     try { if (view.isAttachedToWindow) windows.updateViewLayout(view, params) } catch (_: RuntimeException) {}
                 }, 520)
             }

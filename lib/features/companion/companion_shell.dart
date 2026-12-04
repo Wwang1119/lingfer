@@ -30,6 +30,7 @@ import 'reading_assistant.dart';
 import 'vocabulary_engine.dart';
 import 'reading_controls.dart';
 import 'reading_preferences.dart';
+import 'screen_reader_bridge.dart';
 import 'page_translation_view.dart';
 import 'annotations/annotated_image_reader.dart';
 import 'annotations/anchored_text.dart';
@@ -40,14 +41,17 @@ part 'companion_reader.dart';
 part 'companion_sheets.dart';
 
 class CompanionShell extends StatefulWidget {
-  const CompanionShell({super.key});
+  const CompanionShell({super.key, this.screenReaderBridge});
+  final ScreenReaderBridge? screenReaderBridge;
   @override
   State<CompanionShell> createState() => _CompanionShellState();
 }
 
 class _CompanionShellState extends State<CompanionShell>
     with WidgetsBindingObserver {
-  final controller = CompanionController();
+  late final controller = CompanionController(
+    bridge: widget.screenReaderBridge,
+  );
 
   @override
   void initState() {
@@ -223,6 +227,8 @@ class _ReadHome extends StatelessWidget {
     final shelf = AppScope.of(context).shelf;
     final android = controller.bridge.supported;
     final androidStyle = Theme.of(context).platform == TargetPlatform.android;
+    final interrupted = controller.interruptedReading;
+    final previousText = interrupted?.text ?? controller.lastText;
     return _PageFrame(
       scrollKey: const ValueKey('reading-home-scroll'),
       children: [
@@ -265,7 +271,7 @@ class _ReadHome extends StatelessWidget {
             warning: true,
           ),
         ],
-        if (controller.lastText.isNotEmpty) ...[
+        if (previousText.isNotEmpty) ...[
           const SizedBox(height: 30),
           const _SectionHeading(title: '上次阅读'),
           const SizedBox(height: 12),
@@ -273,15 +279,20 @@ class _ReadHome extends StatelessWidget {
             padding: EdgeInsets.zero,
             child: InkWell(
               borderRadius: BorderRadius.circular(10),
-              onTap: () =>
-                  _openText(context, controller, controller.lastText, '上次阅读'),
+              onTap: () {
+                if (interrupted != null) {
+                  _openInterruptedReading(context, interrupted);
+                } else {
+                  _openText(context, controller, previousText, '上次阅读');
+                }
+              },
               child: Padding(
                 padding: const EdgeInsets.all(18),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      controller.lastText,
+                      previousText,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: LingferType.reading.copyWith(
@@ -294,16 +305,18 @@ class _ReadHome extends StatelessWidget {
                       children: [
                         Expanded(
                           child: Text(
-                            controller.preferences.mode ==
-                                    ReadingMode.translation
-                                ? '整页对照'
+                            interrupted != null
+                                ? '随屏阅读记录'
+                                : controller.preferences.mode ==
+                                      ReadingMode.translation
+                                ? ReadingMode.translation.label
                                 : '${_shortLevel(controller.level)} · ${controller.lastHits.length} 个匹配词',
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ),
-                        const Text(
-                          '继续阅读',
-                          style: TextStyle(
+                        Text(
+                          interrupted == null ? '继续阅读' : '查看记录',
+                          style: const TextStyle(
                             color: LingferColors.accent,
                             fontWeight: FontWeight.w600,
                           ),
@@ -338,8 +351,6 @@ class _ReadHome extends StatelessWidget {
             onImport: controller.loading
                 ? null
                 : () => _importFile(context, controller),
-            onReadSample: () =>
-                _openText(context, controller, _sampleText, '英文试读'),
           )
         else if (shelf.isEmpty)
           _Surface(
@@ -361,14 +372,6 @@ class _ReadHome extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 14),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: () =>
-                        _openText(context, controller, _sampleText, '英文试读'),
-                    child: const Text('试读一段'),
-                  ),
-                ),
                 const Text(
                   '当前还没有导入资料。可导入文件，或从下方公版书开始阅读。',
                   style: TextStyle(fontSize: 12, color: LingferColors.muted),
@@ -388,16 +391,31 @@ class _ReadHome extends StatelessWidget {
               ],
             ),
           ),
-        if (shelf.isNotEmpty)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
+        Wrap(
+          spacing: 8,
+          children: [
+            TextButton.icon(
               onPressed: () =>
                   _openText(context, controller, _sampleText, '英文试读'),
               icon: const Icon(Icons.article_outlined, size: 18),
               label: const Text('试读一段'),
             ),
-          ),
+            TextButton.icon(
+              onPressed: () => _openBook(
+                context,
+                Book(
+                  title: 'The Small Repair',
+                  author: '语渡',
+                  defaultLevel: controller.level,
+                  source: BookSource.asset,
+                  locator: 'assets/books/the_small_repair.pdf',
+                ),
+              ),
+              icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+              label: const Text('试读 PDF'),
+            ),
+          ],
+        ),
         const SizedBox(height: 28),
         _BundledBooksSection(level: controller.level),
       ],
@@ -617,11 +635,18 @@ class _ReadingEntryState extends State<_ReadingEntry> {
   Widget build(BuildContext context) {
     final live = widget.android || Platform.isIOS;
     final running = live && widget.controller.running;
+    final interrupted =
+        widget.android &&
+        !running &&
+        widget.controller.interruptedReading != null;
     final androidStyle = Theme.of(context).platform == TargetPlatform.android;
     final title = live ? '随屏阅读' : '截图阅读';
-    final description =
-        widget.controller.preferences.mode == ReadingMode.translation
-        ? (widget.android ? '停稳后预译当前页。轻点段落旁的页边看译文，在正文上滑动翻页。' : '开启系统读屏后自动翻译，画中画预览部分译文。')
+    final description = interrupted
+        ? '系统已结束共享。继续时，请在系统面板重新选择阅读的 App。'
+        : widget.controller.preferences.mode == ReadingMode.translation
+        ? (widget.android
+              ? '停稳后预译当前页。轻点段落旁的页边看译文，在正文上滑动翻页。'
+              : '开启系统读屏后自动翻译，画中画预览部分译文。')
         : widget.android
         ? '释义就在原词旁。想读整段，点书本按钮选段翻译。'
         : Platform.isIOS
@@ -661,6 +686,8 @@ class _ReadingEntryState extends State<_ReadingEntry> {
                   : live
                   ? (running
                         ? (Platform.isIOS ? '查看随屏阅读' : '停止随屏阅读')
+                        : interrupted
+                        ? '继续随屏阅读'
                         : '开启随屏阅读')
                   : '选择截图',
               textAlign: TextAlign.center,
@@ -1112,9 +1139,13 @@ class _Settings extends StatelessWidget {
         padding: EdgeInsets.zero,
         child: Column(
           children: [
-            _LevelRow(controller: controller, embedded: true),
+            ReadingModeToggle(controller: controller),
             const Divider(indent: 20, endIndent: 20),
             ReadingLanguageControl(controller: controller),
+            if (controller.preferences.mode == ReadingMode.learning) ...[
+              const Divider(indent: 20, endIndent: 20),
+              _LevelRow(controller: controller),
+            ],
           ],
         ),
       ),
@@ -1403,6 +1434,37 @@ Future<void> _repairImportedBook(BuildContext context, Book book) async {
       );
     }
   }
+}
+
+void _openInterruptedReading(
+  BuildContext context,
+  InterruptedScreenReading reading,
+) {
+  final hasTranslation = reading.parts.any((part) => part.translation != null);
+  Navigator.of(context).push<void>(
+    MaterialPageRoute<void>(
+      builder: (_) => Scaffold(
+        appBar: AppBar(title: const Text('上次阅读')),
+        body: SafeArea(
+          top: false,
+          child: hasTranslation
+              ? PageTranslationView(
+                  parts: reading.parts,
+                  loading: false,
+                  error: null,
+                  onRetry: null,
+                  saved: true,
+                )
+              : ListView(
+                  padding: const EdgeInsets.all(24),
+                  children: [
+                    SelectableText(reading.text, style: LingferType.reading),
+                  ],
+                ),
+        ),
+      ),
+    ),
+  );
 }
 
 Future<void> _startScreenReading(

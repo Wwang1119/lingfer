@@ -30,10 +30,11 @@ void main() {
       );
       final resolved = MultilingualReader.resolvePreferences(
         doc,
-        const ReadingPreferences(mode: ReadingMode.translation),
+        const ReadingPreferences(),
       );
       expect(resolved.source, ReadingLanguage.en);
       expect(resolved.target, ReadingLanguage.zh);
+      expect(resolved.mode, ReadingMode.translation);
     },
   );
   test('Predominantly Chinese prose keeps its Chinese detection', () {
@@ -122,7 +123,7 @@ void main() {
     () {
       final resolved = MultilingualReader.resolvePreferences(
         chinese,
-        const ReadingPreferences(),
+        const ReadingPreferences(mode: ReadingMode.learning),
       );
       expect(resolved.source, ReadingLanguage.zh);
       expect(resolved.target, ReadingLanguage.en);
@@ -291,7 +292,7 @@ void main() {
       );
       final result = await reader.analyze(
         english,
-        const ReadingPreferences(),
+        const ReadingPreferences(mode: ReadingMode.learning),
         VocabularyLevel.cet4,
       );
       expect(result.map((v) => v.entry.word), ['researcher', 'maintain']);
@@ -356,5 +357,6 @@ void main() {
     });
     expect(preferences.source, ReadingLanguage.auto);
     expect(preferences.target, ReadingLanguage.zh);
+    expect(preferences.mode, ReadingMode.learning);
   });
 }

@@ -64,6 +64,8 @@ final class CompanionPreferences {
 enum CompanionStore {
   static let group = "group.com.wang.yudu"
   static let defaults = CompanionPreferences()
+  static let defaultReadingMode = "translation"
+  private static let readingPreferenceKeys: Set<String> = ["sourceLanguage", "targetLanguage", "readingMode", "generalDifficulty", "automatic"]
   static let aiConsentVersion = CompanionAIConsentRule.currentVersion
   static let privacyPolicyURL=URL(string:"https://docs.qq.com/doc/DRnZUeGhsY2JraXJD")!
   static let aiConsentDisclosure="联网翻译、词汇筛选、文字整理和语境讲解会把对应 OCR 文字、原文选段、词语及上下文，通过腾讯云中转发送给 DeepSeek 处理。书内阅读、整页对照及随屏阅读启用这些功能后，内容变化时可能自动发送文字。屏幕图片和照片在本机识别，不随这些 AI 请求上传。\n\n文字可能包含个人信息，语渡不保证自动脱敏。腾讯云和 DeepSeek 的实际云端留存规则尚未核实，不承诺请求后立即删除或不留日志。\n\n你可以选择仅本机阅读，继续使用本地资料、已保存结果和可用的离线词义；允许或关闭联网 AI 均不影响你的收藏和阅读进度。可在设置中更改选择。"
@@ -83,6 +85,7 @@ enum CompanionStore {
   }
   static func status() -> [String: Any] {
     let values = defaults.snapshot()
+    let readingMode = values["readingMode"] as? String ?? defaultReadingMode
     var status:[String:Any] = [
       "supported": false, "running": false, "sharedAvailable": sharedAvailable,
       "aiConsentVersion":values["aiConsentVersion"] as? Int ?? 0,
@@ -93,9 +96,10 @@ enum CompanionStore {
       "lastText": values["lastText"] as? String ?? "",
       "sourceLanguage": values["sourceLanguage"] as? String ?? "auto",
       "targetLanguage": values["targetLanguage"] as? String ?? "zh",
-      "readingMode": values["readingMode"] as? String ?? "learning",
+      "readingMode": readingMode,
       "generalDifficulty": values["generalDifficulty"] as? String ?? "intermediate",
-      "automatic": values["automatic"] as? Bool ?? true
+      "automatic": values["automatic"] as? Bool ?? true,
+      "persistedReadingPreferences": values.filter { readingPreferenceKeys.contains($0.key) }
     ]
     if let history=CompanionLiveHistory.summary(in:values) {
       status["liveReadingHistory"]=history
@@ -107,7 +111,7 @@ enum CompanionStore {
     for key in ["lastHits","lastOptionsSignature","lastDetectedLanguage"] {
       if let value=values[key] {status[key]=value}
     }
-    if values["readingMode"] as? String == "translation",
+    if readingMode == "translation",
       values["lastTranslatedText"] as? String == values["lastText"] as? String,
       values["lastTranslationTarget"] as? String == (values["targetLanguage"] as? String ?? "zh"),
       (values["sourceLanguage"] as? String ?? "auto") == "auto" || values["sourceLanguage"] as? String == values["lastTranslationSource"] as? String,

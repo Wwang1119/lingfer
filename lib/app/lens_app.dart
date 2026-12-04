@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show ScaffoldMessenger, SnackBar;
 import 'package:flutter/services.dart';
 
 import '../models/book.dart';
@@ -33,12 +36,20 @@ class _LensAppHostState extends State<LensAppHost> {
   final List<String> _pendingOpenPaths = <String>[];
   bool _flushScheduled = false;
   String? _lastOpenedPath;
+  bool _sharedPdfScheduled = false;
+  bool _sharedPdfRefresh = false;
+  String? _activeSharedPdf;
+  CupertinoPageRoute<void>? _sharedPdfRoute;
 
   @override
   void initState() {
     super.initState();
 
     _fileOpenChannel.setMethodCallHandler((call) async {
+      if (call.method == 'sharedPdfReady') {
+        _scheduleSharedPdfs();
+        return;
+      }
       if (call.method != 'openFile') return;
       final arg = call.arguments;
       if (arg is! String || arg.isEmpty) return;
@@ -46,11 +57,97 @@ class _LensAppHostState extends State<LensAppHost> {
     });
 
     _schedulePendingFlush();
+    _scheduleSharedPdfs();
   }
 
   @override
   void dispose() {
+    _fileOpenChannel.setMethodCallHandler(null);
     super.dispose();
+  }
+
+  void _scheduleSharedPdfs() {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    _sharedPdfRefresh = true;
+    if (_sharedPdfScheduled) return;
+    _sharedPdfScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_openSharedPdfs());
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  Future<void> _openSharedPdfs() async {
+    try {
+      do {
+        _sharedPdfRefresh = false;
+        final paths = await _fileOpenChannel.invokeListMethod<String>(
+          'pendingSharedPdfs',
+        );
+        if (paths == null || paths.isEmpty || !mounted) continue;
+        await widget.state.initialize();
+        if (!mounted) return;
+        Book? newest;
+        for (final path in paths) {
+          if (path.toLowerCase().endsWith('.pdf') && File(path).existsSync()) {
+            if (!mounted) return;
+            final existing = widget.state.shelf
+                .where((book) => book.locator == path)
+                .firstOrNull;
+            newest = existing ?? _newSharedBook(path);
+            if (existing == null) await widget.state.addToShelf(newest);
+          }
+          await _fileOpenChannel.invokeMethod<void>(
+            'acknowledgeSharedPdf',
+            path,
+          );
+        }
+        if (!mounted || newest == null) continue;
+        final navigator = lensNavigatorKey.currentState;
+        if (navigator == null) continue;
+        if (_activeSharedPdf == newest.locator &&
+            _sharedPdfRoute?.isCurrent == true) {
+          continue;
+        }
+        final book = newest;
+        final route = CupertinoPageRoute<void>(
+          builder: (_) => PdfReaderPage(book: book),
+        );
+        _activeSharedPdf = book.locator;
+        _sharedPdfRoute = route;
+        unawaited(navigator.push(route));
+      } while (mounted && _sharedPdfRefresh);
+    } on MissingPluginException {
+      // Android file opening is supplied by the full application host.
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(const SnackBar(content: Text('资料未能导入，请从文件来源重新打开。')));
+      }
+    } finally {
+      _sharedPdfScheduled = false;
+      if (mounted && _sharedPdfRefresh) _scheduleSharedPdfs();
+    }
+  }
+
+  Book _newSharedBook(String path) {
+    final base = Book.fromLocalPath(path, defaultLevel: VocabularyLevel.cet4);
+    final existingKeys = widget.state.shelf
+        .map((book) => book.stableKey)
+        .toSet();
+    var book = base;
+    var suffix = 2;
+    while (existingKeys.contains(book.stableKey)) {
+      book = Book(
+        title: '${base.title} (${suffix++})',
+        author: base.author,
+        defaultLevel: base.defaultLevel,
+        source: base.source,
+        locator: base.locator,
+      );
+    }
+    return book;
   }
 
   void _enqueueExternalOpen(String path) {

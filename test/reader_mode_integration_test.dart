@@ -131,8 +131,15 @@ Future<Directory> _openReader(
     tester,
     () =>
         find.byType(PageView).evaluate().isNotEmpty &&
-        service.requests.isNotEmpty,
-    reason: 'The real local book should render and request its first chunk.',
+        _displayedBookText(tester).contains(_originalAside),
+    reason: 'The reader should first show the original text.',
+  );
+  expect(service.requests, isEmpty);
+  await _selectDirection(tester, from: null, to: TranslationMode.enToZh);
+  await _waitFor(
+    tester,
+    () => service.requests.isNotEmpty,
+    reason: 'Explicit word glosses should request the first chunk.',
   );
   expect(service.requests.single.mode, TranslationMode.enToZh);
   expect(service.requests.single.raw, _source);
@@ -141,10 +148,13 @@ Future<Directory> _openReader(
 
 Future<void> _selectDirection(
   WidgetTester tester, {
-  required TranslationMode from,
+  required TranslationMode? from,
   required TranslationMode to,
 }) async {
-  final current = find.widgetWithText(BookReaderActionChip, from.label);
+  final current = find.widgetWithText(
+    BookReaderActionChip,
+    from?.label ?? '只看原文',
+  );
   if (current.evaluate().isEmpty) {
     await tester.tapAt(const Offset(195, 422));
     await tester.pump(const Duration(milliseconds: 300));
@@ -153,7 +163,7 @@ Future<void> _selectDirection(
   await tester.tap(current);
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 400));
-  final choice = find.byKey(ValueKey('book-choice-$to'));
+  final choice = find.byKey(ValueKey('book-choice-${to.name}'));
   expect(choice.hitTestable(), findsOneWidget);
   await tester.tap(choice);
   await tester.pump();

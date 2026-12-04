@@ -96,7 +96,9 @@ class _CompanionTextReaderState extends State<CompanionTextReader> {
           MediaQuery.sizeOf(context).width >= 680 &&
           MediaQuery.textScalerOf(context).scale(16) <= 24;
       return DefaultTabController(
+        key: ValueKey(fullTranslation),
         length: 2,
+        initialIndex: fullTranslation ? 1 : 0,
         child: Scaffold(
           backgroundColor: LingferColors.paper,
           appBar: AppBar(
@@ -134,17 +136,19 @@ class _CompanionTextReaderState extends State<CompanionTextReader> {
                     tabs: [
                       const Tab(text: '原文'),
                       Tab(
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(fullTranslation ? '译文' : '词卡'),
-                            const SizedBox(width: 7),
-                            Text(
-                              fullTranslation ? '' : '${hits.length}',
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                          ],
-                        ),
+                        child: fullTranslation
+                            ? const Text('对照')
+                            : Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Text('词卡'),
+                                  const SizedBox(width: 7),
+                                  Text(
+                                    '${hits.length}',
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
+                                ],
+                              ),
                       ),
                     ],
                   ),
@@ -157,7 +161,7 @@ class _CompanionTextReaderState extends State<CompanionTextReader> {
                       _StatePanel(
                         icon: Icons.document_scanner_outlined,
                         title: widget.imagePath == null ? '正在读取文字' : '正在识别截图',
-                        message: '识别完成后会显示原文和当前范围的词卡。',
+                        message: '识别完成后会显示原文。',
                         loading: true,
                       ),
                     ],

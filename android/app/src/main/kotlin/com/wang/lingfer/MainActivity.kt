@@ -17,10 +17,12 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var projectionResult: MethodChannel.Result? = null
     private var imageOcr: ImageOcrChannel? = null
+    private var pdfShareChannel: PdfShareChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         imageOcr = ImageOcrChannel(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        pdfShareChannel = PdfShareChannel(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lingfer/screen_reader")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -33,11 +35,12 @@ class MainActivity : FlutterActivity() {
                             .putString("proxyUrl", call.argument<String>("proxyUrl") ?: "")
                             .putString("appSecret", call.argument<String>("appSecret") ?: "")
                             .putString("saved", call.argument<String>("saved") ?: "[]")
-                            .putString("sourceLanguage", call.argument<String>("sourceLanguage") ?: "auto")
-                            .putString("targetLanguage", call.argument<String>("targetLanguage") ?: "zh")
-                            .putString("generalDifficulty", call.argument<String>("generalDifficulty") ?: "intermediate")
-                            .putString("readingMode", call.argument<String>("readingMode") ?: "learning")
-                            .putBoolean("automatic", call.argument<Boolean>("automatic") ?: true)
+                            .apply {
+                                for (key in listOf("sourceLanguage", "targetLanguage", "generalDifficulty", "readingMode")) {
+                                    call.argument<String>(key)?.let { putString(key, it) }
+                                }
+                                call.argument<Boolean>("automatic")?.let { putBoolean("automatic", it) }
+                            }
                             .apply()
                         result.success(null)
                     }
@@ -64,7 +67,11 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                     "stop" -> {
-                        stopService(Intent(this, ScreenReaderService::class.java))
+                        if (ScreenReaderState.running) {
+                            startService(Intent(this, ScreenReaderService::class.java).setAction(ScreenReaderService.STOP))
+                        } else {
+                            ScreenReaderState.setResumePending(getSharedPreferences("lingfer_screen", MODE_PRIVATE), false)
+                        }
                         result.success(null)
                     }
                     "capture" -> {
@@ -81,6 +88,13 @@ class MainActivity : FlutterActivity() {
                 override fun onListen(arguments: Any?, sink: EventChannel.EventSink) { ScreenReaderState.sink = sink }
                 override fun onCancel(arguments: Any?) { ScreenReaderState.sink = null }
             })
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == PdfShareActivity.OPEN_IMPORTED_PDF) {
+            pdfShareChannel?.notifyReady()
+        }
     }
 
     @Deprecated("Android compatibility callback")
@@ -121,6 +135,8 @@ class MainActivity : FlutterActivity() {
         ScreenReaderState.sink = null
         imageOcr?.close()
         imageOcr = null
+        pdfShareChannel?.close()
+        pdfShareChannel = null
         projectionResult?.success(false)
         projectionResult = null
         super.onDestroy()

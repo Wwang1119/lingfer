@@ -83,6 +83,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
   late String _bookId;
 
   VocabularyLevel _currentLevel = VocabularyLevel.cet4;
+  bool _showInlineGlosses = false;
   TranslationMode _mode = TranslationMode.zhToEn;
   ReaderTheme _theme = ReaderTheme.original;
   double _fontSize = 18;
@@ -310,11 +311,17 @@ class _ReadingScreenState extends State<ReadingScreen> {
       final chineseCount = RegExp(
         r'[\u3400-\u9FFF]',
       ).allMatches(languageSample).length;
+      final savedGloss = _prefs?.getString('book_inline_gloss_$_bookCacheKey');
       setState(() {
         _bookText = text;
+        _showInlineGlosses = TranslationMode.values.any(
+          (mode) => mode.name == savedGloss,
+        );
         if (latinCount >= 40 && latinCount > chineseCount * 2) {
           _mode = TranslationMode.enToZh;
         }
+        if (_showInlineGlosses)
+          _mode = TranslationMode.values.byName(savedGloss!);
         _initializing = false;
       });
 
@@ -1089,6 +1096,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
   }
 
   void _requestChunkLoad(int index, {required bool allowNetwork}) {
+    if (!_showInlineGlosses) return;
     if (index < 0 || index >= _allChunks.length) return;
     _pendingChunkLoads.add(index);
     final prev = _pendingAllowNetwork[index] ?? false;
@@ -1348,24 +1356,34 @@ class _ReadingScreenState extends State<ReadingScreen> {
   }
 
   Future<void> _showModePicker() async {
-    final selected = await showBookReaderChoices<TranslationMode>(
+    final selected = await showBookReaderChoices<String>(
       context,
-      title: '翻译方向',
-      selected: _mode,
+      title: '正文显示',
+      selected: _showInlineGlosses ? _mode.name : 'original',
       isDark: _theme.background.computeLuminance() < 0.5,
       choices: [
+        const BookReaderChoice(value: 'original', label: '只看原文'),
         for (final mode in TranslationMode.values)
-          BookReaderChoice(value: mode, label: mode.label),
+          BookReaderChoice(value: mode.name, label: '词后注释 · ${mode.label}'),
       ],
     );
-    if (selected != null && mounted) _setMode(selected);
+    if (selected != null && mounted) {
+      _setMode(
+        selected == 'original' ? null : TranslationMode.values.byName(selected),
+      );
+    }
   }
 
-  void _setMode(TranslationMode next) {
-    if (next == _mode) return;
+  void _setMode(TranslationMode? next) {
+    if (_showInlineGlosses == (next != null) && (next == null || next == _mode))
+      return;
+    unawaited(
+      _prefs?.setString('book_inline_gloss_$_bookCacheKey', next?.name ?? 'original'),
+    );
     final sourceAnchor = _readingSourceAnchor();
     setState(() {
-      _mode = next;
+      _showInlineGlosses = next != null;
+      if (next != null) _mode = next;
       _translationGeneration += 1;
       _rendered.clear();
       _inFlight.clear();
@@ -1980,7 +1998,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
                 pageLabel: pageLabel,
                 isDark: isDark,
                 currentLevel: _currentLevel,
-                mode: _mode,
+                modeLabel: _showInlineGlosses ? _mode.label : '只看原文',
                 directoryLabel: '目录 · $progressPercent%',
                 marksCount: _bookmarks.length + _highlights.length,
                 hasBookmark:
@@ -2316,7 +2334,7 @@ class _AppleBooksChromeOverlay extends StatelessWidget {
     required this.pageLabel,
     required this.isDark,
     required this.currentLevel,
-    required this.mode,
+    required this.modeLabel,
     required this.directoryLabel,
     required this.marksCount,
     required this.hasBookmark,
@@ -2334,7 +2352,7 @@ class _AppleBooksChromeOverlay extends StatelessWidget {
   final String pageLabel;
   final bool isDark;
   final VocabularyLevel currentLevel;
-  final TranslationMode mode;
+  final String modeLabel;
   final String directoryLabel;
   final int marksCount;
   final bool hasBookmark;
@@ -2494,7 +2512,7 @@ class _AppleBooksChromeOverlay extends StatelessWidget {
                             ),
                             BookReaderActionChip(
                               icon: CupertinoIcons.arrow_right_arrow_left,
-                              label: mode.label,
+                              label: modeLabel,
                               isDark: isDark,
                               onPressed: onPickMode,
                             ),

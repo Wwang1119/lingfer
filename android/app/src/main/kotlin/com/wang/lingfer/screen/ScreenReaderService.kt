@@ -13,6 +13,7 @@ import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.*
+import android.provider.Settings
 import android.util.Log
 import android.view.*
 import android.widget.*
@@ -34,6 +35,8 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
         const val PAUSE = "lingfer.screen.PAUSE"
         private const val CHANNEL = "lingfer_screen_reading"
         private const val NOTIFICATION_ID = 7401
+        private const val CAPTURE_WINDOW_SETTLE_MS = 240L
+        private const val PAGE_COMPARISON_TIMEOUT_MS = 4500L
     }
     private val main = Handler(Looper.getMainLooper())
     private val framesThread = HandlerThread("lingfer-frames").apply { start() }
@@ -53,10 +56,12 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
     }
     private var projection: MediaProjection? = null
     private var display: VirtualDisplay? = null
-    private var reader: ImageReader? = null
+    @Volatile private var reader: ImageReader? = null
     private var bubble: TextView? = null
     private var panel: View? = null
+    private var orbDownAt = -1000L
     @Volatile private var stopping = false
+    private var sessionHasSavedPage = false
     @Volatile private var paused = false
     @Volatile private var capturedContentVisible = true
     @Volatile private var detailOpen = false
@@ -79,6 +84,10 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
     private var lastScanAt = 0L
     private var fingerprint: IntArray? = null
     private var candidate: Bitmap? = null
+    private var candidateCaptureFrame: ReadingCaptureFrame? = null
+    @Volatile private var latestCaptureFrame: ReadingCaptureFrame? = null
+    private var acceptedCaptureFrame: ReadingCaptureFrame? = null
+    private val pendingPageComparison = PendingPageComparison()
     private var lastClean: Bitmap? = null
     private var scanScheduled = false
     @Volatile private var awaitingClean = false
@@ -91,19 +100,20 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
     private var currentPage: OcrPage? = null
     private var acceptedRevision = -1
     private var currentPageParts:List<PageParagraph> = emptyList()
+    private var pageTranslationDirection: TranslationDirection? = null
+    private var pageTranslationSourcePreference: String? = null
     private var pageTranslationError:String?=null
     private var pageTranslationLoading=false
     private val previewRevision = AtomicInteger()
     private var refreshPreview: (() -> Unit)? = null
     private var readingError:String?=null
-    private var openTranslationWhenReady=false
     private var currentHits: List<WordHit> = emptyList()
     private val explanationCache = android.util.LruCache<String, String>(80)
     private val pendingExplanations=mutableSetOf<String>()
     private var detailExplanationKey=""
 
     private val projectionCallback = object : MediaProjection.Callback() {
-        override fun onStop() { stopSelf() }
+        override fun onStop() { stopReading(interrupted = true) }
         override fun onCapturedContentResize(width: Int, height: Int) {
             if (width > 0 && height > 0 && display != null) resizeCapture(width, height)
         }
@@ -112,6 +122,8 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
             capturedContentVisible = isVisible
             if (clearOverlayWhenCaptureHidden(isVisible)) {
                 // The captured page is gone. Leave no card on top of whatever replaced it.
+                latestCaptureFrame = null
+                acceptedCaptureFrame = null
                 revision.incrementAndGet()
                 cancelPageBatch()
                 clearAnnotations()
@@ -124,11 +136,18 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
     override fun onBind(intent: Intent?) = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            STOP -> stopSelf()
-            CAPTURE -> forceCapture()
+            STOP -> stopReading()
+            CAPTURE -> {
+                cancelPendingPageComparison()
+                forceCapture()
+            }
             PAUSE -> setPaused(intent.getBooleanExtra("paused", !paused))
             HOST -> {
-                if (ScreenReaderState.hostActive) removePanel()
+                if (ScreenReaderState.hostActive) {
+                    latestCaptureFrame = null
+                    acceptedCaptureFrame = null
+                    removePanel()
+                }
                 if (prefs.getBoolean("automatic", true)) invalidatePage()
                 else {
                     revision.incrementAndGet()
@@ -157,7 +176,9 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
                     prefs.registerOnSharedPreferenceChangeListener(this)
                     aiConsentPrefs.registerOnSharedPreferenceChangeListener(this)
                     ScreenReaderState.running = true; ScreenReaderState.paused = false
-                    showBubble(); emitStatus()
+                    showBubble()
+                    ScreenReaderState.setResumePending(prefs, false)
+                    emitStatus()
                 } catch (error: Exception) { Log.w("LingferScreen", "Could not start authorized session", error); fail("读屏未能开启，请回到语渡重新授权。"); stopSelf() }
             }
             else -> stopSelf()
@@ -181,21 +202,26 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
     private fun makeReader(width: Int, height: Int) = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3).also { source ->
         source.setOnImageAvailableListener({ incoming ->
             val image = try { incoming.acquireLatestImage() } catch (_: Exception) { null }
-            if (image != null) try { acceptFrame(image) } catch (error: Exception) { Log.w("LingferScreen", "Frame unavailable", error) } finally { image.close() }
+            if (image != null) try { acceptFrame(incoming, image) } catch (error: Exception) { Log.w("LingferScreen", "Frame unavailable", error) } finally { image.close() }
         }, frames)
     }
 
-    private fun acceptFrame(image: Image) {
+    private fun acceptFrame(source: ImageReader, image: Image) {
         val automatic = prefs.getBoolean("automatic", true)
-        if (stopping || paused || detailOpen || !capturedContentVisible || ScreenReaderState.hostActive || (!automatic && !dirty)) return
+        if (source !== reader || stopping || paused || detailOpen || !capturedContentVisible || ScreenReaderState.hostActive || (!automatic && !dirty)) return
         val now = SystemClock.elapsedRealtime()
         val drawRevision = windowRevision.get()
         if (changingOwnWindows || now < suppressFramesUntil) return
-        if (now-lastSampleAt < 180 && !awaitingClean && !dirty) return
+        if (now-lastSampleAt < 180 && !awaitingClean && !dirty && !pendingPageComparison.waiting) return
         lastSampleAt = now
         val frameMasks = masks
         val signature = sample(image, frameMasks.all)
-        if (drawRevision != windowRevision.get() || changingOwnWindows) return
+        if (source !== reader || drawRevision != windowRevision.get() || changingOwnWindows) return
+        val frame = ReadingCaptureFrame(image.width, image.height, now, signature)
+        latestCaptureFrame = frame
+        if (pendingPageComparison.observe(frame)) {
+            main.post { resetPageComparisonIndicator() }
+        }
         val previous = fingerprint
         val changed = previous == null || distance(previous, signature) > .003f
         fingerprint = signature
@@ -208,7 +234,7 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
             // Single-app capture can stay completely still when our windows hide.
             // Its fallback carries all the masks from before hide, including the rail.
             if (changed || candidate == null) {
-                retainFrame(image, (beforeHideMasks + frameMasks.all).distinct(), frameMasks.card != null)
+                retainFrame(image, frame, (beforeHideMasks + frameMasks.all).distinct(), frameMasks.card != null)
             }
             return
         }
@@ -217,7 +243,7 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
             cleanFrameReady = false
             val fence = cleanFence.incrementAndGet()
             beforeHideMasks = frameMasks.all
-            retainFrame(image, frameMasks.all, frameMasks.card != null)
+            retainFrame(image, frame, frameMasks.all, frameMasks.card != null)
             main.post {
                 if (stopping || fence != cleanFence.get()) return@post
                 cancelPageBatch()
@@ -231,7 +257,7 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
             return
         }
         if (changed || awaitingClean || (dirty && candidate == null)) {
-            retainFrame(image, if (overlaysHidden) frameMasks.persistent else frameMasks.all, frameMasks.card != null)
+            retainFrame(image, frame, if (overlaysHidden) frameMasks.persistent else frameMasks.all, frameMasks.card != null)
             awaitingClean = false
             cleanFrameReady = false
             scheduleScan()
@@ -268,7 +294,7 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
                     }
                 }
             }, 190)
-        }, 240)
+        }, CAPTURE_WINDOW_SETTLE_MS)
     }
 
     private val pulseCompositor = Runnable {
@@ -278,10 +304,11 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
         }
     }
 
-    private fun retainFrame(image: Image, excluded: List<RectF>, hasCard: Boolean) {
+    private fun retainFrame(image: Image, frame: ReadingCaptureFrame, excluded: List<RectF>, hasCard: Boolean) {
         val next = bitmap(image)
         candidate?.takeUnless { it === lastClean || it.isRecycled }?.recycle()
         candidate = next
+        candidateCaptureFrame = frame
         candidateMasks = excluded
         candidateHasCard = hasCard
     }
@@ -295,6 +322,8 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
             val now = SystemClock.elapsedRealtime()
             if (busy || changingOwnWindows || now < suppressFramesUntil || (awaitingClean && (!cleanFrameReady || now < fallbackAllowedAt)) || now-lastMotionAt < 240 || now-lastScanAt < 650) { scheduleScan(); return@postDelayed }
             val bitmap = candidate ?: return@postDelayed
+            val frame = candidateCaptureFrame ?: return@postDelayed
+            candidateCaptureFrame = null
             candidate = null; busy = true; dirty = false; awaitingClean = false; lastScanAt = now
             val token = revision.get()
             val options = ReadingOptions.load(prefs)
@@ -314,23 +343,37 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
                 ocr.recognize(input, options.source, excluded, screenChrome = true) { page, error ->
                     busy = false
                     if (stopping || token != revision.get() || paused || detailOpen || !capturedContentVisible || ScreenReaderState.hostActive) { input.recycle(); return@recognize }
+                    val currentOptions = ReadingOptions.load(prefs)
+                    if (options.source != currentOptions.source || options.target != currentOptions.target ||
+                        options.mode != currentOptions.mode) { input.recycle(); return@recognize }
                     if (page == null) { input.recycle(); fail("文字暂未读清，停稳页面后会自动重试。"); return@recognize }
                     lastClean?.takeUnless { it === input || it.isRecycled }?.recycle(); lastClean = input
                     lastScanHadCard = hadCard
-                    if (hadCard && paragraphAnnotations.persistentRegion == null) {
+                    if (hadCard && !paragraphAnnotations.hasSelection) {
                         invalidatePage()
                         return@recognize
                     }
-                    processPage(page, options, token, now)
+                    processPage(page, options, frame, token, now)
                 }
             }
         }, 280)
     }
 
-    private fun processPage(page: OcrPage, options: ReadingOptions, token: Int, startedAt: Long) {
+    private fun processPage(page: OcrPage, options: ReadingOptions, frame: ReadingCaptureFrame, token: Int, startedAt: Long) {
         currentPage = page
+        acceptedCaptureFrame = frame
         acceptedRevision = token
-        prefs.edit().putString("lastText", page.text).apply()
+        if (page.text.isNotBlank()) {
+            prefs.edit().putString("lastText", page.text).apply()
+            sessionHasSavedPage = true
+        }
+        if (pendingPageComparison.waiting && Settings.canDrawOverlays(this) &&
+            token == revision.get() && latestCaptureFrame?.matches(frame) == true &&
+            pendingPageComparison.take(frame, options.signature, SystemClock.elapsedRealtime(), page.readingParagraphs.isNotEmpty())) {
+            resetPageComparisonIndicator()
+            showPageComparison(page, options)
+            return
+        }
         val key = MessageDigest.getInstance("SHA-256").digest((options.signature+"|"+page.language+"|"+page.text).toByteArray()).joinToString("") { "%02x".format(it) }
         if (options.mode == "translation") {
             beginPageTranslation(page, options, key, token)
@@ -356,7 +399,11 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
                     showAnnotations(latest, hits)
                     val duration = SystemClock.elapsedRealtime()-startedAt
                     prefs.edit().putString("lastHits", JSONArray(hits.map { it.json() }).toString()).putString("lastOptionsSignature", options.signature).putString("lastDetectedLanguage", latest.language).apply()
-                    ScreenReaderState.emit(mapOf("kind" to "capture", "text" to latest.text, "hits" to hits.map { it.nativeMap() }, "durationMs" to duration, "detectedLanguage" to latest.language))
+                    ScreenReaderState.emit(mapOf(
+                        "kind" to "capture", "text" to latest.text, "hits" to hits.map { it.nativeMap() },
+                        "durationMs" to duration, "detectedLanguage" to latest.language,
+                        "readingRequestSource" to options.source, "readingRequestTarget" to options.target,
+                    )) { token == revision.get() }
                     Log.d("LingferScreen", "Live ${options.source}->${options.target}: ${hits.size} aligned words in ${duration}ms")
                 }
             } catch (failure: Exception) { main.post {
@@ -398,18 +445,15 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
         cancelPageBatch()
         activeKey = key
         currentHits = emptyList()
-        val remembered = currentPageParts.mapNotNull { part ->
-            part.translation?.takeIf { it.isNotBlank() }?.let { part.source to it }
-        }.toMap()
-        // A scroll assigns new line ids. Keep a finished translation for the same source
-        // so the open card is not replaced by an empty "正在翻译".
-        currentPageParts = if (sameParagraphs) currentPageParts else originals.map { part ->
-            remembered[part.source]?.let { part.copy(translation = it) } ?: part
-        }
-        val source = if (options.source == "auto") page.language else options.source
+        val direction = options.translationDirection(page.language)
+        // Scroll/reflow changes the IDs, but only the same translation
+        // direction can reuse results for an unchanged paragraph.
+        currentPageParts = reusePageTranslations(originals, currentPageParts, pageTranslationDirection, direction)
+        pageTranslationDirection = direction
+        pageTranslationSourcePreference = options.source
         pageTranslationError = when {
             originals.isEmpty() -> null
-            source == options.target -> "原文和译文设为了相同语言（${ReadingOptions.languages[source] ?: source}）。"
+            direction.sameLanguage -> "原文和译文设为了相同语言（${ReadingOptions.languages[direction.source] ?: direction.source}）。"
             !aiAllowed() -> NativeAiConsent.prompt
             else -> null
         }
@@ -420,15 +464,19 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
         Log.d("LingferScreen", "Page ${token}: prefetch ${originals.size} visible paragraphs")
         bubble?.text = when {
             pageTranslationLoading -> "…"
-            source == options.target && originals.isNotEmpty() -> "语言"
+            direction.sameLanguage && originals.isNotEmpty() -> "语言"
             else -> "渡"
         }
         bubble?.textSize = if (bubble?.text == "语言") 14f else 20f
         emitPageTranslation()
-        if (originals.isEmpty() || source == options.target) return
+        if (originals.isEmpty() || pageTranslationError != null) return
 
-        fun isCurrent() = !stopping && !paused && capturedContentVisible && !ScreenReaderState.hostActive &&
-            token == revision.get() && key == activeKey
+        fun isCurrent(): Boolean {
+            if (stopping || paused || !capturedContentVisible || ScreenReaderState.hostActive ||
+                token != revision.get() || key != activeKey) return false
+            val current = ReadingOptions.load(prefs)
+            return current.mode == "translation" && current.source == options.source && current.target == direction.target
+        }
         network.execute {
             if (!isCurrent()) return@execute
             var result = originals
@@ -460,10 +508,6 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
                 val elapsed = SystemClock.elapsedRealtime() - requestedAt
                 Log.d("LingferScreen", "Page ${token}: ready ${result.count { it.translation != null }}/${result.size} in ${elapsed}ms")
                 emitPageTranslation()
-                if (openTranslationWhenReady && !detailOpen) {
-                    openTranslationWhenReady = false
-                    showPageTranslation()
-                }
             }
         }
     }
@@ -491,10 +535,10 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
         main.postDelayed(pulseCompositor, 200)
         // A new page read while a card covers it has intentionally omitted those
         // pixels. Closing the card reveals fresh source, even if the PDF is static.
-        if (lastScanHadCard && paragraphAnnotations.persistentRegion == null && !stopping && !detailOpen &&
+        if (lastScanHadCard && !paragraphAnnotations.hasSelection && !stopping && !detailOpen &&
             !ScreenReaderState.hostActive && !paused && !dirty && capturedContentVisible) {
             lastScanHadCard = false
-            main.post { if (!dirty && paragraphAnnotations.persistentRegion == null && !stopping) invalidatePage() }
+            main.post { if (!dirty && !paragraphAnnotations.hasSelection && !stopping) invalidatePage() }
         }
     }
 
@@ -503,11 +547,7 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
         when {
             error == NativeAiConsent.prompt -> startActivity(Intent(this, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-            error?.contains("相同语言") == true -> {
-                val target = if (ReadingOptions.load(prefs).target == "zh") "en" else "zh"
-                prefs.edit().putString("targetLanguage", target).apply()
-                ScreenReaderState.emit(mapOf("kind" to "changed"))
-            }
+            error?.contains("相同语言") == true -> showMenu(openTargetLanguage = true)
             else -> {
                 val page = currentPage ?: return
                 if (acceptedRevision == revision.get()) {
@@ -528,18 +568,29 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
         if (translatorHolder.isInitialized() && pageTranslationLoading) translator.cancelBatch()
     }
 
-    private fun forceCapture() { activeKey = ""; invalidatePage() }
-    private fun invalidatePage() {
+    private fun forceCapture(keepParagraph: Boolean = false) {
+        activeKey = ""
+        invalidatePage(keepParagraph)
+    }
+    private fun invalidatePage(keepParagraph: Boolean = false) {
         revision.incrementAndGet()
         cancelPageBatch()
         lastScanHadCard = false
         val fence = cleanFence.incrementAndGet()
-        val beforeClear = masks.all
-        clearAnnotations()
+        val beforeClear = if (keepParagraph) {
+            // Old screen coordinates cannot mask the new capture. Only the
+            // repositioned note and the orb belong to the new capture space.
+            annotations.clear()
+            paragraphAnnotations.resizeViewport(captureArea)
+            overlaysHidden = true
+            updateMasks()
+            masks.all
+        } else masks.all.also { clearAnnotations() }
         frames.post {
             beforeHideMasks = beforeClear
             fingerprint = null; dirty = true; awaitingClean = true; cleanFrameReady = false
             candidate?.takeUnless { it === lastClean || it.isRecycled }?.recycle(); candidate = null
+            candidateCaptureFrame = null
             scheduleScan()
         }
         requestCleanFrame(fence)
@@ -550,6 +601,7 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
             revision.incrementAndGet()
             cancelPageBatch()
             clearAnnotations()
+            removePanel()
             bubble?.text = "Ⅱ"
         } else { bubble?.text = "渡"; forceCapture() }
         emitStatus()
@@ -560,8 +612,13 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
         if (preferences === aiConsentPrefs) {
             if (key != null && key != NativeAiConsent.versionKey && key != NativeAiConsent.allowedKey) return
             if (!aiAllowed()) {
+                cancelPendingPageComparison()
+                // Invalidate any response before the current view can emit it.
+                revision.incrementAndGet()
                 if (translatorHolder.isInitialized()) translator.close()
-                (panel as? NativeReadingPanel)?.showOffline(explanationCache.get(detailExplanationKey))
+                currentPageParts = currentPageParts.map { it.copy(translation = null) }
+                clearAnnotations()
+                if (panel is NativeReadingPanel || panel is NativePageTranslationPanel) removePanel()
                 if (readingError != null) readingError = NativeAiConsent.prompt
                 if (pageTranslationLoading || pageTranslationError != null) {
                     pageTranslationLoading = false
@@ -582,36 +639,67 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
             forceCapture()
             return
         }
+        if (key in setOf("sourceLanguage", "targetLanguage", "readingMode")) {
+            if (translatorHolder.isInitialized()) translator.cancelBatch()
+            if (panel is NativePageTranslationPanel || panel is NativeReadingPanel) removePanel()
+            currentPage = null
+            currentPageParts = emptyList()
+            currentHits = emptyList()
+            pageTranslationDirection = null
+            pageTranslationSourcePreference = null
+            pageTranslationLoading = false
+            pageTranslationError = null
+            readingError = null
+            bubble?.apply { text = if (paused) "Ⅱ" else "渡"; textSize = 20f }
+        }
         if (key == "automatic" && !prefs.getBoolean("automatic", true)) { paused = false; ScreenReaderState.paused = false; bubble?.text = "渡" }
         if (key in setOf("sourceLanguage", "targetLanguage", "level", "generalDifficulty", "automatic", "known", "readingMode")) {
+            cancelPendingPageComparison()
             activeKey = ""; invalidatePage()
         }
     }
 
-    private fun resizeCapture(width: Int, height: Int) {
+    private fun resizeCapture(width: Int, height: Int, refreshLayout: Boolean = false) {
         if (stopping) return
         val metrics = resources.displayMetrics
         val available = Rect(0, 0, metrics.widthPixels, metrics.heightPixels)
         val nextArea = AnnotationGeometry.viewport(windows, width, height, available, fullDisplayBounds()) ?: Rect()
         val relocated = captureArea != nextArea
+        if (relocated || reader?.width != width || reader?.height != height || refreshLayout) {
+            cancelPendingPageComparison()
+            latestCaptureFrame = null
+            acceptedCaptureFrame = null
+        }
         captureArea = nextArea
         if (reader?.width == width && reader?.height == height) {
-            if (relocated) forceCapture()
+            if (relocated || refreshLayout) {
+                fitReadingWindows(); forceCapture(keepParagraph = true)
+            }
             return
         }
         try {
-            val old = reader; val next = makeReader(width, height)
-            display?.resize(width, height, resources.displayMetrics.densityDpi); display?.surface = next.surface; reader = next; old?.close()
-            removePanel(); fitBubble(); forceCapture()
+            val old = reader
+            val next = makeReader(width, height)
+            try {
+                display?.resize(width, height, metrics.densityDpi)
+                display?.surface = next.surface
+            } catch (error: Exception) {
+                next.close()
+                throw error
+            }
+            reader = next
+            old?.close()
+            fitReadingWindows(); forceCapture(keepParagraph = true)
         } catch (_: Exception) { fail("画面尺寸已变化，请重新开启阅读。"); stopSelf() }
     }
     override fun onConfigurationChanged(config: Configuration) {
-        super.onConfigurationChanged(config); removePanel(); annotations.clear(); fitBubble(); forceCapture()
+        super.onConfigurationChanged(config)
+        if (display == null) return
         if (Build.VERSION.SDK_INT < 34) {
             val bounds = fullDisplayBounds()
-            resizeCapture(bounds.width(), bounds.height())
+            resizeCapture(bounds.width(), bounds.height(), refreshLayout = true)
         } else {
-            reader?.let { resizeCapture(it.width, it.height) }
+            reader?.let { resizeCapture(it.width, it.height, refreshLayout = true) }
         }
     }
 
@@ -624,22 +712,37 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
         if (bubble != null) return
         val view = NativeFloatingOrb(this).apply {
             text = "渡"; elevation = 0f
-            contentDescription = "语渡实时阅读：点击打开菜单，长按停止"
+            contentDescription = "语渡实时阅读：点击打开菜单，拖动移动面板，长按停止"
         }
         val params = GlassAnnotations.overlayParams(dp(48), dp(48)).apply { gravity = Gravity.TOP or Gravity.RIGHT; x = dp(12); y = dp(140) }
         var initialX = 0; var initialY = 0; var downX = 0f; var downY = 0f; var moved = false; var downTime = 0L
         view.setOnTouchListener { _, event ->
             when (event.action) {
-                MotionEvent.ACTION_DOWN -> { initialX=params.x; initialY=params.y; downX=event.rawX; downY=event.rawY; moved=false; downTime=event.eventTime }
+                MotionEvent.ACTION_DOWN -> { orbDownAt = event.eventTime; initialX=params.x; initialY=params.y; downX=event.rawX; downY=event.rawY; moved=false; downTime=event.eventTime }
                 MotionEvent.ACTION_MOVE -> {
-                    if (abs(event.rawX-downX)+abs(event.rawY-downY)>dp(8)) moved=true
-                    if (moved) { params.x=(initialX-(event.rawX-downX).toInt()).coerceIn(0, (resources.displayMetrics.widthPixels-dp(48)).coerceAtLeast(0)); params.y=(initialY+(event.rawY-downY).toInt()).coerceIn(dp(24), (resources.displayMetrics.heightPixels-dp(90)).coerceAtLeast(dp(24))); windows.updateViewLayout(view, params); updateMasks() }
+                    if (abs(event.rawX - downX) + abs(event.rawY - downY) > dp(8)) moved = true
+                    if (moved) {
+                        val screen = resources.displayMetrics
+                        params.x = (initialX - (event.rawX - downX).toInt())
+                            .coerceIn(0, (screen.widthPixels - params.width).coerceAtLeast(0))
+                        params.y = (initialY + (event.rawY - downY).toInt())
+                            .coerceIn(dp(24), (screen.heightPixels - dp(90)).coerceAtLeast(dp(24)))
+                        windows.updateViewLayout(view, params)
+                        repositionOpenPanel()
+                        paragraphAnnotations.moveWithOrb(orbBounds())
+                        view.postOnAnimation { updateMasks() }
+                    }
                 }
-                MotionEvent.ACTION_UP -> if (!moved) { if (event.eventTime-downTime >= ViewConfiguration.getLongPressTimeout()) view.performLongClick() else view.performClick() }
+                MotionEvent.ACTION_UP -> if (!moved) {
+                    if (event.eventTime - downTime >= ViewConfiguration.getLongPressTimeout()) view.performLongClick()
+                    else view.performClick()
+                } else {
+                    panel?.let { applyPanelBackdrop(it, it.layoutParams as WindowManager.LayoutParams) }
+                }
             }; true
         }
         view.setOnClickListener { if (panel != null) dismissPanel() else showMenu() }
-        view.setOnLongClickListener { stopSelf(); true }
+        view.setOnLongClickListener { stopReading(); true }
         windows.addView(view, params); bubble=view; view.post { updateMasks() }
     }
     private fun fitBubble() {
@@ -714,13 +817,13 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
             onExplain={loadExplanation(true)},
             onClose={dismissPanel()},
             onRefresh={removePanel(); forceCapture()},
-            onStop={stopSelf()},
+            onStop=::stopReadingByUser,
             onScope={value -> scope.save(prefs, value); removePanel(); forceCapture()},
             onWord={word -> showDetail(word)},
-            onParagraph = translateParagraph)
+            onParagraph = translateParagraph,
+            snapshotLabel = "打开时的原句")
         val params=readingPanelParams()
         applyPanelBackdrop(readingPanel,params)
-        readingPanel.setOnTouchListener { _,event -> if(event.action==MotionEvent.ACTION_OUTSIDE) {dismissPanel();true} else false }
         windows.addView(readingPanel,params); panel=readingPanel;NativeReadingStyle.animateIn(readingPanel); loadExplanation()
     }
 
@@ -728,80 +831,160 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
         removePanel()
         // Closing a card changes our windows, not the source page. Keep both
         // its analysis key and in-flight translation so it can be reused.
-        currentPage?.let { showAnnotations(it,currentHits) }
+        val page = currentPage
+        if (page == null || activeKey.isEmpty()) forceCapture() else showAnnotations(page, currentHits)
     }
-    private fun showMenu() {
+    private fun showMenu(openTargetLanguage: Boolean = false) {
         removePanel();detailOpen=true;clearAnnotations()
         val page = currentPage
         val detectedLanguage = page?.language
         val paragraphs = page?.paragraphs.orEmpty()
-        val options = ReadingOptions.load(prefs).resolved(detectedLanguage ?: "en")
-        val scope = options.learningScope(detectedLanguage)
+        val options = ReadingOptions.load(prefs)
         val menu=NativeReadingMenu(this,options,paused,currentHits,
             onClose={dismissPanel()},onPause={setPaused(!paused);dismissPanel()},
-            onRefresh={removePanel();forceCapture()},onStop={stopSelf()},
-            onScope={value -> scope.save(prefs, value); removePanel()},
-            onLanguage={key,value -> prefs.edit().putString(key,value).apply();removePanel()},
-            onMode={value->openTranslationWhenReady=false;prefs.edit().putString("readingMode",value).apply();removePanel();ScreenReaderState.emit(mapOf("kind" to "changed"))},
-            onPage = {
-                if (options.mode == "translation") showPageTranslation()
-                else showTranslationPreview(paragraphs, detectedLanguage ?: "auto", wholePage = true)
+            onRefresh={removePanel();forceCapture()},onStop=::stopReadingByUser,
+            onPreferences={updated ->
+                updated.saveMenuChanges(prefs)
+                ScreenReaderState.emit(mapOf("kind" to "changed"))
             },
+            onPage = ::showPageTranslation,
             paragraphs = paragraphs,
-            onParagraph = { showTranslationPreview(listOf(it), detectedLanguage ?: "auto") },
-            error=readingError,detectedLanguage=detectedLanguage,scope=scope,
-            onWord={showDetail(it)},onApp={
-                removePanel()
-                startActivity(Intent(this,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-            })
-        val metrics=resources.displayMetrics
-        val menuWidth=min(dp(360),metrics.widthPixels-dp(24))
-        val menuHeight=min(dp(440),(metrics.heightPixels*.72f).toInt())
-        val origin=IntArray(2);bubble?.getLocationOnScreen(origin)
-        val below=origin[1]+dp(56)
-        val top=if(below+menuHeight<=metrics.heightPixels-dp(24)) below else (origin[1]-menuHeight-dp(8)).coerceAtLeast(dp(24))
-        val left=(if(origin[0]>metrics.widthPixels/2) origin[0]+dp(48)-menuWidth else origin[0]).coerceIn(dp(12),(metrics.widthPixels-menuWidth-dp(12)).coerceAtLeast(dp(12)))
-        val params=GlassAnnotations.overlayParams(menuWidth,menuHeight).apply {
-            gravity=Gravity.TOP or Gravity.LEFT;x=left;y=top
-            flags=flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+            onParagraph = { selected ->
+                val latest = currentPage
+                val paragraph = latest?.paragraphs?.firstOrNull { it.id == selected.id && it.source == selected.source }
+                if (latest == null || paragraph == null) {
+                    removePanel()
+                    forceCapture()
+                } else showTranslationPreview(listOf(paragraph), latest.language)
+            },
+            error=readingError,detectedLanguage=detectedLanguage,openTargetLanguage=openTargetLanguage,
+            onWord={showDetail(it)})
+        val params = readingPanelParams(menu = true).apply {
+            flags = flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
         }
-        applyPanelBackdrop(menu,params)
-        menu.setOnTouchListener { _,event -> if(event.action==MotionEvent.ACTION_OUTSIDE) {dismissPanel();true} else false }
+        applyPanelBackdrop(menu, params)
+        menu.setOnTouchListener { _, event ->
+            if (event.actionMasked != MotionEvent.ACTION_OUTSIDE) return@setOnTouchListener false
+            // The orb is a separate window; its down and the menu's outside event
+            // can arrive in either order. Only background taps dismiss the menu.
+            val outsideAt = event.eventTime
+            main.postDelayed({
+                if (panel === menu && abs(orbDownAt - outsideAt) > 80L) dismissPanel()
+            }, 80)
+            true
+        }
         windows.addView(menu,params);panel=menu;NativeReadingStyle.animateIn(menu)
     }
     private fun emitPageTranslation() {
-        val options=ReadingOptions.load(prefs)
-        if(currentPageParts.isNotEmpty()) prefs.edit().putString("lastTranslationSegments",JSONArray(currentPageParts.map{it.json()}).toString())
-            .putString("lastTranslatedText",currentPage?.text ?: "").putString("lastDetectedLanguage",currentPage?.language ?: "auto").putString("lastTranslationSource",if(options.source=="auto") currentPage?.language ?: "auto" else options.source).putString("lastTranslationTarget",options.target).apply()
-
-        ScreenReaderState.emit(mapOf("kind" to "translation","text" to (currentPage?.text ?: ""),"translationSegments" to currentPageParts.map{it.nativeMap()},"translationLoading" to pageTranslationLoading,"translationError" to pageTranslationError,"detectedLanguage" to (currentPage?.language ?: "auto")))
-        if (options.mode == "translation") showParagraphAnnotations()
-        if (refreshPreview == null) (panel as? NativePageTranslationPanel)?.show(currentPageParts,pageTranslationLoading,pageTranslationError)
+        val page = currentPage ?: return
+        val direction = pageTranslationDirection ?: return
+        val sourcePreference = pageTranslationSourcePreference ?: return
+        val options = ReadingOptions.load(prefs)
+        if (options.mode != "translation" || options.source != sourcePreference ||
+            options.translationDirection(page.language) != direction) return
+        if (currentPageParts.isNotEmpty()) prefs.edit()
+            .putString("lastTranslationSegments", JSONArray(currentPageParts.map { it.json() }).toString())
+            .putString("lastTranslatedText", page.text)
+            .putString("lastDetectedLanguage", page.language)
+            .putString("lastTranslationRequestSource", sourcePreference)
+            .putString("lastTranslationSource", direction.source)
+            .putString("lastTranslationTarget", direction.target)
+            .putString("lastTranslationError", pageTranslationError)
+            .apply()
+        val emittedRevision = acceptedRevision
+        ScreenReaderState.emit(mapOf(
+            "kind" to "translation", "text" to page.text,
+            "translationSegments" to currentPageParts.map { it.nativeMap() },
+            "translationLoading" to pageTranslationLoading, "translationError" to pageTranslationError,
+            "detectedLanguage" to page.language, "translationRequestSource" to sourcePreference,
+            "translationSourceLanguage" to direction.source, "translationTargetLanguage" to direction.target,
+        )) { emittedRevision == revision.get() }
+        showParagraphAnnotations()
     }
+
     private fun showPageTranslation() {
-        val view = attachTranslationPanel("整页对照") { removePanel(); openTranslationWhenReady = true; forceCapture() }
-        view.show(currentPageParts,pageTranslationLoading,pageTranslationError)
+        val page = currentPage
+        val latest = latestCaptureFrame
+        val options = ReadingOptions.load(prefs)
+        if (stopping || !capturedContentVisible || ScreenReaderState.hostActive || !Settings.canDrawOverlays(this)) return
+        if (paused) {
+            Toast.makeText(this, "继续阅读后，再查看本页对照。", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (page != null && latest != null && acceptedRevision == revision.get() &&
+            acceptedCaptureFrame?.matches(latest) == true && page.readingParagraphs.isNotEmpty()) {
+            showPageComparison(page, options)
+            return
+        }
+        removePanel()
+        if (latest == null) {
+            forceCapture()
+            Toast.makeText(this, "正在读取画面，请稍后再查看本页对照。", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val now = SystemClock.elapsedRealtime()
+        val request = pendingPageComparison.waitFor(
+            latest, options.signature, now + CAPTURE_WINDOW_SETTLE_MS, now + PAGE_COMPARISON_TIMEOUT_MS,
+        )
+        forceCapture()
+        bubble?.text = "…"
+        bubble?.announceForAccessibility("正在识别当前页面")
+        main.postDelayed({
+            if (!pendingPageComparison.expire(request)) return@postDelayed
+            resetPageComparisonIndicator()
+            if (!stopping && !paused && capturedContentVisible && !ScreenReaderState.hostActive) {
+                Toast.makeText(this, "当前画面暂未读清，停稳页面后可重试。", Toast.LENGTH_SHORT).show()
+            }
+        }, PAGE_COMPARISON_TIMEOUT_MS)
+    }
+
+    private fun resetPageComparisonIndicator() {
+        if (!pendingPageComparison.waiting && bubble?.text == "…") bubble?.text = if (paused) "Ⅱ" else "渡"
+    }
+
+    private fun cancelPendingPageComparison() {
+        if (pendingPageComparison.cancel()) resetPageComparisonIndicator()
+    }
+
+    private fun showPageComparison(page: OcrPage, options: ReadingOptions) {
+        val language = page.language
+        val direction = options.translationDirection(language)
+        val parts = if (options.mode == "translation") {
+            reusePageTranslations(page.readingParagraphs, currentPageParts, pageTranslationDirection, direction)
+        } else page.readingParagraphs
+        showTranslationPreview(parts, language, wholePage = true)
     }
 
     /** A user-selected original stays local to this panel, outside the ongoing reading session. */
     private fun showTranslationPreview(paragraphs: List<PageParagraph>, language: String, wholePage: Boolean = false) {
-        val options = ReadingOptions.load(prefs).resolved(language)
         val view = attachTranslationPanel(if (wholePage) "整页对照" else "段落对照", compact = !wholePage) {
             if (paragraphs.isEmpty()) { removePanel(); forceCapture() } else refreshPreview?.invoke()
         }
         fun translate() {
+            val options = ReadingOptions.load(prefs).resolved(language)
             val ticket = previewRevision.incrementAndGet()
-            fun isCurrent() = !stopping && previewRevision.get() == ticket
-            view.show(paragraphs, paragraphs.isNotEmpty() && aiAllowed(), null)
-            if (paragraphs.isEmpty()) return
+            fun isCurrent(): Boolean {
+                if (stopping || previewRevision.get() != ticket) return false
+                val current = ReadingOptions.load(prefs).resolved(language)
+                return current.source == options.source && current.target == options.target && current.mode == options.mode
+            }
+            val allowed = aiAllowed()
+            view.show(paragraphs, paragraphs.isNotEmpty() && allowed, if (allowed) null else NativeAiConsent.prompt)
+            if (paragraphs.isEmpty() || !allowed) return
+            val originals = paragraphs.associateBy { it.id }
+            fun retainTranslated(snapshot: List<PageParagraph>) = snapshot.map { part ->
+                val original = originals[part.id]
+                if (part.translation == null && original != null && original.source == part.source) original else part
+            }
             network.execute {
                 if (!isCurrent()) return@execute
                 var result = paragraphs
                 val error = try {
-                    translator.translateParagraphs(paragraphs, language, options, ::isCurrent) { snapshot ->
-                        result = snapshot
-                        main.post { if (isCurrent()) view.show(snapshot, aiAllowed(), null) }
-                    }
+                    result = retainTranslated(translator.translateParagraphs(paragraphs, language, options, ::isCurrent) { snapshot ->
+                        val updated = retainTranslated(snapshot)
+                        result = updated
+                        main.post { if (isCurrent() && aiAllowed()) view.show(updated, true, null) }
+                    })
                     null
                 } catch (_: AiConsentRequired) {
                     NativeAiConsent.prompt
@@ -813,7 +996,7 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
                     }
                 }
                 main.post {
-                    if (isCurrent()) view.show(result, false, error ?: if (aiAllowed()) null else NativeAiConsent.prompt)
+                    if (isCurrent() && aiAllowed()) view.show(result, false, error)
                 }
             }
         }
@@ -823,11 +1006,12 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
 
     private fun attachTranslationPanel(title: String, compact: Boolean = false, retry: () -> Unit): NativePageTranslationPanel {
         removePanel();detailOpen=true;clearAnnotations()
-        val params = readingPanelParams()
+        val params = readingPanelParams(compact = compact)
         val view = NativePageTranslationPanel(this, onClose = ::dismissPanel, onRetry = retry,
-            onStop = ::stopSelf, onSettings = ::showMenu, title = title, maxPanelHeight = params.height.takeIf { compact })
+            onStop = ::stopReadingByUser, onChooseTargetLanguage = { showMenu(openTargetLanguage = true) },
+            title = title, maxPanelHeight = params.height.takeIf { compact },
+            snapshotLabel = "打开时的原文")
         if (compact) params.height = WindowManager.LayoutParams.WRAP_CONTENT else applyPanelBackdrop(view, params)
-        view.setOnTouchListener {_,event->if(event.action==MotionEvent.ACTION_OUTSIDE){dismissPanel();true}else false}
         windows.addView(view,params);panel=view;NativeReadingStyle.animateIn(view)
         return view
     }
@@ -837,22 +1021,71 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
         for (i in 0 until old.length()) { val item=old.getJSONObject(i); if (item.optString("studyKey",item.optString("word")) != hit.key) next.put(item) }
         next.put(hit.json()); prefs.edit().putString("saved",next.toString()).apply(); ScreenReaderState.emit(mapOf("kind" to "changed"))
     }
-    /** Keep the article visible beside both result panels on unfolded screens. */
-    private fun readingPanelParams(): WindowManager.LayoutParams {
+    private fun orbBounds(): Rect {
         val metrics = resources.displayMetrics
-        val wide = metrics.widthPixels / metrics.density >= 680
-        val availableWidth = if (wide) (metrics.widthPixels * .48f).toInt() - dp(12)
-                             else metrics.widthPixels - dp(24)
-        return GlassAnnotations.overlayParams(min(dp(440),availableWidth), (metrics.heightPixels * .72f).toInt()).apply {
-            flags = flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
-            gravity = Gravity.BOTTOM or if (wide) Gravity.RIGHT else Gravity.CENTER_HORIZONTAL
-            if (wide) x = dp(12)
-            y = dp(26)
+        val params = bubble?.layoutParams as? WindowManager.LayoutParams
+        val size = dp(48)
+        val left = metrics.widthPixels - (params?.x ?: dp(12)) - size
+        val top = params?.y ?: dp(140)
+        return Rect(left, top, left + size, top + size)
+    }
+
+    private fun readingPanelParams(menu: Boolean = false, compact: Boolean = false): WindowManager.LayoutParams {
+        val metrics = resources.displayMetrics
+        val width = metrics.widthPixels
+        val height = metrics.heightPixels
+        val wide = width / metrics.density >= 600
+        val space = Rect(dp(12), dp(24), width - dp(12), height - dp(26))
+        val preferredWidth = when {
+            wide -> min(dp(if (menu) 360 else 440), (width * .48f).toInt() - dp(12))
+            else -> min(dp(if (menu) 360 else 440), width - dp(48))
+        }
+        val preferredHeight = if (menu) min(dp(440), (height * .72f).toInt()) else (height * .72f).toInt()
+        val orb = orbBounds()
+        val bounds = floatingPanelBounds(space, orb, preferredWidth, preferredHeight, dp(8))
+        return GlassAnnotations.overlayParams(bounds.width(), bounds.height()).apply {
+            x = bounds.left
+            if (compact && bounds.bottom <= orb.top) {
+                gravity = Gravity.BOTTOM or Gravity.LEFT
+                y = height - bounds.bottom
+            } else {
+                gravity = Gravity.TOP or Gravity.LEFT
+                y = bounds.top
+            }
+        }
+    }
+
+    private fun repositionOpenPanel() {
+        val view = panel ?: return
+        val current = view.layoutParams as WindowManager.LayoutParams
+        val compact = view is NativePageTranslationPanel && current.height == WindowManager.LayoutParams.WRAP_CONTENT
+        val next = readingPanelParams(menu = view is NativeReadingMenu, compact = compact)
+        if (compact) {
+            (view as NativePageTranslationPanel).limitHeight(next.height)
+            next.height = WindowManager.LayoutParams.WRAP_CONTENT
+        }
+        if (current.x == next.x && current.y == next.y && current.gravity == next.gravity &&
+            current.width == next.width && current.height == next.height) return
+        current.x = next.x
+        current.y = next.y
+        current.gravity = next.gravity
+        current.width = next.width
+        current.height = next.height
+        try { windows.updateViewLayout(view, current) } catch (_: IllegalArgumentException) { removePanel() }
+    }
+
+    private fun fitReadingWindows() {
+        fitBubble()
+        repositionOpenPanel()
+        panel?.let { view ->
+            (view.background as? GlassDrawable)?.release()
+            view.background = NativeReadingStyle.glass(this)
         }
     }
     private fun applyPanelBackdrop(view:View,params:WindowManager.LayoutParams) {
         val source=lastClean ?: return
-        if(source.isRecycled) return
+        if(source.isRecycled || params.height <= 0) return
+        (view.background as? GlassDrawable)?.release()
         val screen=resources.displayMetrics
         val horizontal=params.gravity and Gravity.HORIZONTAL_GRAVITY_MASK
         val left=when(horizontal) {Gravity.RIGHT->screen.widthPixels-params.width-params.x;Gravity.CENTER_HORIZONTAL->(screen.widthPixels-params.width)/2+params.x;else->params.x}
@@ -861,6 +1094,7 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
         view.background=NativeReadingStyle.glass(this,NativeGlassBackdrop.sample(source,RectF(left*sx,top*sy,(left+params.width)*sx,(top+params.height)*sy)))
     }
     private fun removePanel() {
+        cancelPendingPageComparison()
         previewRevision.incrementAndGet()
         refreshPreview = null
         panel?.let { try { windows.removeView(it) } catch (_: Exception) {}; (it.background as? GlassDrawable)?.release() }
@@ -886,11 +1120,31 @@ class ScreenReaderService : Service(), SharedPreferences.OnSharedPreferenceChang
     private fun distance(a:IntArray,b:IntArray):Float { var changed=0;var compared=0;for(i in a.indices) if(a[i]>=0 && b[i]>=0){compared++;if(abs(a[i]-b[i])>24)changed++};return if(compared==0)0f else changed.toFloat()/compared }
     private fun bitmap(image:Image):Bitmap { val plane=image.planes[0]; val paddedWidth=image.width+(plane.rowStride-plane.pixelStride*image.width)/plane.pixelStride; val padded=Bitmap.createBitmap(paddedWidth,image.height,Bitmap.Config.ARGB_8888);padded.copyPixelsFromBuffer(plane.buffer);val bitmap=Bitmap.createBitmap(padded,0,0,image.width,image.height);if(bitmap!==padded)padded.recycle();return bitmap }
 
+    private fun stopReadingByUser() = stopReading()
+
+    private fun stopReading(interrupted: Boolean = false) {
+        if (!interrupted) ScreenReaderState.setResumePending(prefs, false)
+        if (stopping) return
+        stopping = true
+        revision.incrementAndGet()
+        cancelPageBatch()
+        if (interrupted) ScreenReaderState.setResumePending(prefs, sessionHasSavedPage)
+        removeReadingWindows()
+        stopSelf()
+    }
+
+    private fun removeReadingWindows() {
+        clearAnnotations()
+        removePanel()
+        bubble?.let { try { windows.removeView(it) } catch (_: Exception) {} }
+        bubble = null
+    }
+
     @Suppress("DEPRECATION") override fun onDestroy() {
         stopping=true;revision.incrementAndGet();prefs.unregisterOnSharedPreferenceChangeListener(this)
         aiConsentPrefs.unregisterOnSharedPreferenceChangeListener(this)
         main.removeCallbacksAndMessages(null);frames.removeCallbacksAndMessages(null)
-        clearAnnotations();removePanel();bubble?.let { try { windows.removeView(it) } catch (_:Exception){} };bubble=null
+        removeReadingWindows()
         display?.release();display=null;reader?.close();reader=null
         projection?.unregisterCallback(projectionCallback);projection?.stop();projection=null
         ocr.close();if(translatorHolder.isInitialized())translator.close();network.shutdownNow();framesThread.quitSafely()

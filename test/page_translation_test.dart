@@ -50,6 +50,31 @@ http.Response response(List<Map<String, String>> items) => http.Response.bytes(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'Native defaults do not overwrite a previously stored language pair',
+    () async {
+      const saved = ReadingPreferences(
+        source: ReadingLanguage.fr,
+        target: ReadingLanguage.en,
+        mode: ReadingMode.learning,
+      );
+      SharedPreferences.setMockInitialValues({
+        'companion_reading_preferences_v1': jsonEncode(saved.toJson()),
+      });
+      final controller = CompanionController(
+        bridge: SnapshotBridge({
+          ...const ReadingPreferences().toJson(),
+          'persistedReadingPreferences': {'generalDifficulty': 'advanced'},
+        }),
+      );
+      addTearDown(controller.dispose);
+      await controller.initialize();
+      expect(controller.preferences.source, ReadingLanguage.fr);
+      expect(controller.preferences.target, ReadingLanguage.en);
+      expect(controller.preferences.mode, ReadingMode.learning);
+      expect(controller.preferences.difficulty, GeneralDifficulty.advanced);
+    },
+  );
   // Consent is limited to public mocked fixtures; no device preference is changed.
   setUp(
     () => SharedPreferences.setMockInitialValues({

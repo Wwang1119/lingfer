@@ -27,7 +27,7 @@ data class OcrPage(val lines: List<OcrLine>, val width: Int, val height: Int, va
         get() {
             val readable = paragraphs.filter { isReadingParagraph(it.source) }
             val rows = lines.groupBy { it.paragraphId }
-            val prose = lines.filter { it.box.width() >= width * .24f && it.text.count(Char::isLetter) >= 24 }
+            val prose = lines.filter { isProseLine(it, width) }
             if (prose.size < 3) return readable
             val shortLabels = readable.filter { readingWords.findAll(it.source).take(5).count() <= 4 && it.source.length < 33 }
                 .mapNotNull { part -> rows[part.id]?.firstOrNull()?.let { part.id to it.box } }.toMap()
@@ -84,11 +84,50 @@ data class OcrPage(val lines: List<OcrLine>, val width: Int, val height: Int, va
         private val cjkScripts = setOf(Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA,
             Character.UnicodeScript.KATAKANA, Character.UnicodeScript.HANGUL)
 
+        private fun isProseLine(line: OcrLine, width: Int): Boolean =
+            line.box.width() >= width * .24f && line.text.count(Char::isLetter) >= 24
+
+        private fun singleColumnOrder(lines: List<OcrLine>, width: Int): List<OcrLine> {
+            val ordered = lines.sortedBy { it.box.centerY() }
+            if (ordered == lines) return lines
+            val prose = ordered.filter { isProseLine(it, width) }
+            if (prose.size < 3) return lines
+
+            val middle = prose.size / 2
+            val left = prose.map { it.box.left }.sorted()[middle]
+            val lineHeight = prose.map { it.box.height() }.sorted()[middle]
+            val tolerance = maxOf(lineHeight * .55f, width * .018f)
+            if (prose.any { kotlin.math.abs(it.box.left - left) > tolerance }) return lines
+
+            // Long lines establish the column. Check the short rows as well so
+            // that a shorter adjacent column cannot be mistaken for wrapped prose.
+            val firstRow = prose.first().box.centerY() - lineHeight
+            val lastRow = prose.last().box.centerY() + lineHeight * 3.4f
+            val body = ordered.filter { it.box.centerY() in firstRow..lastRow && isReadingParagraph(it.text) }
+            if (body.any { kotlin.math.abs(it.box.left - left) > tolerance }) return lines
+
+            val steps = body.zipWithNext()
+            if (steps.any { (first, second) ->
+                    val a = first.box
+                    val b = second.box
+                    minOf(a.bottom, b.bottom) - maxOf(a.top, b.top) >= minOf(a.height(), b.height()) * .5f
+                }) return lines
+            val hasWrappedSpacing = steps.any { (first, second) ->
+                val a = first.box
+                val b = second.box
+                val height = maxOf(a.height(), b.height())
+                val step = b.centerY() - a.centerY()
+                minOf(a.height(), b.height()) >= height * .65f && step in height * .75f..height * 3.4f
+            }
+            return if (hasWrappedSpacing) ordered else lines
+        }
+
         fun geometry(box: RectF): Map<String, Any> = mapOf("left" to box.left.toDouble(), "top" to box.top.toDouble(), "width" to box.width().toDouble(), "height" to box.height().toDouble())
-        internal fun groupParagraphs(lines: List<OcrLine>): List<OcrLine> {
+        internal fun indexParagraphs(lines: List<OcrLine>): List<OcrLine> {
             val rowSteps = ArrayDeque<Float>()
             var paragraphId = ""
             var rightEdge = 0f
+            var offset = 0
             return lines.mapIndexed { index, line ->
                 val previous = lines.getOrNull(index - 1)
                 if (previous == null || !continuesParagraph(previous, line, rowSteps, rightEdge)) {
@@ -100,7 +139,14 @@ data class OcrPage(val lines: List<OcrLine>, val width: Int, val height: Int, va
                     rowSteps.addLast(line.box.centerY() - previous.box.centerY())
                     if (rowSteps.size > 3) rowSteps.removeFirst()
                 }
-                line.copy(paragraphId = paragraphId)
+                // Removing or moving a row changes offsets in OcrPage.text.
+                val delta = offset - line.start
+                val words = if (delta == 0) line.words else line.words.map {
+                    it.copy(start = it.start + delta, end = it.end + delta)
+                }
+                val result = line.copy(start = offset, words = words, paragraphId = paragraphId)
+                offset += line.text.length + 1
+                result
             }
         }
 
@@ -168,11 +214,17 @@ data class OcrPage(val lines: List<OcrLine>, val width: Int, val height: Int, va
                 lines.add(OcrLine("s${lines.size}", value, box, start, words, "b$blockIndex"))
                 offset = start+value.length
             }
-            return OcrPage(groupParagraphs(suppressOverlayNoise(lines, width, height, excluded, screenChrome)), width, height)
+            return fromLines(lines, width, height, excluded, screenChrome)
+        }
+
+        internal fun fromLines(lines: List<OcrLine>, width: Int, height: Int, excluded: List<RectF>, screenChrome: Boolean): OcrPage {
+            val clean = suppressOverlayNoise(lines, width, height, excluded, screenChrome)
+            val ordered = if (screenChrome) singleColumnOrder(clean, width) else clean
+            return OcrPage(indexParagraphs(ordered), width, height)
         }
 
         /**
-         * Drop overlay words, status-bar crumbs, and short pieces glued to a mask.
+         * Drop overlay words, screen controls, and short pieces glued to a mask.
          * A real paragraph that only touches the mask keeps its remaining words.
          * [screenChrome] stays off for in-app photo OCR, which has no status band.
          */
@@ -208,7 +260,12 @@ data class OcrPage(val lines: List<OcrLine>, val width: Int, val height: Int, va
                 if (OcrNoise.gluedFragment(text, box, masks, ::isReadingParagraph)) continue
                 kept.add(if (text == line.text && words == line.words) line else line.copy(text = text, words = words))
             }
-            return kept
+            if (!screenChrome) return kept
+            val rows = kept.map { line ->
+                line.text to ReadingBox(line.box.left, line.box.top, line.box.right, line.box.bottom)
+            }
+            val toolbar = OcrNoise.translationBarRows(rows, width, height) + OcrNoise.browserToolbarRows(rows, width, height)
+            return kept.filterIndexed { index, _ -> index !in toolbar }
         }
     }
 }

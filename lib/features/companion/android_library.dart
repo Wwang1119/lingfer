@@ -1,13 +1,9 @@
 part of 'companion_shell.dart';
 
 class _AndroidEmptyLibrary extends StatelessWidget {
-  const _AndroidEmptyLibrary({
-    required this.onImport,
-    required this.onReadSample,
-  });
+  const _AndroidEmptyLibrary({required this.onImport});
 
   final VoidCallback? onImport;
-  final VoidCallback onReadSample;
 
   @override
   Widget build(BuildContext context) => _Surface(
@@ -37,17 +33,11 @@ class _AndroidEmptyLibrary extends StatelessWidget {
           style: TextStyle(fontSize: 13, color: LingferColors.muted),
         ),
         const SizedBox(height: 12),
-        Wrap(
-          spacing: 10,
-          children: [
-            TextButton.icon(
-              style: TextButton.styleFrom(backgroundColor: LingferColors.tint),
-              onPressed: onImport,
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('选择文件'),
-            ),
-            TextButton(onPressed: onReadSample, child: const Text('试读一段')),
-          ],
+        TextButton.icon(
+          style: TextButton.styleFrom(backgroundColor: LingferColors.tint),
+          onPressed: onImport,
+          icon: const Icon(Icons.add_rounded, size: 18),
+          label: const Text('选择文件'),
         ),
       ],
     ),

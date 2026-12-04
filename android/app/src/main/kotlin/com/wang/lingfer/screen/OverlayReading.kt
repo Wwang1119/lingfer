@@ -1,5 +1,6 @@
 package com.wang.lingfer.screen
 
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -175,6 +176,13 @@ internal fun followCard(card: ReadingBox, from: ReadingBox, to: ReadingBox, safe
     return ReadingBox(card.left + dx, card.top + dy, card.right + dx, card.bottom + dy).coerceInside(safe)
 }
 
+private val paragraphWhitespace = Regex("\\s+")
+
+internal fun sameParagraphSource(a: String, b: String): Boolean {
+    val left = a.trim().replace(paragraphWhitespace, " ")
+    return left.isNotEmpty() && left == b.trim().replace(paragraphWhitespace, " ")
+}
+
 internal fun sourceRelated(a: String, b: String): Boolean {
     val left = a.trim()
     val right = b.trim()
@@ -251,6 +259,68 @@ internal object ReadingPlacement {
     }
 }
 
+/** Samples of the same capture, excluding our windows and system bars. */
+internal class ReadingCaptureFrame(
+    val width: Int,
+    val height: Int,
+    val capturedAt: Long,
+    private val samples: IntArray,
+) {
+    fun matches(other: ReadingCaptureFrame): Boolean {
+        if (width != other.width || height != other.height || samples.size != other.samples.size) return false
+        var compared = 0
+        var changed = 0
+        for (index in samples.indices) {
+            val before = samples[index]
+            val after = other.samples[index]
+            if (before < 0 || after < 0) continue
+            compared++
+            if (abs(before - after) > 24) changed++
+        }
+        return compared >= samples.size / 2 && compared > 0 && changed <= compared * .003f
+    }
+}
+
+/** One explicit request can outlive a menu but cannot cross a page or settings change. */
+internal class PendingPageComparison {
+    class Request(
+        val frame: ReadingCaptureFrame,
+        val settings: String,
+        val readyAt: Long,
+        val expiresAt: Long,
+    )
+
+    private val pending = AtomicReference<Request?>()
+    val waiting get() = pending.get() != null
+
+    fun waitFor(frame: ReadingCaptureFrame, settings: String, readyAt: Long, expiresAt: Long): Request =
+        Request(frame, settings, readyAt, expiresAt).also { pending.set(it) }
+
+    fun cancel(): Boolean = pending.getAndSet(null) != null
+
+    fun expire(request: Request): Boolean = pending.compareAndSet(request, null)
+
+    fun observe(frame: ReadingCaptureFrame): Boolean {
+        val request = pending.get() ?: return false
+        return frame.capturedAt >= request.readyAt && !request.frame.matches(frame) && expire(request)
+    }
+
+    fun take(frame: ReadingCaptureFrame, settings: String, now: Long, readable: Boolean): Boolean {
+        val request = pending.get() ?: return false
+        if (now >= request.expiresAt) return false
+        if (settings != request.settings) {
+            expire(request)
+            return false
+        }
+        if (frame.capturedAt < request.readyAt) return false
+        if (!request.frame.matches(frame)) {
+            expire(request)
+            return false
+        }
+        return readable && expire(request)
+    }
+}
+
 internal object OcrNoise {
     fun luminance(rgb: Int): Int {
         val r = (rgb shr 16) and 0xFF
@@ -292,6 +362,141 @@ internal object OcrNoise {
         return value.isEmpty() || !isReading(value)
     }
 
+    private val translationSource = Regex("""(?:英语|English)\s*[→➜]?""")
+    private val translationSelector = Regex("""中文\s*[(（]\s*简体中文\s*[)）]\s*[vV∨˅⌄▾▼]""")
+    private val translationSelectorRow = Regex("""(?:英语|English)\s*[→➜]\s*${translationSelector.pattern}""")
+    private const val addressPath = """[\p{L}\p{N}/._~:?@&=+#%…-]"""
+    private const val domain = """(?:[a-z0-9-]+\.)+[a-z]{2,24}"""
+    private const val port = """(?::[0-9]{1,5})?"""
+    private val browserAddress = Regex(
+        """(?:https?://${domain}${port}(?:/${addressPath}*)?|${domain}${port}/${addressPath}+|(?:https?://)?(?:127\.0\.0\.1|localhost):[0-9]{1,5}/${addressPath}+)""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val addressRowControl = Regex("""(?:[0-9]{1,2}\+?|C|↻|⟳|☰|≡|三|⋯)""")
+    private val tabStripControl = Regex("""[+×<>‹›〈〉•·☰≡⋯…↻⟳]{1,2}""")
+
+    /** Confirm an address against browser tabs or the controls on the address row. */
+    fun browserToolbarRows(rows: List<Pair<String, ReadingBox>>, width: Int, height: Int): Set<Int> {
+        if (width <= 0 || height <= 0) return emptySet()
+        val top = rows.withIndex().filter { (_, row) ->
+            val box = row.second
+            !box.isEmpty && box.top >= 0f && box.bottom <= height * .18f
+        }
+        return buildSet {
+            for ((addressIndex, row) in top) {
+                val (text, address) = row
+                val value = text.trim()
+                if (!browserAddress.matches(value)) continue
+                // The address is inset from the ordinary leading edge of prose.
+                if (address.left !in width * .18f..width * .62f ||
+                    address.right > width * .84f || address.width < address.height * 4f) continue
+
+                val titles = top.filter { (_, candidate) ->
+                    val (label, box) = candidate
+                    val title = label.trim().trimEnd('.', '…')
+                    address.top - box.bottom in 0f..address.height * 2.6f &&
+                        box.height in address.height * .6f..address.height * 1.5f &&
+                        box.width <= width * .24f && title.length in 2..42 &&
+                        title.count(Char::isLetter) >= 2 &&
+                        title.none { it in "/:!?。！？" }
+                }
+                val lastTitle = titles.maxByOrNull { it.value.second.bottom }?.value?.second
+                val tabs = if (lastTitle != null) spacedToolbarRow(titles, lastTitle, max(width * .035f, address.height))
+                    else emptyList()
+                val edgeActions = top.filter { (_, candidate) ->
+                    val (label, box) = candidate
+                    val action = label.trim().trimStart('•', '·').trim()
+                    box.left >= max(width * .78f, address.right + address.height * 2f) &&
+                        onSameRow(box, address) &&
+                        (action == "聊天" || action.equals("Copilot", ignoreCase = true))
+                }
+                val repeatedTitle = tabs.map { it.value.first.trim().trimEnd('.', '…').lowercase() }.distinct().size < tabs.size
+                val addressClipped = value.endsWith('…') || value.endsWith("...")
+                val pairedTabs = tabs.size >= 2 && (edgeActions.isNotEmpty() ||
+                    addressClipped && tabs.size >= 3 && repeatedTitle)
+                val farRightActions = edgeActions.filter { (_, action) ->
+                    val box = action.second
+                    address.left >= width * .27f && box.right >= width * .9f &&
+                        box.left - address.right >= width * .18f
+                }
+                // OCR can miss the labels above the address. A separate compact
+                // control or dispersed tab-strip symbols corroborate this layout.
+                val controls = top.filter { (_, candidate) ->
+                    val (label, box) = candidate
+                    addressRowControl.matches(label.trim()) && onSameRow(box, address) &&
+                        box.left >= max(width * .57f, address.right + address.height * .65f) &&
+                        box.width in address.height * .35f..address.height * 3.2f &&
+                        box.height in address.height * .32f..address.height * 1.6f &&
+                        farRightActions.any { (_, action) -> action.second.left - box.right >= address.height * .65f }
+                }
+                val fragments = if (!pairedTabs && farRightActions.isNotEmpty() && controls.isEmpty())
+                    tabStripFragments(top, address, width) else emptyList()
+                if (!pairedTabs && controls.isEmpty() && fragments.isEmpty()) continue
+                add(addressIndex)
+                if (pairedTabs) tabs.forEach { add(it.index) }
+                edgeActions.forEach { add(it.index) }
+                controls.forEach { add(it.index) }
+                fragments.forEach { add(it.index) }
+            }
+        }
+    }
+
+    private fun tabStripFragments(
+        rows: List<IndexedValue<Pair<String, ReadingBox>>>, address: ReadingBox, width: Int,
+    ): List<IndexedValue<Pair<String, ReadingBox>>> {
+        val fragments = rows.filter { (_, row) ->
+            val (label, box) = row
+            label.trim().length in 1..4 && address.top - box.bottom in 0f..address.height * 2.6f &&
+                box.height in address.height * .4f..address.height * 1.5f && box.width <= address.height * 4f
+        }
+        for ((_, row) in fragments.filter { tabStripControl.matches(it.value.first.trim()) }) {
+            val spaced = spacedToolbarRow(fragments, row.second, max(width * .045f, address.height))
+            if (spaced.size >= 3 && spaced.first().value.second.left <= width * .2f &&
+                spaced.last().value.second.right >= width * .43f && spaced.any { tabStripControl.matches(it.value.first.trim()) }) {
+                return spaced
+            }
+        }
+        return emptyList()
+    }
+
+    private fun spacedToolbarRow(
+        rows: List<IndexedValue<Pair<String, ReadingBox>>>, anchor: ReadingBox, gap: Float,
+    ): List<IndexedValue<Pair<String, ReadingBox>>> = buildList {
+        for (row in rows.filter { onSameRow(it.value.second, anchor) }.sortedBy { it.value.second.left }) {
+            val previous = lastOrNull()?.value?.second
+            if (previous == null || row.value.second.left - previous.right >= gap) add(row)
+        }
+    }
+
+    private fun onSameRow(first: ReadingBox, second: ReadingBox): Boolean =
+        min(first.bottom, second.bottom) - max(first.top, second.top) >= min(first.height, second.height) * .6f
+
+    /** Match a top browser translation bar by its adjacent language controls. */
+    fun translationBarRows(rows: List<Pair<String, ReadingBox>>, width: Int, height: Int): Set<Int> {
+        val topRows = rows.withIndex().filter { (_, row) ->
+            val box = row.second
+            !box.isEmpty && box.top >= 0f && box.bottom <= height * .20f
+        }
+        return buildSet {
+            for ((index, row) in topRows) {
+                val (text, source) = row
+                if (translationSelectorRow.matches(text.trim())) add(index)
+                if (!translationSource.matches(text.trim())) continue
+                for ((selectorIndex, selectorRow) in topRows) {
+                    val (selectorText, selector) = selectorRow
+                    if (!translationSelector.matches(selectorText.trim())) continue
+                    val gap = selector.left - source.right
+                    val overlap = min(source.bottom, selector.bottom) - max(source.top, selector.top)
+                    val rowHeight = min(source.height, selector.height)
+                    if (gap in 0f..min(width * .12f, rowHeight * 4f) && overlap >= rowHeight * .5f) {
+                        add(index)
+                        add(selectorIndex)
+                    }
+                }
+            }
+        }
+    }
+
     /** A remnant stuck to an overlay edge, such as a cut syllable or a missed 译. */
     fun gluedFragment(text: String, box: ReadingBox, masks: List<ReadingBox>, isReading: (String) -> Boolean): Boolean {
         if (masks.isEmpty()) return false
@@ -307,7 +512,7 @@ internal object OcrNoise {
  * update: a new translation arrived for that same paragraph.
  * live: the paragraph is visible but the note is still loading or explaining an error.
  * keep-covered: this page is unchanged and the card itself is likely hiding the paragraph. Do not call it a page turn.
- * departed: a large scroll or another page. Do not keep the old translation over new text.
+ * departed: the original is not in the latest OCR result. Keep its note unanchored.
  */
 internal fun cardMotion(
     sourceVisible: Boolean,
@@ -336,6 +541,9 @@ internal val overlayLines = setOf(
     "切换译文语言",
     "重试翻译",
     "原段已离开这一页",
+    "原段未出现在当前视野",
+    "当前画面暂未定位原段",
+    "正在重新定位原段",
     "还停在原来的这一段",
 )
 
@@ -343,6 +551,7 @@ internal fun isOverlayLine(text: String) = text.trim().trimEnd('。') in overlay
 
 /** Host and instrumentation both call this. It does not need a device. */
 internal fun verifyOverlayReadingRules() {
+    verifyPendingPageComparison()
     val wide = ReadingBox(0f, 0f, 1200f, 1800f)
     val column = ReadingBox(80f, 240f, 460f, 360f)
     val beside = ReadingPlacement.card(column, ReadingBox(40f, 250f, 48f, 258f), 280f, 160f, wide, emptyList(), 8f)
@@ -391,6 +600,9 @@ internal fun verifyOverlayReadingRules() {
     check(cardMotion(false, "译文", true, null, false) == "departed")
     check(sourceRelated("Second paragraph.", "Second paragraph."))
     check(!sourceRelated("Second paragraph.", "Recycled id."))
+    check(sameParagraphSource("Second paragraph.\nRead on.", " Second paragraph.  Read on. "))
+    check(!sameParagraphSource("The same introductory line ends here.", "The same introductory line ends differently."))
+    check(!sameParagraphSource("Dose: 10 mg", "Dose: 100 mg"))
     check(sharesPage(setOf("First paragraph.", "Second paragraph."), listOf("First paragraph.")))
     check(!sharesPage(setOf("First paragraph.", "Second paragraph."), listOf("Recycled id.")))
 
@@ -408,4 +620,39 @@ internal fun verifyOverlayReadingRules() {
     check(OcrNoise.paperColor(listOf(0xFF101010.toInt())) == 0xFFFFFFFF.toInt())
     check(OcrNoise.chromeHeight(2400, 80f, 0.035f, 0.08f) in 80f..192f)
     check(OcrNoise.chromeHeight(400, 80f, 0.035f, 0.08f) <= 32f)
+}
+
+private fun verifyPendingPageComparison() {
+    val original = ReadingCaptureFrame(900, 2100, 900, IntArray(100) { 120 })
+    fun frame(at: Long, pixel: Int = 120, width: Int = 900) =
+        ReadingCaptureFrame(width, 2100, at, IntArray(100) { pixel })
+
+    val comparison = PendingPageComparison()
+    val chosen = "zh|en|translation"
+    val earlier = "en|zh|translation"
+    val request = comparison.waitFor(original, chosen, readyAt = 1240, expiresAt = 5500)
+    check(!comparison.observe(frame(1100, pixel = 220))) { "The closing menu displaced the requested page" }
+    check(!comparison.take(frame(1100), chosen, 1400, readable = true))
+    check(!comparison.take(frame(1400), chosen, 1500, readable = false) && comparison.waiting)
+    check(comparison.take(frame(1500), chosen, 1600, readable = true))
+    check(!comparison.take(frame(1500), chosen, 1600, readable = true) && !comparison.expire(request))
+
+    comparison.waitFor(original, chosen, 1240, 5500)
+    check(comparison.observe(frame(1400, pixel = 230)))
+    check(!comparison.take(frame(1500), chosen, 1600, readable = true)) { "Returning from another screen reopened a canceled request" }
+
+    comparison.waitFor(original, chosen, 1240, 5500)
+    check(comparison.observe(frame(1400, width = 1200))) { "A resized capture reused the old screen's request" }
+
+    comparison.waitFor(original, chosen, 1240, 5500)
+    check(!comparison.take(frame(1400), earlier, 1500, readable = true))
+    check(!comparison.waiting) { "An old direction retained an open request" }
+
+    val timedOut = comparison.waitFor(original, chosen, 1240, 5500)
+    check(!comparison.take(frame(1400), chosen, 5500, readable = true))
+    check(comparison.expire(timedOut) && !comparison.waiting)
+    val replaced = comparison.waitFor(original, earlier, 1240, 5500)
+    comparison.waitFor(original, chosen, 1440, 5700)
+    check(!comparison.expire(replaced) && comparison.waiting) { "An earlier deadline canceled the later request" }
+    check(comparison.cancel() && !comparison.take(frame(1600), chosen, 1800, readable = true))
 }

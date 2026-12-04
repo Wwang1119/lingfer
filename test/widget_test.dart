@@ -46,6 +46,13 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('Learning a language'), findsOneWidget);
+    expect(find.byKey(const PageStorageKey('page-translation')), findsOneWidget);
+    await tester.tap(find.byTooltip('语言与自动更新'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(SwitchListTile, '对照阅读'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('关闭语言设置'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('词卡'));
     await tester.pumpAndSettle();
     expect(find.textContaining('找到 '), findsOneWidget);

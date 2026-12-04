@@ -1,4 +1,5 @@
 import 'package:lingfer/services/ai_consent_store.dart';
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -8,7 +9,9 @@ import 'package:lingfer/features/companion/annotations/ocr_document.dart';
 import 'package:lingfer/features/companion/companion_controller.dart';
 import 'package:lingfer/features/companion/live_reading_history.dart';
 import 'package:lingfer/features/companion/reading_assistant.dart';
+import 'package:lingfer/features/companion/reading_preferences.dart';
 import 'package:lingfer/features/companion/screen_reader_bridge.dart';
+import 'package:lingfer/models/vocabulary_level.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class HistoryBridge extends ScreenReaderBridge {
@@ -34,6 +37,31 @@ class HistoryBridge extends ScreenReaderBridge {
     required String saved,
     Map<String, Object?> readingPreferences = const {},
   }) async {}
+}
+
+class _AndroidDirectionBridge extends HistoryBridge {
+  _AndroidDirectionBridge(super.snapshot);
+  Completer<Map<String, dynamic>>? pendingStatus;
+  final configurations = <Map<String, Object?>>[];
+
+  @override
+  bool get supported => true;
+
+  @override
+  Future<Map<String, dynamic>> status() =>
+      pendingStatus?.future ?? super.status();
+
+  @override
+  Future<void> configure({
+    required String level,
+    required List<String> known,
+    required String proxyUrl,
+    required String appSecret,
+    required String saved,
+    Map<String, Object?> readingPreferences = const {},
+  }) async {
+    configurations.add(readingPreferences);
+  }
 }
 
 Map<String, Object?> word(String name) => {
@@ -94,6 +122,69 @@ void main() {
       AiConsentStore.versionKey: AiConsentStore.currentVersion,
       AiConsentStore.allowedKey: true,
     }),
+  );
+
+  test(
+    'Android keeps a selected direction through a late native snapshot',
+    () async {
+      final oldPage = <String, dynamic>{
+        'running': true,
+        'sourceLanguage': 'auto',
+        'targetLanguage': 'zh',
+        'readingMode': 'translation',
+        'translationRequestSource': 'auto',
+        'translationSourceLanguage': 'en',
+        'translationTargetLanguage': 'zh',
+        'lastText': 'The original page.',
+        'translationSegments': [
+          {'id': 'p0', 'source': 'The original page.', 'translation': '原来的页面。'},
+        ],
+      };
+      final bridge = _AndroidDirectionBridge(oldPage);
+      final controller = CompanionController(bridge: bridge);
+      addTearDown(controller.dispose);
+      await controller.initialize();
+      expect(controller.pageTranslations.single.translation, '原来的页面。');
+
+      final queued = Completer<Map<String, dynamic>>();
+      bridge.pendingStatus = queued;
+      final staleRefresh = controller.refreshScreenStatus();
+      await controller.setReadingPreferences(
+        controller.preferences.copyWith(
+          source: ReadingLanguage.zh,
+          target: ReadingLanguage.en,
+        ),
+      );
+      queued.complete(oldPage);
+      await staleRefresh;
+      expect(controller.preferences.target, ReadingLanguage.en);
+      expect(controller.pageTranslations, isEmpty);
+      expect(bridge.configurations.last['targetLanguage'], 'en');
+
+      bridge.pendingStatus = null;
+      bridge.snapshot = {
+        ...oldPage,
+        'sourceLanguage': 'zh',
+        'targetLanguage': 'en',
+      };
+      await controller.refreshScreenStatus();
+      expect(controller.pageTranslations, isEmpty);
+
+      bridge.snapshot = {
+        ...bridge.snapshot,
+        'translationRequestSource': 'zh',
+        'translationSourceLanguage': 'zh',
+        'translationTargetLanguage': 'en',
+        'lastText': '新的页面。',
+        'translationSegments': [
+          {'id': 'p1', 'source': '新的页面。', 'translation': 'The new page.'},
+        ],
+      };
+      await controller.refreshScreenStatus();
+      expect(controller.pageTranslations.single.translation, 'The new page.');
+      await controller.setLevel(VocabularyLevel.cet6);
+      expect(bridge.configurations.last, isEmpty);
+    },
   );
 
   test(

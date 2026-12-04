@@ -285,7 +285,7 @@ void main() {
   );
 
   testWidgets(
-    'An English book starts with English-to-Chinese reading direction',
+    'An English book starts with its original prose',
     (tester) async {
       late Directory folder;
       await tester.runAsync(() async {
@@ -330,7 +330,7 @@ void main() {
       expect(find.byType(PageView), findsOneWidget);
       await tester.tapAt(const Offset(160, 284));
       await tester.pump(const Duration(milliseconds: 250));
-      expect(find.text('英译中'), findsOneWidget);
+      expect(find.text('只看原文'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.runAsync(

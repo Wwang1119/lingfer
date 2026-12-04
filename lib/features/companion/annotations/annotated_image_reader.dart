@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import '../../../services/native_image_ocr.dart';
 import '../companion_controller.dart';
+import '../page_translation_view.dart';
 import '../reading_controls.dart';
 import '../reading_preferences.dart';
 import '../vocabulary_engine.dart';
@@ -27,6 +28,7 @@ class _AnnotatedImageReaderState extends State<AnnotatedImageReader> {
   List<VocabularyHit> hits = const [];
   String? error;
   bool loading = true;
+  bool showOriginal = false;
   int revision = 0;
   String signature = '';
   String source = '';
@@ -63,6 +65,7 @@ class _AnnotatedImageReaderState extends State<AnnotatedImageReader> {
         loading = true;
         error = null;
         hits = const [];
+        if (!reuse) document = null;
       });
     }
     try {
@@ -85,7 +88,7 @@ class _AnnotatedImageReaderState extends State<AnnotatedImageReader> {
         setState(() {
           hits = found;
           loading = false;
-          error = widget.controller.error;
+          error = _comparisonEnabled ? null : widget.controller.error;
         });
       }
     } catch (_) {
@@ -105,11 +108,19 @@ class _AnnotatedImageReaderState extends State<AnnotatedImageReader> {
     super.dispose();
   }
 
+  bool get _comparisonEnabled =>
+      widget.controller.preferences.mode == ReadingMode.translation;
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text(widget.title),
       actions: [
+        if (_comparisonEnabled && document != null)
+          TextButton(
+            onPressed: () => setState(() => showOriginal = !showOriginal),
+            child: Text(showOriginal ? '对照' : '原图'),
+          ),
         ReadingLanguageControl(controller: widget.controller, compact: true),
         IconButton(
           tooltip: '重新识别',
@@ -118,94 +129,146 @@ class _AnnotatedImageReaderState extends State<AnnotatedImageReader> {
         ),
       ],
     ),
-    body: Column(
-      children: [
-        if (loading) const LinearProgressIndicator(),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Text(
-            loading
-                ? '正在定位原词并翻译…'
-                : error ?? '找到 ${hits.length} 个词 · 点译义或下划线查看详解 · 双指缩放原图',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
+    body: _comparisonEnabled && !showOriginal && document != null
+        ? _comparisonView(document!)
+        : _imageView(),
+  );
+
+  Widget _comparisonView(OcrDocument page) => AnimatedBuilder(
+    animation: widget.controller,
+    builder: (context, _) {
+      final controller = widget.controller;
+      final current = controller.lastText == page.text;
+      return PageTranslationView(
+        parts: current ? controller.pageTranslations : const [],
+        loading: !current || controller.translating,
+        error: current ? controller.error : error,
+        onRetry: () =>
+            controller.analyzeDocument(page, reuseLocalSnapshot: false),
+      );
+    },
+  );
+
+  Widget _imageView() => Column(
+    children: [
+      if (loading) const LinearProgressIndicator(),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Text(
+          error ??
+              (loading
+                  ? '正在识别原文…'
+                  : _comparisonEnabled
+                  ? '双指缩放原图'
+                  : '找到 ${hits.length} 个词 · 点译义或下划线查看详解 · 双指缩放原图'),
+          style: Theme.of(context).textTheme.bodySmall,
         ),
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final page = document;
-              if (page == null) {
-                return Center(
-                  child: Image.file(
-                    File(widget.imagePath),
-                    fit: BoxFit.contain,
+      ),
+      Expanded(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final page = document;
+            if (page == null) {
+              return Center(
+                child: Image.file(File(widget.imagePath), fit: BoxFit.contain),
+              );
+            }
+            final width = constraints.maxWidth;
+            final scale = width / page.width;
+            final height = page.height * scale;
+            final textBoxes = page.words
+                .map(
+                  (w) => Rect.fromLTRB(
+                    w.rect.left * scale,
+                    w.rect.top * scale,
+                    w.rect.right * scale,
+                    w.rect.bottom * scale,
+                  ),
+                )
+                .toList();
+            final occupied = <Rect>[];
+            final positioned = <Widget>[];
+            for (final hit in hits.take(24)) {
+              for (final box in page.anchors(hit)) {
+                final anchor = Rect.fromLTRB(
+                  box.left * scale,
+                  box.top * scale,
+                  box.right * scale,
+                  box.bottom * scale,
+                );
+                final painter = TextPainter(
+                  text: TextSpan(
+                    text: hit.shortTranslation,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF18324A),
+                    ),
+                  ),
+                  textDirection: TextDirection.ltr,
+                  maxLines: 1,
+                )..layout(maxWidth: 150);
+                final placement = AnnotationPlacer.place(
+                  anchor: anchor,
+                  labelSize: Size(painter.width + 16, 25),
+                  viewport: Rect.fromLTWH(4, 4, width - 8, height - 8),
+                  textBoxes: textBoxes,
+                  occupied: occupied,
+                );
+                final label = placement.label;
+                positioned.add(
+                  Positioned.fromRect(
+                    rect: anchor.inflate(2),
+                    child: Semantics(
+                      label: '${hit.surface}，${hit.shortTranslation}，查看详解',
+                      button: true,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => showGlassWordDetail(
+                          context,
+                          widget.controller,
+                          hit,
+                        ),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(
+                                color: const Color(
+                                  0xFF007AFF,
+                                ).withValues(alpha: .8),
+                                width: 1.6,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 );
-              }
-              final width = constraints.maxWidth;
-              final scale = width / page.width;
-              final height = page.height * scale;
-              final textBoxes = page.words
-                  .map(
-                    (w) => Rect.fromLTRB(
-                      w.rect.left * scale,
-                      w.rect.top * scale,
-                      w.rect.right * scale,
-                      w.rect.bottom * scale,
-                    ),
-                  )
-                  .toList();
-              final occupied = <Rect>[];
-              final positioned = <Widget>[];
-              for (final hit in hits.take(24)) {
-                for (final box in page.anchors(hit)) {
-                  final anchor = Rect.fromLTRB(
-                    box.left * scale,
-                    box.top * scale,
-                    box.right * scale,
-                    box.bottom * scale,
-                  );
-                  final painter = TextPainter(
-                    text: TextSpan(
-                      text: hit.shortTranslation,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Color(0xFF18324A),
-                      ),
-                    ),
-                    textDirection: TextDirection.ltr,
-                    maxLines: 1,
-                  )..layout(maxWidth: 150);
-                  final placement = AnnotationPlacer.place(
-                    anchor: anchor,
-                    labelSize: Size(painter.width + 16, 25),
-                    viewport: Rect.fromLTWH(4, 4, width - 8, height - 8),
-                    textBoxes: textBoxes,
-                    occupied: occupied,
-                  );
-                  final label = placement.label;
+                if (label != null) {
+                  occupied.add(label);
                   positioned.add(
                     Positioned.fromRect(
-                      rect: anchor.inflate(2),
-                      child: Semantics(
-                        label: '${hit.surface}，${hit.shortTranslation}，查看详解',
-                        button: true,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => showGlassWordDetail(
-                            context,
-                            widget.controller,
-                            hit,
-                          ),
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              border: Border(
-                                bottom: BorderSide(
-                                  color: const Color(
-                                    0xFF007AFF,
-                                  ).withValues(alpha: .8),
-                                  width: 1.6,
-                                ),
+                      rect: label,
+                      child: GestureDetector(
+                        onTap: () => showGlassWordDetail(
+                          context,
+                          widget.controller,
+                          hit,
+                        ),
+                        child: GlassSurface(
+                          radius: 12,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 3,
+                            ),
+                            child: Text(
+                              hit.shortTranslation,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: Color(0xFF18324A),
                               ),
                             ),
                           ),
@@ -213,67 +276,34 @@ class _AnnotatedImageReaderState extends State<AnnotatedImageReader> {
                       ),
                     ),
                   );
-                  if (label != null) {
-                    occupied.add(label);
-                    positioned.add(
-                      Positioned.fromRect(
-                        rect: label,
-                        child: GestureDetector(
-                          onTap: () => showGlassWordDetail(
-                            context,
-                            widget.controller,
-                            hit,
-                          ),
-                          child: GlassSurface(
-                            radius: 12,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 3,
-                              ),
-                              child: Text(
-                                hit.shortTranslation,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF18324A),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  }
                 }
               }
-              return InteractiveViewer(
-                constrained: false,
-                alignment: Alignment.topLeft,
-                minScale: 1,
-                maxScale: 5,
-                child: SizedBox(
-                  width: width,
-                  height: height,
-                  child: Stack(
-                    children: [
-                      Positioned.fill(
-                        child: Image.file(
-                          File(widget.imagePath),
-                          fit: BoxFit.fill,
-                        ),
+            }
+            return InteractiveViewer(
+              constrained: false,
+              alignment: Alignment.topLeft,
+              minScale: 1,
+              maxScale: 5,
+              child: SizedBox(
+                width: width,
+                height: height,
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: Image.file(
+                        File(widget.imagePath),
+                        fit: BoxFit.fill,
                       ),
-                      ...positioned,
-                    ],
-                  ),
+                    ),
+                    ...positioned,
+                  ],
                 ),
-              );
-            },
-          ),
+              ),
+            );
+          },
         ),
-      ],
-    ),
+      ),
+    ],
   );
 }
 

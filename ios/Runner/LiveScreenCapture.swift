@@ -291,7 +291,7 @@ final class LiveReadingSession: NSObject, ObservableObject {
   func configure() {
     let defaults=CompanionStore.defaults
     let before=signature
-    model.readingMode=defaults.string(forKey:"readingMode") ?? "learning"
+    model.readingMode=defaults.string(forKey:"readingMode") ?? CompanionStore.defaultReadingMode
     model.level=defaults.string(forKey:"level") ?? "cet4"
     model.sourceLanguage=defaults.string(forKey:"sourceLanguage") ?? "auto"
     model.targetLanguage=defaults.string(forKey:"targetLanguage") ?? "zh"

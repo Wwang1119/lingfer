@@ -38,11 +38,20 @@ class NativeOcrEngine {
         recognizer(source).process(image).addOnSuccessListener { text ->
             if (closed) return@addOnSuccessListener
             val page = OcrPage.from(text, width, height, excluded, screenChrome)
-            identifier.identifyLanguage(languageSample(page.text).take(3000)).addOnCompleteListener { task ->
+            if (source != "auto" && source in ReadingOptions.languages) {
+                callback(page.copy(language = source), null)
+                return@addOnSuccessListener
+            }
+            val prose = if (screenChrome) page.readingParagraphs.joinToString("\n") { it.source } else page.text
+            val sample = languageSample(prose.ifBlank { page.text }).take(3000)
+            if (sample.isBlank()) {
+                callback(page.copy(language = "und"), null)
+                return@addOnSuccessListener
+            }
+            identifier.identifyLanguage(sample).addOnCompleteListener { task ->
                 if (!closed) {
-                    val detected = if (source !in listOf("auto", "chinese", "latin", "japanese", "korean", "devanagari")) source
-                        else ((if (task.isSuccessful) task.result else null)?.substringBefore('-')?.takeIf { it != "und" } ?: if (Regex("[\\p{IsHan}]").containsMatchIn(page.text)) "zh" else "en")
-                    callback(page.copy(language = detected), null)
+                    val detected = if (task.isSuccessful) task.result else null
+                    callback(page.copy(language = detectedLanguage(detected, sample)), null)
                 }
             }
         }.addOnFailureListener { if (!closed) callback(null, it) }
@@ -83,16 +92,35 @@ class NativeOcrEngine {
         }
 
 
-        // Browser chrome can contain a short Chinese tooltip over a long Latin
-        // article. Remove minority-script letters only from the language sample,
-        // never from OCR text, positions or the actual translation request.
-        internal fun languageSample(text:String):String {
-            val latin=Regex("[\\p{IsLatin}]").findAll(text).count()
-            val letters=text.count{it.isLetter()}
-            if(latin>=60 && latin>=(letters-latin)*3) {
-                return text.map{if(it.isLetter() && Character.UnicodeScript.of(it.code)!=Character.UnicodeScript.LATIN) ' ' else it}.joinToString("")
-            }
-            return text
+        private val latin = Regex("[\\p{IsLatin}]")
+        private val han = Regex("[\\p{IsHan}]")
+        private val kanaOrHangul = Regex("[\\p{IsHiragana}\\p{IsKatakana}\\p{IsHangul}]")
+
+        // Give article prose priority over short labels that surround it.
+        internal fun languageSample(text: String): String {
+            val prose = text.lineSequence().filter { it.count(Char::isLetter) >= 18 }.joinToString("\n")
+            val sample = if (prose.count(Char::isLetter) >= 36) prose else text
+            val letters = sample.count(Char::isLetter)
+            val latinLetters = latin.findAll(sample).count()
+            return if (latinLetters >= 60 && latinLetters >= (letters - latinLetters) * 3) {
+                sample.map { ch ->
+                    if (ch.isLetter() && Character.UnicodeScript.of(ch.code) != Character.UnicodeScript.LATIN) ' ' else ch
+                }.joinToString("")
+            } else sample
+        }
+
+        internal fun detectedLanguage(modelTag: String?, sample: String): String {
+            val code = modelTag?.substringBefore('-')
+            val hanLetters = han.findAll(sample).count()
+            if (code == "zh" && hanLetters == 0 && modelTag != "zh-Latn") return "und"
+            if (!code.isNullOrBlank() && code != "und") return code
+
+            // Han alone in a label is not proof of a Chinese page. Keep other
+            // undetermined languages unknown rather than guessing English.
+            val letters = sample.count(Char::isLetter)
+            return if (hanLetters >= 12 && hanLetters * 4 >= letters * 3 && !kanaOrHangul.containsMatchIn(sample)) {
+                "zh"
+            } else "und"
         }
     }
     @Synchronized fun close() { closed = true; recognizers.values.forEach { it.close() }; identifier.close() }

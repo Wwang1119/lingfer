@@ -15,6 +15,11 @@ import 'review_schedule.dart';
 import 'page_translation.dart';
 import 'live_reading_history.dart';
 
+typedef InterruptedScreenReading = ({
+  String text,
+  List<TranslatedParagraph> parts,
+});
+
 class CompanionController extends ChangeNotifier {
   CompanionController({ScreenReaderBridge? bridge, ReadingAssistant? assistant})
     : bridge = bridge ?? ScreenReaderBridge(),
@@ -36,6 +41,7 @@ class CompanionController extends ChangeNotifier {
   bool loading = true;
   bool running = false;
   bool overlayAllowed = false;
+  InterruptedScreenReading? interruptedReading;
   ReadingPreferences preferences = const ReadingPreferences();
   MultilingualReader? _reader;
   PageTranslator? _pageTranslator;
@@ -55,6 +61,9 @@ class CompanionController extends ChangeNotifier {
                     preferences.target == ReadingLanguage.zh)
           : preferences.source == ReadingLanguage.en);
   int _analysisRevision = 0;
+  int _readingPreferencesRevision = 0;
+  int _nativeStatusRevision = 0;
+  bool _configuringReadingPreferences = false;
   String lastText = '';
   List<VocabularyHit> lastHits = const [];
   int? recognitionMs;
@@ -94,6 +103,14 @@ class CompanionController extends ChangeNotifier {
       _lastLiveReading = LocalReadingSnapshot.decode(
         _prefs!.getString('companion_last_live_reading_v1'),
       );
+      if (reading == null && _lastLiveReading != null) {
+        // Older installations could have a saved session before saving preferences.
+        preferences = preferences.copyWith(
+          mode: _lastLiveReading!.optionsSignature.endsWith('|translation')
+              ? ReadingMode.translation
+              : ReadingMode.learning,
+        );
+      }
       if (_lastLiveReading?.optionsSignature == _readingResultSignature) {
         _restoreLocalSnapshot(_lastLiveReading!);
       }
@@ -111,7 +128,7 @@ class CompanionController extends ChangeNotifier {
         );
       }
       await refreshScreenStatus();
-      await _configureNative();
+      await _configureNative(includeReadingPreferences: true);
     } catch (_) {
       error = '阅读资源暂未加载完成，请重新打开语渡。';
     } finally {
@@ -133,26 +150,59 @@ class CompanionController extends ChangeNotifier {
   }
 
   Future<void> refreshScreenStatus() async {
-    if (!bridge.hasNativeCompanion) return;
+    if (!bridge.hasNativeCompanion || _configuringReadingPreferences) return;
+    final preferenceRevision = _readingPreferencesRevision;
+    final statusRevision = ++_nativeStatusRevision;
+    bool isCurrent() =>
+        !_configuringReadingPreferences &&
+        statusRevision == _nativeStatusRevision &&
+        preferenceRevision == _readingPreferencesRevision;
     try {
       final status = await bridge.status();
+      if (!isCurrent()) return;
+      final previousDirection = _pageDirection;
+      final previousMode = preferences.mode;
       running = status['running'] == true;
       overlayAllowed = status['overlayAllowed'] == true;
       final nativeLevel = VocabularyLevel.values
           .where((value) => value.name == status['level'])
           .firstOrNull;
       if (nativeLevel != null) level = nativeLevel;
-      if (status['sourceLanguage'] != null) {
+      final persistedReading = status['persistedReadingPreferences'];
+      if (persistedReading is Map) {
+        preferences = ReadingPreferences.fromJson({
+          ...preferences.toJson(),
+          ...persistedReading,
+        });
+      } else if (status['sourceLanguage'] != null) {
         preferences = ReadingPreferences.fromJson({
           ...preferences.toJson(),
           ...status,
         });
+      }
+      if (_pageDirection != previousDirection ||
+          preferences.mode != previousMode) {
+        _clearReadingResults();
       }
       known.addAll((status['known'] as List? ?? []).whereType<String>());
       _mergeSaved(status['saved'] as String?);
       detectedLanguage =
           status['detectedLanguage'] as String? ?? detectedLanguage;
       final text = status['lastText'] as String?;
+      final interrupted =
+          !running &&
+          status['resumePending'] == true &&
+          text != null &&
+          text.trim().isNotEmpty;
+      interruptedReading = interrupted
+          ? (
+              text: text,
+              parts: _readPageParts(
+                status['resumeTranslationSegments'] ??
+                    status['translationSegments'],
+              ),
+            )
+          : null;
       final signature = _readingResultSignature;
       final history = LocalReadingSnapshot.fromJson(
         status['liveReadingHistory'],
@@ -172,7 +222,7 @@ class CompanionController extends ChangeNotifier {
       if (restoreHistory) _restoreLocalSnapshot(latestHistory);
       final hasPageTranslation =
           !restoreHistory &&
-          preferences.mode == ReadingMode.translation &&
+          _matchesTranslationPreferences(status) &&
           status['translationSegments'] is List;
       if (hasPageTranslation) {
         _acceptTranslation(status);
@@ -191,7 +241,7 @@ class CompanionController extends ChangeNotifier {
           text != null &&
           text.isNotEmpty &&
           text != lastText) {
-        if (running) {
+        if (running || interrupted) {
           lastText = text;
           lastHits = const [];
         } else {
@@ -201,19 +251,24 @@ class CompanionController extends ChangeNotifier {
       await _persist();
       _notify();
     } catch (_) {
-      error = '这台设备尚未连接随屏阅读模块。';
-      _notify();
+      if (isCurrent()) {
+        error = '这台设备尚未连接随屏阅读模块。';
+        _notify();
+      }
     }
   }
 
-  Future<void> _configureNative() => bridge.configure(
-    level: level.name,
-    known: known.toList(),
-    proxyUrl: assistant.proxyUrl,
-    appSecret: assistant.appSecret,
-    saved: jsonEncode(saved.values.map((e) => e.toJson()).toList()),
-    readingPreferences: preferences.toJson(),
-  );
+  Future<void> _configureNative({bool includeReadingPreferences = false}) =>
+      bridge.configure(
+        level: level.name,
+        known: known.toList(),
+        proxyUrl: assistant.proxyUrl,
+        appSecret: assistant.appSecret,
+        saved: jsonEncode(saved.values.map((e) => e.toJson()).toList()),
+        readingPreferences: includeReadingPreferences || !bridge.supported
+            ? preferences.toJson()
+            : const {},
+      );
 
   void _onNativeEvent(Object? event) {
     if (event is! Map) return;
@@ -223,12 +278,22 @@ class CompanionController extends ChangeNotifier {
         break;
       case 'status':
         running = event['running'] == true;
-        if (!running) {
+        if (running) {
+          interruptedReading = null;
+        } else {
           recognitionMs = null;
           unawaited(refreshScreenStatus());
         }
         break;
       case 'capture':
+        final source = event['readingRequestSource'];
+        final target = event['readingRequestTarget'];
+        if ((source != null && source != preferences.source.code) ||
+            (target != null && target != preferences.target.code) ||
+            (source != null && preferences.mode != ReadingMode.learning)) {
+          return;
+        }
+        if (bridge.supported) lastDocument = null;
         recognitionMs = (event['durationMs'] as num?)?.toInt();
         detectedLanguage =
             event['detectedLanguage'] as String? ?? detectedLanguage;
@@ -440,13 +505,38 @@ class CompanionController extends ChangeNotifier {
     return true;
   }
 
+  void _clearReadingResults() {
+    _analysisRevision++;
+    pageTranslations = const [];
+    lastHits = const [];
+    translating = false;
+    error = null;
+    _translatedText = '';
+    _translatedDirection = '';
+  }
+
   Future<void> setReadingPreferences(ReadingPreferences value) async {
-    // Invalidate before awaiting persistence/configuration. Otherwise an old
-    // response could be labelled with the newly selected direction and reused.
+    final revision = ++_readingPreferencesRevision;
+    final directionChanged =
+        value.source != preferences.source ||
+        value.target != preferences.target ||
+        value.mode != preferences.mode;
     _analysisRevision++;
     preferences = value;
-    await _persist();
-    await _configureNative();
+    if (directionChanged) _clearReadingResults();
+    _configuringReadingPreferences = true;
+    _notify();
+    try {
+      await _persist();
+      if (revision != _readingPreferencesRevision) return;
+      await _configureNative(includeReadingPreferences: true);
+      if (revision != _readingPreferencesRevision) return;
+    } finally {
+      if (revision == _readingPreferencesRevision) {
+        _configuringReadingPreferences = false;
+      }
+    }
+    if (running && bridge.supported && lastDocument == null) return;
     if (lastDocument != null) {
       await analyzeDocument(lastDocument!);
     } else if (lastText.isNotEmpty) {
@@ -455,8 +545,23 @@ class CompanionController extends ChangeNotifier {
     _notify();
   }
 
+  bool _matchesTranslationPreferences(Map event) {
+    final source = event['translationRequestSource'];
+    final detected = event['translationSourceLanguage'];
+    final target = event['translationTargetLanguage'];
+    return preferences.mode == ReadingMode.translation &&
+        (source == null || source == preferences.source.code) &&
+        (preferences.source == ReadingLanguage.auto ||
+            detected == null ||
+            detected == preferences.source.code) &&
+        (target == null || target == preferences.target.code);
+  }
+
   void _acceptTranslation(Map event) {
+    if (!_matchesTranslationPreferences(event)) return;
     _analysisRevision++;
+    if (bridge.supported) lastDocument = null;
+    detectedLanguage = event['detectedLanguage'] as String? ?? detectedLanguage;
     lastText =
         event['text'] as String? ?? event['lastText'] as String? ?? lastText;
     lastHits = const [];
@@ -464,28 +569,39 @@ class CompanionController extends ChangeNotifier {
     error = event['translationError'] as String?;
     final items = event['translationSegments'];
     if (items is List) {
-      pageTranslations = items
-          .whereType<Map>()
-          .where((p) => p['source'] is String)
-          .map(
-            (p) => TranslatedParagraph(
-              p['id']?.toString() ?? '',
-              p['source'] as String,
-              p['translation'] as String?,
-            ),
-          )
-          .toList();
+      pageTranslations = _readPageParts(items);
       _translatedText = lastText;
       _translatedDirection = _pageDirection;
-      final resolved = MultilingualReader.resolvePreferences(
-        OcrDocument.fromText(lastText),
-        preferences.copyWith(mode: ReadingMode.translation),
-      );
-      (_pageTranslator ??= PageTranslator(
-        assistant,
-      )).remember(pageTranslations, resolved.source, resolved.target);
+      final nativeSource = event['translationSourceLanguage'];
+      final source = nativeSource == null
+          ? MultilingualReader.resolvePreferences(
+              OcrDocument.fromText(lastText),
+              preferences.copyWith(mode: ReadingMode.translation),
+            ).source
+          : ReadingLanguage.parse(nativeSource);
+      if (source != ReadingLanguage.auto) {
+        (_pageTranslator ??= PageTranslator(
+          assistant,
+        )).remember(pageTranslations, source, preferences.target);
+      }
     }
   }
+
+  List<TranslatedParagraph> _readPageParts(Object? items) => items is List
+      ? items
+            .whereType<Map>()
+            .where((part) => part['source'] is String)
+            .map(
+              (part) => TranslatedParagraph(
+                part['id']?.toString() ?? '',
+                part['source'] as String,
+                part['translation'] is String
+                    ? part['translation'] as String
+                    : null,
+              ),
+            )
+            .toList()
+      : const [];
 
   Future<void> setLevel(VocabularyLevel next) async {
     level = next;
@@ -689,6 +805,7 @@ class CompanionController extends ChangeNotifier {
   Future<void> stop() async {
     await bridge.stop();
     running = false;
+    interruptedReading = null;
     await refreshScreenStatus();
     _notify();
   }

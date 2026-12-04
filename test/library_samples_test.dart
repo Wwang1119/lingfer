@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:lingfer/main.dart';
 import 'package:lingfer/models/book.dart';
 import 'package:lingfer/models/vocabulary_level.dart';
+import 'package:lingfer/screens/reading/pdf_reader_page.dart';
 import 'package:lingfer/services/asset_books_service.dart';
 import 'package:lingfer/services/book_text_service.dart';
 import 'package:lingfer/services/imported_file_store.dart';
@@ -271,6 +272,22 @@ void main() {
         (await SharedPreferences.getInstance()).getString('lens_shelf_v2'),
         isNull,
       );
+      final pdfSample = find.text('试读 PDF');
+      await tester.ensureVisible(pdfSample);
+      await tester.tap(pdfSample);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      final page = tester.widget<PdfReaderPage>(find.byType(PdfReaderPage));
+      expect(page.book.title, 'The Small Repair');
+      expect(page.book.source, BookSource.asset);
+      final bytes = await rootBundle.load(page.book.locator);
+      expect(
+        ascii.decode(bytes.buffer.asUint8List(bytes.offsetInBytes, 5)),
+        '%PDF-',
+      );
+      await tester.tap(find.byTooltip('返回'));
+      await tester.pumpAndSettle();
+      expect(find.text('0 份'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('书目与来源'),
         240,

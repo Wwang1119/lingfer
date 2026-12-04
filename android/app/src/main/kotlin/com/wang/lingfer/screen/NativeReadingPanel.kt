@@ -83,6 +83,7 @@ internal class NativeReadingPanel(
     private val onScope: (String) -> Unit,
     private val onWord: (WordHit) -> Unit,
     onParagraph: (() -> Unit)? = null,
+    snapshotLabel: String? = null,
 ) : LinearLayout(context) {
     private fun dp(value: Int) = NativeReadingStyle.dp(context, value.toFloat())
     private var saved = try {
@@ -122,6 +123,10 @@ internal class NativeReadingPanel(
         }, LayoutParams(0, -2, 1f))
         heading.addView(action("关闭", onClose).apply { contentDescription = "关闭面板" })
         addView(heading)
+        snapshotLabel?.let { source -> addView(label(source, 13f).apply {
+            setTextColor(NativeReadingStyle.muted)
+            setPadding(dp(20), 0, dp(20), dp(5))
+        }) }
 
         scroll.addView(content)
         addView(scroll, LayoutParams(-1, 0, 1f))

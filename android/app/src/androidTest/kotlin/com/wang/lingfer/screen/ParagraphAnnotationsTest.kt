@@ -27,6 +27,7 @@ internal fun verifyParagraphAnnotations(context: Context) {
         (0 until view.childCount).flatMap { descendants(view.getChildAt(it)) } else emptyList()
     fun named(label: String) = views.keys.flatMap(::descendants).single { it.contentDescription == label }
     fun target(source: String) = named("翻译此段：$source")
+    fun isMarker(view: View) = view.contentDescription?.startsWith("翻译此段：") == true
     fun card() = views.keys.single { root -> descendants(root).any { it is ScrollView } }
     fun texts(root: View) = descendants(root).filterIsInstance<TextView>().map { it.text.toString() }
     fun row(id: String, value: String, x: Float, y: Float, width: Int = 215) =
@@ -48,7 +49,7 @@ internal fun verifyParagraphAnnotations(context: Context) {
     check(!changing)
     val density = context.resources.displayMetrics.density
     fun px(dp: Int) = (density * dp).roundToInt()
-    val marks = views.entries.filter { it.key.contentDescription?.startsWith("翻译此段：") == true }
+    val marks = views.entries.filter { isMarker(it.key) }
     check(marks.size == 2)
     check(views.values.none { it.height > px(28) }) { "A full-height rail is still a toolbar" }
     check(marks.all {
@@ -86,13 +87,25 @@ internal fun verifyParagraphAnnotations(context: Context) {
     check(views.getValue(first).flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0) {
         "The overlay kept accepting the swipe. This flag does not prove the reader scrolled."
     }
+    check(views.getValue(first).alpha == 0f) { "A suspended hit should not obstruct the reader" }
     val afterSwipe = pixels(first)
     check(clear(afterSwipe)) { "A finished swipe left ink on the page" }
     afterSwipe.recycle()
     gesture(first, MotionEvent.ACTION_DOWN, 8f, 200)
     gesture(first, MotionEvent.ACTION_UP, 10f, 260)
-    check(texts(card()).contains("正在翻译此段…"))
-    check(annotations.regions.count { it.height() > area.height() * .2f } == 1) { "Only the open card should be a tall window" }
+    val loadingCard = card()
+    check(texts(loadingCard).contains("正在翻译此段…"))
+    val loadingWash = views.keys.single { it.contentDescription == "原文范围" }
+    val loadingWashParams = views.getValue(loadingWash)
+    check(views.getValue(loadingCard).flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE == 0)
+    check(loadingWashParams.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0)
+    check(loadingWashParams.alpha > 0f && loadingWashParams.alpha <= .8f)
+    check(loadingWashParams.width == area.width() && loadingWashParams.height == area.height())
+    check(views.all { (view, params) ->
+        view === loadingCard || view === loadingWash || (isMarker(view) && params.height <= px(28))
+    }) { "An unexpected window or full-height touch target was attached" }
+    val loadingBounds = checkNotNull(annotations.persistentRegion)
+    check(loadingBounds in annotations.regions) { "The loading card has no OCR mask" }
     annotations.show(page, ready, false, null, area, emptyList())
     check("译文 a" in texts(card()))
     val firstCard = card()
@@ -103,7 +116,10 @@ internal fun verifyParagraphAnnotations(context: Context) {
     val selectedBounds = RectF(annotations.persistentRegion!!)
     check(longTranslation in texts(selectedCard) && "译文 a" !in texts(selectedCard))
     check(RectF(area).contains(selectedBounds))
-    check(annotations.regions.filter { it.height() <= px(28) }.all { !RectF.intersects(it, selectedBounds) })
+    check(views.filterKeys(::isMarker).values.all { params ->
+        val mark = RectF(Rect(params.x, params.y, params.x + params.width, params.y + params.height))
+        !RectF.intersects(mark, selectedBounds)
+    }) { "The translation covered a paragraph touch target" }
     check(selectedBounds.height() <= area.height() * .55f && selectedBounds.width() <= area.width() * .75f)
     val translation = descendants(selectedCard).filterIsInstance<TextView>().first { it.text.toString() == longTranslation }
     val excerpt = named("原文节选：Second paragraph.") as TextView
@@ -117,8 +133,13 @@ internal fun verifyParagraphAnnotations(context: Context) {
     check(scroll.canScrollVertically(1))
     check(scroll.height < scroll.getChildAt(0).height)
     check(scroll.height > translation.textSize * 3) { "A long translation shows only a line or two" }
-    selectedCard.layout(0, 0, selectedCard.measuredWidth, selectedCard.measuredHeight)
-    check(translation.top < excerpt.top) { "The translation is not the first thing in the sheet" }
+    fun topInCard(view: View): Int {
+        val bounds = Rect()
+        view.getDrawingRect(bounds)
+        (selectedCard as ViewGroup).offsetDescendantRectToMyCoords(view, bounds)
+        return bounds.top
+    }
+    check(topInCard(translation) < topInCard(excerpt)) { "The translation is not the first thing in the sheet" }
     annotations.show(page, ready, false, null, area, emptyList())
     check(card() === selectedCard && annotations.persistentRegion == selectedBounds)
 
@@ -137,15 +158,38 @@ internal fun verifyParagraphAnnotations(context: Context) {
     check(named("原文节选：Second paragraph.").visibility == View.VISIBLE)
     check((annotations.persistentRegion!!.top - selectedBounds.top) > 8f) { "A small scroll left the card on the old line" }
 
+    // A fold can briefly leave no trustworthy mapping for app-only capture.
+    annotations.resizeViewport(Rect())
+    check(annotations.hasSelection && views.isEmpty() && annotations.regions.isEmpty())
+    val foldedArea = Rect(0, 0, 904, 2316)
+    annotations.resizeViewport(foldedArea)
+    check(longTranslation in texts(card()) && ParagraphAnnotations.LOCATING in texts(card()))
+    check(RectF(foldedArea).contains(annotations.persistentRegion!!))
+    check(views.keys.none { it.contentDescription == "原文范围" })
+
+    val repeated = OcrPage(listOf(row("b", "Second paragraph.", 40f, 145f),
+        row("duplicate", "Second paragraph.", 40f, 300f)), 320, 540)
+    annotations.show(repeated, repeated.paragraphs, false, null, foldedArea, emptyList())
+    check(longTranslation in texts(card()) && views.keys.none { it.contentDescription == "原文范围" }) {
+        "An ambiguous repeated paragraph moved the pinned translation or drew the wash"
+    }
+    val resized = OcrPage(listOf(row("new-id", "Second paragraph.", 40f, 280f)), 320, 540)
+    annotations.show(resized, resized.paragraphs, true, null, foldedArea, emptyList())
+    check(longTranslation in texts(card()) && ParagraphAnnotations.LOCATING !in texts(card()))
+    check(views.keys.any { it.contentDescription == "原文范围" }) { "A uniquely relocated paragraph did not regain its wash" }
+    annotations.resizeViewport(area)
+    annotations.show(shifted, originals, true, null, area, emptyList())
+
     annotations.hide()
     check(views.keys.single() === card() && annotations.persistentRegion != null) { "Hiding ticks for a clean frame removed the card" }
     val keptAfterHide = annotations.persistentRegion
-    // A new page must not keep the old translation as if it described the new paragraph.
+    // Retain the selected pair when content scrolls out, without a new anchor.
     val next = OcrPage(listOf(row("b", "Recycled id.", 45f, 90f), row("z", "x", 100f, 160f)), 320, 540)
     val visible = next.paragraphs.take(1)
     annotations.show(next, visible, true, null, area, emptyList())
     check(named("原文节选：Second paragraph.").visibility == View.VISIBLE)
-    check(ParagraphAnnotations.DEPARTED in texts(card()) && longTranslation !in texts(card()))
+    check(ParagraphAnnotations.DEPARTED in texts(card()) && longTranslation in texts(card()))
+    check(views.keys.none { it.contentDescription == "原文范围" })
     check(texts(card()).none { it.contains("Recycled id.") })
     check(annotations.persistentRegion != keptAfterHide) { "The card stayed on coordinates from the previous page" }
     check(views.keys.flatMap(::descendants).none { it.contentDescription == "翻译此段：x" })
@@ -181,7 +225,7 @@ internal fun verifyParagraphAnnotations(context: Context) {
     val neighbour = OcrLine("q1", "A neighbour must stay unmarked.", RectF(40f, 168f, 220f, 186f), 120, emptyList(), "q")
     val article = OcrPage(listOf(upper, lower, neighbour), 320, 540)
     annotations.show(article, article.paragraphs, false, null, area, emptyList())
-    target("Researchers maintain that consistent practice matters.").performClick()
+    target("${upper.text} ${lower.text}".take(64)).performClick()
     val wash = views.keys.single { it.contentDescription == "原文范围" }
     val washParams = views.getValue(wash)
     check(washParams.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0)
@@ -194,10 +238,11 @@ internal fun verifyParagraphAnnotations(context: Context) {
     val onLine = sample(90f, 89f)
     val between = sample(90f, 107f)
     val other = sample(90f, 177f)
-    check(android.graphics.Color.alpha(onLine) in 8..48 && android.graphics.Color.red(onLine) > 180) {
+    fun effectiveAlpha(pixel: Int) = (android.graphics.Color.alpha(pixel) * washParams.alpha).roundToInt()
+    check(effectiveAlpha(onLine) in 8..48 && android.graphics.Color.red(onLine) > 180) {
         "The source wash should be a light paper tint, not a solid plate"
     }
-    check(android.graphics.Color.alpha(between) < 32 && android.graphics.Color.red(between) < 80) {
+    check(effectiveAlpha(between) < 32 && android.graphics.Color.red(between) < 80) {
         "Line washes joined into one rectangle"
     }
     check(android.graphics.Color.red(other) < 80) { "The wash covered the next paragraph" }
