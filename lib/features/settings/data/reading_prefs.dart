@@ -1,0 +1,124 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../app/theme/app_theme.dart';
+import '../../../app/theme/tokens.dart';
+import '../../lexicon/domain/lexicon_models.dart';
+
+const String _kUserLevelKey = 'lingfer.v2.user_level';
+const String _kGlossDensityKey = 'lingfer.v2.gloss_density';
+const String _kGlossEnabledKey = 'lingfer.v2.gloss_enabled';
+const String _kReaderFontSizeKey = 'lingfer.v2.reader_font_size';
+const String _kOnboardingDoneKey = 'lingfer.v2.onboarding_done';
+const String _kMigrationDoneKey = 'lingfer.v2.v1_migrated';
+
+@immutable
+class ReadingPrefs {
+  const ReadingPrefs({
+    this.userLevel = 3, // CET-4 default
+    this.glossDensity = GlossDensity.medium,
+    this.glossEnabled = true,
+    this.readerFontSize = LingferTokens.defaultReaderFontSize,
+    this.onboardingCompleted = false,
+  });
+
+  final int userLevel;
+  final GlossDensity glossDensity;
+  final bool glossEnabled;
+  final double readerFontSize;
+  final bool onboardingCompleted;
+
+  ReadingPrefs copyWith({
+    int? userLevel,
+    GlossDensity? glossDensity,
+    bool? glossEnabled,
+    double? readerFontSize,
+    bool? onboardingCompleted,
+  }) {
+    return ReadingPrefs(
+      userLevel: userLevel ?? this.userLevel,
+      glossDensity: glossDensity ?? this.glossDensity,
+      glossEnabled: glossEnabled ?? this.glossEnabled,
+      readerFontSize: readerFontSize ?? this.readerFontSize,
+      onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
+    );
+  }
+}
+
+class ReadingPrefsNotifier extends Notifier<ReadingPrefs> {
+  @override
+  ReadingPrefs build() {
+    final prefs = ref.watch(sharedPreferencesProvider);
+    if (prefs == null) {
+      return const ReadingPrefs();
+    }
+    final level = (prefs.getInt(_kUserLevelKey) ?? 3).clamp(1, 7);
+    final rawDensity = prefs.getString(_kGlossDensityKey);
+    final density = GlossDensity.values.firstWhere(
+      (d) => d.name == rawDensity,
+      orElse: () => GlossDensity.medium,
+    );
+    final enabled = prefs.getBool(_kGlossEnabledKey) ?? true;
+    final rawSize =
+        prefs.getDouble(_kReaderFontSizeKey) ?? LingferTokens.defaultReaderFontSize;
+    final size = LingferTokens.readerFontSizes.contains(rawSize)
+        ? rawSize
+        : LingferTokens.defaultReaderFontSize;
+    final onboardingDone = prefs.getBool(_kOnboardingDoneKey) ?? false;
+
+    return ReadingPrefs(
+      userLevel: level,
+      glossDensity: density,
+      glossEnabled: enabled,
+      readerFontSize: size,
+      onboardingCompleted: onboardingDone,
+    );
+  }
+
+  Future<void> setUserLevel(int level) async {
+    final clamped = level.clamp(1, 7);
+    state = state.copyWith(userLevel: clamped);
+    await ref.read(sharedPreferencesProvider)?.setInt(_kUserLevelKey, clamped);
+  }
+
+  Future<void> setGlossDensity(GlossDensity density) async {
+    state = state.copyWith(glossDensity: density);
+    await ref
+        .read(sharedPreferencesProvider)
+        ?.setString(_kGlossDensityKey, density.name);
+  }
+
+  Future<void> setGlossEnabled(bool enabled) async {
+    state = state.copyWith(glossEnabled: enabled);
+    await ref.read(sharedPreferencesProvider)?.setBool(_kGlossEnabledKey, enabled);
+  }
+
+  Future<void> setReaderFontSize(double fontSize) async {
+    if (!LingferTokens.readerFontSizes.contains(fontSize)) {
+      return;
+    }
+    state = state.copyWith(readerFontSize: fontSize);
+    await ref
+        .read(sharedPreferencesProvider)
+        ?.setDouble(_kReaderFontSizeKey, fontSize);
+  }
+
+  Future<void> setOnboardingCompleted(bool completed) async {
+    state = state.copyWith(onboardingCompleted: completed);
+    await ref
+        .read(sharedPreferencesProvider)
+        ?.setBool(_kOnboardingDoneKey, completed);
+  }
+
+  bool get isV1MigrationDone =>
+      ref.read(sharedPreferencesProvider)?.getBool(_kMigrationDoneKey) ?? false;
+
+  Future<void> markV1MigrationDone() async {
+    await ref.read(sharedPreferencesProvider)?.setBool(_kMigrationDoneKey, true);
+  }
+}
+
+final readingPrefsProvider =
+    NotifierProvider<ReadingPrefsNotifier, ReadingPrefs>(
+  ReadingPrefsNotifier.new,
+);

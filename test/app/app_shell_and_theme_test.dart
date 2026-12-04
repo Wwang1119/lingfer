@@ -4,14 +4,22 @@ import 'package:lingfer/app/app.dart';
 import 'package:lingfer/app/strings.dart';
 import 'package:lingfer/app/theme/app_theme.dart';
 import 'package:lingfer/app/theme/tokens.dart';
+import 'package:lingfer/core/db/app_database.dart';
+import 'package:lingfer/core/db/providers.dart';
 
 void main() {
   testWidgets('three bottom tabs switch cleanly and theme updates live', (
     tester,
   ) async {
+    final db = AppDatabase.inMemory();
+    addTearDown(db.close);
+
     await tester.pumpWidget(
-      const ProviderScope(
-        child: LingferApp(),
+      ProviderScope(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+        ],
+        child: const LingferApp(),
       ),
     );
     await tester.pumpAndSettle();

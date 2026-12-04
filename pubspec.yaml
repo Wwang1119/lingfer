@@ -63,4 +63,7 @@ flutter:
     - assets/books/
     - assets/branding/
     - assets/fonts/literata/OFL.txt
+    - assets/lexicon/lexicon.db
+    - assets/lexicon/LICENSE-ECDICT
+    - assets/lexicon/stopwords.txt
     - assets/licenses/

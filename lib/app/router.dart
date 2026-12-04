@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/library/ui/library_screen.dart';
+import '../features/reader/ui/reader_screen.dart';
 import '../features/settings/ui/component_preview_screen.dart';
 import '../features/settings/ui/settings_screen.dart';
 import '../features/vocab/ui/vocab_screen.dart';
@@ -16,6 +17,13 @@ abstract final class LingferRoutes {
   static const String vocab = '/vocab';
   static const String settings = '/settings';
   static const String debugComponents = '/debug/components';
+
+  static String readerPath(String bookId, {String? paragraphId}) {
+    if (paragraphId != null && paragraphId.isNotEmpty) {
+      return '/reader/$bookId?paragraphId=${Uri.encodeQueryComponent(paragraphId)}';
+    }
+    return '/reader/$bookId';
+  }
 }
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -52,6 +60,17 @@ final routerProvider = Provider<GoRouter>((ref) {
             ],
           ),
         ],
+      ),
+      GoRoute(
+        path: '/reader/:bookId',
+        builder: (context, state) {
+          final bookId = state.pathParameters['bookId']!;
+          final paragraphId = state.uri.queryParameters['paragraphId'];
+          return ReaderScreen(
+            bookId: bookId,
+            initialParagraphId: paragraphId,
+          );
+        },
       ),
       if (kDebugMode)
         GoRoute(

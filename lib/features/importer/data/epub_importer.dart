@@ -1,0 +1,238 @@
+import 'dart:typed_data';
+
+import 'package:epubx/epubx.dart';
+import 'package:html/dom.dart' as dom;
+import 'package:html/parser.dart' as html_parser;
+import 'package:path/path.dart' as p;
+
+import '../../../core/errors/app_error.dart';
+import '../domain/parsed_document.dart';
+
+/// Parses EPUB bytes into [ParsedDocument] along spine reading order (`T2.1`).
+abstract final class EpubImporter {
+  static const Set<String> _blockTags = <String>{
+    'p',
+    'h1',
+    'h2',
+    'h3',
+    'h4',
+    'h5',
+    'h6',
+    'li',
+    'blockquote',
+  };
+
+  static Future<ParsedDocument> parseBytes(
+    Uint8List bytes, {
+    String fallbackTitle = 'Untitled',
+  }) async {
+    final EpubBook book;
+    try {
+      book = await EpubReader.readBook(bytes);
+    } catch (err) {
+      throw LingferError(
+        kind: LingferErrorKind.corruptedFile,
+        userMessage: '这本 EPUB 打不开，可能是文件已损坏或受 DRM 保护。换一个文件试试？',
+        cause: err,
+      );
+    }
+
+    final title = (book.Title ?? '').trim().isNotEmpty
+        ? book.Title!.trim()
+        : fallbackTitle;
+    final author = (book.Author ?? '').trim().isNotEmpty
+        ? book.Author!.trim()
+        : 'Unknown Author';
+
+    final coverBytes = _extractCoverBytes(book);
+    final htmlMap = _buildHtmlMap(book);
+    final tocTitleMap = _buildTocTitleMap(book.Chapters);
+
+    final chapters = <ParsedChapter>[];
+    final spineItems = book.Schema?.Package?.Spine?.Items ?? const <EpubSpineItemRef>[];
+    final manifestItems =
+        book.Schema?.Package?.Manifest?.Items ?? const <EpubManifestItem>[];
+    final idToHref = <String, String>{
+      for (final item in manifestItems)
+        if (item.Id != null && item.Href != null) item.Id!: item.Href!,
+    };
+
+    var fallbackIdx = 1;
+    for (final spine in spineItems) {
+      final href = spine.IdRef != null ? idToHref[spine.IdRef!] : null;
+      if (href == null) {
+        continue;
+      }
+      final rawHtml = _lookupHtml(htmlMap, href);
+      if (rawHtml == null || rawHtml.trim().isEmpty) {
+        continue;
+      }
+      final extracted = extractParagraphsFromHtml(rawHtml);
+      if (extracted.paragraphs.isEmpty) {
+        continue;
+      }
+      final chapterTitle = tocTitleMap[_normalizeHref(href)] ??
+          extracted.firstHeading ??
+          'Chapter $fallbackIdx';
+      chapters.add(
+        ParsedChapter(
+          title: chapterTitle,
+          paragraphs: extracted.paragraphs,
+        ),
+      );
+      fallbackIdx++;
+    }
+
+    // Fallback when spine metadata is incomplete
+    if (chapters.isEmpty && htmlMap.isNotEmpty) {
+      for (final entry in htmlMap.entries) {
+        final extracted = extractParagraphsFromHtml(entry.value);
+        if (extracted.paragraphs.isEmpty) {
+          continue;
+        }
+        chapters.add(
+          ParsedChapter(
+            title: extracted.firstHeading ?? 'Chapter $fallbackIdx',
+            paragraphs: extracted.paragraphs,
+          ),
+        );
+        fallbackIdx++;
+      }
+    }
+
+    if (chapters.isEmpty) {
+      throw const LingferError(
+        kind: LingferErrorKind.corruptedFile,
+        userMessage: '这本 EPUB 未检出可阅读的英文正文内容。换一个文件试试？',
+      );
+    }
+
+    return ParsedDocument(
+      title: title,
+      author: author,
+      chapters: chapters,
+      coverBytes: coverBytes,
+    );
+  }
+
+  static ({String? firstHeading, List<String> paragraphs})
+      extractParagraphsFromHtml(String rawHtml) {
+    final doc = html_parser.parse(rawHtml);
+    final body = doc.body;
+    if (body == null) {
+      return (firstHeading: null, paragraphs: const <String>[]);
+    }
+
+    String? firstHeading;
+    final paragraphs = <String>[];
+
+    void walk(dom.Node node) {
+      if (node is dom.Element) {
+        final tag = node.localName?.toLowerCase() ?? '';
+        if (tag == 'script' || tag == 'style' || tag == 'nav') {
+          return;
+        }
+        if (_blockTags.contains(tag)) {
+          final hasNestedBlock = node.children.any(
+            (child) => _blockTags.contains(child.localName?.toLowerCase()),
+          );
+          if (!hasNestedBlock) {
+            final text = _cleanWhitespace(node.text);
+            if (text.isNotEmpty) {
+              if (firstHeading == null && tag.startsWith('h')) {
+                firstHeading = text;
+              }
+              paragraphs.add(text);
+            }
+            return;
+          }
+        }
+      }
+      for (final child in node.nodes) {
+        walk(child);
+      }
+    }
+
+    walk(body);
+    if (paragraphs.isEmpty) {
+      final fallback = _cleanWhitespace(body.text);
+      if (fallback.isNotEmpty) {
+        paragraphs.add(fallback);
+      }
+    }
+    return (firstHeading: firstHeading, paragraphs: paragraphs);
+  }
+
+  static String _cleanWhitespace(String text) {
+    return text.replaceAll(RegExp(r'\s+'), ' ').trim();
+  }
+
+  static Map<String, String> _buildHtmlMap(EpubBook book) {
+    final out = <String, String>{};
+    final htmlFiles = book.Content?.Html;
+    if (htmlFiles == null) {
+      return out;
+    }
+    for (final entry in htmlFiles.entries) {
+      final content = entry.value.Content;
+      if (content != null) {
+        out[_normalizeHref(entry.key)] = content;
+      }
+    }
+    return out;
+  }
+
+  static String? _lookupHtml(Map<String, String> htmlMap, String href) {
+    final norm = _normalizeHref(href);
+    if (htmlMap.containsKey(norm)) {
+      return htmlMap[norm];
+    }
+    final base = p.basename(norm);
+    for (final entry in htmlMap.entries) {
+      if (entry.key.endsWith('/$base') || entry.key == base) {
+        return entry.value;
+      }
+    }
+    return null;
+  }
+
+  static Map<String, String> _buildTocTitleMap(List<EpubChapter>? chapters) {
+    final out = <String, String>{};
+    void visit(List<EpubChapter>? list) {
+      if (list == null) {
+        return;
+      }
+      for (final ch in list) {
+        final href = ch.ContentFileName;
+        final title = ch.Title?.trim();
+        if (href != null && title != null && title.isNotEmpty) {
+          out.putIfAbsent(_normalizeHref(href), () => title);
+        }
+        visit(ch.SubChapters);
+      }
+    }
+
+    visit(chapters);
+    return out;
+  }
+
+  static String _normalizeHref(String href) {
+    final withoutAnchor = href.split('#').first;
+    return Uri.decodeFull(withoutAnchor).replaceAll('\\', '/').trim();
+  }
+
+  static Uint8List? _extractCoverBytes(EpubBook book) {
+    final images = book.Content?.Images;
+    if (images == null || images.isEmpty) {
+      return null;
+    }
+    for (final entry in images.entries) {
+      if (entry.key.toLowerCase().contains('cover') &&
+          entry.value.Content != null &&
+          entry.value.Content!.isNotEmpty) {
+        return Uint8List.fromList(entry.value.Content!);
+      }
+    }
+    return null;
+  }
+}

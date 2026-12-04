@@ -33,7 +33,12 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   factory AppDatabase.inMemory() {
-    return AppDatabase(NativeDatabase.memory());
+    return AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
   }
 
   @override
