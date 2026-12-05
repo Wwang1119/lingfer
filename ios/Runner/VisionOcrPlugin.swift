@@ -1,3 +1,4 @@
+import PDFKit
 import Flutter
 import ImageIO
 import NaturalLanguage
@@ -219,6 +220,128 @@ public final class VisionOcrPlugin: NSObject, FlutterPlugin {
       return .rightMirrored
     @unknown default:
       return .up
+    }
+  }
+}
+
+/// Native iOS PDF text extraction and page rendering using Apple PDFKit (`T4.1`).
+/// Zero external binary dependencies and zero commercial licensing restrictions.
+public final class PdfKitPlugin: NSObject, FlutterPlugin {
+  private static let channelName = "lingfer/pdf_kit"
+
+  public static func register(with registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(
+      name: channelName,
+      binaryMessenger: registrar.messenger()
+    )
+    let instance = PdfKitPlugin()
+    registrar.addMethodCallDelegate(instance, channel: channel)
+  }
+
+  public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard
+      let args = call.arguments as? [String: Any],
+      let path = args["path"] as? String,
+      !path.isEmpty
+    else {
+      result(FlutterError(code: "bad_args", message: "Missing PDF path", details: nil))
+      return
+    }
+
+    switch call.method {
+    case "extractPagesText":
+      extractPagesText(atPath: path, result: result)
+    case "getPageCount":
+      getPageCount(atPath: path, result: result)
+    case "renderPagePng":
+      let pageIndex = args["pageIndex"] as? Int ?? 0
+      let width = args["width"] as? Double ?? 1080.0
+      renderPagePng(atPath: path, pageIndex: pageIndex, targetWidth: CGFloat(width), result: result)
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  private func extractPagesText(atPath path: String, result: @escaping FlutterResult) {
+    DispatchQueue.global(qos: .userInitiated).async {
+      let url = URL(fileURLWithPath: path)
+      guard let doc = PDFDocument(url: url) else {
+        DispatchQueue.main.async {
+          result(FlutterError(code: "invalid_pdf", message: "Cannot open PDF", details: path))
+        }
+        return
+      }
+      var pages: [String] = []
+      pages.reserveCapacity(doc.pageCount)
+      for idx in 0..<doc.pageCount {
+        let pageText = doc.page(at: idx)?.string ?? ""
+        pages.append(pageText)
+      }
+      let title = (doc.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String) ?? ""
+      let author = (doc.documentAttributes?[PDFDocumentAttribute.authorAttribute] as? String) ?? ""
+      DispatchQueue.main.async {
+        result([
+          "title": title,
+          "author": author,
+          "pages": pages,
+        ])
+      }
+    }
+  }
+
+  private func getPageCount(atPath path: String, result: @escaping FlutterResult) {
+    let url = URL(fileURLWithPath: path)
+    guard let doc = PDFDocument(url: url) else {
+      result(FlutterError(code: "invalid_pdf", message: "Cannot open PDF", details: path))
+      return
+    }
+    result(doc.pageCount)
+  }
+
+  private func renderPagePng(
+    atPath path: String,
+    pageIndex: Int,
+    targetWidth: CGFloat,
+    result: @escaping FlutterResult
+  ) {
+    DispatchQueue.global(qos: .userInitiated).async {
+      let url = URL(fileURLWithPath: path)
+      guard
+        let doc = PDFDocument(url: url),
+        pageIndex >= 0,
+        pageIndex < doc.pageCount,
+        let page = doc.page(at: pageIndex)
+      else {
+        DispatchQueue.main.async {
+          result(FlutterError(code: "invalid_page", message: "Cannot render PDF page", details: nil))
+        }
+        return
+      }
+
+      let bounds = page.bounds(for: .mediaBox)
+      let scale = max(1.0, targetWidth / max(1.0, bounds.width))
+      let size = CGSize(width: bounds.width * scale, height: bounds.height * scale)
+
+      let renderer = UIGraphicsImageRenderer(size: size)
+      let img = renderer.image { ctx in
+        UIColor.white.setFill()
+        ctx.fill(CGRect(origin: .zero, size: size))
+        ctx.cgContext.saveGState()
+        ctx.cgContext.translateBy(x: 0, y: size.height)
+        ctx.cgContext.scaleBy(x: scale, y: -scale)
+        page.draw(with: .mediaBox, to: ctx.cgContext)
+        ctx.cgContext.restoreGState()
+      }
+
+      guard let pngData = img.pngData() else {
+        DispatchQueue.main.async {
+          result(FlutterError(code: "encode_failed", message: "PNG encoding failed", details: nil))
+        }
+        return
+      }
+      DispatchQueue.main.async {
+        result(FlutterStandardTypedData(bytes: pngData))
+      }
     }
   }
 }

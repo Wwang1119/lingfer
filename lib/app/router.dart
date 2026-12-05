@@ -3,15 +3,21 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 
+import '../core/db/app_database.dart';
+import '../features/importer/data/scan_import_service.dart';
 import '../features/library/ui/library_screen.dart';
+import '../features/reader/ui/original_pdf_sheet.dart';
 import '../features/reader/ui/reader_screen.dart';
 import '../features/settings/ui/component_preview_screen.dart';
 import '../features/settings/ui/settings_screen.dart';
 import '../features/vocab/ui/review_screen.dart';
 import '../features/vocab/ui/vocab_screen.dart';
+import '../shared/widgets/widgets.dart';
 import 'strings.dart';
 import 'theme/app_theme.dart';
+import 'theme/tokens.dart';
 
 abstract final class LingferRoutes {
   static const String library = '/library';
@@ -71,6 +77,8 @@ final routerProvider = Provider<GoRouter>((ref) {
           return ReaderScreen(
             bookId: bookId,
             initialParagraphId: paragraphId,
+            trailingToolbarActionBuilder: (ctx, book) =>
+                _buildReaderSourceAction(ctx, ref, book),
           );
         },
       ),
@@ -86,6 +94,51 @@ final routerProvider = Provider<GoRouter>((ref) {
     ],
   );
 });
+
+Widget? _buildReaderSourceAction(
+  BuildContext context,
+  Ref ref,
+  Book book,
+) {
+  final palette = LingferAppTheme.paletteOf(context);
+  if (book.sourceType == 'pdf') {
+    return CupertinoButton(
+      padding: const EdgeInsets.symmetric(horizontal: LingferTokens.space8),
+      onPressed: () => LingferBottomSheetShell.show<void>(
+        context: context,
+        builder: (_) => OriginalPdfSheet(
+          pdfPath: book.filePath,
+          title: book.title,
+        ),
+      ),
+      child: Text(
+        LingferStrings.viewOriginalPdf,
+        style: TextStyle(
+          color: palette.brand,
+          fontSize: LingferTokens.fontSizeCaption,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+  if (book.sourceType == 'scan') {
+    return CupertinoButton(
+      padding: const EdgeInsets.symmetric(horizontal: LingferTokens.space8),
+      onPressed: () async {
+        final picked = await ImagePicker().pickMultiImage();
+        if (picked.isEmpty) {
+          return;
+        }
+        await ref.read(scanImportServiceProvider).appendImagesToScanBook(
+              bookId: book.id,
+              imagePaths: picked.map((f) => f.path).toList(),
+            );
+      },
+      child: Icon(CupertinoIcons.camera_on_rectangle, color: palette.brand),
+    );
+  }
+  return null;
+}
 
 class _MainTabScaffold extends StatelessWidget {
   const _MainTabScaffold({required this.navigationShell});

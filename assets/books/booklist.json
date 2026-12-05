@@ -1,0 +1,134 @@
+[
+  {
+    "id": "gift-of-the-magi",
+    "title": "The Gift of the Magi & Other Stories",
+    "author": "O. Henry",
+    "tier": "cet4",
+    "glossPer1k": 39.9,
+    "summaryZh": "欧·亨利经典短篇集，句式凝练幽默，适合四级水平入门原版阅读。",
+    "bundledAsset": "assets/books/gift_of_the_magi.epub",
+    "downloadUrl": null,
+    "sourceUrl": "https://standardebooks.org/ebooks/o-henry/short-fiction"
+  },
+  {
+    "id": "alice-in-wonderland",
+    "title": "Alice's Adventures in Wonderland",
+    "author": "Lewis Carroll",
+    "tier": "cet6",
+    "glossPer1k": 18.6,
+    "summaryZh": "充满双关与英式想象力的奇幻经典，适合六级读者积累地道表达。",
+    "bundledAsset": "assets/books/alice_in_wonderland.epub",
+    "downloadUrl": null,
+    "sourceUrl": "https://standardebooks.org/ebooks/lewis-carroll/alices-adventures-in-wonderland"
+  },
+  {
+    "id": "sherlock-scandal",
+    "title": "The Adventures of Sherlock Holmes",
+    "author": "Arthur Conan Doyle",
+    "tier": "ky_ielts",
+    "glossPer1k": 33.3,
+    "summaryZh": "福尔摩斯探案精选，逻辑严密、高阶书面词汇丰富，适合考研与雅思进阶。",
+    "bundledAsset": "assets/books/sherlock_holmes_selected.epub",
+    "downloadUrl": null,
+    "sourceUrl": "https://standardebooks.org/ebooks/arthur-conan-doyle/the-adventures-of-sherlock-holmes"
+  },
+  {
+    "id": "happy-prince",
+    "title": "The Happy Prince and Other Tales",
+    "author": "Oscar Wilde",
+    "tier": "cet4",
+    "glossPer1k": 34.5,
+    "summaryZh": "王尔德唯美童话集，用词清澈优美，篇幅短小易读完。",
+    "downloadUrl": "https://www.gutenberg.org/ebooks/902.epub.noimages",
+    "sourceUrl": "https://standardebooks.org/ebooks/oscar-wilde/short-fiction",
+    "bundledAsset": null
+  },
+  {
+    "id": "peter-pan",
+    "title": "Peter and Wendy",
+    "author": "J. M. Barrie",
+    "tier": "cet4",
+    "glossPer1k": 38.2,
+    "summaryZh": "永无岛冒险故事，叙事轻快自然，适合培养连续阅读语感。",
+    "downloadUrl": "https://www.gutenberg.org/ebooks/16.epub.noimages",
+    "sourceUrl": "https://standardebooks.org/ebooks/j-m-barrie/peter-and-wendy",
+    "bundledAsset": null
+  },
+  {
+    "id": "wizard-of-oz",
+    "title": "The Wonderful Wizard of Oz",
+    "author": "L. Frank Baum",
+    "tier": "cet4",
+    "glossPer1k": 31.8,
+    "summaryZh": "绿野仙踪原著，对话生动直白，几乎无长难句阅读门槛。",
+    "downloadUrl": "https://www.gutenberg.org/ebooks/55.epub.noimages",
+    "sourceUrl": "https://standardebooks.org/ebooks/l-frank-baum/the-wonderful-wizard-of-oz",
+    "bundledAsset": null
+  },
+  {
+    "id": "around-world-80-days",
+    "title": "Around the World in Eighty Days",
+    "author": "Jules Verne",
+    "tier": "cet6",
+    "glossPer1k": 52.4,
+    "summaryZh": "八十天环游地球英译经典，情节紧凑，涵盖地理与人文常用词。",
+    "downloadUrl": "https://www.gutenberg.org/ebooks/103.epub.noimages",
+    "sourceUrl": "https://standardebooks.org/ebooks/jules-verne/around-the-world-in-eighty-days/george-makepeace-towle",
+    "bundledAsset": null
+  },
+  {
+    "id": "time-machine",
+    "title": "The Time Machine",
+    "author": "H. G. Wells",
+    "tier": "cet6",
+    "glossPer1k": 58.6,
+    "summaryZh": "现代科幻开山之作，兼具故事张力与科学思辨词汇。",
+    "downloadUrl": "https://www.gutenberg.org/ebooks/35.epub.noimages",
+    "sourceUrl": "https://standardebooks.org/ebooks/h-g-wells/the-time-machine",
+    "bundledAsset": null
+  },
+  {
+    "id": "pride-and-prejudice",
+    "title": "Pride and Prejudice",
+    "author": "Jane Austen",
+    "tier": "cet6",
+    "glossPer1k": 56.1,
+    "summaryZh": "简·奥斯汀代表作，机智克制的古典句法训练范本。",
+    "downloadUrl": "https://www.gutenberg.org/ebooks/1342.epub.noimages",
+    "sourceUrl": "https://standardebooks.org/ebooks/jane-austen/pride-and-prejudice",
+    "bundledAsset": null
+  },
+  {
+    "id": "great-gatsby",
+    "title": "The Great Gatsby",
+    "author": "F. Scott Fitzgerald",
+    "tier": "ky_ielts",
+    "glossPer1k": 74.3,
+    "summaryZh": "爵士时代文学巅峰，意象密集、形容词与动词搭配极具考研阅读含金量。",
+    "downloadUrl": "https://www.gutenberg.org/ebooks/64317.epub.noimages",
+    "sourceUrl": "https://standardebooks.org/ebooks/f-scott-fitzgerald/the-great-gatsby",
+    "bundledAsset": null
+  },
+  {
+    "id": "frankenstein",
+    "title": "Frankenstein",
+    "author": "Mary Shelley",
+    "tier": "ky_ielts",
+    "glossPer1k": 79.8,
+    "summaryZh": "哥特与伦理哲思名著，抽象思辨与情感词汇覆盖考研与雅思高频词。",
+    "downloadUrl": "https://www.gutenberg.org/ebooks/84.epub.noimages",
+    "sourceUrl": "https://standardebooks.org/ebooks/mary-shelley/frankenstein",
+    "bundledAsset": null
+  },
+  {
+    "id": "walden",
+    "title": "Walden",
+    "author": "Henry David Thoreau",
+    "tier": "ky_ielts",
+    "glossPer1k": 86.2,
+    "summaryZh": "梭罗自然与哲学散文经典，长难句结构严谨，适合高阶精读挑战。",
+    "downloadUrl": "https://www.gutenberg.org/ebooks/205.epub.noimages",
+    "sourceUrl": "https://standardebooks.org/ebooks/henry-david-thoreau/walden",
+    "bundledAsset": null
+  }
+]

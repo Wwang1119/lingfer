@@ -5,6 +5,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../app/router.dart';
 import '../../../app/strings.dart';
@@ -15,6 +16,8 @@ import '../../../core/db/providers.dart';
 import '../../../core/errors/app_error.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../importer/data/import_service.dart';
+import '../../importer/data/scan_import_service.dart';
+import 'booklist_sheet.dart';
 import 'continue_reading_card.dart';
 
 final booksStreamProvider = StreamProvider<List<Book>>(
@@ -25,7 +28,8 @@ final dueReviewCountStreamProvider = StreamProvider<int>(
   (ref) => ref.watch(vocabDaoProvider).watchDueReviewCount(DateTime.now),
 );
 
-/// Bookshelf tab (`T2.2`): Continue Reading card, 3-column grid, file import, & deletion.
+/// Bookshelf tab (`T2.2`, `T4.2`, `T4.3`): Continue Reading card, 3-column grid,
+/// file/PDF/OCR/booklist import, and empty-shelf curated booklist.
 class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({super.key});
 
@@ -34,7 +38,10 @@ class LibraryScreen extends ConsumerStatefulWidget {
 }
 
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
-  bool _isImporting = false;
+  final ImagePicker _imagePicker = ImagePicker();
+  bool _isBusy = false;
+  String? _scanProgressText;
+  ScanCancelToken? _scanCancelToken;
   String? _errorBanner;
 
   Future<void> _pickAndImportFile() async {
@@ -48,7 +55,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       return;
     }
 
-    setState(() => _isImporting = true);
+    setState(() => _isBusy = true);
     try {
       final bookId = await ref
           .read(importServiceProvider)
@@ -57,16 +64,61 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         context.push(LingferRoutes.readerPath(bookId));
       }
     } on LingferError catch (err) {
-      if (mounted) {
-        setState(() => _errorBanner = err.userMessage);
-      }
+      if (mounted) setState(() => _errorBanner = err.userMessage);
     } catch (_) {
-      if (mounted) {
-        setState(() => _errorBanner = '导入失败，请检查文件是否完整后重试。');
+      if (mounted) setState(() => _errorBanner = '导入失败，请检查文件后重试。');
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
+  }
+
+  Future<void> _importFromImages({required bool fromCamera}) async {
+    setState(() => _errorBanner = null);
+    final List<XFile> files;
+    if (fromCamera) {
+      final one = await _imagePicker.pickImage(source: ImageSource.camera);
+      files = one != null ? <XFile>[one] : const <XFile>[];
+    } else {
+      files = await _imagePicker.pickMultiImage();
+    }
+    if (files.isEmpty || !mounted) {
+      return;
+    }
+
+    final token = ScanCancelToken();
+    setState(() {
+      _isBusy = true;
+      _scanCancelToken = token;
+      _scanProgressText = '正在识字导入 0 / ${files.length} 页…';
+    });
+
+    try {
+      final now = DateTime.now();
+      final title = '拍照读物 ${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+      final bookId = await ref.read(scanImportServiceProvider).importImagesAsBook(
+            imagePaths: files.map((f) => f.path).toList(),
+            title: title,
+            cancelToken: token,
+            onProgress: (done, total) {
+              if (mounted) {
+                setState(() => _scanProgressText = '正在识字导入 $done / $total 页…');
+              }
+            },
+          );
+      if (mounted && bookId != null) {
+        context.push(LingferRoutes.readerPath(bookId));
       }
+    } on LingferError catch (err) {
+      if (mounted) setState(() => _errorBanner = err.userMessage);
+    } catch (_) {
+      if (mounted) setState(() => _errorBanner = '拍照识字失败，请换清晰照片重试。');
     } finally {
       if (mounted) {
-        setState(() => _isImporting = false);
+        setState(() {
+          _isBusy = false;
+          _scanProgressText = null;
+          _scanCancelToken = null;
+        });
       }
     }
   }
@@ -83,6 +135,33 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               _pickAndImportFile();
             },
             child: const Text(LingferStrings.importFile),
+          ),
+          CupertinoActionSheetAction(
+            onPressed: () {
+              Navigator.of(popupCtx).pop();
+              _importFromImages(fromCamera: true);
+            },
+            child: const Text(LingferStrings.importFromCamera),
+          ),
+          CupertinoActionSheetAction(
+            onPressed: () {
+              Navigator.of(popupCtx).pop();
+              _importFromImages(fromCamera: false);
+            },
+            child: const Text(LingferStrings.importFromPhotos),
+          ),
+          CupertinoActionSheetAction(
+            onPressed: () {
+              Navigator.of(popupCtx).pop();
+              LingferBottomSheetShell.show<void>(
+                context: context,
+                builder: (_) => BooklistBottomSheet(
+                  onBookOpened: (id) =>
+                      context.push(LingferRoutes.readerPath(id)),
+                ),
+              );
+            },
+            child: const Text(LingferStrings.browseBooklist),
           ),
         ],
         cancelButton: CupertinoActionSheetAction(
@@ -146,9 +225,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   ),
                   CupertinoButton(
                     padding: EdgeInsets.zero,
-                    onPressed:
-                        _isImporting ? null : () => _showAddActionSheet(context),
-                    child: _isImporting
+                    onPressed: _isBusy ? null : () => _showAddActionSheet(context),
+                    child: _isBusy && _scanProgressText == null
                         ? const CupertinoActivityIndicator()
                         : Icon(
                             CupertinoIcons.add_circled_solid,
@@ -158,6 +236,24 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   ),
                 ],
               ),
+              if (_scanProgressText != null) ...<Widget>[
+                const SizedBox(height: LingferTokens.space12),
+                LingferSurfaceCard(
+                  padding: const EdgeInsets.all(LingferTokens.space12),
+                  child: Row(
+                    children: <Widget>[
+                      const CupertinoActivityIndicator(),
+                      const SizedBox(width: LingferTokens.space12),
+                      Expanded(child: Text(_scanProgressText!)),
+                      CupertinoButton(
+                        padding: EdgeInsets.zero,
+                        onPressed: () => _scanCancelToken?.cancel(),
+                        child: const Text(LingferStrings.cancel),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               if (_errorBanner != null) ...<Widget>[
                 const SizedBox(height: LingferTokens.space12),
                 LingferSurfaceCard(
@@ -176,73 +272,27 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 child: booksAsync.when(
                   loading: () =>
                       const Center(child: CupertinoActivityIndicator()),
-                  error: (_, _) => _EmptyBookshelfView(
-                    onImport: _pickAndImportFile,
+                  error: (_, _) => EmptyShelfBooklistView(
+                    onBookOpened: (id) =>
+                        context.push(LingferRoutes.readerPath(id)),
                   ),
                   data: (books) => books.isEmpty
-                      ? _EmptyBookshelfView(onImport: _pickAndImportFile)
+                      ? EmptyShelfBooklistView(
+                          onBookOpened: (id) =>
+                              context.push(LingferRoutes.readerPath(id)),
+                        )
                       : _PopulatedBookshelfView(
                           books: books,
                           dueReviewCount: dueCount,
                           onOpenBook: (b) =>
                               context.push(LingferRoutes.readerPath(b.id)),
-                          onLongPressBook: (b) =>
-                              _confirmDeleteBook(context, b),
-                          onOpenReview: () => context.go(LingferRoutes.vocab),
+                          onLongPressBook: (b) => _confirmDeleteBook(context, b),
+                          onOpenReview: () => context.push(LingferRoutes.review),
                         ),
                 ),
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _EmptyBookshelfView extends StatelessWidget {
-  const _EmptyBookshelfView({required this.onImport});
-
-  final VoidCallback onImport;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = LingferAppTheme.paletteOf(context);
-    return Center(
-      child: LingferSurfaceCard(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Icon(
-              CupertinoIcons.book,
-              color: palette.brand,
-              size: LingferTokens.space32,
-            ),
-            const SizedBox(height: LingferTokens.space12),
-            Text(
-              LingferStrings.emptyLibraryTitle,
-              style: TextStyle(
-                color: palette.ink,
-                fontSize: LingferTokens.fontSizeCardTitle,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: LingferTokens.space8),
-            Text(
-              LingferStrings.emptyLibrarySubtitle,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: palette.inkSecondary,
-                fontSize: LingferTokens.fontSizeCaption,
-              ),
-            ),
-            const SizedBox(height: LingferTokens.space16),
-            LingferPrimaryButton(
-              label: LingferStrings.importFile,
-              icon: CupertinoIcons.folder_badge_plus,
-              onPressed: onImport,
-            ),
-          ],
         ),
       ),
     );

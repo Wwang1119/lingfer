@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,17 +15,21 @@ import '../../../core/db/tables.dart';
 import '../../../core/errors/app_error.dart';
 import '../domain/parsed_document.dart';
 import 'epub_importer.dart';
+import 'pdf_importer.dart';
 import 'txt_importer.dart';
 
-/// Imports EPUB / TXT (and PDF / Scan in Stage 4) into app storage & SQLite (`T2.1`).
+/// Imports EPUB, TXT, and PDF files into app storage & SQLite (`T2.1` & `T4.1`).
 class ImportService {
   ImportService({
     required BooksDao booksDao,
+    PdfImporter? pdfImporter,
     Future<Directory> Function()? storageDirProvider,
   })  : _booksDao = booksDao,
+        _pdfImporter = pdfImporter ?? const PdfImporter(),
         _storageDirProvider = storageDirProvider ?? _defaultBooksDir;
 
   final BooksDao _booksDao;
+  final PdfImporter _pdfImporter;
   final Future<Directory> Function() _storageDirProvider;
   static const Uuid _uuid = Uuid();
 
@@ -65,6 +70,9 @@ class ImportService {
       parsed = await Isolate.run(
         () => TxtImporter.parseBytes(bytes, fallbackTitle: baseTitle),
       );
+    } else if (ext == '.pdf') {
+      sourceType = 'pdf';
+      parsed = await _pdfImporter.parseFile(sourceFile, fallbackTitle: baseTitle);
     } else {
       throw const LingferError(
         kind: LingferErrorKind.unsupportedFormat,
@@ -95,6 +103,36 @@ class ImportService {
       sourceType: sourceType,
       filePath: destPath,
       coverPath: coverPath,
+    );
+  }
+
+  Future<String> importEpubBytes({
+    required Uint8List bytes,
+    String? overrideTitle,
+    String? overrideAuthor,
+  }) async {
+    final parsed = await Isolate.run(
+      () => EpubImporter.parseBytes(
+        bytes,
+        fallbackTitle: overrideTitle ?? 'Untitled',
+      ),
+    );
+    final bookId = _uuid.v4();
+    final storageDir = await _storageDirProvider();
+    await storageDir.create(recursive: true);
+
+    final destPath = p.join(storageDir.path, '$bookId.epub');
+    await File(destPath).writeAsBytes(bytes, flush: true);
+
+    return persistParsedDocument(
+      bookId: bookId,
+      parsed: ParsedDocument(
+        title: overrideTitle ?? parsed.title,
+        author: overrideAuthor ?? parsed.author,
+        chapters: parsed.chapters,
+      ),
+      sourceType: 'epub',
+      filePath: destPath,
     );
   }
 
@@ -172,9 +210,7 @@ class ImportService {
         if (f.existsSync()) {
           try {
             await f.delete();
-          } catch (_) {
-            // Best-effort local cleanup after DB deletion succeeds.
-          }
+          } catch (_) {}
         }
       }
     }
@@ -182,5 +218,8 @@ class ImportService {
 }
 
 final importServiceProvider = Provider<ImportService>((ref) {
-  return ImportService(booksDao: ref.watch(booksDaoProvider));
+  return ImportService(
+    booksDao: ref.watch(booksDaoProvider),
+    pdfImporter: ref.watch(pdfImporterProvider),
+  );
 });

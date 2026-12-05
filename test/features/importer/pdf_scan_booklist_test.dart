@@ -1,0 +1,172 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/testing.dart';
+import 'package:lingfer/core/ai/ai_client.dart';
+import 'package:lingfer/core/db/app_database.dart';
+import 'package:lingfer/core/errors/app_error.dart';
+import 'package:lingfer/features/importer/data/import_service.dart';
+import 'package:lingfer/features/importer/data/scan_import_service.dart';
+import 'package:lingfer/features/importer/domain/pdf_reflow_engine.dart';
+import 'package:lingfer/features/library/data/booklist_repository.dart';
+import 'package:path/path.dart' as p;
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('T4.1 PdfReflowEngine removes headers/page numbers, de-hyphenates, and splits academic sections', () {
+    const pages = <String>[
+      '''
+Proceedings of ICML 2026
+Abstract
+
+Large language models exhibit remark-
+able zero-shot capabilities across diverse benchmarks.
+
+1 Introduction
+
+Empirical evaluations frequently suffer from method-
+ological confounding when training corpora overlap.
+- 1 -
+''',
+      '''
+Proceedings of ICML 2026
+2.1 Experimental Setup
+
+We evaluate three state-of-the-art architectures across ten
+independent random seeds to ensure statistical reliability.
+- 2 -
+''',
+      '''
+Proceedings of ICML 2026
+References
+
+Smith et al. (2025) Foundations of Representation Learning.
+- 3 -
+''',
+    ];
+
+    final doc = PdfReflowEngine.reflowPages(
+      rawPages: pages,
+      fallbackTitle: 'ICML Paper',
+    );
+
+    final allText =
+        doc.chapters.expand((c) => c.paragraphs).join('\n');
+    expect(allText.contains('Proceedings of ICML 2026'), isFalse);
+    expect(allText.contains('- 1 -'), isFalse);
+    expect(allText.contains('remarkable zero-shot capabilities'), isTrue);
+    expect(allText.contains('methodological confounding'), isTrue);
+    expect(allText.contains('state-of-the-art'), isTrue);
+    expect(
+      doc.chapters.map((c) => c.title),
+      containsAll(<String>['Abstract', '1 Introduction', '2.1 Experimental Setup', 'References']),
+    );
+  });
+
+  test('T4.2 ScanImportService imports 5 pages offline, reports progress, appends pages, and cancels cleanly', () async {
+    final db = AppDatabase.inMemory();
+    final tempDir = await Directory.systemTemp.createTemp('lingfer_scan_test_');
+    addTearDown(() async {
+      await db.close();
+      if (tempDir.existsSync()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    final importService = ImportService(
+      booksDao: db.booksDao,
+      storageDirProvider: () async => tempDir,
+    );
+    final offlineAi = AiClient(vocabDao: db.vocabDao, proxyUrl: '', appSecret: '');
+    final scanService = ScanImportService(
+      importService: importService,
+      booksDao: db.booksDao,
+      readerDao: db.readerDao,
+      aiClient: offlineAi,
+      ocrExtractor: (imgPath) async =>
+          'Scanned textbook paragraph from $imgPath with ubiquitous terms.',
+    );
+
+    final progressEvents = <String>[];
+    final fiveImages = List<String>.generate(5, (i) => '/tmp/scan_$i.jpg');
+    final bookId = await scanService.importImagesAsBook(
+      imagePaths: fiveImages,
+      title: 'Linear Algebra Notes',
+      onProgress: (done, total) => progressEvents.add('$done/$total'),
+    );
+
+    expect(bookId, isNotNull);
+    expect(progressEvents, <String>['1/5', '2/5', '3/5', '4/5', '5/5']);
+    expect(await db.readerDao.getChaptersForBook(bookId!), hasLength(5));
+
+    // Append 2 additional scanned pages
+    final appended = await scanService.appendImagesToScanBook(
+      bookId: bookId,
+      imagePaths: const <String>['/tmp/scan_5.jpg', '/tmp/scan_6.jpg'],
+    );
+    expect(appended, isTrue);
+    expect(await db.readerDao.getChaptersForBook(bookId), hasLength(7));
+
+    // Cancellation stops import immediately
+    final token = ScanCancelToken()..cancel();
+    final cancelledId = await scanService.importImagesAsBook(
+      imagePaths: fiveImages,
+      title: 'Cancelled Scan',
+      cancelToken: token,
+    );
+    expect(cancelledId, isNull);
+  });
+
+  test('T4.3 Booklist has 12 graded public-domain books, opens 3 bundled offline, and marks 9 remote as offline-only', () async {
+    expect(File('assets/books/SOURCES.md').existsSync(), isTrue);
+
+    final db = AppDatabase.inMemory();
+    final tempDir = await Directory.systemTemp.createTemp('lingfer_booklist_');
+    addTearDown(() async {
+      await db.close();
+      if (tempDir.existsSync()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    final importService = ImportService(
+      booksDao: db.booksDao,
+      storageDirProvider: () async => Directory(p.join(tempDir.path, 'books')),
+    );
+    final offlineRepo = BooklistRepository(
+      importService: importService,
+      httpClient: MockClient(
+        (_) async => throw const SocketException('Offline in test'),
+      ),
+    );
+
+    final catalog = await offlineRepo.loadCatalog();
+    expect(catalog, hasLength(12));
+    expect(catalog.where((b) => b.tier == 'cet4'), hasLength(4));
+    expect(catalog.where((b) => b.tier == 'cet6'), hasLength(4));
+    expect(catalog.where((b) => b.tier == 'ky_ielts'), hasLength(4));
+
+    final bundled = catalog.where((b) => b.isBundled).toList();
+    expect(bundled, hasLength(3));
+
+    // All 3 bundled books open offline
+    for (final item in bundled) {
+      final bookId = await offlineRepo.addCatalogBookToLibrary(item);
+      expect(await db.booksDao.getBookById(bookId), isNotNull);
+    }
+
+    // Remote book cleanly reports "需要联网下载" when offline
+    final remoteItem = catalog.firstWhere((b) => !b.isBundled);
+    await expectLater(
+      () => offlineRepo.addCatalogBookToLibrary(remoteItem),
+      throwsA(
+        isA<LingferError>().having(
+          (e) => e.userMessage,
+          'userMessage',
+          '需要联网下载',
+        ),
+      ),
+    );
+  });
+}
