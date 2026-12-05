@@ -111,6 +111,8 @@ abstract final class LingferStrings {
   static String firstEncounteredIn(String bookTitle) =>
       '你在《$bookTitle》里第一次遇到它';
   static String migratedBooksBanner(int count) => '已为你迁移 $count 本书';
+  static String onboardingDensityHint(int count) =>
+      '当前档位在此段标注 $count 处难词（点选单词也可直接查词）';
   static String reviewSummaryStats(int total, int remembered) =>
       '本次共复习 $total 个词，记住 $remembered 个';
 }

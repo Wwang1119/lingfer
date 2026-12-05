@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,8 +16,11 @@ import 'package:lingfer/core/db/providers.dart';
 import 'package:lingfer/features/importer/data/import_service.dart';
 import 'package:lingfer/features/importer/data/v1_migration_service.dart';
 import 'package:lingfer/features/lexicon/data/lexicon_repository.dart';
+import 'package:lingfer/features/lexicon/domain/lexicon_models.dart';
 import 'package:lingfer/features/library/data/booklist_repository.dart';
+import 'package:lingfer/features/onboarding/domain/onboarding_samples.dart';
 import 'package:lingfer/features/reader/domain/reader_session_controller.dart';
+import 'package:lingfer/features/reader/ui/gloss_foreground_painter.dart';
 import 'package:lingfer/features/settings/data/reading_prefs.dart';
 import 'package:lingfer/features/settings/data/usage_stats_service.dart';
 import 'package:path/path.dart' as p;
@@ -126,7 +130,10 @@ void main() {
             importServiceProvider.overrideWithValue(importService),
             v1MigrationBannerProvider.overrideWith((_) async => 0),
             lexiconDataSourceProvider.overrideWith(
-              (_) async => InMemoryLexiconDataSource(),
+              (_) async => InMemoryLexiconDataSource(
+                entries: Map<String, LexiconEntry>.of(onboardingFallbackEntries),
+                forms: Map<String, String>.of(onboardingFallbackForms),
+              ),
             ),
             booklistCatalogProvider.overrideWith(
               (_) async => const <BooklistItem>[
@@ -156,8 +163,48 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
 
-    // Step 2: Live gloss density preview -> Next (Tap #2)
+    // Step 2: Live gloss density preview -> verify Low (1) / Medium (2) / High (4) & exact box alignment
     expect(find.text(LingferStrings.onboardingStep2Title), findsOneWidget);
+    expect(find.text(LingferStrings.onboardingDensityHint(2)), findsOneWidget);
+
+    await tester.tap(find.text(LingferStrings.densityLow));
+    await tester.pumpAndSettle();
+    expect(find.text(LingferStrings.onboardingDensityHint(1)), findsOneWidget);
+
+    await tester.tap(find.text(LingferStrings.densityHigh));
+    await tester.pumpAndSettle();
+    expect(find.text(LingferStrings.onboardingDensityHint(4)), findsOneWidget);
+
+    // Verify zero drift between rendered Text (RenderParagraph) and GlossForegroundPainter
+    final textElement = find.text(onboardingPreviewParagraph).evaluate().single;
+    final renderPara = textElement.renderObject! as RenderParagraph;
+    final customPaint = tester.widget<CustomPaint>(
+      find.ancestor(
+        of: find.text(onboardingPreviewParagraph),
+        matching: find.byType(CustomPaint),
+      ).first,
+    );
+    final painter = customPaint.foregroundPainter! as GlossForegroundPainter;
+    final bodyTp = buildGlossedBodyTextPainter(
+      text: onboardingPreviewParagraph,
+      style: painter.bodyStyle,
+      textScaler: painter.textScaler,
+      locale: painter.locale,
+      heightBehavior: painter.heightBehavior,
+      maxWidth: renderPara.size.width,
+    );
+    final ubiStart = onboardingPreviewParagraph.indexOf('ubiquitous');
+    final sel = TextSelection(
+      baseOffset: ubiStart,
+      extentOffset: ubiStart + 'ubiquitous'.length,
+    );
+    final renderBox = renderPara.getBoxesForSelection(sel).first.toRect();
+    final painterBox = bodyTp.getBoxesForSelection(sel).first.toRect();
+    bodyTp.dispose();
+    expect((renderBox.left - painterBox.left).abs(), lessThan(0.01));
+    expect((renderBox.right - painterBox.right).abs(), lessThan(0.01));
+    expect((renderBox.top - painterBox.top).abs(), lessThan(0.01));
+
     await tester.tap(find.text(LingferStrings.nextStep));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));

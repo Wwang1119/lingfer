@@ -1,10 +1,14 @@
 import '../../../app/strings.dart';
 import '../../lexicon/domain/lexicon_models.dart';
 
+/// 33-word classic prose sample containing 5 well-spaced `level = 7` words so
+/// Low / Medium / High densities visibly transition `1 -> 2 -> 4` across all
+/// goal tiers (`CET-4` through `TOEFL`).
 const String onboardingPreviewParagraph =
-    'Science progresses not merely by accumulating isolated observations, '
-    'but by scrutinized hypotheses that illuminate ubiquitous phenomena '
-    'across contemporary disciplines.';
+    'Every classic memoir captures quiet moments beyond daily monotony, '
+    'showing how ordinary readers endure austere winters with calm patience, '
+    'while ubiquitous city noise fades behind poignant letters '
+    'kept safely inside old wooden desks.';
 
 class OnboardingGoalOption {
   const OnboardingGoalOption(this.label, this.level);
@@ -23,67 +27,56 @@ const List<OnboardingGoalOption> onboardingGoalOptions = <OnboardingGoalOption>[
 
 const Map<String, LexiconEntry> onboardingFallbackEntries =
     <String, LexiconEntry>{
-  'accumulate': LexiconEntry(
-    word: 'accumulate',
-    phonetic: 'əˈkjuːmjəleɪt',
-    level: 4,
-    frq: 4800,
-    shortZh: '积累',
-    fullZh: 'v. 积累；积聚',
+  'memoir': LexiconEntry(
+    word: 'memoir',
+    phonetic: 'ˈmemwɑːr',
+    level: 7,
+    frq: 5572,
+    shortZh: '传记',
+    fullZh: 'n. 回忆录；自传；传记',
   ),
-  'scrutinize': LexiconEntry(
-    word: 'scrutinize',
-    phonetic: 'ˈskruːtənaɪz',
-    level: 6,
-    frq: 14200,
-    shortZh: '仔细审查',
-    fullZh: 'v. 详细检查；仔细审查',
+  'monotony': LexiconEntry(
+    word: 'monotony',
+    phonetic: 'məˈnɒtəni',
+    level: 7,
+    frq: 19859,
+    shortZh: '单调',
+    fullZh: 'n. 单调；千篇一律；乏味',
   ),
-  'hypothesis': LexiconEntry(
-    word: 'hypothesis',
-    phonetic: 'haɪˈpɒθəsɪs',
-    level: 5,
-    frq: 6300,
-    shortZh: '假说',
-    fullZh: 'n. 假说；假设',
-  ),
-  'illuminate': LexiconEntry(
-    word: 'illuminate',
-    phonetic: 'ɪˈluːmɪneɪt',
-    level: 5,
-    frq: 8900,
-    shortZh: '阐明',
-    fullZh: 'v. 阐明；照亮',
+  'austere': LexiconEntry(
+    word: 'austere',
+    phonetic: 'ɒˈstɪə',
+    level: 7,
+    frq: 13720,
+    shortZh: '严峻的',
+    fullZh: 'adj. 严峻的；简朴的；克制的',
   ),
   'ubiquitous': LexiconEntry(
     word: 'ubiquitous',
     phonetic: 'juːˈbɪkwɪtəs',
     level: 7,
-    frq: 16500,
+    frq: 8148,
     shortZh: '无所不在的',
     fullZh: 'adj. 无所不在的；普遍存在的',
   ),
-  'phenomenon': LexiconEntry(
-    word: 'phenomenon',
-    phonetic: 'fəˈnɒmɪnən',
-    level: 4,
-    frq: 3900,
-    shortZh: '现象',
-    fullZh: 'n. 现象；奇事',
-  ),
-  'contemporary': LexiconEntry(
-    word: 'contemporary',
-    phonetic: 'kənˈtempərəri',
-    level: 4,
-    frq: 2800,
-    shortZh: '当代的',
-    fullZh: 'adj. 当代的；同时代的',
+  'poignant': LexiconEntry(
+    word: 'poignant',
+    phonetic: 'ˈpɔɪnjənt',
+    level: 7,
+    frq: 9665,
+    shortZh: '辛酸的',
+    fullZh: 'adj. 辛酸的；切中要害的；动人的',
   ),
 };
 
 const Map<String, String> onboardingFallbackForms = <String, String>{
-  'accumulating': 'accumulate',
-  'scrutinized': 'scrutinize',
-  'hypotheses': 'hypothesis',
-  'phenomena': 'phenomenon',
+  'captures': 'capture',
+  'moments': 'moment',
+  'showing': 'show',
+  'readers': 'reader',
+  'winters': 'winter',
+  'fades': 'fade',
+  'letters': 'letter',
+  'kept': 'keep',
+  'desks': 'desk',
 };

@@ -1,17 +1,28 @@
-import 'dart:ui' show PointMode;
-
 import 'package:flutter/widgets.dart';
 
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../lexicon/domain/gloss_selector.dart';
 import '../../lexicon/domain/lexicon_models.dart';
-import '../domain/gloss_layout_resolver.dart';
+import 'gloss_foreground_painter.dart';
 
 final RegExp _tapWordRegex = RegExp(r"[A-Za-z]+(?:['’-][A-Za-z]+)*");
 
-/// Renders an English paragraph with non-overlapping Chinese ruby glosses above
-/// words, dotted revisit underlines, and word-level tap hit-testing (`T2.6`).
+const TextHeightBehavior _kGlossedHeightBehavior = TextHeightBehavior(
+  applyHeightToFirstAscent: true,
+  applyHeightToLastDescent: false,
+  leadingDistribution: TextLeadingDistribution.even,
+);
+
+const TextHeightBehavior _kPlainHeightBehavior = TextHeightBehavior(
+  applyHeightToFirstAscent: false,
+  applyHeightToLastDescent: false,
+  leadingDistribution: TextLeadingDistribution.even,
+);
+
+/// Renders an English paragraph with non-overlapping Chinese ruby glosses
+/// centered strictly above target words, subtle target-word anchor underlines,
+/// dotted revisit underlines, and exact word-level tap hit-testing (`T2.6`).
 class GlossedParagraphText extends StatelessWidget {
   const GlossedParagraphText({
     required this.paragraphId,
@@ -43,23 +54,32 @@ class GlossedParagraphText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
+    final activeGlosses = glossEnabled
+        ? glosses
+        : glosses.where((g) => g.kind == GlossKind.revisit).toList();
     final hasRegularGloss =
-        glossEnabled && glosses.any((g) => g.kind == GlossKind.regular);
+        activeGlosses.any((g) => g.kind == GlossKind.regular);
     final lineHeight = hasRegularGloss
         ? LingferTokens.readerLineHeightGlossed
         : LingferTokens.readerLineHeightPlain;
+    final heightBehavior =
+        hasRegularGloss ? _kGlossedHeightBehavior : _kPlainHeightBehavior;
     final topHeadroom = hasRegularGloss ? LingferTokens.space12 : 0.0;
 
     final bodyStyle = TextStyle(
       fontFamily: LingferTokens.bodySerifFamily,
       fontSize: fontSize,
       height: lineHeight,
+      letterSpacing: 0.0,
+      wordSpacing: 0.0,
       color: palette.ink,
     );
     final glossStyle = TextStyle(
       fontFamily: LingferTokens.glossFontFamily,
+      fontFamilyFallback: const <String>['Noto Sans CJK SC', 'sans-serif'],
       fontSize: LingferTokens.fontSizeGloss,
       height: 1.1,
+      letterSpacing: 0.0,
       color: palette.gloss,
     );
 
@@ -76,15 +96,15 @@ class GlossedParagraphText extends StatelessWidget {
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final maxWidth = constraints.maxWidth;
           return _InteractiveParagraphCanvas(
             paragraphId: paragraphId,
             text: text,
             bodyStyle: bodyStyle,
             glossStyle: glossStyle,
+            heightBehavior: heightBehavior,
             revisitColor: palette.revisit,
-            glosses: glosses,
-            maxWidth: maxWidth,
+            glosses: activeGlosses,
+            maxWidth: constraints.maxWidth,
             lexicon: lexicon,
             onWordTap: onWordTap,
             onFallbackTap: onCenterTap,
@@ -102,6 +122,7 @@ class _InteractiveParagraphCanvas extends StatelessWidget {
     required this.text,
     required this.bodyStyle,
     required this.glossStyle,
+    required this.heightBehavior,
     required this.revisitColor,
     required this.glosses,
     required this.maxWidth,
@@ -115,6 +136,7 @@ class _InteractiveParagraphCanvas extends StatelessWidget {
   final String text;
   final TextStyle bodyStyle;
   final TextStyle glossStyle;
+  final TextHeightBehavior heightBehavior;
   final Color revisitColor;
   final List<WordGloss> glosses;
   final double maxWidth;
@@ -126,56 +148,88 @@ class _InteractiveParagraphCanvas extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textScaler = MediaQuery.textScalerOf(context);
+    final locale = Localizations.maybeLocaleOf(context);
+    var effectiveBodyStyle = DefaultTextStyle.of(context)
+        .style
+        .merge(bodyStyle)
+        .copyWith(letterSpacing: 0.0, wordSpacing: 0.0);
+    if (MediaQuery.boldTextOf(context)) {
+      effectiveBodyStyle =
+          effectiveBodyStyle.copyWith(fontWeight: FontWeight.bold);
+    }
+
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onLongPress: onLongPress,
-      onTapUp: (details) => _handleTap(details.localPosition, textScaler),
+      onTapUp: (details) => _handleTap(
+        localPosition: details.localPosition,
+        effectiveBodyStyle: effectiveBodyStyle,
+        textScaler: textScaler,
+        locale: locale,
+      ),
       child: CustomPaint(
-        foregroundPainter: _GlossForegroundPainter(
+        foregroundPainter: GlossForegroundPainter(
           text: text,
-          bodyStyle: bodyStyle,
+          bodyStyle: effectiveBodyStyle,
           glossStyle: glossStyle,
+          heightBehavior: heightBehavior,
           revisitColor: revisitColor,
           glosses: glosses,
           textScaler: textScaler,
+          locale: locale,
         ),
         child: Text(
           text,
-          style: bodyStyle,
+          style: effectiveBodyStyle,
+          textAlign: TextAlign.left,
+          textDirection: TextDirection.ltr,
+          textScaler: textScaler,
+          locale: locale,
+          textWidthBasis: TextWidthBasis.parent,
+          textHeightBehavior: heightBehavior,
         ),
       ),
     );
   }
 
-  void _handleTap(Offset localPosition, TextScaler textScaler) {
-    final painter = TextPainter(
-      text: TextSpan(text: text, style: bodyStyle),
-      textDirection: TextDirection.ltr,
+  void _handleTap({
+    required Offset localPosition,
+    required TextStyle effectiveBodyStyle,
+    required TextScaler textScaler,
+    required Locale? locale,
+  }) {
+    final painter = buildGlossedBodyTextPainter(
+      text: text,
+      style: effectiveBodyStyle,
       textScaler: textScaler,
-    )..layout(maxWidth: maxWidth);
+      locale: locale,
+      heightBehavior: heightBehavior,
+      maxWidth: maxWidth,
+    );
 
-    final pos = painter.getPositionForOffset(localPosition);
-    final offset = pos.offset;
-    painter.dispose();
-
+    final offset = painter.getPositionForOffset(localPosition).offset;
     for (final match in _tapWordRegex.allMatches(text)) {
       if (offset >= match.start && offset <= match.end) {
-        final boxes = _wordBoxes(match.start, match.end, textScaler);
-        final hitBox = boxes.any(
+        final boxes = painter
+            .getBoxesForSelection(
+              TextSelection(baseOffset: match.start, extentOffset: match.end),
+            )
+            .map((b) => b.toRect());
+        final hit = boxes.any(
           (rect) => rect.inflate(LingferTokens.space4).contains(localPosition),
         );
-        if (hitBox && onWordTap != null) {
+        if (hit && onWordTap != null) {
+          painter.dispose();
           final surface = text.substring(match.start, match.end);
           final resolved = resolveWordInLexicon(
             surface: surface,
             isSentenceStart: match.start == 0,
             lexicon: lexicon,
           );
-          final lemma = resolved?.lemma ?? surface.toLowerCase();
           onWordTap!(
             TappedWordContext(
               surface: surface,
-              lemma: lemma,
+              lemma: resolved?.lemma ?? surface.toLowerCase(),
               sentence: extractSentenceAroundOffset(text, match.start),
               paragraphId: paragraphId,
               entry: resolved?.entry,
@@ -185,134 +239,7 @@ class _InteractiveParagraphCanvas extends StatelessWidget {
         }
       }
     }
-    onFallbackTap?.call();
-  }
-
-  List<Rect> _wordBoxes(int start, int end, TextScaler textScaler) {
-    final painter = TextPainter(
-      text: TextSpan(text: text, style: bodyStyle),
-      textDirection: TextDirection.ltr,
-      textScaler: textScaler,
-    )..layout(maxWidth: maxWidth);
-    final boxes = painter
-        .getBoxesForSelection(TextSelection(baseOffset: start, extentOffset: end))
-        .map((b) => b.toRect())
-        .toList();
     painter.dispose();
-    return boxes;
-  }
-}
-
-class _GlossForegroundPainter extends CustomPainter {
-  _GlossForegroundPainter({
-    required this.text,
-    required this.bodyStyle,
-    required this.glossStyle,
-    required this.revisitColor,
-    required this.glosses,
-    required this.textScaler,
-  });
-
-  final String text;
-  final TextStyle bodyStyle;
-  final TextStyle glossStyle;
-  final Color revisitColor;
-  final List<WordGloss> glosses;
-  final TextScaler textScaler;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (glosses.isEmpty || size.width <= 0) {
-      return;
-    }
-
-    final bodyPainter = TextPainter(
-      text: TextSpan(text: text, style: bodyStyle),
-      textDirection: TextDirection.ltr,
-      textScaler: textScaler,
-    )..layout(maxWidth: size.width);
-
-    final rawCandidates = <RawGlossCandidateBox>[];
-    final labelPainters = <WordGloss, TextPainter>{};
-
-    for (final gloss in glosses) {
-      if (gloss.start < 0 || gloss.end > text.length || gloss.start >= gloss.end) {
-        continue;
-      }
-      final boxes = bodyPainter.getBoxesForSelection(
-        TextSelection(baseOffset: gloss.start, extentOffset: gloss.end),
-      );
-      if (boxes.isEmpty) {
-        continue;
-      }
-      final firstBox = boxes.first.toRect();
-      var glossWidth = 0.0;
-      if (gloss.kind == GlossKind.regular && gloss.shortZh.isNotEmpty) {
-        final gp = TextPainter(
-          text: TextSpan(text: gloss.shortZh, style: glossStyle),
-          textDirection: TextDirection.ltr,
-          maxLines: 1,
-        )..layout();
-        labelPainters[gloss] = gp;
-        glossWidth = gp.width;
-      }
-
-      rawCandidates.add(
-        RawGlossCandidateBox(
-          gloss: gloss,
-          wordLeft: firstBox.left,
-          wordRight: firstBox.right,
-          lineTop: firstBox.top,
-          lineBottom: firstBox.bottom,
-          glossWidth: glossWidth,
-        ),
-      );
-    }
-
-    final placed = resolveNonOverlappingGlosses(
-      candidates: rawCandidates,
-      maxWidth: size.width,
-    );
-
-    final dotPaint = Paint()
-      ..color = revisitColor
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round;
-
-    for (final box in placed) {
-      if (box.gloss.kind == GlossKind.revisit) {
-        final y = box.lineBottom - 2.0;
-        var x = box.wordLeft;
-        while (x < box.wordRight) {
-          canvas.drawPoints(
-            PointMode.points,
-            <Offset>[Offset(x, y)],
-            dotPaint,
-          );
-          x += 4.0;
-        }
-      } else {
-        final gp = labelPainters[box.gloss];
-        if (gp != null) {
-          final y = box.lineTop - gp.height * 0.35;
-          gp.paint(canvas, Offset(box.glossLeft, y));
-        }
-      }
-    }
-
-    for (final gp in labelPainters.values) {
-      gp.dispose();
-    }
-    bodyPainter.dispose();
-  }
-
-  @override
-  bool shouldRepaint(covariant _GlossForegroundPainter oldDelegate) {
-    return oldDelegate.text != text ||
-        oldDelegate.bodyStyle != bodyStyle ||
-        oldDelegate.glossStyle != glossStyle ||
-        oldDelegate.revisitColor != revisitColor ||
-        oldDelegate.glosses != glosses ||
-        oldDelegate.textScaler != textScaler;
+    onFallbackTap?.call();
   }
 }

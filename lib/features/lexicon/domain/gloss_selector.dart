@@ -212,9 +212,8 @@ List<WordGloss> selectGlosses({
   // Rule 5: Density cap + priority sort (higher level first, lower frequency / higher frq rank first)
   final totalWords = matches.length;
   final window = density.wordsPerGloss;
-  final maxRegular = regularCandidates.isEmpty
-      ? 0
-      : (totalWords >= window ? (totalWords ~/ window) : 1);
+  final maxRegular =
+      regularCandidates.isEmpty ? 0 : ((totalWords + window - 1) ~/ window);
 
   regularCandidates.sort((a, b) {
     final cmp = b.priorityScore.compareTo(a.priorityScore);

@@ -42,6 +42,8 @@ class ReaderSessionHelper {
   static const Uuid _uuid = Uuid();
 
   final Map<String, List<WordGloss>> _glossCache = <String, List<WordGloss>>{};
+  final Map<String, Set<String>> _chapterSeenByChapterId =
+      <String, Set<String>>{};
   String _cacheSignature = '';
   Timer? _progressDebounce;
 
@@ -130,10 +132,12 @@ class ReaderSessionHelper {
     required Set<String> vocabLemmas,
     required LexiconDataSource lexicon,
   }) {
-    final sig =
-        '$userLevel:${density.name}:$glossEnabled:${knownLemmas.length}:${vocabLemmas.length}';
+    final sig = '$userLevel:${density.name}:$glossEnabled:'
+        '${Object.hashAllUnordered(knownLemmas)}:'
+        '${Object.hashAllUnordered(vocabLemmas)}';
     if (sig != _cacheSignature) {
       _glossCache.clear();
+      _chapterSeenByChapterId.clear();
       _cacheSignature = sig;
     }
 
@@ -142,6 +146,10 @@ class ReaderSessionHelper {
       return existing;
     }
 
+    final chapterSeen = _chapterSeenByChapterId.putIfAbsent(
+      paragraph.chapterId,
+      () => <String>{},
+    );
     final computed = selectGlosses(
       paragraph: paragraph.content,
       userLevel: userLevel,
@@ -150,6 +158,7 @@ class ReaderSessionHelper {
       knownLemmas: knownLemmas,
       vocabLemmas: vocabLemmas,
       lexicon: lexicon,
+      chapterSeenLemmas: chapterSeen,
     );
     _glossCache[paragraph.id] = computed;
     return computed;
@@ -157,6 +166,7 @@ class ReaderSessionHelper {
 
   void invalidateGlossCache() {
     _glossCache.clear();
+    _chapterSeenByChapterId.clear();
   }
 
   void scheduleProgressSave({

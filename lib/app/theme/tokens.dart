@@ -126,7 +126,7 @@ abstract final class LingferTokens {
   static const List<double> readerFontSizes = <double>[16, 18, 20, 22];
   static const double defaultReaderFontSize = 18;
   static const double readerLineHeightPlain = 1.6;
-  static const double readerLineHeightGlossed = 2.1;
+  static const double readerLineHeightGlossed = 2.35;
 
   // UI font sizes
   static const double fontSizeGloss = 11;

@@ -69,6 +69,20 @@ class WordGloss {
     final rarity = frq <= 0 ? 70000 : frq;
     return level * 1000000 + rarity;
   }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is WordGloss &&
+            other.start == start &&
+            other.end == end &&
+            other.lemma == lemma &&
+            other.shortZh == shortZh &&
+            other.kind == kind);
+  }
+
+  @override
+  int get hashCode => Object.hash(start, end, lemma, shortZh, kind);
 }
 
 class TappedWordContext {

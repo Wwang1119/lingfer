@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lingfer/features/lexicon/data/lexicon_repository.dart';
 import 'package:lingfer/features/lexicon/domain/gloss_selector.dart';
 import 'package:lingfer/features/lexicon/domain/lexicon_models.dart';
+import 'package:lingfer/features/onboarding/domain/onboarding_samples.dart';
 import 'package:lingfer/features/reader/domain/gloss_layout_resolver.dart';
 
 void main() {
@@ -206,5 +207,37 @@ void main() {
     expect(placed.single.gloss.lemma, 'ubiquitous');
     expect(placed.single.glossLeft, greaterThanOrEqualTo(0));
     expect(placed.single.glossRight, lessThanOrEqualTo(300));
+  });
+
+  test('onboardingPreviewParagraph produces strictly distinct 1 -> 2 -> 4 glosses across all user levels', () {
+    for (final opt in onboardingGoalOptions) {
+      final low = selectGlosses(
+        paragraph: onboardingPreviewParagraph,
+        userLevel: opt.level,
+        density: GlossDensity.low,
+        knownLemmas: const <String>{},
+        vocabLemmas: const <String>{},
+        lexicon: realLexicon,
+      );
+      final med = selectGlosses(
+        paragraph: onboardingPreviewParagraph,
+        userLevel: opt.level,
+        density: GlossDensity.medium,
+        knownLemmas: const <String>{},
+        vocabLemmas: const <String>{},
+        lexicon: realLexicon,
+      );
+      final high = selectGlosses(
+        paragraph: onboardingPreviewParagraph,
+        userLevel: opt.level,
+        density: GlossDensity.high,
+        knownLemmas: const <String>{},
+        vocabLemmas: const <String>{},
+        lexicon: realLexicon,
+      );
+      expect(low, hasLength(1), reason: 'low density for ${opt.label}');
+      expect(med, hasLength(2), reason: 'medium density for ${opt.label}');
+      expect(high, hasLength(4), reason: 'high density for ${opt.label}');
+    }
   });
 }

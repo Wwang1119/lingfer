@@ -8,13 +8,10 @@ import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../shared/widgets/widgets.dart';
-import '../../lexicon/data/lexicon_repository.dart';
-import '../../lexicon/domain/gloss_selector.dart';
-import '../../lexicon/domain/lexicon_models.dart';
 import '../../library/data/booklist_repository.dart';
-import '../../reader/ui/glossed_paragraph_text.dart';
 import '../../settings/data/reading_prefs.dart';
 import '../domain/onboarding_samples.dart';
+import 'onboarding_density_step.dart';
 
 /// 3-step onboarding (`U1` & `T5.1`):
 /// Step 1: Goal -> Step 2: Live density preview -> Step 3: Starter book (<= 4 taps).
@@ -76,7 +73,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   onSelect: _selectGoal,
                 )
               : _step == 1
-                  ? _Step2DensityPreview(
+                  ? OnboardingDensityStep(
                       onBack: () => setState(() => _step = 0),
                       onNext: () => setState(() => _step = 2),
                     )
@@ -154,107 +151,6 @@ class _Step1GoalSelection extends StatelessWidget {
               );
             },
           ),
-        ),
-      ],
-    );
-  }
-}
-
-class _Step2DensityPreview extends ConsumerWidget {
-  const _Step2DensityPreview({
-    required this.onBack,
-    required this.onNext,
-  });
-
-  final VoidCallback onBack;
-  final VoidCallback onNext;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final palette = LingferAppTheme.paletteOf(context);
-    final prefs = ref.watch(readingPrefsProvider);
-    final lexicon = ref.watch(lexiconDataSourceProvider).asData?.value ??
-        InMemoryLexiconDataSource(
-          entries: Map<String, LexiconEntry>.of(onboardingFallbackEntries),
-          forms: Map<String, String>.of(onboardingFallbackForms),
-        );
-
-    final glosses = selectGlosses(
-      paragraph: onboardingPreviewParagraph,
-      userLevel: prefs.userLevel,
-      density: prefs.glossDensity,
-      glossEnabled: prefs.glossEnabled,
-      knownLemmas: const <String>{},
-      vocabLemmas: const <String>{},
-      lexicon: lexicon,
-    );
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        Align(
-          alignment: Alignment.centerLeft,
-          child: CupertinoButton(
-            padding: EdgeInsets.zero,
-            onPressed: onBack,
-            child: Icon(CupertinoIcons.chevron_back, color: palette.ink),
-          ),
-        ),
-        Expanded(
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Text(
-                  LingferStrings.onboardingStep2Title,
-                  style: TextStyle(
-                    color: palette.ink,
-                    fontSize: LingferTokens.fontSizePageTitle,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: LingferTokens.space8),
-                Text(
-                  LingferStrings.onboardingStep2Subtitle,
-                  style: TextStyle(
-                    color: palette.inkSecondary,
-                    fontSize: LingferTokens.fontSizeCaption,
-                  ),
-                ),
-                const SizedBox(height: LingferTokens.space24),
-                LingferSurfaceCard(
-                  padding: const EdgeInsets.all(LingferTokens.space24),
-                  child: GlossedParagraphText(
-                    paragraphId: 'onboarding-preview',
-                    text: onboardingPreviewParagraph,
-                    glosses: glosses,
-                    fontSize: LingferTokens.defaultReaderFontSize,
-                    glossEnabled: prefs.glossEnabled,
-                    lexicon: lexicon,
-                  ),
-                ),
-                const SizedBox(height: LingferTokens.space24),
-                CupertinoSlidingSegmentedControl<GlossDensity>(
-                  groupValue: prefs.glossDensity,
-                  children: const <GlossDensity, Widget>{
-                    GlossDensity.low: Text(LingferStrings.densityLow),
-                    GlossDensity.medium: Text(LingferStrings.densityMedium),
-                    GlossDensity.high: Text(LingferStrings.densityHigh),
-                  },
-                  onValueChanged: (d) {
-                    if (d != null) {
-                      ref.read(readingPrefsProvider.notifier).setGlossDensity(d);
-                    }
-                  },
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: LingferTokens.space16),
-        LingferPrimaryButton(
-          label: LingferStrings.nextStep,
-          onPressed: onNext,
         ),
       ],
     );
