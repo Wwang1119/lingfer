@@ -42,29 +42,51 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (Migrator m) async {
           await m.createAll();
-          await customStatement(
-            'CREATE INDEX IF NOT EXISTS idx_chapters_book ON chapters(book_id, "index");',
-          );
-          await customStatement(
-            'CREATE INDEX IF NOT EXISTS idx_paragraphs_chapter ON paragraphs(chapter_id, "index");',
-          );
-          await customStatement(
-            'CREATE INDEX IF NOT EXISTS idx_vocab_lemma ON vocab_entries(lemma);',
-          );
-          await customStatement(
-            'CREATE INDEX IF NOT EXISTS idx_review_due ON review_states(due_at);',
-          );
+          await _createIndexes();
         },
         onUpgrade: (Migrator m, int from, int to) async {
-          // Reserved for future schema migrations from schemaVersion = 1.
+          if (from < 2) {
+            await m.addColumn(vocabEntries, vocabEntries.status);
+            await m.addColumn(vocabEntries, vocabEntries.masteredAt);
+            await m.addColumn(books, books.contentHash);
+            await _createIndexes();
+            // Reconcile previously known words so saved vocab items become mastered.
+            await customStatement('''
+              UPDATE vocab_entries
+              SET status = 'mastered',
+                  mastered_at = COALESCE(mastered_at, CAST(strftime('%s','now') AS INTEGER))
+              WHERE lemma IN (SELECT lemma FROM known_words);
+            ''');
+          }
         },
       );
+
+  Future<void> _createIndexes() async {
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_chapters_book ON chapters(book_id, "index");',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_paragraphs_chapter ON paragraphs(chapter_id, "index");',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_vocab_lemma ON vocab_entries(lemma);',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_vocab_status ON vocab_entries(status);',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_review_due ON review_states(due_at);',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_books_hash ON books(content_hash);',
+    );
+  }
 }
 
 LazyDatabase _openConnection() {

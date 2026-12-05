@@ -39,6 +39,7 @@ class Books extends Table {
   TextColumn get progressParagraphId => text().nullable()();
   RealColumn get progressPercent =>
       real().withDefault(const Constant<double>(0.0))();
+  TextColumn get contentHash => text().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => <Column<Object>>{id};
@@ -73,6 +74,11 @@ class KnownWords extends Table {
   Set<Column<Object>> get primaryKey => <Column<Object>>{lemma};
 }
 
+class VocabStatus {
+  static const String learning = 'learning';
+  static const String mastered = 'mastered';
+}
+
 class VocabEntries extends Table {
   TextColumn get id => text()();
   TextColumn get lemma => text()();
@@ -83,6 +89,9 @@ class VocabEntries extends Table {
   TextColumn get dictSense => text()();
   TextColumn get contextSense => text()();
   DateTimeColumn get createdAt => dateTime()();
+  TextColumn get status =>
+      text().withDefault(const Constant<String>(VocabStatus.learning))();
+  DateTimeColumn get masteredAt => dateTime().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => <Column<Object>>{id};

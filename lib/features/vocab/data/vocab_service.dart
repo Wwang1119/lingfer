@@ -5,11 +5,14 @@ import 'package:uuid/uuid.dart';
 import '../../../core/ai/ai_client.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/db/providers.dart';
+import '../../../core/db/tables.dart';
 import '../../../core/db/vocab_dao.dart';
+import '../../lexicon/domain/gloss_selector.dart';
+import '../domain/review_quiz_engine.dart';
 import '../domain/sm2.dart';
 
-/// Application service coordinating vocabulary saving, AI sense backfill,
-/// and SM-2 review persistence (`T3.3` & `T3.4`).
+/// Application service coordinating vocabulary saving, empty-sentence repair (`A1`),
+/// `learning/mastered` lifecycle (`A2`), AI sense backfill, and SM-2 persistence (`T3.3`–`T3.4`).
 class VocabService {
   VocabService({
     required VocabDao vocabDao,
@@ -20,6 +23,8 @@ class VocabService {
   final VocabDao _vocabDao;
   final AiClient _aiClient;
   static const Uuid _uuid = Uuid();
+
+  static const int graduationIntervalDays = 21;
 
   Future<bool> saveWordToVocab({
     required String lemma,
@@ -35,12 +40,37 @@ class VocabService {
     if (normalizedLemma.isEmpty) {
       return false;
     }
+    final timestamp = now ?? DateTime.now();
     final existing = await _vocabDao.getVocabByLemma(normalizedLemma);
     if (existing != null) {
+      if (existing.status == VocabStatus.mastered) {
+        await _vocabDao.relearnVocab(
+          vocabId: existing.id,
+          lemma: normalizedLemma,
+          dueAt: Sm2State.logicalDayAnchor(timestamp),
+        );
+        return true;
+      }
       return false;
     }
 
-    final timestamp = now ?? DateTime.now();
+    var resolvedSentence = sentence.trim();
+    if (!hasUsableContextSentence(resolvedSentence) &&
+        paragraphId.trim().isNotEmpty) {
+      final paraText = await _vocabDao.getParagraphTextById(paragraphId);
+      if (paraText != null && paraText.trim().isNotEmpty) {
+        final span = locateTargetWordSpan(
+          sentence: paraText,
+          surface: surface,
+          lemma: normalizedLemma,
+        );
+        resolvedSentence = extractSentenceAroundOffset(
+          paraText,
+          span?.$1 ?? 0,
+        );
+      }
+    }
+
     final vocabId = _uuid.v4();
     final initialSm2 = Sm2State.initial(timestamp);
 
@@ -49,7 +79,7 @@ class VocabService {
         id: vocabId,
         lemma: normalizedLemma,
         surface: surface,
-        sentence: sentence,
+        sentence: resolvedSentence,
         bookId: bookId,
         paragraphId: paragraphId,
         dictSense: dictSense,
@@ -65,6 +95,52 @@ class VocabService {
       ),
     );
     return true;
+  }
+
+  /// Repairs legacy/empty `sentence` rows in `vocab_entries` using `paragraphId` (`A1`).
+  Future<int> repairEmptySentences() async {
+    final all = await _vocabDao.getAllVocabWithSource();
+    var repaired = 0;
+    for (final item in all) {
+      final e = item.entry;
+      if (hasUsableContextSentence(e.sentence) || e.paragraphId.trim().isEmpty) {
+        continue;
+      }
+      final paraText = await _vocabDao.getParagraphTextById(e.paragraphId);
+      if (paraText == null || paraText.trim().isEmpty) {
+        continue;
+      }
+      final span = locateTargetWordSpan(
+        sentence: paraText,
+        surface: e.surface,
+        lemma: e.lemma,
+      );
+      final extracted = extractSentenceAroundOffset(paraText, span?.$1 ?? 0);
+      if (extracted.isNotEmpty && extracted != e.sentence) {
+        await _vocabDao.updateVocabSentence(
+          vocabId: e.id,
+          sentence: extracted,
+        );
+        repaired++;
+      }
+    }
+    return repaired;
+  }
+
+  /// Marks a word known/mastered (`A2`): writes `known_words` and, if present
+  /// in `vocab_entries`, transitions `status = mastered`.
+  Future<void> markWordKnownOrMastered(String lemma, {DateTime? now}) {
+    return _vocabDao.markWordKnown(lemma, now ?? DateTime.now());
+  }
+
+  /// Moves a `mastered` vocab entry back to `learning` and removes it from `known_words` (`A2` & `A3`).
+  Future<void> relearnVocabEntry(VocabEntry entry, {DateTime? now}) {
+    final ts = now ?? DateTime.now();
+    return _vocabDao.relearnVocab(
+      vocabId: entry.id,
+      lemma: entry.lemma,
+      dueAt: Sm2State.logicalDayAnchor(ts),
+    );
   }
 
   /// Backfills missing `contextSense` when a word was saved offline (`T3.3`).
@@ -96,6 +172,7 @@ class VocabService {
   Future<Sm2State> submitReviewGrade({
     required VocabWithSource item,
     required int grade,
+    bool forceMastered = false,
     DateTime? now,
   }) async {
     final timestamp = now ?? DateTime.now();
@@ -126,6 +203,12 @@ class VocabService {
         lastReviewedAt: Value<DateTime?>(nextSm2.lastReviewedAt),
       ),
     );
+
+    // Auto-graduate to `mastered` on manual mastery or interval >= 21 days (`A2`)
+    if (forceMastered || nextSm2.intervalDays >= graduationIntervalDays) {
+      await _vocabDao.markWordKnown(item.entry.lemma, timestamp);
+    }
+
     return nextSm2;
   }
 

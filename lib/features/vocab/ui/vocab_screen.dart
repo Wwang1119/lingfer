@@ -8,6 +8,7 @@ import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../core/db/providers.dart';
+import '../../../core/db/tables.dart';
 import '../../../core/db/vocab_dao.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../library/ui/library_screen.dart' show dueReviewCountStreamProvider;
@@ -18,16 +19,39 @@ final vocabListStreamProvider = StreamProvider<List<VocabWithSource>>(
   (ref) => ref.watch(vocabDaoProvider).watchAllVocabWithSource(),
 );
 
-/// Vocabulary notebook tab (`T3.3`): due review header, date-grouped list,
-/// swipe-to-delete, and tap-to-inspect/jump-to-source.
-class VocabScreen extends ConsumerWidget {
+/// Vocabulary notebook tab (`T3.3` & `A3`): due review header (`learning` only),
+/// `学习中 | 已掌握` segmented filter, date-grouped list, and one-tap relearn.
+class VocabScreen extends ConsumerStatefulWidget {
   const VocabScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<VocabScreen> createState() => _VocabScreenState();
+}
+
+class _VocabScreenState extends ConsumerState<VocabScreen> {
+  String _activeStatus = VocabStatus.learning;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(vocabServiceProvider).repairEmptySentences();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
     final vocabAsync = ref.watch(vocabListStreamProvider);
     final dueCount = ref.watch(dueReviewCountStreamProvider).asData?.value ?? 0;
+    final allItems = vocabAsync.asData?.value ?? const <VocabWithSource>[];
+    final learningItems =
+        allItems.where((e) => !e.isMastered).toList(growable: false);
+    final masteredItems =
+        allItems.where((e) => e.isMastered).toList(growable: false);
+    final visibleItems = _activeStatus == VocabStatus.mastered
+        ? masteredItems
+        : learningItems;
 
     return Scaffold(
       backgroundColor: palette.background,
@@ -54,15 +78,32 @@ class VocabScreen extends ConsumerWidget {
                     : null,
               ),
               const SizedBox(height: LingferTokens.space16),
+              CupertinoSlidingSegmentedControl<String>(
+                groupValue: _activeStatus,
+                children: <String, Widget>{
+                  VocabStatus.learning: Text(
+                    LingferStrings.vocabTabLearning(learningItems.length),
+                  ),
+                  VocabStatus.mastered: Text(
+                    LingferStrings.vocabTabMastered(masteredItems.length),
+                  ),
+                },
+                onValueChanged: (val) {
+                  if (val != null) {
+                    setState(() => _activeStatus = val);
+                  }
+                },
+              ),
+              const SizedBox(height: LingferTokens.space16),
               Expanded(
-                child: vocabAsync.when(
-                  loading: () =>
-                      const Center(child: CupertinoActivityIndicator()),
-                  error: (_, _) => const _EmptyVocabCard(),
-                  data: (items) => items.isEmpty
-                      ? const _EmptyVocabCard()
-                      : _GroupedVocabList(items: items),
-                ),
+                child: vocabAsync.isLoading
+                    ? const Center(child: CupertinoActivityIndicator())
+                    : visibleItems.isEmpty
+                        ? _EmptyVocabCard(
+                            isMasteredTab:
+                                _activeStatus == VocabStatus.mastered,
+                          )
+                        : _GroupedVocabList(items: visibleItems),
               ),
             ],
           ),
@@ -125,7 +166,9 @@ class _DueReviewHeaderCard extends StatelessWidget {
 }
 
 class _EmptyVocabCard extends StatelessWidget {
-  const _EmptyVocabCard();
+  const _EmptyVocabCard({required this.isMasteredTab});
+
+  final bool isMasteredTab;
 
   @override
   Widget build(BuildContext context) {
@@ -136,13 +179,17 @@ class _EmptyVocabCard extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             Icon(
-              CupertinoIcons.bookmark,
+              isMasteredTab
+                  ? CupertinoIcons.checkmark_seal
+                  : CupertinoIcons.bookmark,
               color: palette.brand,
               size: LingferTokens.space32,
             ),
             const SizedBox(height: LingferTokens.space12),
             Text(
-              LingferStrings.noVocabTitle,
+              isMasteredTab
+                  ? LingferStrings.noMasteredVocabTitle
+                  : LingferStrings.noVocabTitle,
               style: TextStyle(
                 color: palette.ink,
                 fontSize: LingferTokens.fontSizeCardTitle,
@@ -151,7 +198,9 @@ class _EmptyVocabCard extends StatelessWidget {
             ),
             const SizedBox(height: LingferTokens.space8),
             Text(
-              LingferStrings.noVocabSubtitle,
+              isMasteredTab
+                  ? LingferStrings.noMasteredVocabSubtitle
+                  : LingferStrings.noVocabSubtitle,
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: palette.inkSecondary,
@@ -188,9 +237,6 @@ class _GroupedVocabList extends ConsumerWidget {
         final prevDate =
             index > 0 ? _formatDate(items[index - 1].entry.createdAt) : null;
         final showHeader = dateLabel != prevDate;
-        final briefSense = item.entry.contextSense.trim().isNotEmpty
-            ? item.entry.contextSense
-            : item.entry.dictSense.split('\n').first;
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -212,91 +258,119 @@ class _GroupedVocabList extends ConsumerWidget {
               ),
             Padding(
               padding: const EdgeInsets.only(bottom: LingferTokens.space8),
-              child: Dismissible(
-                key: ValueKey<String>(item.entry.id),
-                direction: DismissDirection.endToStart,
-                onDismissed: (_) {
-                  ref.read(vocabServiceProvider).deleteVocab(item.entry.id);
-                },
-                background: Container(
-                  alignment: Alignment.centerRight,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: LingferTokens.space16,
-                  ),
-                  decoration: BoxDecoration(
-                    color: palette.danger,
-                    borderRadius: BorderRadius.circular(LingferTokens.cardRadius),
-                  ),
-                  child: Icon(
-                    CupertinoIcons.delete,
-                    color: palette.onBrand,
-                  ),
-                ),
-                child: LingferSurfaceCard(
-                  padding: const EdgeInsets.all(LingferTokens.space12),
-                  onTap: () => LingferBottomSheetShell.show<void>(
-                    context: context,
-                    builder: (_) => VocabDetailSheet(
-                      item: item,
-                      onJumpToSource: item.bookExists
-                          ? () => context.push(
-                                LingferRoutes.readerPath(
-                                  item.entry.bookId,
-                                  paragraphId: item.entry.paragraphId,
-                                ),
-                              )
-                          : null,
-                    ),
-                  ),
-                  child: Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Text(
-                              item.entry.lemma,
-                              style: TextStyle(
-                                fontFamily: LingferTokens.bodySerifFamily,
-                                color: palette.ink,
-                                fontSize: LingferTokens.fontSizeCardTitle,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: LingferTokens.space4),
-                            Text(
-                              briefSense,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: palette.inkSecondary,
-                                fontSize: LingferTokens.fontSizeCaption,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: LingferTokens.space8),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 120),
-                        child: Text(
-                          item.bookTitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: palette.inkSecondary,
-                            fontSize: LingferTokens.fontSizeCaption,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+              child: _VocabListTile(item: item),
             ),
           ],
         );
       },
+    );
+  }
+}
+
+class _VocabListTile extends ConsumerWidget {
+  const _VocabListTile({required this.item});
+
+  final VocabWithSource item;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = LingferAppTheme.paletteOf(context);
+    final briefSense = item.entry.contextSense.trim().isNotEmpty
+        ? item.entry.contextSense
+        : item.entry.dictSense.split('\n').first;
+
+    return Dismissible(
+      key: ValueKey<String>(item.entry.id),
+      direction: DismissDirection.endToStart,
+      onDismissed: (_) =>
+          ref.read(vocabServiceProvider).deleteVocab(item.entry.id),
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.symmetric(horizontal: LingferTokens.space16),
+        decoration: BoxDecoration(
+          color: palette.danger,
+          borderRadius: BorderRadius.circular(LingferTokens.cardRadius),
+        ),
+        child: Icon(CupertinoIcons.delete, color: palette.onBrand),
+      ),
+      child: LingferSurfaceCard(
+        padding: const EdgeInsets.all(LingferTokens.space16),
+        onTap: () => LingferBottomSheetShell.show<void>(
+          context: context,
+          builder: (_) => VocabDetailSheet(
+            item: item,
+            onJumpToSource: item.bookExists
+                ? () => context.push(
+                      LingferRoutes.readerPath(
+                        item.entry.bookId,
+                        paragraphId: item.entry.paragraphId,
+                      ),
+                    )
+                : null,
+          ),
+        ),
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    item.entry.lemma,
+                    style: TextStyle(
+                      fontFamily: LingferTokens.bodySerifFamily,
+                      color: palette.ink,
+                      fontSize: LingferTokens.fontSizeCardTitle,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: LingferTokens.space4),
+                  Text(
+                    briefSense,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: palette.inkSecondary,
+                      fontSize: LingferTokens.fontSizeCaption,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: LingferTokens.space8),
+            if (item.isMastered)
+              CupertinoButton(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: LingferTokens.space12,
+                  vertical: LingferTokens.space8,
+                ),
+                minimumSize: const Size(48, 40),
+                onPressed: () =>
+                    ref.read(vocabServiceProvider).relearnVocabEntry(item.entry),
+                child: Text(
+                  LingferStrings.relearnAction,
+                  style: TextStyle(
+                    color: palette.brand,
+                    fontSize: LingferTokens.fontSizeCaption,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              )
+            else
+              Flexible(
+                child: Text(
+                  item.bookTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: palette.inkSecondary,
+                    fontSize: LingferTokens.fontSizeCaption,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -9,6 +9,7 @@ mixin _$VocabDaoMixin on DatabaseAccessor<AppDatabase> {
   $ReviewStatesTable get reviewStates => attachedDatabase.reviewStates;
   $AiCacheTable get aiCache => attachedDatabase.aiCache;
   $BooksTable get books => attachedDatabase.books;
+  $ParagraphsTable get paragraphs => attachedDatabase.paragraphs;
   VocabDaoManager get managers => VocabDaoManager(this);
 }
 
@@ -25,4 +26,6 @@ class VocabDaoManager {
       $$AiCacheTableTableManager(_db.attachedDatabase, _db.aiCache);
   $$BooksTableTableManager get books =>
       $$BooksTableTableManager(_db.attachedDatabase, _db.books);
+  $$ParagraphsTableTableManager get paragraphs =>
+      $$ParagraphsTableTableManager(_db.attachedDatabase, _db.paragraphs);
 }

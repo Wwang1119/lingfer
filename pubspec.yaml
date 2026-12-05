@@ -1,7 +1,7 @@
 name: lingfer
 description: "语渡 Lingfer v2：面向英文原著与论文阅读的离线分级轻注释与生词间隔复习阅读器。"
 publish_to: 'none'
-version: 2.2.1+29
+version: 2.3.0+30
 
 environment:
   sdk: ^3.11.1

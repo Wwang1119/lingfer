@@ -76,9 +76,20 @@ abstract final class LingferStrings {
   static const String startReview = '开始复习';
   static const String noVocabTitle = '生词本还是空的';
   static const String noVocabSubtitle = '阅读英文原文时点任意单词，即可查看语境释义并连同原句一键收藏。';
+  static const String noMasteredVocabTitle = '还没有已掌握的词';
+  static const String noMasteredVocabSubtitle = '在查词卡点“我认识”或复习连续达标后，单词会归入这里且不再在正文中画虚线打扰。';
   static const String noReviewDue = '今天待复习 0 个，继续去读书吧';
   static const String jumpToSource = '跳回书中原文';
+  static const String markMasteredAction = '标为已掌握';
+  static const String relearnAction = '重新学习';
   static const String tapCardToFlip = '轻触卡片查看释义与出处';
+  static const String reviewRevealDirectly = '想不起来，直接看解析';
+  static const String reviewNextItem = '下一个';
+  static const String reviewMarkMastered = '太熟了，标为已掌握';
+  static const String reviewRetryLater = '记住了，稍后再测';
+  static const String reviewRequeueBadge = '错词巩固';
+  static const String reviewChoosePrompt = '结合上方语境，选出最贴切的释义';
+  static const String reviewNoSentenceHint = '暂无原句上下文，请选择核心词义';
   static const String gradeAgain = '忘了';
   static const String gradeHard = '模糊';
   static const String gradeGood = '记得';
@@ -108,6 +119,9 @@ abstract final class LingferStrings {
 
   static String dueReviewBadge(int count) => '今天待复习 $count 个词';
   static String dueReviewHeader(int count) => '今天待复习 $count 个';
+  static String vocabTabLearning(int count) => '学习中 ($count)';
+  static String vocabTabMastered(int count) => '已掌握 ($count)';
+  static String reviewFromBook(String title) => '来自《$title》';
   static String firstEncounteredIn(String bookTitle) =>
       '你在《$bookTitle》里第一次遇到它';
   static String migratedBooksBanner(int count) => '已为你迁移 $count 本书';

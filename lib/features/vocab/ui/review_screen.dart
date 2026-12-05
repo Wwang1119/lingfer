@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -9,10 +10,12 @@ import '../../../app/theme/tokens.dart';
 import '../../../core/db/providers.dart';
 import '../../../core/db/vocab_dao.dart';
 import '../../../shared/widgets/widgets.dart';
+import '../../lexicon/data/lexicon_repository.dart';
 import '../data/vocab_service.dart';
-import '../domain/sm2.dart';
+import '../domain/review_quiz_engine.dart';
+import 'review_card_widgets.dart';
 
-/// Full-screen SM-2 cloze flashcard review session (`T3.4`).
+/// Full-screen contextual 4-choice review with in-session re-queueing (`A4`).
 class ReviewScreen extends ConsumerStatefulWidget {
   const ReviewScreen({super.key});
 
@@ -21,11 +24,19 @@ class ReviewScreen extends ConsumerStatefulWidget {
 }
 
 class _ReviewScreenState extends ConsumerState<ReviewScreen> {
-  List<VocabWithSource> _queue = <VocabWithSource>[];
-  int _currentIndex = 0;
-  int _rememberedCount = 0;
-  bool _isFlipped = false;
+  ReviewSessionQueue<VocabWithSource>? _sessionQueue;
+  List<QuizChoice> _choices = const <QuizChoice>[];
+  int? _selectedIndex;
+  bool _skippedToReveal = false;
   bool _isLoading = true;
+  int _roundSeed = 1;
+
+  bool get _isRevealed => _selectedIndex != null || _skippedToReveal;
+
+  bool get _answeredCorrectly =>
+      _selectedIndex != null &&
+      _selectedIndex! < _choices.length &&
+      _choices[_selectedIndex!].isCorrect;
 
   @override
   void initState() {
@@ -34,6 +45,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
   }
 
   Future<void> _loadDueBatch() async {
+    await ref.read(vocabServiceProvider).repairEmptySentences();
     final items = await ref.read(vocabDaoProvider).getDueReviews(
           asOf: DateTime.now(),
           limit: 20,
@@ -41,37 +53,90 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     if (!mounted) {
       return;
     }
+    final queue = ReviewSessionQueue<VocabWithSource>(
+      initialItems: items,
+      idOf: (v) => v.entry.id,
+    );
     setState(() {
-      _queue = items;
+      _sessionQueue = queue;
       _isLoading = false;
+      _prepareCurrentChoices();
     });
   }
 
-  Future<void> _gradeCurrent(int grade) async {
-    if (_currentIndex >= _queue.length) {
+  void _prepareCurrentChoices() {
+    final queue = _sessionQueue;
+    if (queue == null || queue.isFinished) {
+      _choices = const <QuizChoice>[];
       return;
     }
-    final current = _queue[_currentIndex];
-    await ref.read(vocabServiceProvider).submitReviewGrade(
-          item: current,
-          grade: grade,
-        );
+    final lexicon = ref.read(lexiconDataSourceProvider).asData?.value ??
+        InMemoryLexiconDataSource();
+    final cur = queue.current.entry;
+    _choices = buildReviewQuizChoices(
+      lemma: cur.lemma,
+      contextSense: cur.contextSense,
+      dictSense: cur.dictSense,
+      lexicon: lexicon,
+      randomSeed: cur.id.hashCode ^ (_roundSeed++ * 7919),
+    );
+    _selectedIndex = null;
+    _skippedToReveal = false;
+  }
+
+  void _selectOption(int index) {
+    if (_isRevealed) {
+      return;
+    }
+    HapticFeedback.selectionClick();
+    setState(() => _selectedIndex = index);
+  }
+
+  void _revealDirectly() {
+    if (_isRevealed) {
+      return;
+    }
+    setState(() => _skippedToReveal = true);
+  }
+
+  Future<void> _advanceAfterReveal({required bool markMastered}) async {
+    final queue = _sessionQueue;
+    if (queue == null || queue.isFinished) {
+      return;
+    }
+    final item = queue.current;
+    final correct = _answeredCorrectly;
+    final outcome = queue.submitCurrentAnswer(
+      isCorrect: correct,
+      markMastered: markMastered,
+    );
+
+    final svc = ref.read(vocabServiceProvider);
+    if (outcome.shouldWriteSm2) {
+      await svc.submitReviewGrade(
+        item: item,
+        grade: outcome.sm2Grade,
+        forceMastered: markMastered,
+      );
+    } else if (markMastered) {
+      await svc.markWordKnownOrMastered(item.entry.lemma);
+    }
+
     if (!mounted) {
       return;
     }
-    setState(() {
-      if (grade >= 3) {
-        _rememberedCount++;
-      }
-      _currentIndex++;
-      _isFlipped = false;
-    });
+    setState(_prepareCurrentChoices);
   }
 
   @override
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
-    final isDone = !_isLoading && _currentIndex >= _queue.length;
+    final queue = _sessionQueue;
+    final isDone = !_isLoading && (queue == null || queue.isFinished);
+
+    final progressLabel = (queue == null || queue.totalUnique == 0 || isDone)
+        ? LingferStrings.startReview
+        : '${(queue.completedUniqueCount + 1).clamp(1, queue.totalUnique)} / ${queue.totalUnique}';
 
     return Scaffold(
       backgroundColor: palette.background,
@@ -84,15 +149,25 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
           onPressed: () => context.pop(),
           child: Icon(CupertinoIcons.xmark, color: palette.ink),
         ),
-        title: Text(
-          _queue.isEmpty || isDone
-              ? LingferStrings.startReview
-              : '${_currentIndex + 1} / ${_queue.length}',
-          style: TextStyle(
-            color: palette.ink,
-            fontSize: LingferTokens.fontSizeCardTitle,
-            fontWeight: FontWeight.w600,
-          ),
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              progressLabel,
+              style: TextStyle(
+                color: palette.ink,
+                fontSize: LingferTokens.fontSizeCardTitle,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            if (queue != null && !isDone && queue.isCurrentRequeued) ...<Widget>[
+              const SizedBox(width: LingferTokens.space8),
+              const LingferLevelBadge(
+                label: LingferStrings.reviewRequeueBadge,
+                highlighted: true,
+              ),
+            ],
+          ],
         ),
       ),
       body: SafeArea(
@@ -102,148 +177,77 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
               ? const Center(child: CupertinoActivityIndicator())
               : isDone
                   ? _ReviewSummaryView(
-                      total: _queue.length,
-                      remembered: _rememberedCount,
+                      total: queue?.totalUnique ?? 0,
+                      remembered: queue?.firstAttemptRememberedCount ?? 0,
                       onDone: () => context.pop(),
                     )
-                  : _ReviewCardView(
-                      item: _queue[_currentIndex],
-                      isFlipped: _isFlipped,
-                      onFlip: () => setState(() => _isFlipped = !_isFlipped),
-                      onGrade: _gradeCurrent,
-                    ),
+                  : _buildActiveQuizBody(context, queue!.current),
         ),
       ),
     );
   }
-}
 
-class _ReviewCardView extends StatelessWidget {
-  const _ReviewCardView({
-    required this.item,
-    required this.isFlipped,
-    required this.onFlip,
-    required this.onGrade,
-  });
-
-  final VocabWithSource item;
-  final bool isFlipped;
-  final VoidCallback onFlip;
-  final ValueChanged<int> onGrade;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildActiveQuizBody(BuildContext context, VocabWithSource current) {
     final palette = LingferAppTheme.paletteOf(context);
-    final entry = item.entry;
-    final cloze = buildClozeSentence(
-      sentence: entry.sentence,
-      surface: entry.surface,
-      lemma: entry.lemma,
-    );
+    final lexicon = ref.watch(lexiconDataSourceProvider).asData?.value;
+    final lexEntry = lexicon?.lookup(current.entry.lemma);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Expanded(
-          child: LingferSurfaceCard(
-            onTap: onFlip,
-            padding: const EdgeInsets.all(LingferTokens.space24),
+          child: SingleChildScrollView(
             child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
+                ReviewPromptCard(
+                  item: current,
+                  lexEntry: lexEntry,
+                  isRevealed: _isRevealed,
+                ),
+                const SizedBox(height: LingferTokens.space16),
                 Text(
-                  isFlipped ? entry.sentence : cloze,
-                  textAlign: TextAlign.center,
+                  LingferStrings.reviewChoosePrompt,
                   style: TextStyle(
-                    fontFamily: LingferTokens.bodySerifFamily,
-                    color: palette.ink,
-                    fontSize: LingferTokens.fontSizePageTitle,
-                    height: 1.6,
+                    color: palette.inkSecondary,
+                    fontSize: LingferTokens.fontSizeCaption,
                   ),
                 ),
-                const SizedBox(height: LingferTokens.space24),
-                if (!isFlipped)
-                  Text(
-                    LingferStrings.tapCardToFlip,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: palette.inkSecondary,
-                      fontSize: LingferTokens.fontSizeCaption,
-                    ),
-                  )
-                else ...<Widget>[
-                  Container(height: 1, color: palette.divider),
-                  const SizedBox(height: LingferTokens.space16),
-                  Text(
-                    entry.lemma,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: LingferTokens.bodySerifFamily,
-                      color: palette.brand,
-                      fontSize: LingferTokens.fontSizePageTitle,
-                      fontWeight: FontWeight.w600,
-                    ),
+                const SizedBox(height: LingferTokens.space12),
+                for (var i = 0; i < _choices.length; i++) ...<Widget>[
+                  ReviewChoiceTile(
+                    choice: _choices[i],
+                    isRevealed: _isRevealed,
+                    isSelected: _selectedIndex == i,
+                    onTap: _isRevealed ? null : () => _selectOption(i),
                   ),
                   const SizedBox(height: LingferTokens.space8),
-                  Text(
-                    entry.contextSense.trim().isNotEmpty
-                        ? '${entry.contextSense}\n${entry.dictSense}'
-                        : entry.dictSense,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: palette.ink,
-                      fontSize: LingferTokens.fontSizeBody,
-                      height: 1.4,
-                    ),
-                  ),
-                  const SizedBox(height: LingferTokens.space12),
-                  Text(
-                    '《${item.bookTitle}》',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: palette.inkSecondary,
-                      fontSize: LingferTokens.fontSizeCaption,
-                    ),
-                  ),
                 ],
               ],
             ),
           ),
         ),
-        const SizedBox(height: LingferTokens.space16),
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: LingferSecondaryButton(
-                label: LingferStrings.gradeAgain,
-                isDestructive: true,
-                onPressed: () => onGrade(1),
-              ),
-            ),
-            const SizedBox(width: LingferTokens.space8),
-            Expanded(
-              child: LingferSecondaryButton(
-                label: LingferStrings.gradeHard,
-                onPressed: () => onGrade(3),
-              ),
-            ),
-            const SizedBox(width: LingferTokens.space8),
-            Expanded(
-              child: LingferSecondaryButton(
-                label: LingferStrings.gradeGood,
-                onPressed: () => onGrade(4),
-              ),
-            ),
-            const SizedBox(width: LingferTokens.space8),
-            Expanded(
-              child: LingferPrimaryButton(
-                label: LingferStrings.gradeEasy,
-                onPressed: () => onGrade(5),
-              ),
-            ),
-          ],
-        ),
+        const SizedBox(height: LingferTokens.space12),
+        if (!_isRevealed)
+          LingferSecondaryButton(
+            label: LingferStrings.reviewRevealDirectly,
+            onPressed: _revealDirectly,
+          )
+        else if (_answeredCorrectly) ...<Widget>[
+          LingferPrimaryButton(
+            label: LingferStrings.reviewNextItem,
+            onPressed: () => _advanceAfterReveal(markMastered: false),
+          ),
+          const SizedBox(height: LingferTokens.space8),
+          LingferSecondaryButton(
+            label: LingferStrings.reviewMarkMastered,
+            onPressed: () => _advanceAfterReveal(markMastered: true),
+          ),
+        ] else
+          LingferPrimaryButton(
+            label: LingferStrings.reviewRetryLater,
+            onPressed: () => _advanceAfterReveal(markMastered: false),
+          ),
       ],
     );
   }

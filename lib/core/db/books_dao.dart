@@ -31,6 +31,38 @@ class BooksDao extends DatabaseAccessor<AppDatabase> with _$BooksDaoMixin {
     return (select(books)..where((t) => t.id.equals(id))).getSingleOrNull();
   }
 
+  Future<Book?> getBookByContentHash(String contentHash) {
+    if (contentHash.trim().isEmpty) {
+      return Future<Book?>.value(null);
+    }
+    return (select(books)
+          ..where((t) => t.contentHash.equals(contentHash.trim()))
+          ..limit(1))
+        .getSingleOrNull();
+  }
+
+  Future<void> updateBookMetadata({
+    required String bookId,
+    required String title,
+    required String author,
+  }) {
+    return (update(books)..where((t) => t.id.equals(bookId))).write(
+      BooksCompanion(
+        title: Value<String>(title.trim()),
+        author: Value<String>(author.trim()),
+      ),
+    );
+  }
+
+  Future<void> updateBookCoverPath({
+    required String bookId,
+    required String? coverPath,
+  }) {
+    return (update(books)..where((t) => t.id.equals(bookId))).write(
+      BooksCompanion(coverPath: Value<String?>(coverPath)),
+    );
+  }
+
   Future<void> upsertBook(BooksCompanion entry) {
     return into(books).insertOnConflictUpdate(entry);
   }

@@ -20,6 +20,11 @@ class SqliteLexiconRepository implements LexiconDataSource {
         ),
         _lemmaStmt = db.prepare(
           'SELECT lemma FROM forms WHERE form = ? LIMIT 1;',
+        ),
+        _sampleStmt = db.prepare(
+          "SELECT word, phonetic, level, frq, short_zh, full_zh "
+          "FROM words WHERE level BETWEEN ? AND ? AND short_zh != '' "
+          "AND frq BETWEEN 800 AND 22000 LIMIT ?;",
         );
 
   factory SqliteLexiconRepository.openFile({
@@ -63,6 +68,7 @@ class SqliteLexiconRepository implements LexiconDataSource {
   final Set<String> _stopwords;
   final PreparedStatement _lookupStmt;
   final PreparedStatement _lemmaStmt;
+  final PreparedStatement _sampleStmt;
   final Map<String, LexiconEntry?> _entryCache = <String, LexiconEntry?>{};
   final Map<String, String?> _lemmaCache = <String, String?>{};
 
@@ -117,9 +123,32 @@ class SqliteLexiconRepository implements LexiconDataSource {
     return lemma;
   }
 
+  @override
+  List<LexiconEntry> sampleByLevel({
+    required int targetLevel,
+    int limit = 80,
+  }) {
+    final lo = (targetLevel - 1).clamp(1, 8);
+    final hi = (targetLevel + 1).clamp(1, 8);
+    final rows = _sampleStmt.select(<Object?>[lo, hi, limit]);
+    return rows
+        .map(
+          (row) => LexiconEntry(
+            word: row['word'] as String,
+            phonetic: row['phonetic'] as String,
+            level: row['level'] as int,
+            frq: row['frq'] as int,
+            shortZh: row['short_zh'] as String,
+            fullZh: row['full_zh'] as String,
+          ),
+        )
+        .toList(growable: false);
+  }
+
   void close() {
     _lookupStmt.close();
     _lemmaStmt.close();
+    _sampleStmt.close();
     _db.close();
   }
 }
@@ -146,6 +175,19 @@ class InMemoryLexiconDataSource implements LexiconDataSource {
 
   @override
   String? lemmaOf(String form) => _forms[form.toLowerCase().trim()];
+
+  @override
+  List<LexiconEntry> sampleByLevel({
+    required int targetLevel,
+    int limit = 80,
+  }) {
+    final lo = (targetLevel - 1).clamp(1, 8);
+    final hi = (targetLevel + 1).clamp(1, 8);
+    return _entries.values
+        .where((e) => e.level >= lo && e.level <= hi && e.shortZh.isNotEmpty)
+        .take(limit)
+        .toList(growable: false);
+  }
 }
 
 final lexiconDataSourceProvider = FutureProvider<LexiconDataSource>((ref) async {

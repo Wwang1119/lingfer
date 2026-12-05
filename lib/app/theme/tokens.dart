@@ -23,6 +23,7 @@ class LingferPalette {
     required this.gloss,
     required this.revisit,
     required this.highlight,
+    required this.success,
     required this.danger,
   });
 
@@ -38,6 +39,7 @@ class LingferPalette {
   final Color gloss;
   final Color revisit;
   final Color highlight;
+  final Color success;
   final Color danger;
 
   static const LingferPalette light = LingferPalette(
@@ -53,6 +55,7 @@ class LingferPalette {
     gloss: Color(0xFF3F6E9E),
     revisit: Color(0xFFC98A1B),
     highlight: Color(0x73FFE58A),
+    success: Color(0xFF2E7D4F),
     danger: Color(0xFFC53929),
   );
 
@@ -69,6 +72,7 @@ class LingferPalette {
     gloss: Color(0xFF7A5C3A),
     revisit: Color(0xFFB07A1A),
     highlight: Color(0x73F2D27A),
+    success: Color(0xFF356E48),
     danger: Color(0xFFB83A28),
   );
 
@@ -85,6 +89,7 @@ class LingferPalette {
     gloss: Color(0xFF8FB3D9),
     revisit: Color(0xFFE0A845),
     highlight: Color(0x996B5A1E),
+    success: Color(0xFF66BB88),
     danger: Color(0xFFE57373),
   );
 

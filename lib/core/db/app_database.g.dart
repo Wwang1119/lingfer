@@ -113,6 +113,17 @@ class $BooksTable extends Books with TableInfo<$BooksTable, Book> {
     requiredDuringInsert: false,
     defaultValue: const Constant<double>(0.0),
   );
+  static const VerificationMeta _contentHashMeta = const VerificationMeta(
+    'contentHash',
+  );
+  @override
+  late final GeneratedColumn<String> contentHash = GeneratedColumn<String>(
+    'content_hash',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -125,6 +136,7 @@ class $BooksTable extends Books with TableInfo<$BooksTable, Book> {
     lastOpenedAt,
     progressParagraphId,
     progressPercent,
+    contentHash,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -216,6 +228,15 @@ class $BooksTable extends Books with TableInfo<$BooksTable, Book> {
         ),
       );
     }
+    if (data.containsKey('content_hash')) {
+      context.handle(
+        _contentHashMeta,
+        contentHash.isAcceptableOrUnknown(
+          data['content_hash']!,
+          _contentHashMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -265,6 +286,10 @@ class $BooksTable extends Books with TableInfo<$BooksTable, Book> {
         DriftSqlType.double,
         data['${effectivePrefix}progress_percent'],
       )!,
+      contentHash: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}content_hash'],
+      ),
     );
   }
 
@@ -285,6 +310,7 @@ class Book extends DataClass implements Insertable<Book> {
   final DateTime? lastOpenedAt;
   final String? progressParagraphId;
   final double progressPercent;
+  final String? contentHash;
   const Book({
     required this.id,
     required this.title,
@@ -296,6 +322,7 @@ class Book extends DataClass implements Insertable<Book> {
     this.lastOpenedAt,
     this.progressParagraphId,
     required this.progressPercent,
+    this.contentHash,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -316,6 +343,9 @@ class Book extends DataClass implements Insertable<Book> {
       map['progress_paragraph_id'] = Variable<String>(progressParagraphId);
     }
     map['progress_percent'] = Variable<double>(progressPercent);
+    if (!nullToAbsent || contentHash != null) {
+      map['content_hash'] = Variable<String>(contentHash);
+    }
     return map;
   }
 
@@ -337,6 +367,9 @@ class Book extends DataClass implements Insertable<Book> {
           ? const Value.absent()
           : Value(progressParagraphId),
       progressPercent: Value(progressPercent),
+      contentHash: contentHash == null && nullToAbsent
+          ? const Value.absent()
+          : Value(contentHash),
     );
   }
 
@@ -358,6 +391,7 @@ class Book extends DataClass implements Insertable<Book> {
         json['progressParagraphId'],
       ),
       progressPercent: serializer.fromJson<double>(json['progressPercent']),
+      contentHash: serializer.fromJson<String?>(json['contentHash']),
     );
   }
   @override
@@ -374,6 +408,7 @@ class Book extends DataClass implements Insertable<Book> {
       'lastOpenedAt': serializer.toJson<DateTime?>(lastOpenedAt),
       'progressParagraphId': serializer.toJson<String?>(progressParagraphId),
       'progressPercent': serializer.toJson<double>(progressPercent),
+      'contentHash': serializer.toJson<String?>(contentHash),
     };
   }
 
@@ -388,6 +423,7 @@ class Book extends DataClass implements Insertable<Book> {
     Value<DateTime?> lastOpenedAt = const Value.absent(),
     Value<String?> progressParagraphId = const Value.absent(),
     double? progressPercent,
+    Value<String?> contentHash = const Value.absent(),
   }) => Book(
     id: id ?? this.id,
     title: title ?? this.title,
@@ -401,6 +437,7 @@ class Book extends DataClass implements Insertable<Book> {
         ? progressParagraphId.value
         : this.progressParagraphId,
     progressPercent: progressPercent ?? this.progressPercent,
+    contentHash: contentHash.present ? contentHash.value : this.contentHash,
   );
   Book copyWithCompanion(BooksCompanion data) {
     return Book(
@@ -422,6 +459,9 @@ class Book extends DataClass implements Insertable<Book> {
       progressPercent: data.progressPercent.present
           ? data.progressPercent.value
           : this.progressPercent,
+      contentHash: data.contentHash.present
+          ? data.contentHash.value
+          : this.contentHash,
     );
   }
 
@@ -437,7 +477,8 @@ class Book extends DataClass implements Insertable<Book> {
           ..write('addedAt: $addedAt, ')
           ..write('lastOpenedAt: $lastOpenedAt, ')
           ..write('progressParagraphId: $progressParagraphId, ')
-          ..write('progressPercent: $progressPercent')
+          ..write('progressPercent: $progressPercent, ')
+          ..write('contentHash: $contentHash')
           ..write(')'))
         .toString();
   }
@@ -454,6 +495,7 @@ class Book extends DataClass implements Insertable<Book> {
     lastOpenedAt,
     progressParagraphId,
     progressPercent,
+    contentHash,
   );
   @override
   bool operator ==(Object other) =>
@@ -468,7 +510,8 @@ class Book extends DataClass implements Insertable<Book> {
           other.addedAt == this.addedAt &&
           other.lastOpenedAt == this.lastOpenedAt &&
           other.progressParagraphId == this.progressParagraphId &&
-          other.progressPercent == this.progressPercent);
+          other.progressPercent == this.progressPercent &&
+          other.contentHash == this.contentHash);
 }
 
 class BooksCompanion extends UpdateCompanion<Book> {
@@ -482,6 +525,7 @@ class BooksCompanion extends UpdateCompanion<Book> {
   final Value<DateTime?> lastOpenedAt;
   final Value<String?> progressParagraphId;
   final Value<double> progressPercent;
+  final Value<String?> contentHash;
   final Value<int> rowid;
   const BooksCompanion({
     this.id = const Value.absent(),
@@ -494,6 +538,7 @@ class BooksCompanion extends UpdateCompanion<Book> {
     this.lastOpenedAt = const Value.absent(),
     this.progressParagraphId = const Value.absent(),
     this.progressPercent = const Value.absent(),
+    this.contentHash = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   BooksCompanion.insert({
@@ -507,6 +552,7 @@ class BooksCompanion extends UpdateCompanion<Book> {
     this.lastOpenedAt = const Value.absent(),
     this.progressParagraphId = const Value.absent(),
     this.progressPercent = const Value.absent(),
+    this.contentHash = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        title = Value(title),
@@ -525,6 +571,7 @@ class BooksCompanion extends UpdateCompanion<Book> {
     Expression<DateTime>? lastOpenedAt,
     Expression<String>? progressParagraphId,
     Expression<double>? progressPercent,
+    Expression<String>? contentHash,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -539,6 +586,7 @@ class BooksCompanion extends UpdateCompanion<Book> {
       if (progressParagraphId != null)
         'progress_paragraph_id': progressParagraphId,
       if (progressPercent != null) 'progress_percent': progressPercent,
+      if (contentHash != null) 'content_hash': contentHash,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -554,6 +602,7 @@ class BooksCompanion extends UpdateCompanion<Book> {
     Value<DateTime?>? lastOpenedAt,
     Value<String?>? progressParagraphId,
     Value<double>? progressPercent,
+    Value<String?>? contentHash,
     Value<int>? rowid,
   }) {
     return BooksCompanion(
@@ -567,6 +616,7 @@ class BooksCompanion extends UpdateCompanion<Book> {
       lastOpenedAt: lastOpenedAt ?? this.lastOpenedAt,
       progressParagraphId: progressParagraphId ?? this.progressParagraphId,
       progressPercent: progressPercent ?? this.progressPercent,
+      contentHash: contentHash ?? this.contentHash,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -606,6 +656,9 @@ class BooksCompanion extends UpdateCompanion<Book> {
     if (progressPercent.present) {
       map['progress_percent'] = Variable<double>(progressPercent.value);
     }
+    if (contentHash.present) {
+      map['content_hash'] = Variable<String>(contentHash.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -625,6 +678,7 @@ class BooksCompanion extends UpdateCompanion<Book> {
           ..write('lastOpenedAt: $lastOpenedAt, ')
           ..write('progressParagraphId: $progressParagraphId, ')
           ..write('progressPercent: $progressPercent, ')
+          ..write('contentHash: $contentHash, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -1593,6 +1647,27 @@ class $VocabEntriesTable extends VocabEntries
     type: DriftSqlType.dateTime,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant<String>(VocabStatus.learning),
+  );
+  static const VerificationMeta _masteredAtMeta = const VerificationMeta(
+    'masteredAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> masteredAt = GeneratedColumn<DateTime>(
+    'mastered_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1604,6 +1679,8 @@ class $VocabEntriesTable extends VocabEntries
     dictSense,
     contextSense,
     createdAt,
+    status,
+    masteredAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1692,6 +1769,18 @@ class $VocabEntriesTable extends VocabEntries
     } else if (isInserting) {
       context.missing(_createdAtMeta);
     }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    }
+    if (data.containsKey('mastered_at')) {
+      context.handle(
+        _masteredAtMeta,
+        masteredAt.isAcceptableOrUnknown(data['mastered_at']!, _masteredAtMeta),
+      );
+    }
     return context;
   }
 
@@ -1737,6 +1826,14 @@ class $VocabEntriesTable extends VocabEntries
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
       )!,
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
+      masteredAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}mastered_at'],
+      ),
     );
   }
 
@@ -1756,6 +1853,8 @@ class VocabEntry extends DataClass implements Insertable<VocabEntry> {
   final String dictSense;
   final String contextSense;
   final DateTime createdAt;
+  final String status;
+  final DateTime? masteredAt;
   const VocabEntry({
     required this.id,
     required this.lemma,
@@ -1766,6 +1865,8 @@ class VocabEntry extends DataClass implements Insertable<VocabEntry> {
     required this.dictSense,
     required this.contextSense,
     required this.createdAt,
+    required this.status,
+    this.masteredAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1779,6 +1880,10 @@ class VocabEntry extends DataClass implements Insertable<VocabEntry> {
     map['dict_sense'] = Variable<String>(dictSense);
     map['context_sense'] = Variable<String>(contextSense);
     map['created_at'] = Variable<DateTime>(createdAt);
+    map['status'] = Variable<String>(status);
+    if (!nullToAbsent || masteredAt != null) {
+      map['mastered_at'] = Variable<DateTime>(masteredAt);
+    }
     return map;
   }
 
@@ -1793,6 +1898,10 @@ class VocabEntry extends DataClass implements Insertable<VocabEntry> {
       dictSense: Value(dictSense),
       contextSense: Value(contextSense),
       createdAt: Value(createdAt),
+      status: Value(status),
+      masteredAt: masteredAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(masteredAt),
     );
   }
 
@@ -1811,6 +1920,8 @@ class VocabEntry extends DataClass implements Insertable<VocabEntry> {
       dictSense: serializer.fromJson<String>(json['dictSense']),
       contextSense: serializer.fromJson<String>(json['contextSense']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      status: serializer.fromJson<String>(json['status']),
+      masteredAt: serializer.fromJson<DateTime?>(json['masteredAt']),
     );
   }
   @override
@@ -1826,6 +1937,8 @@ class VocabEntry extends DataClass implements Insertable<VocabEntry> {
       'dictSense': serializer.toJson<String>(dictSense),
       'contextSense': serializer.toJson<String>(contextSense),
       'createdAt': serializer.toJson<DateTime>(createdAt),
+      'status': serializer.toJson<String>(status),
+      'masteredAt': serializer.toJson<DateTime?>(masteredAt),
     };
   }
 
@@ -1839,6 +1952,8 @@ class VocabEntry extends DataClass implements Insertable<VocabEntry> {
     String? dictSense,
     String? contextSense,
     DateTime? createdAt,
+    String? status,
+    Value<DateTime?> masteredAt = const Value.absent(),
   }) => VocabEntry(
     id: id ?? this.id,
     lemma: lemma ?? this.lemma,
@@ -1849,6 +1964,8 @@ class VocabEntry extends DataClass implements Insertable<VocabEntry> {
     dictSense: dictSense ?? this.dictSense,
     contextSense: contextSense ?? this.contextSense,
     createdAt: createdAt ?? this.createdAt,
+    status: status ?? this.status,
+    masteredAt: masteredAt.present ? masteredAt.value : this.masteredAt,
   );
   VocabEntry copyWithCompanion(VocabEntriesCompanion data) {
     return VocabEntry(
@@ -1865,6 +1982,10 @@ class VocabEntry extends DataClass implements Insertable<VocabEntry> {
           ? data.contextSense.value
           : this.contextSense,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      status: data.status.present ? data.status.value : this.status,
+      masteredAt: data.masteredAt.present
+          ? data.masteredAt.value
+          : this.masteredAt,
     );
   }
 
@@ -1879,7 +2000,9 @@ class VocabEntry extends DataClass implements Insertable<VocabEntry> {
           ..write('paragraphId: $paragraphId, ')
           ..write('dictSense: $dictSense, ')
           ..write('contextSense: $contextSense, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('status: $status, ')
+          ..write('masteredAt: $masteredAt')
           ..write(')'))
         .toString();
   }
@@ -1895,6 +2018,8 @@ class VocabEntry extends DataClass implements Insertable<VocabEntry> {
     dictSense,
     contextSense,
     createdAt,
+    status,
+    masteredAt,
   );
   @override
   bool operator ==(Object other) =>
@@ -1908,7 +2033,9 @@ class VocabEntry extends DataClass implements Insertable<VocabEntry> {
           other.paragraphId == this.paragraphId &&
           other.dictSense == this.dictSense &&
           other.contextSense == this.contextSense &&
-          other.createdAt == this.createdAt);
+          other.createdAt == this.createdAt &&
+          other.status == this.status &&
+          other.masteredAt == this.masteredAt);
 }
 
 class VocabEntriesCompanion extends UpdateCompanion<VocabEntry> {
@@ -1921,6 +2048,8 @@ class VocabEntriesCompanion extends UpdateCompanion<VocabEntry> {
   final Value<String> dictSense;
   final Value<String> contextSense;
   final Value<DateTime> createdAt;
+  final Value<String> status;
+  final Value<DateTime?> masteredAt;
   final Value<int> rowid;
   const VocabEntriesCompanion({
     this.id = const Value.absent(),
@@ -1932,6 +2061,8 @@ class VocabEntriesCompanion extends UpdateCompanion<VocabEntry> {
     this.dictSense = const Value.absent(),
     this.contextSense = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.status = const Value.absent(),
+    this.masteredAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   VocabEntriesCompanion.insert({
@@ -1944,6 +2075,8 @@ class VocabEntriesCompanion extends UpdateCompanion<VocabEntry> {
     required String dictSense,
     required String contextSense,
     required DateTime createdAt,
+    this.status = const Value.absent(),
+    this.masteredAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        lemma = Value(lemma),
@@ -1964,6 +2097,8 @@ class VocabEntriesCompanion extends UpdateCompanion<VocabEntry> {
     Expression<String>? dictSense,
     Expression<String>? contextSense,
     Expression<DateTime>? createdAt,
+    Expression<String>? status,
+    Expression<DateTime>? masteredAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1976,6 +2111,8 @@ class VocabEntriesCompanion extends UpdateCompanion<VocabEntry> {
       if (dictSense != null) 'dict_sense': dictSense,
       if (contextSense != null) 'context_sense': contextSense,
       if (createdAt != null) 'created_at': createdAt,
+      if (status != null) 'status': status,
+      if (masteredAt != null) 'mastered_at': masteredAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1990,6 +2127,8 @@ class VocabEntriesCompanion extends UpdateCompanion<VocabEntry> {
     Value<String>? dictSense,
     Value<String>? contextSense,
     Value<DateTime>? createdAt,
+    Value<String>? status,
+    Value<DateTime?>? masteredAt,
     Value<int>? rowid,
   }) {
     return VocabEntriesCompanion(
@@ -2002,6 +2141,8 @@ class VocabEntriesCompanion extends UpdateCompanion<VocabEntry> {
       dictSense: dictSense ?? this.dictSense,
       contextSense: contextSense ?? this.contextSense,
       createdAt: createdAt ?? this.createdAt,
+      status: status ?? this.status,
+      masteredAt: masteredAt ?? this.masteredAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2036,6 +2177,12 @@ class VocabEntriesCompanion extends UpdateCompanion<VocabEntry> {
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (masteredAt.present) {
+      map['mastered_at'] = Variable<DateTime>(masteredAt.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2054,6 +2201,8 @@ class VocabEntriesCompanion extends UpdateCompanion<VocabEntry> {
           ..write('dictSense: $dictSense, ')
           ..write('contextSense: $contextSense, ')
           ..write('createdAt: $createdAt, ')
+          ..write('status: $status, ')
+          ..write('masteredAt: $masteredAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3112,6 +3261,7 @@ typedef $$BooksTableCreateCompanionBuilder =
       Value<DateTime?> lastOpenedAt,
       Value<String?> progressParagraphId,
       Value<double> progressPercent,
+      Value<String?> contentHash,
       Value<int> rowid,
     });
 typedef $$BooksTableUpdateCompanionBuilder =
@@ -3126,6 +3276,7 @@ typedef $$BooksTableUpdateCompanionBuilder =
       Value<DateTime?> lastOpenedAt,
       Value<String?> progressParagraphId,
       Value<double> progressPercent,
+      Value<String?> contentHash,
       Value<int> rowid,
     });
 
@@ -3184,6 +3335,11 @@ class $$BooksTableFilterComposer extends Composer<_$AppDatabase, $BooksTable> {
 
   ColumnFilters<double> get progressPercent => $composableBuilder(
     column: $table.progressPercent,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get contentHash => $composableBuilder(
+    column: $table.contentHash,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -3246,6 +3402,11 @@ class $$BooksTableOrderingComposer
     column: $table.progressPercent,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get contentHash => $composableBuilder(
+    column: $table.contentHash,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$BooksTableAnnotationComposer
@@ -3294,6 +3455,11 @@ class $$BooksTableAnnotationComposer
     column: $table.progressPercent,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get contentHash => $composableBuilder(
+    column: $table.contentHash,
+    builder: (column) => column,
+  );
 }
 
 class $$BooksTableTableManager
@@ -3334,6 +3500,7 @@ class $$BooksTableTableManager
                 Value<DateTime?> lastOpenedAt = const Value.absent(),
                 Value<String?> progressParagraphId = const Value.absent(),
                 Value<double> progressPercent = const Value.absent(),
+                Value<String?> contentHash = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => BooksCompanion(
                 id: id,
@@ -3346,6 +3513,7 @@ class $$BooksTableTableManager
                 lastOpenedAt: lastOpenedAt,
                 progressParagraphId: progressParagraphId,
                 progressPercent: progressPercent,
+                contentHash: contentHash,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -3360,6 +3528,7 @@ class $$BooksTableTableManager
                 Value<DateTime?> lastOpenedAt = const Value.absent(),
                 Value<String?> progressParagraphId = const Value.absent(),
                 Value<double> progressPercent = const Value.absent(),
+                Value<String?> contentHash = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => BooksCompanion.insert(
                 id: id,
@@ -3372,6 +3541,7 @@ class $$BooksTableTableManager
                 lastOpenedAt: lastOpenedAt,
                 progressParagraphId: progressParagraphId,
                 progressPercent: progressPercent,
+                contentHash: contentHash,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -3919,6 +4089,8 @@ typedef $$VocabEntriesTableCreateCompanionBuilder =
       required String dictSense,
       required String contextSense,
       required DateTime createdAt,
+      Value<String> status,
+      Value<DateTime?> masteredAt,
       Value<int> rowid,
     });
 typedef $$VocabEntriesTableUpdateCompanionBuilder =
@@ -3932,6 +4104,8 @@ typedef $$VocabEntriesTableUpdateCompanionBuilder =
       Value<String> dictSense,
       Value<String> contextSense,
       Value<DateTime> createdAt,
+      Value<String> status,
+      Value<DateTime?> masteredAt,
       Value<int> rowid,
     });
 
@@ -3986,6 +4160,16 @@ class $$VocabEntriesTableFilterComposer
 
   ColumnFilters<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get masteredAt => $composableBuilder(
+    column: $table.masteredAt,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -4043,6 +4227,16 @@ class $$VocabEntriesTableOrderingComposer
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get masteredAt => $composableBuilder(
+    column: $table.masteredAt,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$VocabEntriesTableAnnotationComposer
@@ -4084,6 +4278,14 @@ class $$VocabEntriesTableAnnotationComposer
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get masteredAt => $composableBuilder(
+    column: $table.masteredAt,
+    builder: (column) => column,
+  );
 }
 
 class $$VocabEntriesTableTableManager
@@ -4126,6 +4328,8 @@ class $$VocabEntriesTableTableManager
                 Value<String> dictSense = const Value.absent(),
                 Value<String> contextSense = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<DateTime?> masteredAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => VocabEntriesCompanion(
                 id: id,
@@ -4137,6 +4341,8 @@ class $$VocabEntriesTableTableManager
                 dictSense: dictSense,
                 contextSense: contextSense,
                 createdAt: createdAt,
+                status: status,
+                masteredAt: masteredAt,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -4150,6 +4356,8 @@ class $$VocabEntriesTableTableManager
                 required String dictSense,
                 required String contextSense,
                 required DateTime createdAt,
+                Value<String> status = const Value.absent(),
+                Value<DateTime?> masteredAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => VocabEntriesCompanion.insert(
                 id: id,
@@ -4161,6 +4369,8 @@ class $$VocabEntriesTableTableManager
                 dictSense: dictSense,
                 contextSense: contextSense,
                 createdAt: createdAt,
+                status: status,
+                masteredAt: masteredAt,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

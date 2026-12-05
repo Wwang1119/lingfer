@@ -8,8 +8,8 @@ import '../../../core/db/vocab_dao.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../data/vocab_service.dart';
 
-/// Detail sheet for a saved vocabulary entry with offline contextSense backfill
-/// and jump-to-source-paragraph navigation (`T3.3`).
+/// Detail sheet for a saved vocabulary entry with offline `contextSense` backfill,
+/// jump-to-source-paragraph navigation, and `learning <-> mastered` toggle (`T3.3` & `A2`/`A3`).
 class VocabDetailSheet extends ConsumerStatefulWidget {
   const VocabDetailSheet({
     required this.item,
@@ -49,6 +49,19 @@ class _VocabDetailSheetState extends ConsumerState<VocabDetailSheet> {
         _contextSense = filled;
         _isLoadingBackfill = false;
       });
+    }
+  }
+
+  Future<void> _toggleMasteredState() async {
+    final svc = ref.read(vocabServiceProvider);
+    final entry = widget.item.entry;
+    if (widget.item.isMastered) {
+      await svc.relearnVocabEntry(entry);
+    } else {
+      await svc.markWordKnownOrMastered(entry.lemma);
+    }
+    if (mounted) {
+      Navigator.of(context).pop();
     }
   }
 
@@ -108,26 +121,28 @@ class _VocabDetailSheetState extends ConsumerState<VocabDetailSheet> {
                 fontSize: LingferTokens.fontSizeBody,
               ),
             ),
-            const SizedBox(height: LingferTokens.space16),
-            Container(
-              padding: const EdgeInsets.all(LingferTokens.space12),
-              decoration: BoxDecoration(
-                color: palette.background,
-                borderRadius: BorderRadius.circular(LingferTokens.cardRadius),
-                border: Border.all(color: palette.divider),
-              ),
-              child: Text(
-                entry.sentence,
-                style: TextStyle(
-                  fontFamily: LingferTokens.bodySerifFamily,
-                  color: palette.ink,
-                  fontSize: LingferTokens.fontSizeBody,
-                  height: 1.5,
+            if (entry.sentence.trim().isNotEmpty) ...<Widget>[
+              const SizedBox(height: LingferTokens.space16),
+              Container(
+                padding: const EdgeInsets.all(LingferTokens.space12),
+                decoration: BoxDecoration(
+                  color: palette.background,
+                  borderRadius: BorderRadius.circular(LingferTokens.cardRadius),
+                  border: Border.all(color: palette.divider),
+                ),
+                child: Text(
+                  entry.sentence,
+                  style: TextStyle(
+                    fontFamily: LingferTokens.bodySerifFamily,
+                    color: palette.ink,
+                    fontSize: LingferTokens.fontSizeBody,
+                    height: 1.5,
+                  ),
                 ),
               ),
-            ),
+            ],
+            const SizedBox(height: LingferTokens.space24),
             if (widget.item.bookExists && widget.onJumpToSource != null) ...<Widget>[
-              const SizedBox(height: LingferTokens.space24),
               LingferPrimaryButton(
                 label: LingferStrings.jumpToSource,
                 icon: CupertinoIcons.book,
@@ -136,7 +151,17 @@ class _VocabDetailSheetState extends ConsumerState<VocabDetailSheet> {
                   widget.onJumpToSource!();
                 },
               ),
+              const SizedBox(height: LingferTokens.space12),
             ],
+            LingferSecondaryButton(
+              label: widget.item.isMastered
+                  ? LingferStrings.relearnAction
+                  : LingferStrings.markMasteredAction,
+              icon: widget.item.isMastered
+                  ? CupertinoIcons.refresh
+                  : CupertinoIcons.checkmark_circle,
+              onPressed: _toggleMasteredState,
+            ),
           ],
         ),
       ),

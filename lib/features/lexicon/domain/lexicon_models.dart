@@ -105,4 +105,11 @@ abstract interface class LexiconDataSource {
   LexiconEntry? lookup(String word);
   String? lemmaOf(String form);
   Set<String> get stopwords;
+
+  /// Samples candidate entries near [targetLevel] (`level ± 1`) for review distractors.
+  List<LexiconEntry> sampleByLevel({
+    required int targetLevel,
+    int limit = 80,
+  }) =>
+      const <LexiconEntry>[];
 }

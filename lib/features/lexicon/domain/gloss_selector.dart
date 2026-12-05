@@ -155,7 +155,12 @@ List<WordGloss> selectGlosses({
     final lemma = resolved.lemma;
     final entry = resolved.entry;
 
-    // Rule 7: Saved vocab words (`vocabLemmas`) bypass density limits and emit `revisit`
+    // Known/mastered words are never annotated or revisit-underlined (`A2`)
+    if (knownLemmas.contains(lemma)) {
+      continue;
+    }
+
+    // Rule 7: Active learning vocab words (`vocabLemmas`) bypass density limits and emit `revisit`
     if (vocabLemmas.contains(lemma)) {
       revisitGlosses.add(
         WordGloss(
@@ -240,27 +245,92 @@ bool _isAfterSentenceBoundary(String text, int prevEnd, int currentStart) {
   return _sentenceEndRegex.hasMatch(between);
 }
 
-/// Extracts the enclosing sentence around [offset] within [paragraph].
+const Set<String> _commonAbbreviations = <String>{
+  'mr',
+  'mrs',
+  'ms',
+  'dr',
+  'prof',
+  'st',
+  'jr',
+  'sr',
+  'vs',
+  'etc',
+  'no',
+  'fig',
+  'al',
+};
+
+bool _isRealSentenceTerminator(String text, int index) {
+  final ch = text[index];
+  if (ch == '\n' || ch == '!' || ch == '?') {
+    return true;
+  }
+  if (ch != '.') {
+    return false;
+  }
+  // Decimal point (e.g. 1.87)
+  if (index > 0 &&
+      index + 1 < text.length &&
+      text.codeUnitAt(index - 1) >= 48 &&
+      text.codeUnitAt(index - 1) <= 57 &&
+      text.codeUnitAt(index + 1) >= 48 &&
+      text.codeUnitAt(index + 1) <= 57) {
+    return false;
+  }
+  // Preceding token check (single uppercase initial like `O. Henry` or `Mr.`)
+  var wStart = index;
+  while (wStart > 0 && _wordTokenRegex.hasMatch(text[wStart - 1])) {
+    wStart--;
+  }
+  final prevWord = text.substring(wStart, index);
+  if (prevWord.length == 1 &&
+      prevWord.codeUnitAt(0) >= 65 &&
+      prevWord.codeUnitAt(0) <= 90) {
+    return false;
+  }
+  if (_commonAbbreviations.contains(prevWord.toLowerCase())) {
+    return false;
+  }
+  return true;
+}
+
+/// Extracts the enclosing sentence around [offset] within [paragraph],
+/// preserving abbreviations (`Mr.`, `O. Henry`) and expanding short fragments (`A1`).
 String extractSentenceAroundOffset(String paragraph, int offset) {
-  if (paragraph.isEmpty) {
+  final trimmedPara = paragraph.trim();
+  if (trimmedPara.isEmpty) {
     return '';
   }
   final clamped = offset.clamp(0, paragraph.length - 1);
   var start = 0;
   for (var i = clamped - 1; i >= 0; i--) {
-    final ch = paragraph[i];
-    if (ch == '.' || ch == '!' || ch == '?' || ch == '\n') {
+    if (_isRealSentenceTerminator(paragraph, i)) {
       start = i + 1;
       break;
     }
   }
   var end = paragraph.length;
   for (var i = clamped; i < paragraph.length; i++) {
-    final ch = paragraph[i];
-    if (ch == '.' || ch == '!' || ch == '?' || ch == '\n') {
+    if (_isRealSentenceTerminator(paragraph, i)) {
       end = i + 1;
       break;
     }
   }
-  return paragraph.substring(start, end).trim();
+  final candidate = paragraph.substring(start, end).trim();
+  final wordCount = _wordTokenRegex.allMatches(candidate).length;
+  if (wordCount >= 3) {
+    return candidate;
+  }
+  // If extracted fragment has < 3 words while paragraph is longer, keep paragraph context.
+  final paraWords = _wordTokenRegex.allMatches(trimmedPara).length;
+  if (paraWords > wordCount) {
+    if (trimmedPara.length <= 220) {
+      return trimmedPara;
+    }
+    final winStart = (clamped - 90).clamp(0, paragraph.length);
+    final winEnd = (clamped + 110).clamp(0, paragraph.length);
+    return paragraph.substring(winStart, winEnd).trim();
+  }
+  return candidate;
 }

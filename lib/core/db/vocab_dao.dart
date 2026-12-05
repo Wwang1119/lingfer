@@ -19,10 +19,19 @@ class VocabWithSource {
   final String bookTitle;
   final bool bookExists;
   final ReviewState? reviewState;
+
+  bool get isMastered => entry.status == VocabStatus.mastered;
 }
 
 @DriftAccessor(
-  tables: <Type>[KnownWords, VocabEntries, ReviewStates, AiCache, Books],
+  tables: <Type>[
+    KnownWords,
+    VocabEntries,
+    ReviewStates,
+    AiCache,
+    Books,
+    Paragraphs,
+  ],
 )
 class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
   VocabDao(super.db);
@@ -39,13 +48,25 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
     return rows.map((r) => r.lemma).toSet();
   }
 
+  /// Marks [lemma] as known; if [lemma] exists in `vocab_entries`, also
+  /// transitions its status to `mastered` (`A2` concept unification).
   Future<void> markWordKnown(String lemma, DateTime markedAt) {
-    return into(knownWords).insertOnConflictUpdate(
-      KnownWordsCompanion.insert(
-        lemma: lemma.toLowerCase().trim(),
-        markedAt: markedAt,
-      ),
-    );
+    final normalized = lemma.toLowerCase().trim();
+    return transaction(() async {
+      await into(knownWords).insertOnConflictUpdate(
+        KnownWordsCompanion.insert(
+          lemma: normalized,
+          markedAt: markedAt,
+        ),
+      );
+      await (update(vocabEntries)..where((t) => t.lemma.equals(normalized)))
+          .write(
+        VocabEntriesCompanion(
+          status: const Value<String>(VocabStatus.mastered),
+          masteredAt: Value<DateTime?>(markedAt),
+        ),
+      );
+    });
   }
 
   Future<void> unmarkWordKnown(String lemma) {
@@ -54,9 +75,37 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
         .go();
   }
 
-  // Vocab entries & Review states
+  /// Moves a mastered vocab entry back to `learning`, removing it from
+  /// `known_words` and scheduling it due for review (`A2` & `A3`).
+  Future<void> relearnVocab({
+    required String vocabId,
+    required String lemma,
+    required DateTime dueAt,
+  }) {
+    final normalized = lemma.toLowerCase().trim();
+    return transaction(() async {
+      await (delete(knownWords)..where((t) => t.lemma.equals(normalized))).go();
+      await (update(vocabEntries)..where((t) => t.id.equals(vocabId))).write(
+        const VocabEntriesCompanion(
+          status: Value<String>(VocabStatus.learning),
+          masteredAt: Value<DateTime?>(null),
+        ),
+      );
+      await (update(reviewStates)..where((t) => t.vocabId.equals(vocabId)))
+          .write(
+        ReviewStatesCompanion(
+          repetitions: const Value<int>(0),
+          intervalDays: const Value<int>(0),
+          dueAt: Value<DateTime>(dueAt),
+        ),
+      );
+    });
+  }
+
+  /// Only `learning` vocab entries emit revisit dotted underlines (`A2`).
   Stream<Set<String>> watchVocabLemmas() {
-    return select(vocabEntries)
+    return (select(vocabEntries)
+          ..where((t) => t.status.equals(VocabStatus.learning)))
         .watch()
         .map((rows) => rows.map((r) => r.lemma).toSet());
   }
@@ -84,10 +133,7 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
       ..limit(1);
 
     final row = await query.getSingleOrNull();
-    if (row == null) {
-      return null;
-    }
-    return _mapJoinedRow(row);
+    return row == null ? null : _mapJoinedRow(row);
   }
 
   Stream<List<VocabWithSource>> watchAllVocabWithSource() {
@@ -128,7 +174,10 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
       ),
       leftOuterJoin(books, books.id.equalsExp(vocabEntries.bookId)),
     ])
-      ..where(reviewStates.dueAt.isSmallerOrEqualValue(asOf))
+      ..where(
+        vocabEntries.status.equals(VocabStatus.learning) &
+            reviewStates.dueAt.isSmallerOrEqualValue(asOf),
+      )
       ..orderBy(<OrderingTerm>[OrderingTerm.asc(reviewStates.dueAt)])
       ..limit(limit);
 
@@ -137,9 +186,19 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
   }
 
   Stream<int> watchDueReviewCount(DateTime Function() nowFn) {
-    return select(reviewStates).watch().map((rows) {
+    final query = select(vocabEntries).join(<Join<HasResultSet, dynamic>>[
+      innerJoin(
+        reviewStates,
+        reviewStates.vocabId.equalsExp(vocabEntries.id),
+      ),
+    ])
+      ..where(vocabEntries.status.equals(VocabStatus.learning));
+
+    return query.watch().map((rows) {
       final cutoff = nowFn();
-      return rows.where((r) => !r.dueAt.isAfter(cutoff)).length;
+      return rows
+          .where((r) => !r.readTable(reviewStates).dueAt.isAfter(cutoff))
+          .length;
     });
   }
 
@@ -148,6 +207,8 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
     required ReviewStatesCompanion initialReview,
   }) {
     return transaction(() async {
+      final lemma = entry.lemma.value.toLowerCase().trim();
+      await (delete(knownWords)..where((t) => t.lemma.equals(lemma))).go();
       await into(vocabEntries).insert(entry);
       await into(reviewStates).insert(initialReview);
     });
@@ -160,6 +221,25 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
     return (update(vocabEntries)..where((t) => t.id.equals(vocabId))).write(
       VocabEntriesCompanion(contextSense: Value<String>(contextSense)),
     );
+  }
+
+  Future<void> updateVocabSentence({
+    required String vocabId,
+    required String sentence,
+  }) {
+    return (update(vocabEntries)..where((t) => t.id.equals(vocabId))).write(
+      VocabEntriesCompanion(sentence: Value<String>(sentence)),
+    );
+  }
+
+  Future<String?> getParagraphTextById(String paragraphId) async {
+    if (paragraphId.trim().isEmpty) {
+      return null;
+    }
+    final row = await (select(paragraphs)
+          ..where((t) => t.id.equals(paragraphId)))
+        .getSingleOrNull();
+    return row?.content;
   }
 
   Future<void> upsertReviewState(ReviewStatesCompanion state) {

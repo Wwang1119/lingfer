@@ -5,7 +5,12 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lingfer/core/ai/ai_client.dart';
 import 'package:lingfer/core/db/app_database.dart';
+import 'package:lingfer/core/db/tables.dart';
+import 'package:lingfer/features/lexicon/data/lexicon_repository.dart';
+import 'package:lingfer/features/lexicon/domain/gloss_selector.dart';
+import 'package:lingfer/features/lexicon/domain/lexicon_models.dart';
 import 'package:lingfer/features/vocab/data/vocab_service.dart';
+import 'package:lingfer/features/vocab/domain/review_quiz_engine.dart';
 import 'package:lingfer/features/vocab/domain/sm2.dart';
 
 void main() {
@@ -127,5 +132,173 @@ void main() {
     );
     final dueAfter = await db.vocabDao.getDueReviews(asOf: now);
     expect(dueAfter, isEmpty);
+  });
+
+  test('A1 empty sentence backfill & abbreviation-safe extraction + A2 mastered/relearn flow', () async {
+    // Abbreviation safety: Mr. / O. Henry / 1.87 should not truncate sentence
+    const magiPara =
+        'One dollar and 1.87 cents. Mrs. Young counted the austere coins carefully.';
+    final idx = magiPara.indexOf('austere');
+    final extracted = extractSentenceAroundOffset(magiPara, idx);
+    expect(extracted, 'Mrs. Young counted the austere coins carefully.');
+
+    final db = AppDatabase.inMemory();
+    addTearDown(db.close);
+    final now = DateTime(2026, 12, 5, 11);
+
+    await db.booksDao.insertBookWithContent(
+      book: BooksCompanion.insert(
+        id: 'b-magi',
+        title: 'The Gift of the Magi',
+        author: 'O. Henry',
+        sourceType: 'epub',
+        filePath: '/tmp/magi.epub',
+        addedAt: now,
+      ),
+      chapterEntries: <ChaptersCompanion>[
+        ChaptersCompanion.insert(
+          id: 'ch-1',
+          bookId: 'b-magi',
+          index: 0,
+          title: 'Chapter 1',
+        ),
+      ],
+      paragraphEntries: <ParagraphsCompanion>[
+        ParagraphsCompanion.insert(
+          id: 'para-1',
+          bookId: 'b-magi',
+          chapterId: 'ch-1',
+          index: 0,
+          content: magiPara,
+        ),
+      ],
+    );
+
+    final svc = VocabService(
+      vocabDao: db.vocabDao,
+      aiClient: AiClient(vocabDao: db.vocabDao, proxyUrl: '', appSecret: ''),
+    );
+
+    // Save with empty sentence -> auto-fills from `para-1`
+    await svc.saveWordToVocab(
+      lemma: 'austere',
+      surface: 'austere',
+      sentence: '',
+      bookId: 'b-magi',
+      paragraphId: 'para-1',
+      dictSense: 'adj. 严峻的；简朴的',
+      now: now,
+    );
+    var savedItem = (await db.vocabDao.getAllVocabWithSource()).single;
+    expect(savedItem.entry.sentence, 'Mrs. Young counted the austere coins carefully.');
+    expect(savedItem.entry.status, VocabStatus.learning);
+
+    // Mark known -> transitions to `mastered` and removes from active learning lemmas
+    await svc.markWordKnownOrMastered('austere', now: now);
+    expect(await db.vocabDao.getKnownLemmas(), contains('austere'));
+    expect(await db.vocabDao.watchVocabLemmas().first, isNot(contains('austere')));
+    savedItem = (await db.vocabDao.getAllVocabWithSource()).single;
+    expect(savedItem.entry.status, VocabStatus.mastered);
+
+    // Relearn -> moves back to `learning` and removes from `known_words`
+    await svc.relearnVocabEntry(savedItem.entry, now: now);
+    expect(await db.vocabDao.getKnownLemmas(), isNot(contains('austere')));
+    expect(await db.vocabDao.watchVocabLemmas().first, contains('austere'));
+  });
+
+  test('A4 review quiz choices enforce <=5 chars, no shared Han chars, and first-attempt-only SM-2 re-queue', () {
+    final lexicon = InMemoryLexiconDataSource(
+      entries: const <String, LexiconEntry>{
+        'ubiquitous': LexiconEntry(
+          word: 'ubiquitous',
+          phonetic: 'juːˈbɪkwɪtəs',
+          level: 7,
+          frq: 8148,
+          shortZh: '无所不在的',
+          fullZh: 'adj. 无所不在的（普遍存在的）',
+        ),
+        'omnipresent': LexiconEntry(
+          word: 'omnipresent',
+          phonetic: '',
+          level: 7,
+          frq: 9000,
+          shortZh: '无处不在的', // shares '无','在','的' -> MUST BE EXCLUDED!
+          fullZh: 'adj. 无处不在的',
+        ),
+        'austere': LexiconEntry(
+          word: 'austere',
+          phonetic: '',
+          level: 7,
+          frq: 9500,
+          shortZh: '严峻肃穆',
+          fullZh: 'adj. 严峻肃穆（简朴）',
+        ),
+        'poignant': LexiconEntry(
+          word: 'poignant',
+          phonetic: '',
+          level: 7,
+          frq: 9600,
+          shortZh: '辛酸悲切',
+          fullZh: 'adj. 辛酸悲切',
+        ),
+        'lucid': LexiconEntry(
+          word: 'lucid',
+          phonetic: '',
+          level: 7,
+          frq: 9700,
+          shortZh: '清晰明了',
+          fullZh: 'adj. 清晰明了',
+        ),
+      },
+    );
+
+    final choices = buildReviewQuizChoices(
+      lemma: 'ubiquitous',
+      contextSense: 'adj. 无所不在的（常见）',
+      dictSense: 'adj. 无所不在的',
+      lexicon: lexicon,
+      randomSeed: 42,
+    );
+
+    expect(choices, hasLength(4));
+    expect(choices.where((c) => c.isCorrect), hasLength(1));
+    expect(choices.any((c) => c.text == '无处不在的'), isFalse);
+    for (var i = 0; i < choices.length; i++) {
+      expect(choices[i].text.runes.length, lessThanOrEqualTo(5));
+      expect(choices[i].text.contains('adj.'), isFalse);
+      expect(choices[i].text.contains('（'), isFalse);
+      for (var j = i + 1; j < choices.length; j++) {
+        expect(sharesAnyHanCharacter(choices[i].text, choices[j].text), isFalse);
+      }
+    }
+
+    // Queue re-test logic: 5 items ['w1','w2','w3','w4','w5']
+    final q = ReviewSessionQueue<String>(
+      initialItems: const <String>['w1', 'w2', 'w3', 'w4', 'w5'],
+      idOf: (s) => s,
+    );
+    // Answer 'w1' wrong -> writes SM-2 grade 1, re-queued 3 items later (after w2, w3, w4)
+    final r1 = q.submitCurrentAnswer(isCorrect: false);
+    expect(r1.shouldWriteSm2, isTrue);
+    expect(r1.sm2Grade, 1);
+
+    expect(q.current, 'w2');
+    expect(q.submitCurrentAnswer(isCorrect: true).shouldWriteSm2, isTrue);
+    expect(q.current, 'w3');
+    expect(q.submitCurrentAnswer(isCorrect: true).shouldWriteSm2, isTrue);
+    expect(q.current, 'w4');
+    expect(q.submitCurrentAnswer(isCorrect: true).shouldWriteSm2, isTrue);
+
+    // Now 'w1' re-appears (3 items after first attempt!) as a requeued item
+    expect(q.current, 'w1');
+    expect(q.isCurrentRequeued, isTrue);
+    // Answering 'w1' right on re-test does NOT write SM-2 again!
+    final rRequeue = q.submitCurrentAnswer(isCorrect: true);
+    expect(rRequeue.shouldWriteSm2, isFalse);
+
+    expect(q.current, 'w5');
+    q.submitCurrentAnswer(isCorrect: true);
+    expect(q.isFinished, isTrue);
+    expect(q.firstAttemptRememberedCount, 4);
   });
 }

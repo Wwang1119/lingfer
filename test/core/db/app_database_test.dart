@@ -1,11 +1,21 @@
-import 'package:drift/drift.dart' show Value;
+import 'dart:io';
+
+import 'package:drift/drift.dart'
+    show DatabaseConnection, Value, driftRuntimeOptions;
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lingfer/app/strings.dart';
 import 'package:lingfer/core/db/app_database.dart';
 import 'package:lingfer/core/db/tables.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqlite3/sqlite3.dart' as raw_sql;
 
 void main() {
   late AppDatabase db;
+
+  setUpAll(() {
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+  });
 
   setUp(() {
     db = AppDatabase.inMemory();
@@ -249,5 +259,112 @@ void main() {
       ),
     );
     expect(await db.vocabDao.getDueReviews(asOf: now), isEmpty);
+  });
+
+  test('A2 schemaVersion 1 -> 2 migration preserves v1 data and reconciles known vocab to mastered', () async {
+    final dir = await Directory.systemTemp.createTemp('lingfer_mig_v1_v2_');
+    final dbFile = File(p.join(dir.path, 'v1_snapshot.sqlite'));
+    addTearDown(() async {
+      if (dir.existsSync()) {
+        await dir.delete(recursive: true);
+      }
+    });
+
+    final raw = raw_sql.sqlite3.open(dbFile.path);
+    raw.execute('''
+      CREATE TABLE books (
+        id TEXT NOT NULL PRIMARY KEY,
+        title TEXT NOT NULL,
+        author TEXT NOT NULL,
+        source_type TEXT NOT NULL,
+        file_path TEXT NOT NULL,
+        cover_path TEXT,
+        added_at INTEGER NOT NULL,
+        last_opened_at INTEGER,
+        progress_paragraph_id TEXT,
+        progress_percent REAL NOT NULL DEFAULT 0.0
+      );
+      CREATE TABLE chapters (
+        id TEXT NOT NULL PRIMARY KEY,
+        book_id TEXT NOT NULL,
+        "index" INTEGER NOT NULL,
+        title TEXT NOT NULL
+      );
+      CREATE TABLE paragraphs (
+        id TEXT NOT NULL PRIMARY KEY,
+        book_id TEXT NOT NULL,
+        chapter_id TEXT NOT NULL,
+        "index" INTEGER NOT NULL,
+        text TEXT NOT NULL
+      );
+      CREATE TABLE known_words (
+        lemma TEXT NOT NULL PRIMARY KEY,
+        marked_at INTEGER NOT NULL
+      );
+      CREATE TABLE vocab_entries (
+        id TEXT NOT NULL PRIMARY KEY,
+        lemma TEXT NOT NULL,
+        surface TEXT NOT NULL,
+        sentence TEXT NOT NULL,
+        book_id TEXT NOT NULL,
+        paragraph_id TEXT NOT NULL,
+        dict_sense TEXT NOT NULL,
+        context_sense TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE review_states (
+        vocab_id TEXT NOT NULL PRIMARY KEY,
+        ease REAL NOT NULL,
+        interval_days INTEGER NOT NULL,
+        repetitions INTEGER NOT NULL,
+        due_at INTEGER NOT NULL,
+        last_reviewed_at INTEGER
+      );
+      CREATE TABLE ai_cache (
+        key TEXT NOT NULL PRIMARY KEY,
+        value TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE highlights (
+        id TEXT NOT NULL PRIMARY KEY,
+        book_id TEXT NOT NULL,
+        paragraph_id TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      INSERT INTO books VALUES ('b1', 'Magi', 'O. Henry', 'epub', '/tmp/m.epub', NULL, 1700000000, NULL, NULL, 0.25);
+      INSERT INTO known_words VALUES ('ubiquitous', 1700000100);
+      INSERT INTO vocab_entries VALUES ('v1', 'ubiquitous', 'ubiquitous', 'Ubiquitous noise.', 'b1', 'p1', '无所不在的', '', 1700000050);
+      INSERT INTO vocab_entries VALUES ('v2', 'austere', 'austere', 'Austere winters.', 'b1', 'p2', '严峻的', '', 1700000060);
+      INSERT INTO review_states VALUES ('v1', 2.5, 0, 0, 1700000000, NULL);
+      INSERT INTO review_states VALUES ('v2', 2.5, 0, 0, 1700000000, NULL);
+      PRAGMA user_version = 1;
+    ''');
+    raw.close();
+
+    final upgraded = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase(dbFile),
+        closeStreamsSynchronously: true,
+      ),
+    );
+    addTearDown(upgraded.close);
+
+    final booksList = await upgraded.booksDao.getAllBooks();
+    expect(booksList, hasLength(1));
+    expect(booksList.single.title, 'Magi');
+    expect(booksList.single.contentHash, isNull);
+
+    final allVocab = await upgraded.vocabDao.getAllVocabWithSource();
+    expect(allVocab, hasLength(2));
+    final vUbi = allVocab.firstWhere((e) => e.entry.lemma == 'ubiquitous');
+    final vAus = allVocab.firstWhere((e) => e.entry.lemma == 'austere');
+    expect(vUbi.entry.status, VocabStatus.mastered);
+    expect(vUbi.entry.masteredAt, isNotNull);
+    expect(vAus.entry.status, VocabStatus.learning);
+
+    final due = await upgraded.vocabDao.getDueReviews(
+      asOf: DateTime.fromMillisecondsSinceEpoch(1800000000 * 1000),
+    );
+    expect(due.map((d) => d.entry.lemma).toList(), <String>['austere']);
   });
 }
