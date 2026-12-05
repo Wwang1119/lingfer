@@ -8,13 +8,15 @@ import '../../../core/errors/app_error.dart';
 import '../domain/parsed_document.dart';
 import '../domain/pdf_reflow_engine.dart';
 
-/// Bridges Apple native `PDFKit` (`lingfer/pdf_kit`) with a pure-Dart literal
-/// stream fallback for non-iOS test environments (`T4.1`).
+/// Bridges native `lingfer/pdf_kit` (Apple `PDFKit` on iOS, `PdfRenderer` on Android)
+/// with a pure-Dart PDF stream text extractor (supporting `/FlateDecode` zlib streams) (`T4.1`).
 class PdfImporter {
   const PdfImporter({MethodChannel? channel})
       : _channel = channel ?? const MethodChannel('lingfer/pdf_kit');
 
   final MethodChannel _channel;
+
+  bool get _supportsNativeChannel => Platform.isIOS || Platform.isAndroid;
 
   Future<ParsedDocument> parseFile(
     File pdfFile, {
@@ -24,7 +26,7 @@ class PdfImporter {
     String? docTitle;
     String? docAuthor;
 
-    if (Platform.isIOS) {
+    if (_supportsNativeChannel) {
       try {
         final raw = await _channel.invokeMapMethod<String, dynamic>(
           'extractPagesText',
@@ -49,9 +51,7 @@ class PdfImporter {
       }
     }
 
-    extractedPages ??= _extractUncompressedPdfPagesFallback(
-      await pdfFile.readAsBytes(),
-    );
+    extractedPages ??= _extractPdfStreamsText(await pdfFile.readAsBytes());
 
     if (extractedPages.every((p) => p.trim().isEmpty)) {
       throw const LingferError(
@@ -68,14 +68,18 @@ class PdfImporter {
   }
 
   Future<int> getPageCount(String path) async {
-    if (!Platform.isIOS) {
+    if (!_supportsNativeChannel) {
       return 1;
     }
-    final count = await _channel.invokeMethod<int>(
-      'getPageCount',
-      <String, dynamic>{'path': path},
-    );
-    return count ?? 1;
+    try {
+      final count = await _channel.invokeMethod<int>(
+        'getPageCount',
+        <String, dynamic>{'path': path},
+      );
+      return count ?? 1;
+    } catch (_) {
+      return 1;
+    }
   }
 
   Future<Uint8List?> renderPagePng({
@@ -83,47 +87,68 @@ class PdfImporter {
     required int pageIndex,
     double width = 1080,
   }) async {
-    if (!Platform.isIOS) {
+    if (!_supportsNativeChannel) {
       return null;
     }
-    return _channel.invokeMethod<Uint8List>(
-      'renderPagePng',
-      <String, dynamic>{
-        'path': path,
-        'pageIndex': pageIndex,
-        'width': width,
-      },
-    );
+    try {
+      return await _channel.invokeMethod<Uint8List>(
+        'renderPagePng',
+        <String, dynamic>{
+          'path': path,
+          'pageIndex': pageIndex,
+          'width': width,
+        },
+      );
+    } catch (_) {
+      return null;
+    }
   }
 
-  static List<String> _extractUncompressedPdfPagesFallback(Uint8List bytes) {
-    final header = bytes.length >= 5 ? ascii.decode(bytes.sublist(0, 5), allowInvalid: true) : '';
+  static List<String> _extractPdfStreamsText(Uint8List bytes) {
+    final header = bytes.length >= 5
+        ? ascii.decode(bytes.sublist(0, 5), allowInvalid: true)
+        : '';
     if (!header.startsWith('%PDF-')) {
       throw const LingferError(
         kind: LingferErrorKind.corruptedFile,
         userMessage: '不是有效的 PDF 文件格式。换一个文件试试？',
       );
     }
+
     final raw = latin1.decode(bytes, allowInvalid: true);
-    final btEtBlocks = RegExp(r'BT([\s\S]*?)ET').allMatches(raw);
-    if (btEtBlocks.isEmpty) {
-      return const <String>[];
+    final decodedBuffers = <String>[raw];
+
+    // Also decompress zlib `/FlateDecode` content streams
+    final streamRe = RegExp(r'stream\r?\n([\s\S]*?)\r?\nendstream');
+    for (final m in streamRe.allMatches(raw)) {
+      final chunkStr = m.group(1);
+      if (chunkStr == null || chunkStr.isEmpty) continue;
+      try {
+        final inflated = zlib.decode(latin1.encode(chunkStr));
+        decodedBuffers.add(latin1.decode(inflated, allowInvalid: true));
+      } catch (_) {
+        // Non-zlib stream (e.g. image XObject); skip.
+      }
     }
+
     final pages = <String>[];
     final literalRe = RegExp(r'\(((?:\\.|[^\\)])*)\)');
-    for (final block in btEtBlocks) {
-      final lines = <String>[];
-      for (final m in literalRe.allMatches(block.group(1) ?? '')) {
-        final s = (m.group(1) ?? '')
-            .replaceAll(r'\(', '(')
-            .replaceAll(r'\)', ')')
-            .replaceAll(r'\n', '\n');
-        if (s.trim().isNotEmpty) {
-          lines.add(s);
+    for (final buf in decodedBuffers) {
+      for (final block in RegExp(r'BT([\s\S]*?)ET').allMatches(buf)) {
+        final pieces = <String>[];
+        for (final m in literalRe.allMatches(block.group(1) ?? '')) {
+          final s = (m.group(1) ?? '')
+              .replaceAll(r'\(', '(')
+              .replaceAll(r'\)', ')')
+              .replaceAll(r'\n', '\n')
+              .replaceAll(r'\r', ' ');
+          if (s.trim().isNotEmpty) {
+            pieces.add(s);
+          }
         }
-      }
-      if (lines.isNotEmpty) {
-        pages.add(lines.join('\n'));
+        if (pieces.isNotEmpty) {
+          pages.add(pieces.join(' '));
+        }
       }
     }
     return pages;

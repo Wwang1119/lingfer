@@ -1,0 +1,150 @@
+package com.wang.lingfer
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.text.PDFTextStripper
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.concurrent.Executors
+
+class MainActivity : FlutterActivity() {
+    private val worker = Executors.newCachedThreadPool()
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        PDFBoxResourceLoader.init(applicationContext)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lingfer/vision_ocr")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "recognizeText") {
+                    val path = call.argument<String>("path")
+                    if (path.isNullOrBlank()) {
+                        result.error("bad_args", "Missing image path", null)
+                        return@setMethodCallHandler
+                    }
+                    recognizeImageText(path, result)
+                } else {
+                    result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lingfer/pdf_kit")
+            .setMethodCallHandler { call, result ->
+                val path = call.argument<String>("path")
+                if (path.isNullOrBlank()) {
+                    result.error("bad_args", "Missing PDF path", null)
+                    return@setMethodCallHandler
+                }
+                when (call.method) {
+                    "extractPagesText" -> extractPdfText(path, result)
+                    "getPageCount" -> getPdfPageCount(path, result)
+                    "renderPagePng" -> {
+                        val pageIndex = call.argument<Int>("pageIndex") ?: 0
+                        val width = call.argument<Double>("width") ?: 1080.0
+                        renderPdfPagePng(path, pageIndex, width.toInt(), result)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun recognizeImageText(path: String, result: MethodChannel.Result) {
+        try {
+            val image = InputImage.fromFilePath(applicationContext, Uri.fromFile(File(path)))
+            val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+            recognizer.process(image)
+                .addOnSuccessListener { visionText ->
+                    recognizer.close()
+                    result.success(visionText.text)
+                }
+                .addOnFailureListener { err ->
+                    recognizer.close()
+                    result.error("ocr_failed", err.localizedMessage, null)
+                }
+        } catch (err: Exception) {
+            result.error("no_image", err.localizedMessage, null)
+        }
+    }
+
+    private fun extractPdfText(path: String, result: MethodChannel.Result) {
+        worker.execute {
+            try {
+                PDDocument.load(File(path)).use { doc ->
+                    val stripper = PDFTextStripper()
+                    val pages = ArrayList<String>(doc.numberOfPages)
+                    for (pageNum in 1..doc.numberOfPages) {
+                        stripper.startPage = pageNum
+                        stripper.endPage = pageNum
+                        pages.add(stripper.getText(doc) ?: "")
+                    }
+                    val info = doc.documentInformation
+                    val payload = mapOf(
+                        "title" to (info?.title ?: ""),
+                        "author" to (info?.author ?: ""),
+                        "pages" to pages,
+                    )
+                    runOnUiThread { result.success(payload) }
+                }
+            } catch (err: Exception) {
+                runOnUiThread { result.error("invalid_pdf", err.localizedMessage, null) }
+            }
+        }
+    }
+
+    private fun getPdfPageCount(path: String, result: MethodChannel.Result) {
+        try {
+            ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                PdfRenderer(pfd).use { renderer ->
+                    result.success(renderer.pageCount)
+                }
+            }
+        } catch (err: Exception) {
+            result.error("invalid_pdf", err.localizedMessage, null)
+        }
+    }
+
+    private fun renderPdfPagePng(
+        path: String,
+        pageIndex: Int,
+        targetWidth: Int,
+        result: MethodChannel.Result,
+    ) {
+        worker.execute {
+            try {
+                ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                    PdfRenderer(pfd).use { renderer ->
+                        if (pageIndex < 0 || pageIndex >= renderer.pageCount) {
+                            runOnUiThread { result.error("invalid_page", "Out of bounds", null) }
+                            return@execute
+                        }
+                        renderer.openPage(pageIndex).use { page ->
+                            val w = maxOf(360, targetWidth)
+                            val h = maxOf(1, (w.toFloat() * page.height / maxOf(1, page.width)).toInt())
+                            val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                            bitmap.eraseColor(Color.WHITE)
+                            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            val out = ByteArrayOutputStream()
+                            bitmap.compress(Bitmap.CompressFormat.PNG, 92, out)
+                            bitmap.recycle()
+                            val bytes = out.toByteArray()
+                            runOnUiThread { result.success(bytes) }
+                        }
+                    }
+                }
+            } catch (err: Exception) {
+                runOnUiThread { result.error("render_failed", err.localizedMessage, null) }
+            }
+        }
+    }
+}
