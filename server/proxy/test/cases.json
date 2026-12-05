@@ -1,0 +1,23 @@
+{
+  "sense": [
+    {"word": "address", "sentence": "The committee promised to address the root causes of inflation."},
+    {"word": "sanction", "sentence": "The board refused to sanction further expenditure without an audit."},
+    {"word": "temper", "sentence": "Optimism must be tempered with empirical caution."},
+    {"word": "harbor", "sentence": "He continued to harbor doubts about the hypothesis."},
+    {"word": "yield", "sentence": "Repeated trials yielded consistent measurements across cohorts."}
+  ],
+  "translate": [
+    {"text": "It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife."},
+    {"text": "In my younger and more vulnerable years my father gave me some advice that I've been turning over in my mind ever since."},
+    {"text": "Science progresses not merely by accumulating facts, but by revising the conceptual frameworks through which facts are interpreted."},
+    {"text": "When two annotations compete for horizontal space on the same line, the lower-priority gloss is dropped."},
+    {"text": "Spaced repetition schedules reviews right before forgetting occurs, maximizing retention per minute invested."}
+  ],
+  "ocr_cleanup": [
+    {"text": "The experi-\nmental results confirm our initial hy-\npothesis."},
+    {"text": "Chapler 3: Statistica1 Inference\nIn this sec-\ntion we examine sampling distributions."},
+    {"text": "Allce was begin-\nning to get very tired of sitting by her sister on the bank."},
+    {"text": "Observational stud-\nies cannot by themselves establish causal direc-\ntionality."},
+    {"text": "Figure 2 illustrates the conver-\ngence rate across ten thousand iterations."}
+  ]
+}

@@ -8,6 +8,7 @@ import '../features/library/ui/library_screen.dart';
 import '../features/reader/ui/reader_screen.dart';
 import '../features/settings/ui/component_preview_screen.dart';
 import '../features/settings/ui/settings_screen.dart';
+import '../features/vocab/ui/review_screen.dart';
 import '../features/vocab/ui/vocab_screen.dart';
 import 'strings.dart';
 import 'theme/app_theme.dart';
@@ -16,6 +17,7 @@ abstract final class LingferRoutes {
   static const String library = '/library';
   static const String vocab = '/vocab';
   static const String settings = '/settings';
+  static const String review = '/review';
   static const String debugComponents = '/debug/components';
 
   static String readerPath(String bookId, {String? paragraphId}) {
@@ -71,6 +73,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             initialParagraphId: paragraphId,
           );
         },
+      ),
+      GoRoute(
+        path: LingferRoutes.review,
+        builder: (context, state) => const ReviewScreen(),
       ),
       if (kDebugMode)
         GoRoute(

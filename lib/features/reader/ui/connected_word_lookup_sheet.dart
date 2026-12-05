@@ -1,0 +1,128 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/ai/ai_client.dart';
+import '../../../core/db/providers.dart';
+import '../../../core/errors/app_error.dart';
+import '../../lexicon/domain/lexicon_models.dart';
+import '../../vocab/data/vocab_service.dart';
+import 'word_lookup_sheet.dart';
+
+/// Stateful wrapper around [WordLookupSheet] fetching AI contextual sense
+/// and saving words offline-first into SQLite (`T3.3` & `T3.5`).
+class ConnectedWordLookupSheet extends ConsumerStatefulWidget {
+  const ConnectedWordLookupSheet({
+    required this.bookId,
+    required this.contextInfo,
+    required this.initiallySaved,
+    required this.onMarkedKnown,
+    this.firstEncounterBookTitle,
+    this.firstEncounterSentence,
+    super.key,
+  });
+
+  final String bookId;
+  final TappedWordContext contextInfo;
+  final bool initiallySaved;
+  final VoidCallback onMarkedKnown;
+  final String? firstEncounterBookTitle;
+  final String? firstEncounterSentence;
+
+  @override
+  ConsumerState<ConnectedWordLookupSheet> createState() =>
+      _ConnectedWordLookupSheetState();
+}
+
+class _ConnectedWordLookupSheetState
+    extends ConsumerState<ConnectedWordLookupSheet> {
+  String? _aiSense;
+  String? _aiError;
+  bool _isLoadingAi = false;
+  late bool _isSaved;
+
+  @override
+  void initState() {
+    super.initState();
+    _isSaved = widget.initiallySaved;
+    _fetchContextSense();
+  }
+
+  Future<void> _fetchContextSense() async {
+    final ai = ref.read(aiClientProvider);
+    if (!ai.isConfigured || widget.contextInfo.sentence.trim().isEmpty) {
+      return;
+    }
+    setState(() {
+      _isLoadingAi = true;
+      _aiError = null;
+    });
+    try {
+      final res = await ai.sense(
+        word: widget.contextInfo.surface,
+        sentence: widget.contextInfo.sentence,
+      );
+      if (mounted) {
+        setState(() {
+          _aiSense = res.pos.isNotEmpty
+              ? '${res.pos} ${res.senseZh}'
+              : res.senseZh;
+          _isLoadingAi = false;
+        });
+      }
+    } on LingferError catch (err) {
+      if (mounted) {
+        setState(() {
+          _aiError = err.userMessage;
+          _isLoadingAi = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isLoadingAi = false);
+      }
+    }
+  }
+
+  Future<void> _handleSaveVocab() async {
+    if (_isSaved) {
+      return;
+    }
+    await ref.read(vocabServiceProvider).saveWordToVocab(
+          lemma: widget.contextInfo.lemma,
+          surface: widget.contextInfo.surface,
+          sentence: widget.contextInfo.sentence,
+          bookId: widget.bookId,
+          paragraphId: widget.contextInfo.paragraphId,
+          dictSense: widget.contextInfo.entry?.fullZh ?? '',
+          contextSense: _aiSense,
+        );
+    if (mounted) {
+      setState(() => _isSaved = true);
+    }
+  }
+
+  Future<void> _handleMarkKnown() async {
+    await ref
+        .read(vocabDaoProvider)
+        .markWordKnown(widget.contextInfo.lemma, DateTime.now());
+    widget.onMarkedKnown();
+    if (mounted) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return WordLookupSheet(
+      contextInfo: widget.contextInfo,
+      isAlreadySaved: _isSaved,
+      aiContextSense: _aiSense,
+      isAiLoading: _isLoadingAi,
+      aiErrorText: _aiError,
+      firstEncounterBookTitle: widget.firstEncounterBookTitle,
+      firstEncounterSentence: widget.firstEncounterSentence,
+      onMarkKnown: _handleMarkKnown,
+      onSaveVocab: _handleSaveVocab,
+    );
+  }
+}

@@ -9,40 +9,46 @@ import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
+import '../../../core/ai/ai_client.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/db/providers.dart';
+import '../../../core/errors/app_error.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../lexicon/data/lexicon_repository.dart';
 import '../../lexicon/domain/lexicon_models.dart';
 import '../../settings/data/reading_prefs.dart';
 import '../domain/reader_session_controller.dart';
+import 'connected_word_lookup_sheet.dart';
 import 'glossed_paragraph_text.dart';
+import 'paragraph_translation_block.dart';
 import 'reader_sheets.dart';
 import 'reader_toolbar.dart';
-import 'word_lookup_sheet.dart';
 
-final _knownLemmasStreamProvider = StreamProvider<Set<String>>(
-  (ref) => ref.watch(vocabDaoProvider).watchKnownLemmas(),
-);
+class _ParagraphTxState {
+  const _ParagraphTxState({
+    this.isLoading = false,
+    this.text,
+    this.error,
+  });
 
-final _vocabLemmasStreamProvider = StreamProvider<Set<String>>(
-  (ref) => ref.watch(vocabDaoProvider).watchVocabLemmas(),
-);
+  final bool isLoading;
+  final String? text;
+  final String? error;
+}
 
-final _highlightsStreamProvider = StreamProvider.family<Set<String>, String>(
-  (ref, bookId) => ref.watch(readerDaoProvider).watchHighlightedParagraphIds(bookId),
-);
-
-/// Full-screen vertical reader with ruby glosses and lookup sheet (`T2.5`–`T2.7`).
+/// Full-screen vertical reader (`T2.5`–`T2.7`, `T3.3`, `T3.5`, `T3.6`).
 class ReaderScreen extends ConsumerStatefulWidget {
   const ReaderScreen({
     required this.bookId,
     this.initialParagraphId,
+    this.trailingToolbarActionBuilder,
     super.key,
   });
 
   final String bookId;
   final String? initialParagraphId;
+  final Widget? Function(BuildContext context, Book book)?
+      trailingToolbarActionBuilder;
 
   @override
   ConsumerState<ReaderScreen> createState() => _ReaderScreenState();
@@ -60,6 +66,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   double _liveProgress = 0;
   String? _flashingParagraphId;
   Timer? _flashTimer;
+  final Map<String, _ParagraphTxState> _expandedTranslations =
+      <String, _ParagraphTxState>{};
 
   @override
   void initState() {
@@ -109,10 +117,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
     ItemPosition? topItem;
     for (final pos in positions) {
-      if (pos.itemTrailingEdge > 0) {
-        if (topItem == null || pos.index < topItem.index) {
-          topItem = pos;
-        }
+      if (pos.itemTrailingEdge > 0 &&
+          (topItem == null || pos.index < topItem.index)) {
+        topItem = pos;
       }
     }
     if (topItem == null || topItem.index >= window.windowParagraphs.length) {
@@ -158,6 +165,36 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     }
   }
 
+  Future<void> _translateParagraph(Paragraph para) async {
+    setState(() {
+      _expandedTranslations[para.id] = const _ParagraphTxState(isLoading: true);
+    });
+    try {
+      final zh = await ref.read(aiClientProvider).translate(text: para.content);
+      if (mounted) {
+        setState(() {
+          _expandedTranslations[para.id] = _ParagraphTxState(text: zh);
+        });
+      }
+    } on LingferError catch (err) {
+      if (mounted) {
+        setState(() {
+          _expandedTranslations[para.id] = _ParagraphTxState(
+            error: err.userMessage,
+          );
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _expandedTranslations[para.id] = const _ParagraphTxState(
+            error: LingferStrings.paragraphTranslationFailed,
+          );
+        });
+      }
+    }
+  }
+
   @override
   void dispose() {
     _positionsListener.itemPositions.removeListener(_onPositionsChanged);
@@ -176,21 +213,21 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       body: _isLoading
           ? const Center(child: CupertinoActivityIndicator())
           : (window == null || window.windowParagraphs.isEmpty)
-              ? _EmptyReaderFallback(onBack: () => context.pop())
+              ? EmptyReaderFallback(onBack: () => context.pop())
               : _buildReaderBody(context, window),
     );
   }
 
   Widget _buildReaderBody(BuildContext context, ReaderWindowData window) {
     final prefs = ref.watch(readingPrefsProvider);
-    final lexiconAsync = ref.watch(lexiconDataSourceProvider);
-    final lexicon = lexiconAsync.asData?.value ?? InMemoryLexiconDataSource();
-    final known = ref.watch(_knownLemmasStreamProvider).asData?.value ??
+    final lexicon = ref.watch(lexiconDataSourceProvider).asData?.value ??
+        InMemoryLexiconDataSource();
+    final known = ref.watch(readerKnownLemmasProvider).asData?.value ??
         const <String>{};
-    final vocab = ref.watch(_vocabLemmasStreamProvider).asData?.value ??
+    final vocab = ref.watch(readerVocabLemmasProvider).asData?.value ??
         const <String>{};
     final highlights =
-        ref.watch(_highlightsStreamProvider(widget.bookId)).asData?.value ??
+        ref.watch(readerHighlightsProvider(widget.bookId)).asData?.value ??
             const <String>{};
 
     return Stack(
@@ -225,29 +262,50 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                         lexicon: lexicon,
                       ) ??
                       const <WordGloss>[];
+                  final tx = _expandedTranslations[para.id];
 
                   return Padding(
-                    padding: const EdgeInsets.only(
-                      bottom: LingferTokens.space16,
-                    ),
-                    child: GlossedParagraphText(
-                      paragraphId: para.id,
-                      text: para.content,
-                      glosses: glosses,
-                      fontSize: prefs.readerFontSize,
-                      glossEnabled: prefs.glossEnabled,
-                      lexicon: lexicon,
-                      isHighlighted: highlights.contains(para.id),
-                      isFlashing: _flashingParagraphId == para.id,
-                      onCenterTap: () =>
-                          setState(() => _toolbarVisible = !_toolbarVisible),
-                      onWordTap: (wordCtx) =>
-                          _openWordLookup(context, wordCtx, vocab),
-                      onParagraphLongPress: () => _openParagraphMenu(
-                        context,
-                        para,
-                        highlights.contains(para.id),
-                      ),
+                    padding:
+                        const EdgeInsets.only(bottom: LingferTokens.space16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        GlossedParagraphText(
+                          paragraphId: para.id,
+                          text: para.content,
+                          glosses: glosses,
+                          fontSize: prefs.readerFontSize,
+                          glossEnabled: prefs.glossEnabled,
+                          lexicon: lexicon,
+                          isHighlighted: highlights.contains(para.id),
+                          isFlashing: _flashingParagraphId == para.id,
+                          onCenterTap: () => setState(
+                            () => _toolbarVisible = !_toolbarVisible,
+                          ),
+                          onWordTap: (wordCtx) =>
+                              _openWordLookup(context, wordCtx, vocab),
+                          onParagraphLongPress: () =>
+                              showReaderParagraphActionSheet(
+                            context: context,
+                            currentlyHighlighted: highlights.contains(para.id),
+                            onTranslate: () => _translateParagraph(para),
+                            onToggleHighlight: () => _helper?.toggleHighlight(
+                              bookId: widget.bookId,
+                              paragraphId: para.id,
+                            ),
+                          ),
+                        ),
+                        if (tx != null)
+                          ParagraphTranslationBlock(
+                            isLoading: tx.isLoading,
+                            translationText: tx.text,
+                            errorText: tx.error,
+                            onCollapse: () => setState(
+                              () => _expandedTranslations.remove(para.id),
+                            ),
+                            onRetry: () => _translateParagraph(para),
+                          ),
+                      ],
                     ),
                   );
                 },
@@ -260,6 +318,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           bookTitle: window.book.title,
           progressPercent: _liveProgress,
           glossEnabled: prefs.glossEnabled,
+          trailingAction:
+              widget.trailingToolbarActionBuilder?.call(context, window.book),
           onBack: () => context.pop(),
           onOpenToc: () => LingferBottomSheetShell.show<void>(
             context: context,
@@ -286,99 +346,22 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     TappedWordContext wordCtx,
     Set<String> savedVocabLemmas,
   ) async {
-    final vocabDao = ref.read(vocabDaoProvider);
-    final existingSource =
-        await vocabDao.getVocabWithSourceByLemma(wordCtx.lemma);
+    final existingSource = await ref
+        .read(vocabDaoProvider)
+        .getVocabWithSourceByLemma(wordCtx.lemma);
     if (!context.mounted) {
       return;
     }
 
     await LingferBottomSheetShell.show<void>(
       context: context,
-      builder: (sheetCtx) => WordLookupSheet(
+      builder: (_) => ConnectedWordLookupSheet(
+        bookId: widget.bookId,
         contextInfo: wordCtx,
-        isAlreadySaved: savedVocabLemmas.contains(wordCtx.lemma),
+        initiallySaved: savedVocabLemmas.contains(wordCtx.lemma),
         firstEncounterBookTitle: existingSource?.bookTitle,
         firstEncounterSentence: existingSource?.entry.sentence,
-        onMarkKnown: () async {
-          await vocabDao.markWordKnown(wordCtx.lemma, DateTime.now());
-          _helper?.invalidateGlossCache();
-          if (sheetCtx.mounted) {
-            Navigator.of(sheetCtx).pop();
-          }
-        },
-        onSaveVocab: () {
-          Navigator.of(sheetCtx).pop();
-        },
-      ),
-    );
-  }
-
-  void _openParagraphMenu(
-    BuildContext context,
-    Paragraph para,
-    bool currentlyHighlighted,
-  ) {
-    showCupertinoModalPopup<void>(
-      context: context,
-      builder: (popupCtx) => CupertinoActionSheet(
-        actions: <CupertinoActionSheetAction>[
-          CupertinoActionSheetAction(
-            onPressed: () {
-              Navigator.of(popupCtx).pop();
-              _helper?.toggleHighlight(
-                bookId: widget.bookId,
-                paragraphId: para.id,
-              );
-            },
-            child: Text(
-              currentlyHighlighted
-                  ? LingferStrings.removeHighlight
-                  : LingferStrings.highlightParagraph,
-            ),
-          ),
-        ],
-        cancelButton: CupertinoActionSheetAction(
-          isDefaultAction: true,
-          onPressed: () => Navigator.of(popupCtx).pop(),
-          child: const Text(LingferStrings.cancel),
-        ),
-      ),
-    );
-  }
-}
-
-class _EmptyReaderFallback extends StatelessWidget {
-  const _EmptyReaderFallback({required this.onBack});
-
-  final VoidCallback onBack;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = LingferAppTheme.paletteOf(context);
-    return SafeArea(
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(LingferTokens.space24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Text(
-                LingferStrings.emptyLibraryTitle,
-                style: TextStyle(
-                  color: palette.ink,
-                  fontSize: LingferTokens.fontSizeCardTitle,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: LingferTokens.space16),
-              CupertinoButton(
-                onPressed: onBack,
-                child: const Text(LingferStrings.close),
-              ),
-            ],
-          ),
-        ),
+        onMarkedKnown: () => _helper?.invalidateGlossCache(),
       ),
     );
   }

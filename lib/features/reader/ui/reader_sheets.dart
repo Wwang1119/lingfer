@@ -5,9 +5,97 @@ import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../core/db/app_database.dart';
+import '../../../core/db/providers.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../lexicon/domain/lexicon_models.dart';
 import '../../settings/data/reading_prefs.dart';
+
+final readerKnownLemmasProvider = StreamProvider<Set<String>>(
+  (ref) => ref.watch(vocabDaoProvider).watchKnownLemmas(),
+);
+
+final readerVocabLemmasProvider = StreamProvider<Set<String>>(
+  (ref) => ref.watch(vocabDaoProvider).watchVocabLemmas(),
+);
+
+final readerHighlightsProvider = StreamProvider.family<Set<String>, String>(
+  (ref, bookId) =>
+      ref.watch(readerDaoProvider).watchHighlightedParagraphIds(bookId),
+);
+
+void showReaderParagraphActionSheet({
+  required BuildContext context,
+  required bool currentlyHighlighted,
+  required VoidCallback onTranslate,
+  required VoidCallback onToggleHighlight,
+}) {
+  showCupertinoModalPopup<void>(
+    context: context,
+    builder: (popupCtx) => CupertinoActionSheet(
+      actions: <CupertinoActionSheetAction>[
+        CupertinoActionSheetAction(
+          onPressed: () {
+            Navigator.of(popupCtx).pop();
+            onTranslate();
+          },
+          child: const Text(LingferStrings.translateParagraph),
+        ),
+        CupertinoActionSheetAction(
+          onPressed: () {
+            Navigator.of(popupCtx).pop();
+            onToggleHighlight();
+          },
+          child: Text(
+            currentlyHighlighted
+                ? LingferStrings.removeHighlight
+                : LingferStrings.highlightParagraph,
+          ),
+        ),
+      ],
+      cancelButton: CupertinoActionSheetAction(
+        isDefaultAction: true,
+        onPressed: () => Navigator.of(popupCtx).pop(),
+        child: const Text(LingferStrings.cancel),
+      ),
+    ),
+  );
+}
+
+class EmptyReaderFallback extends StatelessWidget {
+  const EmptyReaderFallback({required this.onBack, super.key});
+
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = LingferAppTheme.paletteOf(context);
+    return SafeArea(
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(LingferTokens.space24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                LingferStrings.emptyLibraryTitle,
+                style: TextStyle(
+                  color: palette.ink,
+                  fontSize: LingferTokens.fontSizeCardTitle,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: LingferTokens.space16),
+              CupertinoButton(
+                onPressed: onBack,
+                child: const Text(LingferStrings.close),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// Table of Contents bottom sheet (`T2.5`).
 class TocBottomSheet extends StatelessWidget {
