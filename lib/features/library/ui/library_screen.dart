@@ -17,6 +17,7 @@ import '../../../core/errors/app_error.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../importer/data/import_service.dart';
 import '../../importer/data/scan_import_service.dart';
+import '../../importer/data/v1_migration_service.dart';
 import 'booklist_sheet.dart';
 import 'continue_reading_card.dart';
 
@@ -202,6 +203,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final palette = LingferAppTheme.paletteOf(context);
     final booksAsync = ref.watch(booksStreamProvider);
     final dueCount = ref.watch(dueReviewCountStreamProvider).asData?.value ?? 0;
+    final migratedCount =
+        ref.watch(v1MigrationBannerProvider).asData?.value ?? 0;
 
     return Scaffold(
       backgroundColor: palette.background,
@@ -251,6 +254,20 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                         child: const Text(LingferStrings.cancel),
                       ),
                     ],
+                  ),
+                ),
+              ],
+              if (migratedCount > 0) ...<Widget>[
+                const SizedBox(height: LingferTokens.space12),
+                LingferSurfaceCard(
+                  padding: const EdgeInsets.all(LingferTokens.space12),
+                  child: Text(
+                    LingferStrings.migratedBooksBanner(migratedCount),
+                    style: TextStyle(
+                      color: palette.brand,
+                      fontSize: LingferTokens.fontSizeCaption,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ],

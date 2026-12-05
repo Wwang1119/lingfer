@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lingfer/app/app.dart';
@@ -6,6 +7,8 @@ import 'package:lingfer/app/theme/app_theme.dart';
 import 'package:lingfer/app/theme/tokens.dart';
 import 'package:lingfer/core/db/app_database.dart';
 import 'package:lingfer/core/db/providers.dart';
+import 'package:lingfer/features/importer/data/v1_migration_service.dart';
+import 'package:lingfer/features/library/data/booklist_repository.dart';
 
 void main() {
   testWidgets('three bottom tabs switch cleanly and theme updates live', (
@@ -18,6 +21,8 @@ void main() {
       ProviderScope(
         overrides: [
           appDatabaseProvider.overrideWithValue(db),
+          v1MigrationBannerProvider.overrideWith((_) async => 0),
+          booklistCatalogProvider.overrideWith((_) async => const <BooklistItem>[]),
         ],
         child: const LingferApp(),
       ),
@@ -35,7 +40,7 @@ void main() {
     // Switch to Settings tab
     await tester.tap(find.text(LingferStrings.tabSettings));
     await tester.pumpAndSettle();
-    expect(find.text(LingferStrings.privacyAndAbout), findsOneWidget);
+    expect(find.text(LingferStrings.myLevelSetting), findsOneWidget);
 
     // Switch theme to Sepia and Dark
     await tester.tap(find.text(LingferStrings.themeSepia));
@@ -49,7 +54,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(container.read(themeKindProvider), LingferThemeKind.dark);
 
-    // Open Debug Component Gallery and verify all 6 base components render
+    // Scroll down to Debug Component Gallery and verify all 6 base components render
+    await tester.scrollUntilVisible(
+      find.text(LingferStrings.debugComponentGallery),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text(LingferStrings.debugComponentGallery));
     await tester.pumpAndSettle();
     expect(find.text('ubiquitous'), findsOneWidget);

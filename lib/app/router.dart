@@ -8,8 +8,10 @@ import 'package:image_picker/image_picker.dart';
 import '../core/db/app_database.dart';
 import '../features/importer/data/scan_import_service.dart';
 import '../features/library/ui/library_screen.dart';
+import '../features/onboarding/ui/onboarding_screen.dart';
 import '../features/reader/ui/original_pdf_sheet.dart';
 import '../features/reader/ui/reader_screen.dart';
+import '../features/settings/data/reading_prefs.dart';
 import '../features/settings/ui/component_preview_screen.dart';
 import '../features/settings/ui/settings_screen.dart';
 import '../features/vocab/ui/review_screen.dart';
@@ -24,6 +26,7 @@ abstract final class LingferRoutes {
   static const String vocab = '/vocab';
   static const String settings = '/settings';
   static const String review = '/review';
+  static const String onboarding = '/onboarding';
   static const String debugComponents = '/debug/components';
 
   static String readerPath(String bookId, {String? paragraphId}) {
@@ -35,9 +38,18 @@ abstract final class LingferRoutes {
 }
 
 final routerProvider = Provider<GoRouter>((ref) {
+  final hasPrefs = ref.read(sharedPreferencesProvider) != null;
+  final onboardingDone = ref.read(readingPrefsProvider).onboardingCompleted;
+  final startAtOnboarding = hasPrefs && !onboardingDone;
+
   return GoRouter(
-    initialLocation: LingferRoutes.library,
+    initialLocation:
+        startAtOnboarding ? LingferRoutes.onboarding : LingferRoutes.library,
     routes: <RouteBase>[
+      GoRoute(
+        path: LingferRoutes.onboarding,
+        builder: (context, state) => const OnboardingScreen(),
+      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
           return _MainTabScaffold(navigationShell: navigationShell);
