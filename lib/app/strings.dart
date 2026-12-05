@@ -40,6 +40,11 @@ abstract final class LingferStrings {
   static const String browseBooklist = '从分级公版书单添加';
   static const String emptyLibraryTitle = '书架还没有书';
   static const String emptyLibrarySubtitle = '从下方推荐公版英文书开始，或点击右上角“+”导入你自己的书籍与论文。';
+  static const String unsupportedIncomingTitle = '不支持此格式';
+  static const String unsupportedIncomingMessage =
+      '语渡目前仅支持打开 PDF、EPUB 与 TXT 文档。';
+  static const String incomingReadFailedMessage =
+      '未能读取该文件，请从文件来源重新选择“用其他应用打开”。';
   static const String deleteBookTitle = '删除这本书？';
   static const String deleteBookMessage = '书籍正文与章节缓存将被移除；你在书中收藏过的生词会继续保留在生词本中。';
   static const String deletedBookPlaceholder = '已删除的书';

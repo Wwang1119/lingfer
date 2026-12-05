@@ -1,7 +1,10 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
+import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -18,7 +21,56 @@ import 'epub_importer.dart';
 import 'pdf_importer.dart';
 import 'txt_importer.dart';
 
-/// Imports EPUB, TXT, and PDF files into app storage & SQLite (`T2.1` & `T4.1`).
+/// Validates file header magic bytes (`%PDF-`, EPUB ZIP, or plain text),
+/// returning `'.pdf'`, `'.epub'`, `'.txt'`, or `null` if unsupported (e.g. `.docx`).
+String? detectSupportedDocumentFormat(Uint8List bytes, {String fileName = ''}) {
+  if (bytes.isEmpty) {
+    return null;
+  }
+  final headLen = bytes.length < 1024 ? bytes.length : 1024;
+  final prefix = latin1.decode(bytes.sublist(0, headLen), allowInvalid: true);
+  if (prefix.contains('%PDF-')) {
+    return '.pdf';
+  }
+
+  // ZIP magic `PK\x03\x04`: accept only authentic EPUBs, reject Office `.docx`/`.pptx`/`.xlsx`
+  if (bytes.length >= 4 &&
+      bytes[0] == 0x50 &&
+      bytes[1] == 0x4B &&
+      bytes[2] == 0x03 &&
+      bytes[3] == 0x04) {
+    try {
+      final archive = ZipDecoder().decodeBytes(bytes, verify: false);
+      final hasContainer =
+          archive.files.any((f) => f.name == 'META-INF/container.xml');
+      final hasEpubMime = archive.files.any((f) {
+        if (f.name != 'mimetype' || !f.isFile) return false;
+        final content = utf8.decode(f.content as List<int>, allowMalformed: true);
+        return content.contains('epub');
+      });
+      return (hasContainer || hasEpubMime) ? '.epub' : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  final lower = fileName.toLowerCase();
+  final probeLen = bytes.length < 4096 ? bytes.length : 4096;
+  var hasBinaryNul = false;
+  for (var i = 0; i < probeLen; i++) {
+    if (bytes[i] == 0) {
+      hasBinaryNul = true;
+      break;
+    }
+  }
+  if (!hasBinaryNul && (lower.endsWith('.txt') || lower.isEmpty)) {
+    return '.txt';
+  }
+  return null;
+}
+
+/// Imports EPUB, TXT, and PDF files into app storage & SQLite with SHA-256
+/// deduplication (`T2.1`, `T4.1`, & Phase `B`).
 class ImportService {
   ImportService({
     required BooksDao booksDao,
@@ -44,6 +96,7 @@ class ImportService {
     File sourceFile, {
     String? overrideTitle,
     String? overrideAuthor,
+    bool preferFilenameAsTitle = false,
   }) async {
     if (!sourceFile.existsSync()) {
       throw const LingferError(
@@ -52,39 +105,104 @@ class ImportService {
       );
     }
 
-    final ext = p.extension(sourceFile.path).toLowerCase();
-    final baseTitle = overrideTitle ??
-        p.basenameWithoutExtension(sourceFile.path).replaceAll('_', ' ').trim();
     final bytes = await sourceFile.readAsBytes();
+    final contentHash = sha256.convert(bytes).toString();
+
+    // SHA-256 deduplication (`Phase B`): reuse existing book & resume progress
+    final existing = await _booksDao.getBookByContentHash(contentHash);
+    if (existing != null) {
+      await _booksDao.touchLastOpened(existing.id, DateTime.now());
+      return existing.id;
+    }
+
+    final detectedExt = detectSupportedDocumentFormat(
+      bytes,
+      fileName: sourceFile.path,
+    );
+    if (detectedExt == null) {
+      throw const LingferError(
+        kind: LingferErrorKind.unsupportedFormat,
+        userMessage: '不支持此格式，语渡目前仅支持打开 PDF、EPUB 与 TXT 文档。',
+      );
+    }
+
+    final baseTitle = overrideTitle?.trim().isNotEmpty == true
+        ? overrideTitle!.trim()
+        : p.basenameWithoutExtension(sourceFile.path).replaceAll('_', ' ').trim();
 
     final String sourceType;
     final ParsedDocument parsed;
 
-    if (ext == '.epub') {
+    if (detectedExt == '.epub') {
       sourceType = 'epub';
       parsed = await Isolate.run(
         () => EpubImporter.parseBytes(bytes, fallbackTitle: baseTitle),
       );
-    } else if (ext == '.txt') {
+    } else if (detectedExt == '.txt') {
       sourceType = 'txt';
       parsed = await Isolate.run(
         () => TxtImporter.parseBytes(bytes, fallbackTitle: baseTitle),
       );
-    } else if (ext == '.pdf') {
+    } else {
       sourceType = 'pdf';
       parsed = await _pdfImporter.parseFile(sourceFile, fallbackTitle: baseTitle);
-    } else {
-      throw const LingferError(
-        kind: LingferErrorKind.unsupportedFormat,
-        userMessage: '暂不支持该文件格式，请选择 EPUB、TXT 或 PDF 文件。',
-      );
     }
 
     final bookId = _uuid.v4();
     final storageDir = await _storageDirProvider();
     await storageDir.create(recursive: true);
 
-    final destPath = p.join(storageDir.path, '$bookId$ext');
+    final destPath = p.join(storageDir.path, '$bookId$detectedExt');
+    await File(destPath).writeAsBytes(bytes, flush: true);
+
+    String? coverPath;
+    if (parsed.coverBytes != null && parsed.coverBytes!.isNotEmpty) {
+      coverPath = p.join(storageDir.path, '${bookId}_cover.img');
+      await File(coverPath).writeAsBytes(parsed.coverBytes!, flush: true);
+    }
+
+    final resolvedTitle = preferFilenameAsTitle && baseTitle.isNotEmpty
+        ? baseTitle
+        : (overrideTitle ?? parsed.title);
+
+    return persistParsedDocument(
+      bookId: bookId,
+      parsed: ParsedDocument(
+        title: resolvedTitle,
+        author: overrideAuthor ?? parsed.author,
+        chapters: parsed.chapters,
+      ),
+      sourceType: sourceType,
+      filePath: destPath,
+      coverPath: coverPath,
+      contentHash: contentHash,
+    );
+  }
+
+  Future<String> importEpubBytes({
+    required Uint8List bytes,
+    String? overrideTitle,
+    String? overrideAuthor,
+    String sourceType = 'catalog',
+  }) async {
+    final contentHash = sha256.convert(bytes).toString();
+    final existing = await _booksDao.getBookByContentHash(contentHash);
+    if (existing != null) {
+      await _booksDao.touchLastOpened(existing.id, DateTime.now());
+      return existing.id;
+    }
+
+    final parsed = await Isolate.run(
+      () => EpubImporter.parseBytes(
+        bytes,
+        fallbackTitle: overrideTitle ?? 'Untitled',
+      ),
+    );
+    final bookId = _uuid.v4();
+    final storageDir = await _storageDirProvider();
+    await storageDir.create(recursive: true);
+
+    final destPath = p.join(storageDir.path, '$bookId.epub');
     await File(destPath).writeAsBytes(bytes, flush: true);
 
     String? coverPath;
@@ -103,36 +221,7 @@ class ImportService {
       sourceType: sourceType,
       filePath: destPath,
       coverPath: coverPath,
-    );
-  }
-
-  Future<String> importEpubBytes({
-    required Uint8List bytes,
-    String? overrideTitle,
-    String? overrideAuthor,
-  }) async {
-    final parsed = await Isolate.run(
-      () => EpubImporter.parseBytes(
-        bytes,
-        fallbackTitle: overrideTitle ?? 'Untitled',
-      ),
-    );
-    final bookId = _uuid.v4();
-    final storageDir = await _storageDirProvider();
-    await storageDir.create(recursive: true);
-
-    final destPath = p.join(storageDir.path, '$bookId.epub');
-    await File(destPath).writeAsBytes(bytes, flush: true);
-
-    return persistParsedDocument(
-      bookId: bookId,
-      parsed: ParsedDocument(
-        title: overrideTitle ?? parsed.title,
-        author: overrideAuthor ?? parsed.author,
-        chapters: parsed.chapters,
-      ),
-      sourceType: 'epub',
-      filePath: destPath,
+      contentHash: contentHash,
     );
   }
 
@@ -142,6 +231,7 @@ class ImportService {
     required String sourceType,
     required String filePath,
     String? coverPath,
+    String? contentHash,
     DateTime? now,
   }) async {
     final timestamp = now ?? DateTime.now();
@@ -194,6 +284,7 @@ class ImportService {
         coverPath: Value<String?>(coverPath),
         addedAt: timestamp,
         progressParagraphId: Value<String?>(firstParaId),
+        contentHash: Value<String?>(contentHash),
       ),
       chapterEntries: chapterCompanions,
       paragraphEntries: paragraphCompanions,
@@ -204,15 +295,19 @@ class ImportService {
 
   Future<void> deleteBookAndFiles(Book book) async {
     await _booksDao.deleteBookCascade(book.id);
-    for (final path in <String?>[book.filePath, book.coverPath]) {
-      if (path != null && path.isNotEmpty) {
-        final f = File(path);
-        if (f.existsSync()) {
-          try {
-            await f.delete();
-          } catch (_) {}
+    try {
+      final f = File(book.filePath);
+      if (f.existsSync()) {
+        await f.delete();
+      }
+      if (book.coverPath != null && book.coverPath!.isNotEmpty) {
+        final cf = File(book.coverPath!);
+        if (cf.existsSync()) {
+          await cf.delete();
         }
       }
+    } catch (_) {
+      // Ignore file-system cleanup errors after DB cascade succeeds.
     }
   }
 }

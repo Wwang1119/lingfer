@@ -1,9 +1,11 @@
 package com.wang.lingfer
 
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
@@ -16,14 +18,44 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.Collections
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val worker = Executors.newCachedThreadPool()
+    private val pendingIncomingEvents =
+        Collections.synchronizedList(mutableListOf<Map<String, Any?>>())
+    private var incomingChannel: MethodChannel? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        captureIncomingIntentIfPresent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureIncomingIntentIfPresent(intent)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         PDFBoxResourceLoader.init(applicationContext)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lingfer/incoming_files")
+            .also { incomingChannel = it }
+            .setMethodCallHandler { call, result ->
+                if (call.method == "consumePendingEvents") {
+                    val snapshot = ArrayList<Map<String, Any?>>()
+                    synchronized(pendingIncomingEvents) {
+                        snapshot.addAll(pendingIncomingEvents)
+                        pendingIncomingEvents.clear()
+                    }
+                    result.success(snapshot)
+                } else {
+                    result.notImplemented()
+                }
+            }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lingfer/vision_ocr")
             .setMethodCallHandler { call, result ->
@@ -57,6 +89,26 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun captureIncomingIntentIfPresent(incoming: Intent?) {
+        val uri = IncomingFileInbox.extractUri(incoming) ?: return
+        val mimeHint = incoming?.type
+        // Clear action so configuration changes do not re-import the same Intent
+        incoming?.action = Intent.ACTION_MAIN
+        incoming?.data = null
+
+        worker.execute {
+            val event = IncomingFileInbox.stageAndValidate(applicationContext, uri, mimeHint)
+            runOnUiThread {
+                val ch = incomingChannel
+                if (ch != null) {
+                    ch.invokeMethod("onIncomingEvent", event)
+                } else {
+                    pendingIncomingEvents.add(event)
+                }
+            }
+        }
     }
 
     private fun recognizeImageText(path: String, result: MethodChannel.Result) {

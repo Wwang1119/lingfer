@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lingfer/core/db/app_database.dart';
 import 'package:lingfer/features/importer/data/epub_importer.dart';
 import 'package:lingfer/features/importer/data/import_service.dart';
+import 'package:lingfer/features/importer/data/incoming_file_service.dart';
 import 'package:lingfer/features/importer/data/txt_importer.dart';
 import 'package:path/path.dart' as p;
 
@@ -189,5 +190,67 @@ Mr. Bennet was among the earliest of those who waited on Mr. Bingley.
     await importService.deleteBookAndFiles(storedBook!);
     expect(await db.booksDao.getBookById(bookId), isNull);
     expect(await db.readerDao.countParagraphsForBook(bookId), 0);
+  });
+
+  test('Phase B: SHA-256 deduplicates repeated open-with imports, preserves progress, and rejects .docx', () async {
+    final pdfBytes = Uint8List.fromList(
+      latin1.encode('''%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+BT (Attention Is All You Need introduces transformer self-attention architectures.) Tj ET
+%%EOF'''),
+    );
+    final incomingPdf = File(p.join(tempDir.path, 'temp_1.pdf'));
+    await incomingPdf.writeAsBytes(pdfBytes, flush: true);
+
+    final incomingSvc = IncomingFileService(importService: importService);
+    addTearDown(incomingSvc.dispose);
+
+    final outcomes = <IncomingFileOutcome>[];
+    incomingSvc.outcomes.listen(outcomes.add);
+
+    await incomingSvc.handleRawEvent(<String, dynamic>{
+      'path': incomingPdf.path,
+      'displayName': 'Attention Is All You Need',
+      'extension': '.pdf',
+    });
+    expect(outcomes, hasLength(1));
+    final firstId = (outcomes.first as IncomingBookReady).bookId;
+    final firstBook = await db.booksDao.getBookById(firstId);
+    expect(firstBook?.title, 'Attention Is All You Need');
+
+    // Simulate reading progress at 60%
+    await db.booksDao.updateReadingProgress(
+      bookId: firstId,
+      paragraphId: 'saved-para-9',
+      progressPercent: 0.6,
+      openedAt: DateTime.utc(2026, 12, 5, 12),
+    );
+
+    // Second open-with of identical PDF content -> deduplicates & preserves progress!
+    final incomingPdf2 = File(p.join(tempDir.path, 'temp_2.pdf'));
+    await incomingPdf2.writeAsBytes(pdfBytes, flush: true);
+    await incomingSvc.handleRawEvent(<String, dynamic>{
+      'path': incomingPdf2.path,
+      'displayName': 'Attention Is All You Need (1)',
+      'extension': '.pdf',
+    });
+    expect(outcomes, hasLength(2));
+    expect((outcomes[1] as IncomingBookReady).bookId, firstId);
+    expect(await db.booksDao.getAllBooks(), hasLength(1));
+    expect((await db.booksDao.getBookById(firstId))?.progressPercent, 0.6);
+
+    // Sending a .docx (ZIP with word/document.xml) rejects cleanly with message
+    final docxZip = Archive()
+      ..addFile(ArchiveFile('word/document.xml', 12, utf8.encode('<w:document/>')));
+    final docxBytes = Uint8List.fromList(ZipEncoder().encode(docxZip)!);
+    expect(detectSupportedDocumentFormat(docxBytes, fileName: 'essay.docx'), isNull);
+
+    final docxFile = File(p.join(tempDir.path, 'essay.docx'));
+    await docxFile.writeAsBytes(docxBytes, flush: true);
+    await incomingSvc.handleRawEvent(<String, dynamic>{
+      'path': docxFile.path,
+      'displayName': 'essay',
+    });
+    expect(outcomes.last, isA<IncomingFileRejected>());
   });
 }
