@@ -58,16 +58,39 @@ class LingferPrimaryButton extends StatelessWidget {
       duration: LingferTokens.animationDuration,
       curve: LingferTokens.animationCurve,
       opacity: enabled ? 1.0 : 0.5,
-      child: CupertinoButton(
-        padding: const EdgeInsets.symmetric(
-          horizontal: LingferTokens.space16,
-          vertical: LingferTokens.space12,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(LingferTokens.cardRadius),
+          boxShadow: enabled && palette.brightness == Brightness.light
+              ? const <BoxShadow>[
+                  BoxShadow(
+                    color: LingferTokens.buttonShadowLight,
+                    blurRadius: 18,
+                    offset: Offset(0, 6),
+                  ),
+                ]
+              : const <BoxShadow>[],
         ),
-        color: palette.brand,
-        disabledColor: palette.brand,
-        borderRadius: BorderRadius.circular(LingferTokens.cardRadius),
-        onPressed: enabled ? onPressed : null,
-        child: content,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minHeight: LingferTokens.primaryButtonHeight,
+          ),
+          child: CupertinoButton(
+            padding: const EdgeInsets.symmetric(
+              horizontal: LingferTokens.space16,
+              vertical: LingferTokens.space12,
+            ),
+            minimumSize: const Size(
+              LingferTokens.minTouchTarget,
+              LingferTokens.primaryButtonHeight,
+            ),
+            color: palette.brand,
+            disabledColor: palette.brand,
+            borderRadius: BorderRadius.circular(LingferTokens.cardRadius),
+            onPressed: enabled ? onPressed : null,
+            child: content,
+          ),
+        ),
       ),
     );
   }

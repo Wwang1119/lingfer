@@ -9,19 +9,39 @@ import '../../../app/router.dart';
 import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
+import '../../../core/ai/ai_dev_channel.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../lexicon/domain/lexicon_models.dart';
 import '../data/reading_prefs.dart';
 import '../data/usage_stats_service.dart';
 import 'dev_ai_config_sheet.dart';
 
-/// Complete Settings screen (`Section 5` + `T5.1` + `T6.3`):
+/// Complete Settings screen (`Section 5` + `T5.1` + `T6.3` + `Phase E`):
 /// vocabulary level, gloss density, theme, font size, onboarding replay,
-/// local JSON usage stats export, and privacy summary.
-class SettingsScreen extends ConsumerWidget {
+/// local JSON usage stats export, privacy summary, and 7-tap developer entry.
+class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
-  Future<void> _showExportedStats(BuildContext context, WidgetRef ref) async {
+  @override
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  int _versionTapCount = 0;
+
+  void _handleAboutTap(BuildContext context) {
+    if (!kEnableDevAiChannel) return;
+    _versionTapCount += 1;
+    if (_versionTapCount >= 7) {
+      _versionTapCount = 0;
+      LingferBottomSheetShell.show<void>(
+        context: context,
+        builder: (_) => const DevAiConfigSheet(),
+      );
+    }
+  }
+
+  Future<void> _showExportedStats(BuildContext context) async {
     final prefs = ref.read(readingPrefsProvider);
     final jsonStr =
         await ref.read(usageStatsServiceProvider).exportStatsJson(prefs);
@@ -67,7 +87,7 @@ class SettingsScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
     final currentKind = ref.watch(themeKindProvider);
     final prefs = ref.watch(readingPrefsProvider);
@@ -75,8 +95,14 @@ class SettingsScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: palette.background,
       body: SafeArea(
+        bottom: false,
         child: ListView(
-          padding: const EdgeInsets.all(LingferTokens.space24),
+          padding: EdgeInsets.fromLTRB(
+            LingferTokens.space24,
+            LingferTokens.space24,
+            LingferTokens.space24,
+            LingferTokens.floatingNavClearance(context),
+          ),
           children: <Widget>[
             Text(
               LingferStrings.tabSettings,
@@ -87,118 +113,9 @@ class SettingsScreen extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: LingferTokens.space24),
-            LingferSurfaceCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Text(
-                    LingferStrings.myLevelSetting,
-                    style: TextStyle(
-                      color: palette.ink,
-                      fontSize: LingferTokens.fontSizeCardTitle,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: LingferTokens.space12),
-                  CupertinoSlidingSegmentedControl<int>(
-                    groupValue: prefs.userLevel.clamp(2, 6),
-                    children: const <int, Widget>{
-                      2: Text(LingferStrings.levelGk),
-                      3: Text(LingferStrings.levelCet4),
-                      4: Text(LingferStrings.levelCet6),
-                      5: Text(LingferStrings.levelKy),
-                      6: Text(LingferStrings.levelToefl),
-                    },
-                    onValueChanged: (lvl) {
-                      if (lvl != null) {
-                        ref
-                            .read(readingPrefsProvider.notifier)
-                            .setUserLevel(lvl);
-                      }
-                    },
-                  ),
-                  const SizedBox(height: LingferTokens.space16),
-                  Text(
-                    LingferStrings.glossDensitySetting,
-                    style: TextStyle(
-                      color: palette.ink,
-                      fontSize: LingferTokens.fontSizeCardTitle,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: LingferTokens.space12),
-                  CupertinoSlidingSegmentedControl<GlossDensity>(
-                    groupValue: prefs.glossDensity,
-                    children: const <GlossDensity, Widget>{
-                      GlossDensity.low: Text(LingferStrings.densityLow),
-                      GlossDensity.medium: Text(LingferStrings.densityMedium),
-                      GlossDensity.high: Text(LingferStrings.densityHigh),
-                    },
-                    onValueChanged: (d) {
-                      if (d != null) {
-                        ref
-                            .read(readingPrefsProvider.notifier)
-                            .setGlossDensity(d);
-                      }
-                    },
-                  ),
-                ],
-              ),
-            ),
+            _ReadingLevelCard(prefs: prefs),
             const SizedBox(height: LingferTokens.space16),
-            LingferSurfaceCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Text(
-                    LingferStrings.themeLabel,
-                    style: TextStyle(
-                      color: palette.ink,
-                      fontSize: LingferTokens.fontSizeCardTitle,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: LingferTokens.space12),
-                  CupertinoSlidingSegmentedControl<LingferThemeKind>(
-                    groupValue: currentKind,
-                    children: const <LingferThemeKind, Widget>{
-                      LingferThemeKind.light: Text(LingferStrings.themeLight),
-                      LingferThemeKind.sepia: Text(LingferStrings.themeSepia),
-                      LingferThemeKind.dark: Text(LingferStrings.themeDark),
-                    },
-                    onValueChanged: (value) {
-                      if (value != null) {
-                        ref.read(themeKindProvider.notifier).setTheme(value);
-                      }
-                    },
-                  ),
-                  const SizedBox(height: LingferTokens.space16),
-                  Text(
-                    LingferStrings.fontSizeLabel,
-                    style: TextStyle(
-                      color: palette.ink,
-                      fontSize: LingferTokens.fontSizeCardTitle,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: LingferTokens.space12),
-                  CupertinoSlidingSegmentedControl<double>(
-                    groupValue: prefs.readerFontSize,
-                    children: <double, Widget>{
-                      for (final size in LingferTokens.readerFontSizes)
-                        size: Text('${size.toInt()}'),
-                    },
-                    onValueChanged: (size) {
-                      if (size != null) {
-                        ref
-                            .read(readingPrefsProvider.notifier)
-                            .setReaderFontSize(size);
-                      }
-                    },
-                  ),
-                ],
-              ),
-            ),
+            _AppearanceCard(currentKind: currentKind, prefs: prefs),
             const SizedBox(height: LingferTokens.space16),
             LingferSecondaryButton(
               label: LingferStrings.replayOnboarding,
@@ -209,20 +126,33 @@ class SettingsScreen extends ConsumerWidget {
             LingferSecondaryButton(
               label: LingferStrings.exportUsageStats,
               icon: CupertinoIcons.chart_bar_square,
-              onPressed: () => _showExportedStats(context, ref),
+              onPressed: () => _showExportedStats(context),
             ),
             const SizedBox(height: LingferTokens.space16),
             LingferSurfaceCard(
+              onTap: kEnableDevAiChannel ? () => _handleAboutTap(context) : null,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text(
-                    LingferStrings.privacyAndAbout,
-                    style: TextStyle(
-                      color: palette.ink,
-                      fontSize: LingferTokens.fontSizeCardTitle,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: <Widget>[
+                      Text(
+                        LingferStrings.privacyAndAbout,
+                        style: TextStyle(
+                          color: palette.ink,
+                          fontSize: LingferTokens.fontSizeCardTitle,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        'v2.4.0',
+                        style: TextStyle(
+                          color: palette.inkSecondary,
+                          fontSize: LingferTokens.fontSizeCaption,
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: LingferTokens.space8),
                   Text(
@@ -255,6 +185,136 @@ class SettingsScreen extends ConsumerWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _ReadingLevelCard extends ConsumerWidget {
+  const _ReadingLevelCard({required this.prefs});
+
+  final ReadingPrefs prefs;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = LingferAppTheme.paletteOf(context);
+    return LingferSurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            LingferStrings.myLevelSetting,
+            style: TextStyle(
+              color: palette.ink,
+              fontSize: LingferTokens.fontSizeCardTitle,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: LingferTokens.space12),
+          CupertinoSlidingSegmentedControl<int>(
+            groupValue: prefs.userLevel.clamp(2, 6),
+            children: const <int, Widget>{
+              2: Text(LingferStrings.levelGk),
+              3: Text(LingferStrings.levelCet4),
+              4: Text(LingferStrings.levelCet6),
+              5: Text(LingferStrings.levelKy),
+              6: Text(LingferStrings.levelToefl),
+            },
+            onValueChanged: (lvl) {
+              if (lvl != null) {
+                ref.read(readingPrefsProvider.notifier).setUserLevel(lvl);
+              }
+            },
+          ),
+          const SizedBox(height: LingferTokens.space16),
+          Text(
+            LingferStrings.glossDensitySetting,
+            style: TextStyle(
+              color: palette.ink,
+              fontSize: LingferTokens.fontSizeCardTitle,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: LingferTokens.space12),
+          CupertinoSlidingSegmentedControl<GlossDensity>(
+            groupValue: prefs.glossDensity,
+            children: const <GlossDensity, Widget>{
+              GlossDensity.low: Text(LingferStrings.densityLow),
+              GlossDensity.medium: Text(LingferStrings.densityMedium),
+              GlossDensity.high: Text(LingferStrings.densityHigh),
+            },
+            onValueChanged: (d) {
+              if (d != null) {
+                ref.read(readingPrefsProvider.notifier).setGlossDensity(d);
+              }
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AppearanceCard extends ConsumerWidget {
+  const _AppearanceCard({required this.currentKind, required this.prefs});
+
+  final LingferThemeKind currentKind;
+  final ReadingPrefs prefs;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = LingferAppTheme.paletteOf(context);
+    return LingferSurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            LingferStrings.themeLabel,
+            style: TextStyle(
+              color: palette.ink,
+              fontSize: LingferTokens.fontSizeCardTitle,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: LingferTokens.space12),
+          CupertinoSlidingSegmentedControl<LingferThemeKind>(
+            groupValue: currentKind,
+            children: const <LingferThemeKind, Widget>{
+              LingferThemeKind.light: Text(LingferStrings.themeLight),
+              LingferThemeKind.sepia: Text(LingferStrings.themeSepia),
+              LingferThemeKind.dark: Text(LingferStrings.themeDark),
+            },
+            onValueChanged: (value) {
+              if (value != null) {
+                ref.read(themeKindProvider.notifier).setTheme(value);
+              }
+            },
+          ),
+          const SizedBox(height: LingferTokens.space16),
+          Text(
+            LingferStrings.fontSizeLabel,
+            style: TextStyle(
+              color: palette.ink,
+              fontSize: LingferTokens.fontSizeCardTitle,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: LingferTokens.space12),
+          CupertinoSlidingSegmentedControl<double>(
+            groupValue: prefs.readerFontSize,
+            children: <double, Widget>{
+              for (final size in LingferTokens.readerFontSizes)
+                size: Text('${size.toInt()}'),
+            },
+            onValueChanged: (size) {
+              if (size != null) {
+                ref
+                    .read(readingPrefsProvider.notifier)
+                    .setReaderFontSize(size);
+              }
+            },
+          ),
+        ],
       ),
     );
   }

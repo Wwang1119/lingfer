@@ -1,8 +1,13 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// Debug-only secure developer credential helper (`Phase C3`).
-/// Never invoked or referenced in `--release` builds (`kDebugMode == false`).
+/// Compile-time flag: `true` only in debug builds or explicit developer test builds.
+/// Standard `--release` builds evaluate this to `false` and tree-shake all dev UI/channels.
+const bool kEnableDevAiChannel =
+    kDebugMode || bool.fromEnvironment('LINGFER_DEV_CHANNEL');
+
+/// Debug/developer secure credential helper (`Phase C3`).
+/// Never invoked or compiled into standard `--release` builds.
 class DebugAiCredentialStore {
   const DebugAiCredentialStore({MethodChannel? channel}) : _channel = channel;
 
@@ -14,7 +19,7 @@ class DebugAiCredentialStore {
       _channel ?? const MethodChannel('lingfer/secure_dev_store');
 
   Future<String> readDeepSeekKey() async {
-    if (!kDebugMode) return '';
+    if (!kEnableDevAiChannel) return '';
     if (_memoryKey.isNotEmpty) return _memoryKey;
     try {
       final res =
@@ -29,7 +34,7 @@ class DebugAiCredentialStore {
   }
 
   Future<void> writeDeepSeekKey(String apiKey) async {
-    if (!kDebugMode) return;
+    if (!kEnableDevAiChannel) return;
     _memoryKey = apiKey.trim();
     try {
       await _devChannel.invokeMethod<void>('writeSecret', <String, dynamic>{
@@ -42,7 +47,7 @@ class DebugAiCredentialStore {
   }
 
   Future<String> readCustomGateway() async {
-    if (!kDebugMode) return '';
+    if (!kEnableDevAiChannel) return '';
     if (_memoryGateway.isNotEmpty) return _memoryGateway;
     try {
       final res =
@@ -57,7 +62,7 @@ class DebugAiCredentialStore {
   }
 
   Future<void> writeCustomGateway(String url) async {
-    if (!kDebugMode) return;
+    if (!kEnableDevAiChannel) return;
     _memoryGateway = url.trim();
     try {
       await _devChannel.invokeMethod<void>('writeSecret', <String, dynamic>{

@@ -1,8 +1,18 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("kotlin-android")
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+val hasLingferDevChannel: Boolean = (project.findProperty("dart-defines") as? String)
+    ?.split(",")
+    ?.any { token ->
+        runCatching {
+            String(Base64.getDecoder().decode(token)) == "LINGFER_DEV_CHANNEL=true"
+        }.getOrDefault(false)
+    } ?: false
 
 android {
     namespace = "com.wang.lingfer"
@@ -24,6 +34,7 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        resValue("bool", "lingfer_dev_channel", hasLingferDevChannel.toString())
     }
 
     buildTypes {

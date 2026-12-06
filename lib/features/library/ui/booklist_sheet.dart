@@ -69,6 +69,11 @@ class _BooklistCatalogViewState extends ConsumerState<BooklistCatalogView> {
       loading: () => const Center(child: CupertinoActivityIndicator()),
       error: (_, _) => const SizedBox.shrink(),
       data: (items) => ListView.separated(
+        padding: EdgeInsets.only(
+          bottom: widget.headerWidget != null
+              ? LingferTokens.floatingNavClearance(context)
+              : LingferTokens.space16,
+        ),
         itemCount: items.length + (widget.headerWidget != null ? 1 : 0),
         separatorBuilder: (_, _) =>
             const SizedBox(height: LingferTokens.space12),

@@ -266,8 +266,8 @@ class PopulatedBookshelfView extends StatelessWidget {
               childCount: visible.length,
             ),
           ),
-        const SliverToBoxAdapter(
-          child: SizedBox(height: LingferTokens.space24),
+        SliverToBoxAdapter(
+          child: SizedBox(height: LingferTokens.floatingNavClearance(context)),
         ),
       ],
     );

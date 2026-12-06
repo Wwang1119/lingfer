@@ -56,6 +56,7 @@ class _VocabScreenState extends ConsumerState<VocabScreen> {
     return Scaffold(
       backgroundColor: palette.background,
       body: SafeArea(
+        bottom: false,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: LingferTokens.space24),
           child: Column(
@@ -69,13 +70,6 @@ class _VocabScreenState extends ConsumerState<VocabScreen> {
                   fontSize: LingferTokens.fontSizeLargeTitle,
                   fontWeight: FontWeight.w600,
                 ),
-              ),
-              const SizedBox(height: LingferTokens.space16),
-              _DueReviewHeaderCard(
-                dueCount: dueCount,
-                onStartReview: dueCount > 0
-                    ? () => context.push(LingferRoutes.review)
-                    : null,
               ),
               const SizedBox(height: LingferTokens.space16),
               CupertinoSlidingSegmentedControl<String>(
@@ -95,13 +89,25 @@ class _VocabScreenState extends ConsumerState<VocabScreen> {
                 },
               ),
               const SizedBox(height: LingferTokens.space16),
+              _DueReviewHeaderCard(
+                dueCount: dueCount,
+                onStartReview: dueCount > 0
+                    ? () => context.push(LingferRoutes.review)
+                    : null,
+              ),
+              const SizedBox(height: LingferTokens.space16),
               Expanded(
                 child: vocabAsync.isLoading
                     ? const Center(child: CupertinoActivityIndicator())
                     : visibleItems.isEmpty
-                        ? _EmptyVocabCard(
-                            isMasteredTab:
-                                _activeStatus == VocabStatus.mastered,
+                        ? Padding(
+                            padding: EdgeInsets.only(
+                              bottom: LingferTokens.floatingNavClearance(context),
+                            ),
+                            child: _EmptyVocabCard(
+                              isMasteredTab:
+                                  _activeStatus == VocabStatus.mastered,
+                            ),
                           )
                         : _GroupedVocabList(items: visibleItems),
               ),
@@ -229,7 +235,25 @@ class _GroupedVocabList extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = LingferAppTheme.paletteOf(context);
+    final bottomPad = LingferTokens.floatingNavClearance(context);
+    final isWide = MediaQuery.sizeOf(context).width >= 600;
+
+    if (isWide) {
+      return GridView.builder(
+        padding: EdgeInsets.only(bottom: bottomPad),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          mainAxisSpacing: LingferTokens.space12,
+          crossAxisSpacing: LingferTokens.space16,
+          mainAxisExtent: 86,
+        ),
+        itemCount: items.length,
+        itemBuilder: (context, index) => _VocabListTile(item: items[index]),
+      );
+    }
+
     return ListView.builder(
+      padding: EdgeInsets.only(bottom: bottomPad),
       itemCount: items.length,
       itemBuilder: (context, index) {
         final item = items[index];

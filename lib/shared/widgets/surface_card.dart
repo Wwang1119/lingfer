@@ -21,12 +21,37 @@ class LingferSurfaceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
+    final isDark = palette.brightness == Brightness.dark;
     final card = Container(
       padding: padding,
       decoration: BoxDecoration(
         color: palette.surface,
         borderRadius: BorderRadius.circular(LingferTokens.cardRadius),
-        border: Border.all(color: palette.divider),
+        border: Border.all(
+          color: isDark
+              ? LingferTokens.darkSubtleBorder
+              : LingferTokens.lightSubtleBorder,
+        ),
+        boxShadow: isDark
+            ? const <BoxShadow>[
+                BoxShadow(
+                  color: LingferTokens.darkCardShadow,
+                  blurRadius: 24,
+                  offset: Offset(0, 10),
+                ),
+              ]
+            : const <BoxShadow>[
+                BoxShadow(
+                  color: LingferTokens.lightCardShadowAmbient,
+                  blurRadius: 28,
+                  offset: Offset(0, 10),
+                ),
+                BoxShadow(
+                  color: LingferTokens.lightCardShadowKey,
+                  blurRadius: 6,
+                  offset: Offset(0, 2),
+                ),
+              ],
       ),
       child: child,
     );

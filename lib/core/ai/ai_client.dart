@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -62,7 +61,7 @@ class AiClient {
 
   Future<bool> hasActiveEndpoint() async {
     if (isConfigured) return true;
-    if (kDebugMode) {
+    if (kEnableDevAiChannel) {
       final devKey = await _devStore.readDeepSeekKey();
       return devKey.isNotEmpty;
     }
@@ -211,7 +210,7 @@ class AiClient {
 
     var devApiKey = '';
     var devGateway = '';
-    if (!isConfigured && kDebugMode) {
+    if (!isConfigured && kEnableDevAiChannel) {
       devApiKey = await _devStore.readDeepSeekKey();
       devGateway = await _devStore.readCustomGateway();
     }
@@ -223,7 +222,8 @@ class AiClient {
       );
     }
 
-    final useDirectDev = !isConfigured && kDebugMode && devApiKey.isNotEmpty;
+    final useDirectDev =
+        !isConfigured && kEnableDevAiChannel && devApiKey.isNotEmpty;
     final installId = await getOrCreateInstallId();
     final uri = Uri.parse(
       useDirectDev

@@ -1,4 +1,4 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lingfer/app/app.dart';
@@ -66,5 +66,39 @@ void main() {
     expect(find.text('ubiquitous'), findsOneWidget);
     expect(find.text('Pride and Prejudice'), findsOneWidget);
     expect(find.text(LingferStrings.levelGre), findsOneWidget);
+  });
+
+  testWidgets('Phase E: floating capsule nav and AddContentSheet rounded drawer work cleanly', (
+    tester,
+  ) async {
+    final db = AppDatabase.inMemory();
+    addTearDown(db.close);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          v1MigrationBannerProvider.overrideWith((_) async => 0),
+          booklistCatalogProvider.overrideWith((_) async => const <BooklistItem>[]),
+        ],
+        child: const LingferApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Tap the top-right '+' button to open the Phase E rounded AddContentSheet drawer
+    await tester.tap(find.byIcon(CupertinoIcons.add));
+    await tester.pumpAndSettle();
+
+    expect(find.text(LingferStrings.addReadingContentTitle), findsOneWidget);
+    expect(find.text(LingferStrings.addDocCardTitle), findsOneWidget);
+    expect(find.text(LingferStrings.addOcrCardTitle), findsOneWidget);
+    expect(find.text(LingferStrings.addCatalogCardTitle), findsOneWidget);
+
+    // Tap OCR card to inspect longitudinal Camera / Photos sub-cards
+    await tester.tap(find.text(LingferStrings.addOcrCardTitle));
+    await tester.pumpAndSettle();
+    expect(find.text(LingferStrings.importFromCamera), findsOneWidget);
+    expect(find.text(LingferStrings.importFromPhotos), findsOneWidget);
   });
 }

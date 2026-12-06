@@ -34,6 +34,9 @@ class LingferSecondaryButton extends StatelessWidget {
         onTap: onPressed,
         behavior: HitTestBehavior.opaque,
         child: Container(
+          constraints: const BoxConstraints(
+            minHeight: LingferTokens.primaryButtonHeight,
+          ),
           padding: const EdgeInsets.symmetric(
             horizontal: LingferTokens.space16,
             vertical: LingferTokens.space12,
@@ -41,7 +44,20 @@ class LingferSecondaryButton extends StatelessWidget {
           decoration: BoxDecoration(
             color: palette.surface,
             borderRadius: BorderRadius.circular(LingferTokens.cardRadius),
-            border: Border.all(color: palette.divider),
+            border: Border.all(
+              color: palette.brightness == Brightness.dark
+                  ? LingferTokens.darkSubtleBorder
+                  : LingferTokens.lightSubtleBorder,
+            ),
+            boxShadow: palette.brightness == Brightness.light
+                ? const <BoxShadow>[
+                    BoxShadow(
+                      color: LingferTokens.lightCardShadowAmbient,
+                      blurRadius: 20,
+                      offset: Offset(0, 6),
+                    ),
+                  ]
+                : const <BoxShadow>[],
           ),
           child: Row(
             mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,

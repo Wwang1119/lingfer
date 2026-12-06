@@ -28,22 +28,37 @@ class MainActivity : FlutterActivity() {
         Collections.synchronizedList(mutableListOf<Map<String, Any?>>())
     private var incomingChannel: MethodChannel? = null
 
+    private val isDevChannelEnabled: Boolean
+        get() = ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) ||
+            resources.getBoolean(R.bool.lingfer_dev_channel)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        captureSeedKeyIfAllowed(intent)
         captureIncomingIntentIfPresent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        captureSeedKeyIfAllowed(intent)
         captureIncomingIntentIfPresent(intent)
+    }
+
+    private fun captureSeedKeyIfAllowed(incoming: Intent?) {
+        if (!isDevChannelEnabled) return
+        val seedKey = incoming?.getStringExtra("lingfer_seed_deepseek_key")?.trim()
+        if (!seedKey.isNullOrEmpty()) {
+            SecureDevStore.write(applicationContext, "dev_deepseek_api_key", seedKey)
+            incoming.removeExtra("lingfer_seed_deepseek_key")
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         PDFBoxResourceLoader.init(applicationContext)
 
-        if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+        if (isDevChannelEnabled) {
             MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lingfer/secure_dev_store")
                 .setMethodCallHandler { call, result ->
                     val k = call.argument<String>("key") ?: ""

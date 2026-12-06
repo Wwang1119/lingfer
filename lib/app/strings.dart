@@ -34,9 +34,20 @@ abstract final class LingferStrings {
   // Library & Bookshelf
   static const String continueReading = '继续阅读';
   static const String addContent = '添加内容';
+  static const String addReadingContentTitle = '添加阅读内容';
+  static const String addReadingContentSubtitle =
+      '也可在微信或系统文件长按文档，选择「用语渡打开」';
+  static const String addDocCardTitle = '导入本地文档';
+  static const String addDocCardDesc = '支持 PDF 学术论文、EPUB 电子书与 TXT 文本';
+  static const String addOcrCardTitle = '拍照或相册识字';
+  static const String addOcrCardDesc = '拍摄纸质书页或讲义，离线 OCR 智能提取英文段落';
+  static const String addCatalogCardTitle = '浏览精选原著';
+  static const String addCatalogCardDesc = '内置经典公版英文读物，按词汇量分级即点即读';
   static const String importFile = '导入文件（EPUB / TXT / PDF）';
   static const String importFromCamera = '拍照识字导入';
+  static const String importFromCameraDesc = '现场拍摄纸质书页、论文讲义并提取英文段落';
   static const String importFromPhotos = '从相册选择图片';
+  static const String importFromPhotosDesc = '可一次多选书页截图，按顺序合并为一本读物';
   static const String browseBooklist = '从分级公版书单添加';
   static const String shelfFilterAll = '全部';
   static const String shelfFilterImported = '我的导入';

@@ -34,63 +34,91 @@ class LingferBottomSheetShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
-    final maxHeight = MediaQuery.sizeOf(context).height * maxHeightFactor;
+    final size = MediaQuery.sizeOf(context);
+    final maxHeight = size.height * maxHeightFactor;
+    final isWide = size.width >= 560;
+    final isDark = palette.brightness == Brightness.dark;
 
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: maxHeight),
-      child: Container(
-        decoration: BoxDecoration(
-          color: palette.surface,
-          borderRadius: const BorderRadius.vertical(
-            top: Radius.circular(LingferTokens.sheetRadius),
-          ),
-          border: Border(top: BorderSide(color: palette.divider)),
+    return Align(
+      alignment: Alignment.bottomCenter,
+      heightFactor: 1.0,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: maxHeight,
+          maxWidth: isWide ? LingferTokens.sheetMaxWidth : double.infinity,
         ),
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              LingferTokens.space24,
-              LingferTokens.space12,
-              LingferTokens.space24,
-              LingferTokens.space24,
+        child: Container(
+          margin: isWide
+              ? const EdgeInsets.only(bottom: LingferTokens.space16)
+              : EdgeInsets.zero,
+          decoration: BoxDecoration(
+            color: palette.background,
+            borderRadius: isWide
+                ? BorderRadius.circular(LingferTokens.sheetRadius)
+                : const BorderRadius.vertical(
+                    top: Radius.circular(LingferTokens.sheetRadius),
+                  ),
+            border: Border.all(
+              color: isDark
+                  ? LingferTokens.darkSubtleBorder
+                  : LingferTokens.lightSubtleBorder,
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Center(
-                  child: Container(
-                    width: LingferTokens.space32,
-                    height: LingferTokens.space4,
-                    decoration: BoxDecoration(
-                      color: palette.divider,
-                      borderRadius: BorderRadius.circular(LingferTokens.space4),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: isDark
+                    ? LingferTokens.navShadowDark
+                    : LingferTokens.navShadowLight,
+                blurRadius: 36,
+                offset: const Offset(0, -8),
+              ),
+            ],
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                LingferTokens.space24,
+                LingferTokens.space12,
+                LingferTokens.space24,
+                LingferTokens.space24,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Center(
+                    child: Container(
+                      width: 38,
+                      height: 4.5,
+                      decoration: BoxDecoration(
+                        color: LingferTokens.grabberColor,
+                        borderRadius: BorderRadius.circular(LingferTokens.space4),
+                      ),
                     ),
                   ),
-                ),
-                if (title != null || trailing != null) ...<Widget>[
-                  const SizedBox(height: LingferTokens.space16),
-                  Row(
-                    children: <Widget>[
-                      if (title != null)
-                        Expanded(
-                          child: Text(
-                            title!,
-                            style: TextStyle(
-                              color: palette.ink,
-                              fontSize: LingferTokens.fontSizeCardTitle,
-                              fontWeight: FontWeight.w600,
+                  if (title != null || trailing != null) ...<Widget>[
+                    const SizedBox(height: LingferTokens.space16),
+                    Row(
+                      children: <Widget>[
+                        if (title != null)
+                          Expanded(
+                            child: Text(
+                              title!,
+                              style: TextStyle(
+                                color: palette.ink,
+                                fontSize: LingferTokens.fontSizePageTitle - 3,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
-                        ),
-                      ?trailing,
-                    ],
-                  ),
+                        ?trailing,
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: LingferTokens.space16),
+                  Flexible(child: child),
                 ],
-                const SizedBox(height: LingferTokens.space16),
-                Flexible(child: child),
-              ],
+              ),
             ),
           ),
         ),

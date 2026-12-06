@@ -163,42 +163,24 @@ class _MainTabScaffold extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: palette.background,
-      body: navigationShell,
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          color: palette.surface,
-          border: Border(top: BorderSide(color: palette.divider)),
-        ),
-        child: CupertinoTabBar(
-          backgroundColor: palette.surface,
-          activeColor: palette.brand,
-          inactiveColor: palette.inkSecondary,
-          border: null,
-          currentIndex: navigationShell.currentIndex,
-          onTap: (index) {
-            navigationShell.goBranch(
-              index,
-              initialLocation: index == navigationShell.currentIndex,
-            );
-          },
-          items: const <BottomNavigationBarItem>[
-            BottomNavigationBarItem(
-              icon: Icon(CupertinoIcons.book),
-              activeIcon: Icon(CupertinoIcons.book_fill),
-              label: LingferStrings.tabLibrary,
+      body: Stack(
+        children: <Widget>[
+          Positioned.fill(child: navigationShell),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: FloatingCapsuleNavBar(
+              currentIndex: navigationShell.currentIndex,
+              onTap: (index) {
+                navigationShell.goBranch(
+                  index,
+                  initialLocation: index == navigationShell.currentIndex,
+                );
+              },
             ),
-            BottomNavigationBarItem(
-              icon: Icon(CupertinoIcons.bookmark),
-              activeIcon: Icon(CupertinoIcons.bookmark_fill),
-              label: LingferStrings.tabVocab,
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(CupertinoIcons.slider_horizontal_3),
-              activeIcon: Icon(CupertinoIcons.slider_horizontal_3),
-              label: LingferStrings.tabSettings,
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

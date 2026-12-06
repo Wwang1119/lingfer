@@ -19,6 +19,7 @@ import '../../../shared/widgets/widgets.dart';
 import '../../importer/data/import_service.dart';
 import '../../importer/data/scan_import_service.dart';
 import '../../importer/data/v1_migration_service.dart';
+import 'add_content_sheet.dart';
 import 'booklist_sheet.dart';
 import 'bookshelf_sheets.dart';
 import 'populated_bookshelf_view.dart';
@@ -141,50 +142,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   void _showAddActionSheet(BuildContext context) {
-    showCupertinoModalPopup<void>(
+    LingferBottomSheetShell.show<void>(
       context: context,
-      builder: (popupCtx) => CupertinoActionSheet(
-        title: const Text(LingferStrings.addContent),
-        actions: <CupertinoActionSheetAction>[
-          CupertinoActionSheetAction(
-            onPressed: () {
-              Navigator.of(popupCtx).pop();
-              _pickAndImportFile();
-            },
-            child: const Text(LingferStrings.importFile),
+      builder: (_) => AddContentSheet(
+        onImportFile: _pickAndImportFile,
+        onImportCamera: () => _importFromImages(fromCamera: true),
+        onImportPhotos: () => _importFromImages(fromCamera: false),
+        onBrowseCatalog: () => LingferBottomSheetShell.show<void>(
+          context: context,
+          builder: (_) => BooklistBottomSheet(
+            onBookOpened: (id) => context.push(LingferRoutes.readerPath(id)),
           ),
-          CupertinoActionSheetAction(
-            onPressed: () {
-              Navigator.of(popupCtx).pop();
-              _importFromImages(fromCamera: true);
-            },
-            child: const Text(LingferStrings.importFromCamera),
-          ),
-          CupertinoActionSheetAction(
-            onPressed: () {
-              Navigator.of(popupCtx).pop();
-              _importFromImages(fromCamera: false);
-            },
-            child: const Text(LingferStrings.importFromPhotos),
-          ),
-          CupertinoActionSheetAction(
-            onPressed: () {
-              Navigator.of(popupCtx).pop();
-              LingferBottomSheetShell.show<void>(
-                context: context,
-                builder: (_) => BooklistBottomSheet(
-                  onBookOpened: (id) =>
-                      context.push(LingferRoutes.readerPath(id)),
-                ),
-              );
-            },
-            child: const Text(LingferStrings.browseBooklist),
-          ),
-        ],
-        cancelButton: CupertinoActionSheetAction(
-          isDefaultAction: true,
-          onPressed: () => Navigator.of(popupCtx).pop(),
-          child: const Text(LingferStrings.cancel),
         ),
       ),
     );
@@ -246,9 +214,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final migratedCount =
         ref.watch(v1MigrationBannerProvider).asData?.value ?? 0;
 
+    final isWide = MediaQuery.sizeOf(context).width >= 560;
+    final addTint = palette.brightness == Brightness.dark
+        ? LingferTokens.brandTintDark
+        : LingferTokens.brandTintLight;
+
     return Scaffold(
       backgroundColor: palette.background,
       body: SafeArea(
+        bottom: false,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: LingferTokens.space24),
           child: Column(
@@ -268,14 +242,44 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   ),
                   CupertinoButton(
                     padding: EdgeInsets.zero,
+                    minimumSize: const Size(
+                      LingferTokens.minTouchTarget,
+                      LingferTokens.minTouchTarget,
+                    ),
                     onPressed:
                         _isBusy ? null : () => _showAddActionSheet(context),
                     child: _isBusy && _scanProgressText == null
                         ? const CupertinoActivityIndicator()
-                        : Icon(
-                            CupertinoIcons.add_circled_solid,
-                            color: palette.brand,
-                            size: LingferTokens.space32,
+                        : Container(
+                            height: 42,
+                            padding: EdgeInsets.symmetric(
+                              horizontal: isWide ? 14 : 11,
+                            ),
+                            decoration: BoxDecoration(
+                              color: addTint,
+                              borderRadius: BorderRadius.circular(21),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Icon(
+                                  CupertinoIcons.add,
+                                  color: palette.brand,
+                                  size: 20,
+                                ),
+                                if (isWide) ...<Widget>[
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    LingferStrings.addContent,
+                                    style: TextStyle(
+                                      color: palette.brand,
+                                      fontSize: LingferTokens.fontSizeCaption + 1,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
                           ),
                   ),
                 ],

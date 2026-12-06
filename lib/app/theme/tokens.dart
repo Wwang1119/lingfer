@@ -119,9 +119,27 @@ abstract final class LingferTokens {
   static const double readerHorizontalPadding = 24;
   static const double readerMaxContentWidth = 640;
 
-  // Corner radii
-  static const double cardRadius = 12;
-  static const double sheetRadius = 20;
+  // Corner radii & touch targets (Phase E)
+  static const double cardRadius = 16;
+  static const double sheetRadius = 26;
+  static const double minTouchTarget = 48;
+  static const double primaryButtonHeight = 50;
+  static const double sheetMaxWidth = 500;
+
+  // Floating capsule navigation bar (Phase E)
+  static const double floatingNavHeight = 62;
+  static const double floatingNavRadius = 31;
+  static const double floatingNavMaxWidthOuter = 312;
+  static const double floatingNavMaxWidthInner = 340;
+  static const double space48Clamp = 48;
+
+  /// Bottom scroll padding so list tails stay completely clear of the floating capsule bar.
+  static double floatingNavClearance(BuildContext context) {
+    return floatingNavHeight +
+        space24 +
+        space12 +
+        MediaQuery.paddingOf(context).bottom;
+  }
 
   // Typography families
   static const String bodySerifFamily = 'Literata';
@@ -160,7 +178,30 @@ abstract final class LingferTokens {
   static const Color toolbarBackdrop = Color(0xD9FFFFFF);
   static const Color toolbarBackdropDark = Color(0xD91E2024);
 
+  // Phase E soft shadows, translucent capsule bar, and tinted icon badges
+  static const Color lightCardShadowAmbient = Color(0x0E162841);
+  static const Color lightCardShadowKey = Color(0x08162841);
+  static const Color lightSubtleBorder = Color(0x08162841);
+  static const Color darkCardShadow = Color(0x52000000);
+  static const Color darkSubtleBorder = Color(0x12FFFFFF);
+  static const Color buttonShadowLight = Color(0x29162841);
+  static const Color navSurfaceLight = Color(0xDCFFFFFF);
+  static const Color navSurfaceLightFallback = Color(0xF5FFFFFF);
+  static const Color navSurfaceSepia = Color(0xDCFBF5E6);
+  static const Color navSurfaceSepiaFallback = Color(0xF5FBF5E6);
+  static const Color navSurfaceDark = Color(0xE0202329);
+  static const Color navSurfaceDarkFallback = Color(0xF5202329);
+  static const Color navShadowLight = Color(0x1F162841);
+  static const Color navShadowDark = Color(0x85000000);
+  static const Color brandTintLight = Color(0x14162841);
+  static const Color brandPillLight = Color(0x1A162841);
+  static const Color brandTintDark = Color(0x248FA8C8);
+  static const Color brandPillDark = Color(0x2E8FA8C8);
+  static const Color successTint = Color(0x1F2E7D4F);
+  static const Color amberTint = Color(0x24C98A1B);
+  static const Color grabberColor = Color(0x61808088);
+
   // Motion
   static const Duration animationDuration = Duration(milliseconds: 200);
-  static const Curve animationCurve = Curves.easeOut;
+  static const Curve animationCurve = Curves.easeOutCubic;
 }
