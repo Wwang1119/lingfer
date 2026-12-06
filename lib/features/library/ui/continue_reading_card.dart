@@ -38,6 +38,7 @@ class ContinueReadingCard extends StatelessWidget {
               title: book.title,
               author: book.author,
               coverPath: book.coverPath,
+              sourceType: book.sourceType,
             ),
           ),
           const SizedBox(width: LingferTokens.space16),

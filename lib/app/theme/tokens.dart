@@ -141,8 +141,19 @@ abstract final class LingferTokens {
   static const double fontSizePageTitle = 22;
   static const double fontSizeLargeTitle = 34;
 
-  // Cover generated color (always classic brand navy #162841 with crisp white text)
+  // Cover generated colors (6 low-saturation classic clothbound bookbinding hues)
   static const Color coverNavy = Color(0xFF162841);
+  static const List<Color> clothCoverPalettes = <Color>[
+    Color(0xFF1D3147), // Oxford Navy
+    Color(0xFF243E36), // Cambridge Forest
+    Color(0xFF4E262E), // Burgundy Wine
+    Color(0xFF5B3A29), // Warm Terracotta
+    Color(0xFF2F3640), // Slate Graphite
+    Color(0xFF3D312A), // Walnut Espresso
+  ];
+  static const Color coverSpineHighlight = Color(0x26FFFFFF);
+  static const Color coverSpineShadow = Color(0x33000000);
+  static const Color coverBadgeBg = Color(0xBF141518);
   static const Color coverInk = Color(0xFFF7F5EF);
   static const Color coverInkMuted = Color(0xB3F7F5EF);
   static const Color scrim = Color(0x59000000);

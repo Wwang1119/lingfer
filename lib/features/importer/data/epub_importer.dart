@@ -226,11 +226,64 @@ abstract final class EpubImporter {
     if (images == null || images.isEmpty) {
       return null;
     }
+
+    final normImages = <String, List<int>>{};
     for (final entry in images.entries) {
-      if (entry.key.toLowerCase().contains('cover') &&
-          entry.value.Content != null &&
-          entry.value.Content!.isNotEmpty) {
-        return Uint8List.fromList(entry.value.Content!);
+      final content = entry.value.Content;
+      if (content != null && content.isNotEmpty) {
+        normImages[_normalizeHref(entry.key)] = content;
+      }
+    }
+    if (normImages.isEmpty) {
+      return null;
+    }
+
+    List<int>? findByHref(String rawHref) {
+      final norm = _normalizeHref(rawHref);
+      if (normImages.containsKey(norm)) return normImages[norm];
+      final base = p.basename(norm);
+      for (final e in normImages.entries) {
+        if (e.key == base || e.key.endsWith('/$base')) {
+          return e.value;
+        }
+      }
+      return null;
+    }
+
+    final manifest =
+        book.Schema?.Package?.Manifest?.Items ?? const <EpubManifestItem>[];
+
+    // 1. EPUB 3 `properties="cover-image"` in `content.opf`
+    for (final item in manifest) {
+      final props = item.Properties?.toLowerCase() ?? '';
+      if (props.contains('cover-image') && item.Href != null) {
+        final found = findByHref(item.Href!);
+        if (found != null) return Uint8List.fromList(found);
+      }
+    }
+
+    // 2. EPUB 2 `<meta name="cover" content="<manifest-id>"/>` in `content.opf`
+    final metaItems = book.Schema?.Package?.Metadata?.MetaItems;
+    if (metaItems != null) {
+      for (final meta in metaItems) {
+        if (meta.Name?.toLowerCase() == 'cover' &&
+            meta.Content != null &&
+            meta.Content!.isNotEmpty) {
+          final coverId = meta.Content!.trim();
+          for (final item in manifest) {
+            if (item.Id == coverId && item.Href != null) {
+              final found = findByHref(item.Href!);
+              if (found != null) return Uint8List.fromList(found);
+            }
+          }
+        }
+      }
+    }
+
+    // 3. Fallback: image path containing "cover"
+    for (final entry in normImages.entries) {
+      if (entry.key.toLowerCase().contains('cover')) {
+        return Uint8List.fromList(entry.value);
       }
     }
     return null;

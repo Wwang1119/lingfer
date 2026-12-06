@@ -10,6 +10,8 @@ import 'package:lingfer/features/importer/data/epub_importer.dart';
 import 'package:lingfer/features/importer/data/import_service.dart';
 import 'package:lingfer/features/importer/data/incoming_file_service.dart';
 import 'package:lingfer/features/importer/data/txt_importer.dart';
+import 'package:lingfer/features/library/ui/bookshelf_sheets.dart';
+import 'package:lingfer/shared/widgets/generated_book_cover.dart';
 import 'package:path/path.dart' as p;
 
 Uint8List _buildSyntheticEpub({
@@ -252,5 +254,81 @@ BT (Attention Is All You Need introduces transformer self-attention architecture
       'displayName': 'essay',
     });
     expect(outcomes.last, isA<IncomingFileRejected>());
+  });
+
+  test('Phase D: book rename syncs vocab source, filter separates catalog vs imported, and cloth cover maps 6 palettes', () async {
+    final now = DateTime.utc(2026, 12, 6, 1);
+    final epubBytes = _buildSyntheticEpub(
+      title: 'The Gift of the Magi',
+      author: 'O. Henry',
+      chapterCount: 1,
+      paragraphsPerChapter: 2,
+    );
+    final catalogBookId = await importService.importEpubBytes(
+      bytes: epubBytes,
+      overrideTitle: 'The Gift of the Magi',
+      overrideAuthor: 'O. Henry',
+      sourceType: 'catalog',
+    );
+
+    final txtFile = File(p.join(tempDir.path, 'draft_paper.txt'));
+    await txtFile.writeAsString('Chapter 1\n\nTransformer attention mechanism.');
+    final importedBookId = await importService.importFromFile(txtFile);
+
+    // Save vocab from imported book, then rename imported book -> vocab source updates live!
+    await db.vocabDao.addVocabEntryWithInitialReview(
+      entry: VocabEntriesCompanion.insert(
+        id: 'v-rename-1',
+        lemma: 'transformer',
+        surface: 'Transformer',
+        sentence: 'Transformer attention mechanism.',
+        bookId: importedBookId,
+        paragraphId: 'p0',
+        dictSense: '变换器',
+        contextSense: 'Transformer模型',
+        createdAt: now,
+      ),
+      initialReview: ReviewStatesCompanion.insert(
+        vocabId: 'v-rename-1',
+        ease: 2.5,
+        intervalDays: 0,
+        repetitions: 0,
+        dueAt: now,
+      ),
+    );
+
+    await db.booksDao.updateBookMetadata(
+      bookId: importedBookId,
+      title: 'Attention Is All You Need',
+      author: 'Vaswani et al.',
+    );
+
+    final vocabSource = await db.vocabDao.getVocabWithSourceByLemma('transformer');
+    expect(vocabSource?.bookTitle, 'Attention Is All You Need');
+
+    final allBooks = await db.booksDao.getAllBooks();
+    final importedOnly = filterAndSortBooks(
+      books: allBooks,
+      filter: BookshelfFilter.imported,
+      sort: BookshelfSort.titleAz,
+    );
+    final catalogOnly = filterAndSortBooks(
+      books: allBooks,
+      filter: BookshelfFilter.catalog,
+      sort: BookshelfSort.titleAz,
+    );
+    expect(importedOnly.map((b) => b.id), <String>[importedBookId]);
+    expect(catalogOnly.map((b) => b.id), <String>[catalogBookId]);
+
+    // Clothbound cover deterministically maps across multiple hues
+    final colors = <String>[
+      'Attention Is All You Need',
+      'Pride and Prejudice',
+      'The Gift of the Magi',
+      'Sherlock Holmes',
+      'Walden',
+      'On Liberty',
+    ].map(GeneratedBookCover.resolveClothColor).toSet();
+    expect(colors.length, greaterThanOrEqualTo(3));
   });
 }

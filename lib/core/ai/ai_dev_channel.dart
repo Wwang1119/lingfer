@@ -4,19 +4,21 @@ import 'package:flutter/services.dart';
 /// Debug-only secure developer credential helper (`Phase C3`).
 /// Never invoked or referenced in `--release` builds (`kDebugMode == false`).
 class DebugAiCredentialStore {
-  const DebugAiCredentialStore({MethodChannel? channel})
-      : _channel = channel ?? const MethodChannel('lingfer/secure_dev_store');
+  const DebugAiCredentialStore({MethodChannel? channel}) : _channel = channel;
 
-  final MethodChannel _channel;
+  final MethodChannel? _channel;
   static String _memoryKey = '';
   static String _memoryGateway = '';
+
+  MethodChannel get _devChannel =>
+      _channel ?? const MethodChannel('lingfer/secure_dev_store');
 
   Future<String> readDeepSeekKey() async {
     if (!kDebugMode) return '';
     if (_memoryKey.isNotEmpty) return _memoryKey;
     try {
       final res =
-          await _channel.invokeMethod<String>('readSecret', <String, dynamic>{
+          await _devChannel.invokeMethod<String>('readSecret', <String, dynamic>{
         'key': 'dev_deepseek_api_key',
       });
       _memoryKey = (res ?? '').trim();
@@ -30,7 +32,7 @@ class DebugAiCredentialStore {
     if (!kDebugMode) return;
     _memoryKey = apiKey.trim();
     try {
-      await _channel.invokeMethod<void>('writeSecret', <String, dynamic>{
+      await _devChannel.invokeMethod<void>('writeSecret', <String, dynamic>{
         'key': 'dev_deepseek_api_key',
         'value': _memoryKey,
       });
@@ -44,7 +46,7 @@ class DebugAiCredentialStore {
     if (_memoryGateway.isNotEmpty) return _memoryGateway;
     try {
       final res =
-          await _channel.invokeMethod<String>('readSecret', <String, dynamic>{
+          await _devChannel.invokeMethod<String>('readSecret', <String, dynamic>{
         'key': 'dev_custom_gateway',
       });
       _memoryGateway = (res ?? '').trim();
@@ -58,7 +60,7 @@ class DebugAiCredentialStore {
     if (!kDebugMode) return;
     _memoryGateway = url.trim();
     try {
-      await _channel.invokeMethod<void>('writeSecret', <String, dynamic>{
+      await _devChannel.invokeMethod<void>('writeSecret', <String, dynamic>{
         'key': 'dev_custom_gateway',
         'value': _memoryGateway,
       });

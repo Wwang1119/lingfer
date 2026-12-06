@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -19,7 +20,8 @@ import '../../importer/data/import_service.dart';
 import '../../importer/data/scan_import_service.dart';
 import '../../importer/data/v1_migration_service.dart';
 import 'booklist_sheet.dart';
-import 'continue_reading_card.dart';
+import 'bookshelf_sheets.dart';
+import 'populated_bookshelf_view.dart';
 
 final booksStreamProvider = StreamProvider<List<Book>>(
   (ref) => ref.watch(booksDaoProvider).watchAllBooks(),
@@ -29,8 +31,8 @@ final dueReviewCountStreamProvider = StreamProvider<int>(
   (ref) => ref.watch(vocabDaoProvider).watchDueReviewCount(DateTime.now),
 );
 
-/// Bookshelf tab (`T2.2`, `T4.2`, `T4.3`): Continue Reading card, 3-column grid,
-/// file/PDF/OCR/booklist import, and empty-shelf curated booklist.
+/// Bookshelf tab (`T2.2`, `T4.2`, `T4.3`, & `Phase D`): Continue Reading card,
+/// category filter (`全部 | 我的导入 | 精选原著`), sort order, rename, and 3-column grid.
 class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({super.key});
 
@@ -40,10 +42,22 @@ class LibraryScreen extends ConsumerStatefulWidget {
 
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   final ImagePicker _imagePicker = ImagePicker();
+  BookshelfFilter _filter = BookshelfFilter.all;
+  BookshelfSort _sort = BookshelfSort.recentRead;
   bool _isBusy = false;
   String? _scanProgressText;
   ScanCancelToken? _scanCancelToken;
   String? _errorBanner;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(
+        ref.read(importServiceProvider).generateMissingCoversInBackground(),
+      );
+    });
+  }
 
   Future<void> _pickAndImportFile() async {
     setState(() => _errorBanner = null);
@@ -77,7 +91,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     setState(() => _errorBanner = null);
     final List<XFile> files;
     if (fromCamera) {
-      final one = await _imagePicker.pickImage(source: ImageSource.camera);
+      final XFile? one =
+          await _imagePicker.pickImage(source: ImageSource.camera);
       files = one != null ? <XFile>[one] : const <XFile>[];
     } else {
       files = await _imagePicker.pickMultiImage();
@@ -95,7 +110,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
     try {
       final now = DateTime.now();
-      final title = '拍照读物 ${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+      final title =
+          '拍照读物 ${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
       final bookId = await ref.read(scanImportServiceProvider).importImagesAsBook(
             imagePaths: files.map((f) => f.path).toList(),
             title: title,
@@ -174,6 +190,23 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
   }
 
+  void _openBookMenu(BuildContext context, Book book) {
+    showBookManagementMenu(
+      context: context,
+      book: book,
+      onRename: () => LingferBottomSheetShell.show<void>(
+        context: context,
+        builder: (_) => RenameBookSheet(
+          book: book,
+          onSave: (title, author) => ref
+              .read(booksDaoProvider)
+              .updateBookMetadata(bookId: book.id, title: title, author: author),
+        ),
+      ),
+      onDelete: () => _confirmDeleteBook(context, book),
+    );
+  }
+
   void _confirmDeleteBook(BuildContext context, Book book) {
     showCupertinoDialog<void>(
       context: context,
@@ -196,6 +229,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         ],
       ),
     );
+  }
+
+  void _cycleSort() {
+    setState(() {
+      _sort = BookshelfSort
+          .values[(_sort.index + 1) % BookshelfSort.values.length];
+    });
   }
 
   @override
@@ -228,7 +268,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   ),
                   CupertinoButton(
                     padding: EdgeInsets.zero,
-                    onPressed: _isBusy ? null : () => _showAddActionSheet(context),
+                    onPressed:
+                        _isBusy ? null : () => _showAddActionSheet(context),
                     child: _isBusy && _scanProgressText == null
                         ? const CupertinoActivityIndicator()
                         : Icon(
@@ -239,51 +280,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   ),
                 ],
               ),
-              if (_scanProgressText != null) ...<Widget>[
-                const SizedBox(height: LingferTokens.space12),
-                LingferSurfaceCard(
-                  padding: const EdgeInsets.all(LingferTokens.space12),
-                  child: Row(
-                    children: <Widget>[
-                      const CupertinoActivityIndicator(),
-                      const SizedBox(width: LingferTokens.space12),
-                      Expanded(child: Text(_scanProgressText!)),
-                      CupertinoButton(
-                        padding: EdgeInsets.zero,
-                        onPressed: () => _scanCancelToken?.cancel(),
-                        child: const Text(LingferStrings.cancel),
-                      ),
-                    ],
-                  ),
+              if (_scanProgressText != null ||
+                  migratedCount > 0 ||
+                  _errorBanner != null)
+                LibraryStatusBanners(
+                  scanProgressText: _scanProgressText,
+                  migratedCount: migratedCount,
+                  errorBanner: _errorBanner,
+                  onCancelScan: () => _scanCancelToken?.cancel(),
                 ),
-              ],
-              if (migratedCount > 0) ...<Widget>[
-                const SizedBox(height: LingferTokens.space12),
-                LingferSurfaceCard(
-                  padding: const EdgeInsets.all(LingferTokens.space12),
-                  child: Text(
-                    LingferStrings.migratedBooksBanner(migratedCount),
-                    style: TextStyle(
-                      color: palette.brand,
-                      fontSize: LingferTokens.fontSizeCaption,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-              if (_errorBanner != null) ...<Widget>[
-                const SizedBox(height: LingferTokens.space12),
-                LingferSurfaceCard(
-                  padding: const EdgeInsets.all(LingferTokens.space12),
-                  child: Text(
-                    _errorBanner!,
-                    style: TextStyle(
-                      color: palette.danger,
-                      fontSize: LingferTokens.fontSizeCaption,
-                    ),
-                  ),
-                ),
-              ],
               const SizedBox(height: LingferTokens.space16),
               Expanded(
                 child: booksAsync.when(
@@ -298,12 +303,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                           onBookOpened: (id) =>
                               context.push(LingferRoutes.readerPath(id)),
                         )
-                      : _PopulatedBookshelfView(
-                          books: books,
+                      : PopulatedBookshelfView(
+                          allBooks: books,
+                          filter: _filter,
+                          sort: _sort,
                           dueReviewCount: dueCount,
+                          onFilterChanged: (f) => setState(() => _filter = f),
+                          onCycleSort: _cycleSort,
                           onOpenBook: (b) =>
                               context.push(LingferRoutes.readerPath(b.id)),
-                          onLongPressBook: (b) => _confirmDeleteBook(context, b),
+                          onManageBook: (b) => _openBookMenu(context, b),
                           onOpenReview: () => context.push(LingferRoutes.review),
                         ),
                 ),
@@ -312,86 +321,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _PopulatedBookshelfView extends StatelessWidget {
-  const _PopulatedBookshelfView({
-    required this.books,
-    required this.dueReviewCount,
-    required this.onOpenBook,
-    required this.onLongPressBook,
-    required this.onOpenReview,
-  });
-
-  final List<Book> books;
-  final int dueReviewCount;
-  final ValueChanged<Book> onOpenBook;
-  final ValueChanged<Book> onLongPressBook;
-  final VoidCallback onOpenReview;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = LingferAppTheme.paletteOf(context);
-    return CustomScrollView(
-      slivers: <Widget>[
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: LingferTokens.space24),
-            child: ContinueReadingCard(
-              book: books.first,
-              dueReviewCount: dueReviewCount,
-              onOpenBook: () => onOpenBook(books.first),
-              onOpenReview: onOpenReview,
-            ),
-          ),
-        ),
-        SliverGrid(
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 3,
-            mainAxisSpacing: LingferTokens.space16,
-            crossAxisSpacing: LingferTokens.space16,
-            childAspectRatio: 0.56,
-          ),
-          delegate: SliverChildBuilderDelegate(
-            (context, index) {
-              final book = books[index];
-              return GestureDetector(
-                onTap: () => onOpenBook(book),
-                onLongPress: () => onLongPressBook(book),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Expanded(
-                      child: GeneratedBookCover(
-                        title: book.title,
-                        author: book.author,
-                        coverPath: book.coverPath,
-                      ),
-                    ),
-                    const SizedBox(height: LingferTokens.space8),
-                    Text(
-                      book.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: palette.ink,
-                        fontSize: LingferTokens.fontSizeCaption,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-            childCount: books.length,
-          ),
-        ),
-        const SliverToBoxAdapter(
-          child: SizedBox(height: LingferTokens.space24),
-        ),
-      ],
     );
   }
 }

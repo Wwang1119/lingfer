@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -165,7 +166,7 @@ class ImportService {
         ? baseTitle
         : (overrideTitle ?? parsed.title);
 
-    return persistParsedDocument(
+    final savedId = await persistParsedDocument(
       bookId: bookId,
       parsed: ParsedDocument(
         title: resolvedTitle,
@@ -177,6 +178,11 @@ class ImportService {
       coverPath: coverPath,
       contentHash: contentHash,
     );
+
+    if (sourceType == 'pdf' && coverPath == null) {
+      unawaited(_generatePdfThumbnailCover(bookId, destPath, storageDir));
+    }
+    return savedId;
   }
 
   Future<String> importEpubBytes({
@@ -291,6 +297,71 @@ class ImportService {
     );
 
     return bookId;
+  }
+
+  Future<void> _generatePdfThumbnailCover(
+    String bookId,
+    String pdfPath,
+    Directory storageDir,
+  ) async {
+    try {
+      final png = await _pdfImporter.renderPagePng(
+        path: pdfPath,
+        pageIndex: 0,
+        width: 540,
+      );
+      if (png != null && png.isNotEmpty) {
+        final coverFile = File(p.join(storageDir.path, '${bookId}_cover.png'));
+        await coverFile.writeAsBytes(png, flush: true);
+        await _booksDao.updateBookCoverPath(
+          bookId: bookId,
+          coverPath: coverFile.path,
+        );
+      }
+    } catch (_) {
+      // Fall back silently to generated cover if thumbnail rendering fails.
+    }
+  }
+
+  /// Backfills missing covers for existing PDF/EPUB books in background (`Phase D`).
+  Future<void> generateMissingCoversInBackground() async {
+    try {
+      final books = await _booksDao.getAllBooks();
+      final storageDir = await _storageDirProvider();
+      await storageDir.create(recursive: true);
+
+      for (final b in books) {
+        final hasCover = b.coverPath != null &&
+            b.coverPath!.isNotEmpty &&
+            File(b.coverPath!).existsSync();
+        if (hasCover) continue;
+        final srcFile = File(b.filePath);
+        if (!srcFile.existsSync()) continue;
+
+        if (b.sourceType == 'pdf') {
+          await _generatePdfThumbnailCover(b.id, srcFile.path, storageDir);
+        } else if (b.sourceType == 'epub' || b.sourceType == 'catalog') {
+          try {
+            final bytes = await srcFile.readAsBytes();
+            final parsed = await Isolate.run(
+              () => EpubImporter.parseBytes(bytes, fallbackTitle: b.title),
+            );
+            if (parsed.coverBytes != null && parsed.coverBytes!.isNotEmpty) {
+              final cf = File(p.join(storageDir.path, '${b.id}_cover.img'));
+              await cf.writeAsBytes(parsed.coverBytes!, flush: true);
+              await _booksDao.updateBookCoverPath(
+                bookId: b.id,
+                coverPath: cf.path,
+              );
+            }
+          } catch (_) {
+            // Keep generated cover on failure.
+          }
+        }
+      }
+    } catch (_) {
+      // Non-critical background task.
+    }
   }
 
   Future<void> deleteBookAndFiles(Book book) async {
