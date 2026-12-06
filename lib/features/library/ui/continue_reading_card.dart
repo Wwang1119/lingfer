@@ -46,16 +46,20 @@ class ContinueReadingCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Row(
+                Wrap(
+                  spacing: LingferTokens.space8,
+                  runSpacing: LingferTokens.space4,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        LingferStrings.continueReading,
-                        style: TextStyle(
-                          color: palette.inkSecondary,
-                          fontSize: LingferTokens.fontSizeCaption,
-                          fontWeight: FontWeight.w600,
-                        ),
+                    Text(
+                      LingferStrings.continueReading,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: TextStyle(
+                        color: palette.inkSecondary,
+                        fontSize: LingferTokens.fontSizeCaption,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     if (dueReviewCount > 0)

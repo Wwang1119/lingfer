@@ -130,53 +130,60 @@ class _ClothboundTypographicCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        LingferTokens.space16,
-        LingferTokens.space12,
-        LingferTokens.space12,
-        LingferTokens.space12,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Container(
-            width: LingferTokens.space24,
-            height: 2,
-            decoration: BoxDecoration(
-              color: LingferTokens.coverInkMuted,
-              borderRadius: BorderRadius.circular(2),
-            ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < 92;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            compact ? LingferTokens.space12 : LingferTokens.space16,
+            compact ? LingferTokens.space8 : LingferTokens.space12,
+            compact ? LingferTokens.space8 : LingferTokens.space12,
+            compact ? LingferTokens.space8 : LingferTokens.space12,
           ),
-          const SizedBox(height: LingferTokens.space8),
-          Expanded(
-            child: Text(
-              title,
-              maxLines: 4,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontFamily: LingferTokens.bodySerifFamily,
-                color: LingferTokens.coverInk,
-                fontSize: LingferTokens.fontSizeCaption + 2,
-                fontWeight: FontWeight.w600,
-                height: 1.28,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Container(
+                width: compact ? LingferTokens.space16 : LingferTokens.space24,
+                height: 2,
+                decoration: BoxDecoration(
+                  color: LingferTokens.coverInkMuted,
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
-            ),
+              SizedBox(
+                height: compact ? LingferTokens.space4 : LingferTokens.space8,
+              ),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: LingferTokens.bodySerifFamily,
+                    color: LingferTokens.coverInk,
+                    fontSize: compact ? 10.5 : LingferTokens.fontSizeCaption + 1,
+                    fontWeight: FontWeight.w600,
+                    height: 1.24,
+                  ),
+                ),
+              ),
+              if (author != null && author!.trim().isNotEmpty) ...<Widget>[
+                const SizedBox(height: LingferTokens.space4),
+                Text(
+                  author!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: LingferTokens.coverInkMuted,
+                    fontSize: compact ? 9.5 : 11,
+                  ),
+                ),
+              ],
+            ],
           ),
-          if (author != null && author!.trim().isNotEmpty) ...<Widget>[
-            const SizedBox(height: LingferTokens.space4),
-            Text(
-              author!,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: LingferTokens.coverInkMuted,
-                fontSize: 11,
-              ),
-            ),
-          ],
-        ],
-      ),
+        );
+      },
     );
   }
 }

@@ -116,6 +116,9 @@ class PopulatedBookshelfView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
+    final screenW = MediaQuery.sizeOf(context).width;
+    final columns = screenW < 380 ? 2 : (screenW >= 600 ? 4 : 3);
+    final aspect = screenW < 380 ? 0.62 : 0.56;
     final visible = filterAndSortBooks(
       books: allBooks,
       filter: filter,
@@ -202,11 +205,11 @@ class PopulatedBookshelfView extends StatelessWidget {
           )
         else
           SliverGrid(
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
               mainAxisSpacing: LingferTokens.space16,
               crossAxisSpacing: LingferTokens.space16,
-              childAspectRatio: 0.55,
+              childAspectRatio: aspect,
             ),
             delegate: SliverChildBuilderDelegate(
               (context, index) {
