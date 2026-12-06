@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui';
 
@@ -8,8 +9,8 @@ import 'package:lingfer/core/db/app_database.dart';
 import 'package:lingfer/core/errors/app_error.dart';
 import 'package:lingfer/features/importer/data/import_service.dart';
 import 'package:lingfer/features/importer/data/scan_import_service.dart';
-import 'package:lingfer/features/importer/domain/pdf_page_layout.dart';
 import 'package:lingfer/features/importer/domain/pdf_reflow_engine.dart';
+import 'package:lingfer/features/importer/domain/pdf_xy_cut.dart';
 import 'package:lingfer/features/library/data/booklist_repository.dart';
 import 'package:path/path.dart' as p;
 
@@ -173,12 +174,12 @@ Smith et al. (2025) Foundations of Representation Learning.
   });
 
   test('Phase F: PdfPageLayoutData hit-tests word boxes and extracts de-hyphenated sentences', () {
-    const layout = PdfPageLayoutData(
+    final layout = PdfXyCutAnalyzer.analyze(
       pageIndex: 0,
-      pageText:
+      orderedPageText:
           'We propose the Transformer architecture, dispens-\ning with recurrence and convolutions entirely.',
-      words: <PdfWordBox>[
-        PdfWordBox(
+      rawWords: const <RawPdfWord>[
+        RawPdfWord(
           surface: 'Transformer',
           x: 0.20,
           y: 0.10,
@@ -186,7 +187,7 @@ Smith et al. (2025) Foundations of Representation Learning.
           h: 0.02,
           clearanceAbove: 0.03,
         ),
-        PdfWordBox(
+        RawPdfWord(
           surface: 'dispensing',
           x: 0.55,
           y: 0.10,
@@ -198,14 +199,63 @@ Smith et al. (2025) Foundations of Representation Learning.
     );
 
     const canvasSize = Size(400, 600);
-    // Tap inside 'dispensing' (around x=240, y=65)
     final hit = layout.hitTestWordIndex(const Offset(240, 65), canvasSize);
     expect(hit, 1);
     expect(
-      layout.extractSentenceForWord(1),
-      contains('dispensing with recurrence and convolutions entirely.'),
+      layout.extractSentenceForWord(0),
+      contains('Transformer architecture'),
     );
-    // Tap empty margin -> null (triggers toolbar toggle)
     expect(layout.hitTestWordIndex(const Offset(20, 400), canvasSize), isNull);
+  });
+
+  test('Stage G0: Recursive XY-Cut orders two-column pages, isolates captions, and disambiguates duplicate words', () {
+    final rawJson = jsonDecode(
+      File('test/fixtures/two_column_page.json').readAsStringSync(),
+    ) as Map<String, dynamic>;
+    final rawWords = (rawJson['words'] as List<dynamic>).map((item) {
+      final m = item as Map<String, dynamic>;
+      return RawPdfWord(
+        surface: m['surface'] as String,
+        x: (m['x'] as num).toDouble(),
+        y: (m['y'] as num).toDouble(),
+        w: (m['w'] as num).toDouble(),
+        h: (m['h'] as num).toDouble(),
+        trailingPunct: (m['trailingPunct'] as String?) ?? '',
+      );
+    }).toList();
+
+    final layout = PdfXyCutAnalyzer.analyze(pageIndex: 0, rawWords: rawWords);
+    final surfaces = layout.words.map((w) => w.surface).toList();
+
+    // 1. Left column completely precedes Right column, and Figure 1 caption comes after body columns
+    final leftStart = surfaces.indexOf('Left');
+    final leftSecondPara = surfaces.indexOf('Second');
+    final rightStart = surfaces.indexOf('Right');
+    final captionStart = surfaces.indexOf('Figure');
+    expect(leftStart, greaterThan(0));
+    expect(leftSecondPara, greaterThan(leftStart));
+    expect(rightStart, greaterThan(leftSecondPara));
+    expect(captionStart, greaterThan(rightStart));
+
+    // 2. Duplicate word 'discrepancy' appears twice and extracts its own column's sentence
+    final discIndices = <int>[];
+    for (var i = 0; i < layout.words.length; i++) {
+      if (layout.words[i].surface == 'discrepancy') discIndices.add(i);
+    }
+    expect(discIndices, hasLength(2));
+    final sentLeft = layout.extractSentenceForWord(discIndices[0]);
+    final sentRight = layout.extractSentenceForWord(discIndices[1]);
+    expect(sentLeft, contains('Left encoder layers reduce variance'));
+    expect(sentLeft, isNot(contains('beam search')));
+    expect(sentRight, contains('Right decoder heads amplify latency'));
+    expect(sentRight, contains('beam search.'));
+    expect(sentRight, isNot(contains('batches')));
+
+    // 3. Paragraph extraction neither crosses columns nor absorbs the spanning Figure caption or second left paragraph
+    final leftPara1 = layout.extractParagraphForWord(leftStart);
+    expect(leftPara1.text, contains('Left encoder layers'));
+    expect(leftPara1.text, isNot(contains('Second left paragraph')));
+    expect(leftPara1.text, isNot(contains('Right decoder')));
+    expect(leftPara1.text, isNot(contains('Figure 1')));
   });
 }

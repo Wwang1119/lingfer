@@ -417,8 +417,15 @@ public final class PdfKitPlugin: NSObject, FlutterPlugin {
 
       var wordsOut: [[String: Any]] = []
       wordsOut.reserveCapacity(rawBoxes.count)
+      var currentLineIdx = 0
       for i in 0..<rawBoxes.count {
         let cur = rawBoxes[i]
+        if i > 0 {
+          let prev = rawBoxes[i - 1]
+          if abs(cur.y - prev.y) > max(cur.h, prev.h) * 0.55 || cur.x + 0.02 < prev.x {
+            currentLineIdx += 1
+          }
+        }
         var nearestAbove = 0.0
         for j in 0..<rawBoxes.count where i != j {
           let other = rawBoxes[j]
@@ -437,6 +444,7 @@ public final class PdfKitPlugin: NSObject, FlutterPlugin {
           "w": cur.w,
           "h": cur.h,
           "clearanceAbove": max(0.0, cur.y - nearestAbove),
+          "lineIndex": currentLineIdx,
         ])
       }
 

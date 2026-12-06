@@ -13,8 +13,8 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Extracts PDF page dimensions and normalized word bounding boxes (`0.0..1.0`)
- * with inter-line vertical clearance using PDFBox-Android `TextPosition` (`Phase F`).
+ * Extracts PDF page dimensions and raw word spans (with adjacent punctuation
+ * and clearance) so `PdfXyCutAnalyzer` orders columns/lines accurately (`Stage G0`).
  */
 object PdfPageLayoutExtractor {
 
@@ -76,12 +76,12 @@ object PdfPageLayoutExtractor {
             OutputStreamWriter(sink, Charsets.UTF_8).use { writer ->
                 collector.writeText(doc, writer)
             }
-            val fullPageText = sink.toString(Charsets.UTF_8.name())
 
             val rawWords = groupGlyphsIntoWords(glyphs)
             val withClearance = attachClearanceAbove(rawWords)
             return mapOf(
-                "pageText" to fullPageText,
+                // Ordered pageText is reconstructed after Recursive XY-Cut in Dart using word punctuation
+                "pageText" to "",
                 "words" to withClearance,
             )
         }
@@ -112,15 +112,18 @@ object PdfPageLayoutExtractor {
         val w: Float,
         val h: Float,
         val baseline: Float,
+        val leadingPunct: String,
+        var trailingPunct: String,
     )
 
     private fun isWordChar(ch: Char): Boolean {
-        return ch in 'A'..'Z' || ch in 'a'..'z' || ch == '\'' || ch == '\u2019' || ch == '-'
+        return ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9' || ch == '\'' || ch == '\u2019' || ch == '-'
     }
 
     private fun groupGlyphsIntoWords(glyphs: List<GlyphBox>): List<WordSpan> {
         val result = ArrayList<WordSpan>()
         val buf = StringBuilder()
+        var leadBuf = ""
         var minX = 0f
         var minY = 0f
         var maxX = 0f
@@ -129,20 +132,29 @@ object PdfPageLayoutExtractor {
         var lastBase = 0f
         var lastH = 0f
 
-        fun flush() {
-            val raw = buf.toString().trim('\'', '\u2019', '-')
+        fun flush(trail: String = "") {
+            val raw = buf.toString().trim('\'', '\u2019')
+            val hadTrailingHyphen = raw.endsWith("-") && raw.length > 2
+            val trimmed = raw.trim('-')
             buf.clear()
-            if (raw.length < 2 || !raw.any { it in 'A'..'Z' || it in 'a'..'z' }) return
+            if (trimmed.isEmpty() || !trimmed.any { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' }) {
+                leadBuf = ""
+                return
+            }
+            val finalTrail = (if (hadTrailingHyphen) "-" else "") + trail
             result.add(
                 WordSpan(
-                    surface = raw,
+                    surface = trimmed,
                     x = minX,
                     y = minY,
                     w = (maxX - minX).coerceAtLeast(0.004f),
                     h = (maxY - minY).coerceAtLeast(0.008f),
                     baseline = lastBase,
+                    leadingPunct = leadBuf,
+                    trailingPunct = finalTrail,
                 ),
             )
+            leadBuf = ""
         }
 
         for (g in glyphs) {
@@ -177,8 +189,12 @@ object PdfPageLayoutExtractor {
                     lastRight = g.x + g.w
                     lastBase = g.baseline
                     lastH = g.h
-                } else {
-                    if (buf.isNotEmpty()) flush()
+                } else if ("([{“\"'".contains(ch) && buf.isEmpty()) {
+                    leadBuf += ch
+                } else if (buf.isNotEmpty()) {
+                    flush(ch.toString())
+                } else if (result.isNotEmpty() && abs(g.baseline - result.last().baseline) <= max(g.h, 0.01f)) {
+                    result.last().trailingPunct += ch
                 }
             }
         }
@@ -212,6 +228,8 @@ object PdfPageLayoutExtractor {
                     "w" to w.w.toDouble(),
                     "h" to w.h.toDouble(),
                     "clearanceAbove" to clearance.toDouble(),
+                    "leadingPunct" to w.leadingPunct,
+                    "trailingPunct" to w.trailingPunct,
                 ),
             )
         }

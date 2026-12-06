@@ -1,0 +1,51 @@
+{
+  "description": "Synthetic two-column academic PDF page with spanning title, interleaved left/right column rows, duplicate word 'discrepancy', and spanning Figure 1 caption (Stage G0).",
+  "words": [
+    {"surface": "Scaling", "x": 0.18, "y": 0.06, "w": 0.11, "h": 0.024, "trailingPunct": ""},
+    {"surface": "Transformer", "x": 0.30, "y": 0.06, "w": 0.17, "h": 0.024, "trailingPunct": ""},
+    {"surface": "Architectures", "x": 0.48, "y": 0.06, "w": 0.18, "h": 0.024, "trailingPunct": ""},
+    {"surface": "Efficiently", "x": 0.67, "y": 0.06, "w": 0.15, "h": 0.024, "trailingPunct": ""},
+
+    {"surface": "Left", "x": 0.08, "y": 0.18, "w": 0.07, "h": 0.018, "trailingPunct": ""},
+    {"surface": "encoder", "x": 0.16, "y": 0.18, "w": 0.11, "h": 0.018, "trailingPunct": ""},
+    {"surface": "layers", "x": 0.28, "y": 0.18, "w": 0.09, "h": 0.018, "trailingPunct": ""},
+    {"surface": "reduce", "x": 0.38, "y": 0.18, "w": 0.09, "h": 0.018, "trailingPunct": ""},
+
+    {"surface": "Right", "x": 0.54, "y": 0.18, "w": 0.08, "h": 0.018, "trailingPunct": ""},
+    {"surface": "decoder", "x": 0.63, "y": 0.18, "w": 0.11, "h": 0.018, "trailingPunct": ""},
+    {"surface": "heads", "x": 0.75, "y": 0.18, "w": 0.08, "h": 0.018, "trailingPunct": ""},
+    {"surface": "amplify", "x": 0.84, "y": 0.18, "w": 0.08, "h": 0.018, "trailingPunct": ""},
+
+    {"surface": "variance", "x": 0.08, "y": 0.205, "w": 0.11, "h": 0.018, "trailingPunct": ""},
+    {"surface": "and", "x": 0.20, "y": 0.205, "w": 0.05, "h": 0.018, "trailingPunct": ""},
+    {"surface": "eliminate", "x": 0.26, "y": 0.205, "w": 0.11, "h": 0.018, "trailingPunct": ""},
+    {"surface": "training", "x": 0.38, "y": 0.205, "w": 0.09, "h": 0.018, "trailingPunct": ""},
+
+    {"surface": "latency", "x": 0.54, "y": 0.205, "w": 0.10, "h": 0.018, "trailingPunct": ""},
+    {"surface": "when", "x": 0.65, "y": 0.205, "w": 0.07, "h": 0.018, "trailingPunct": ""},
+    {"surface": "inference", "x": 0.73, "y": 0.205, "w": 0.11, "h": 0.018, "trailingPunct": ""},
+    {"surface": "shows", "x": 0.85, "y": 0.205, "w": 0.07, "h": 0.018, "trailingPunct": ""},
+
+    {"surface": "discrepancy", "x": 0.08, "y": 0.23, "w": 0.15, "h": 0.018, "trailingPunct": ""},
+    {"surface": "across", "x": 0.24, "y": 0.23, "w": 0.08, "h": 0.018, "trailingPunct": ""},
+    {"surface": "batches", "x": 0.33, "y": 0.23, "w": 0.10, "h": 0.018, "trailingPunct": "."},
+
+    {"surface": "discrepancy", "x": 0.54, "y": 0.23, "w": 0.15, "h": 0.018, "trailingPunct": ""},
+    {"surface": "during", "x": 0.70, "y": 0.23, "w": 0.09, "h": 0.018, "trailingPunct": ""},
+    {"surface": "beam", "x": 0.80, "y": 0.23, "w": 0.06, "h": 0.018, "trailingPunct": ""},
+    {"surface": "search", "x": 0.87, "y": 0.23, "w": 0.06, "h": 0.018, "trailingPunct": "."},
+
+    {"surface": "Second", "x": 0.08, "y": 0.28, "w": 0.09, "h": 0.018, "trailingPunct": ""},
+    {"surface": "left", "x": 0.18, "y": 0.28, "w": 0.06, "h": 0.018, "trailingPunct": ""},
+    {"surface": "paragraph", "x": 0.25, "y": 0.28, "w": 0.13, "h": 0.018, "trailingPunct": ""},
+    {"surface": "begins", "x": 0.39, "y": 0.28, "w": 0.08, "h": 0.018, "trailingPunct": "."},
+
+    {"surface": "Figure", "x": 0.10, "y": 0.75, "w": 0.09, "h": 0.018, "trailingPunct": ""},
+    {"surface": "1", "x": 0.20, "y": 0.75, "w": 0.02, "h": 0.018, "trailingPunct": ":"},
+    {"surface": "Full", "x": 0.24, "y": 0.75, "w": 0.06, "h": 0.018, "trailingPunct": ""},
+    {"surface": "width", "x": 0.31, "y": 0.75, "w": 0.08, "h": 0.018, "trailingPunct": ""},
+    {"surface": "architecture", "x": 0.40, "y": 0.75, "w": 0.15, "h": 0.018, "trailingPunct": ""},
+    {"surface": "overview", "x": 0.56, "y": 0.75, "w": 0.12, "h": 0.018, "trailingPunct": ""},
+    {"surface": "diagram", "x": 0.69, "y": 0.75, "w": 0.12, "h": 0.018, "trailingPunct": "."}
+  ]
+}

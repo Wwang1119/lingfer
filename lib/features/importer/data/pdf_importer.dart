@@ -8,6 +8,7 @@ import '../../../core/errors/app_error.dart';
 import '../domain/parsed_document.dart';
 import '../domain/pdf_page_layout.dart';
 import '../domain/pdf_reflow_engine.dart';
+import '../domain/pdf_xy_cut.dart';
 
 /// Bridges native `lingfer/pdf_kit` (Apple `PDFKit` on iOS, `PdfRenderer` on Android)
 /// with a pure-Dart PDF stream text extractor (supporting `/FlateDecode` zlib streams) (`T4.1`).
@@ -156,27 +157,30 @@ class PdfImporter {
         <String, dynamic>{'path': path, 'pageIndex': pageIndex},
       );
       final pageText = (raw?['pageText'] as String?) ?? '';
-      final rawWords = (raw?['words'] as List<dynamic>?) ?? const <dynamic>[];
-      final words = <PdfWordBox>[];
-      for (final item in rawWords) {
+      final rawWordsList =
+          (raw?['words'] as List<dynamic>?) ?? const <dynamic>[];
+      final rawWords = <RawPdfWord>[];
+      for (final item in rawWordsList) {
         if (item is! Map) continue;
         final surface = (item['surface'] as String? ?? '').trim();
         if (surface.isEmpty) continue;
-        words.add(
-          PdfWordBox(
+        rawWords.add(
+          RawPdfWord(
             surface: surface,
             x: (item['x'] as num?)?.toDouble() ?? 0,
             y: (item['y'] as num?)?.toDouble() ?? 0,
             w: (item['w'] as num?)?.toDouble() ?? 0.01,
             h: (item['h'] as num?)?.toDouble() ?? 0.015,
             clearanceAbove: (item['clearanceAbove'] as num?)?.toDouble() ?? 0,
+            leadingPunct: (item['leadingPunct'] as String?) ?? '',
+            trailingPunct: (item['trailingPunct'] as String?) ?? '',
           ),
         );
       }
-      return PdfPageLayoutData(
+      return PdfXyCutAnalyzer.analyze(
         pageIndex: pageIndex,
-        pageText: pageText,
-        words: words,
+        rawWords: rawWords,
+        orderedPageText: pageText.trim().isNotEmpty ? pageText : null,
       );
     } catch (_) {
       return PdfPageLayoutData(
