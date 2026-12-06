@@ -40,6 +40,8 @@ class Books extends Table {
   RealColumn get progressPercent =>
       real().withDefault(const Constant<double>(0.0))();
   TextColumn get contentHash => text().nullable()();
+  TextColumn get readingMode => text().nullable()();
+  BoolColumn get showInlineZh => boolean().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => <Column<Object>>{id};

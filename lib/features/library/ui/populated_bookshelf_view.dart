@@ -5,6 +5,7 @@ import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../core/db/app_database.dart';
 import '../../../shared/widgets/widgets.dart';
+import '../../reader/domain/reading_mode.dart';
 import 'bookshelf_sheets.dart';
 import 'continue_reading_card.dart';
 
@@ -125,6 +126,10 @@ class PopulatedBookshelfView extends StatelessWidget {
       sort: sort,
     );
 
+    final topBookMode = ReadingMode.resolveForBook(allBooks.first);
+    final heroDueCount =
+        topBookMode == ReadingMode.study ? dueReviewCount : 0;
+
     return CustomScrollView(
       slivers: <Widget>[
         SliverToBoxAdapter(
@@ -132,7 +137,7 @@ class PopulatedBookshelfView extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: LingferTokens.space16),
             child: ContinueReadingCard(
               book: allBooks.first,
-              dueReviewCount: dueReviewCount,
+              dueReviewCount: heroDueCount,
               onOpenBook: () => onOpenBook(allBooks.first),
               onOpenReview: onOpenReview,
             ),

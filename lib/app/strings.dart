@@ -88,6 +88,17 @@ abstract final class LingferStrings {
   static const String viewOriginalPdf = '看原版 PDF';
   static const String pdfModeOriginal = '原版';
   static const String pdfModeReflow = '重排';
+  static const String modeStudy = '学习';
+  static const String modeReading = '阅读';
+  static const String modeParallel = '对照';
+  static const String modeAuto = '自动';
+  static const String newBookDefaultModeLabel = '新书默认阅读模式';
+  static const String translateWholeParagraph = '整段译文';
+  static const String aiPassageGuide = '导读';
+  static const String passageTranslationTab = '译文';
+  static const String copyText = '复制';
+  static const String boxSelectPdf = '框选';
+  static const String stitchNextPageFirstPara = '接上下一页首段';
   static const String appendScanPages = '追加拍照页面';
   static const String highlightParagraph = '高亮这一段';
   static const String removeHighlight = '取消高亮';

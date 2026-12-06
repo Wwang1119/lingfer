@@ -249,6 +249,32 @@ class _ReadingLevelCard extends ConsumerWidget {
               }
             },
           ),
+          const SizedBox(height: LingferTokens.space16),
+          Text(
+            LingferStrings.newBookDefaultModeLabel,
+            style: TextStyle(
+              color: palette.ink,
+              fontSize: LingferTokens.fontSizeCardTitle,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: LingferTokens.space12),
+          CupertinoSlidingSegmentedControl<String>(
+            groupValue: prefs.newBookDefaultMode ?? 'auto',
+            children: const <String, Widget>{
+              'auto': Text(LingferStrings.modeAuto),
+              'study': Text(LingferStrings.modeStudy),
+              'reading': Text(LingferStrings.modeReading),
+              'parallel': Text(LingferStrings.modeParallel),
+            },
+            onValueChanged: (val) {
+              if (val != null) {
+                ref
+                    .read(readingPrefsProvider.notifier)
+                    .setNewBookDefaultMode(val == 'auto' ? null : val);
+              }
+            },
+          ),
         ],
       ),
     );

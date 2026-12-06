@@ -5,15 +5,20 @@ import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../lexicon/domain/lexicon_models.dart';
+import '../domain/reading_mode.dart';
+import 'word_lookup_actions.dart';
 
-/// Half-height word lookup card displaying contextual sense + note first,
-/// collapsible dictionary entry below, and revisit banner (`T2.7`, `T3.3`, & `Phase C2`).
+/// Mode-adaptive word lookup card (`Section 1.2` & `2.1`–`2.2`):
+/// - `study`: Dictionary core meaning first, contextual sense collapsed until tapped, primary CTA = Save Vocab.
+/// - `reading` / `parallel`: Contextual sense first, primary CTA = Translate Paragraph (when provided).
 class WordLookupSheet extends StatefulWidget {
   const WordLookupSheet({
     required this.contextInfo,
     required this.isAlreadySaved,
     required this.onMarkKnown,
     required this.onSaveVocab,
+    this.readingMode = ReadingMode.reading,
+    this.onTranslateParagraph,
     this.aiContextSense,
     this.aiContextNote,
     this.isAiLoading = false,
@@ -27,6 +32,8 @@ class WordLookupSheet extends StatefulWidget {
   final bool isAlreadySaved;
   final VoidCallback onMarkKnown;
   final VoidCallback onSaveVocab;
+  final ReadingMode readingMode;
+  final VoidCallback? onTranslateParagraph;
   final String? aiContextSense;
   final String? aiContextNote;
   final bool isAiLoading;
@@ -40,68 +47,34 @@ class WordLookupSheet extends StatefulWidget {
 
 class _WordLookupSheetState extends State<WordLookupSheet> {
   bool? _dictExpandedOverride;
+  bool _studyContextExpanded = false;
 
   bool get _isDictExpanded =>
       _dictExpandedOverride ??
-      (widget.aiContextSense == null || widget.aiContextSense!.isEmpty);
+      (widget.readingMode.dictionaryFirstInLookup ||
+          widget.aiContextSense == null ||
+          widget.aiContextSense!.isEmpty);
 
   @override
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
     final entry = widget.contextInfo.entry;
+    final dictFirst = widget.readingMode.dictionaryFirstInLookup;
+    final dictText = entry != null && entry.fullZh.isNotEmpty
+        ? entry.fullZh
+        : LingferStrings.wordNotInDictionary;
 
     return LingferBottomSheetShell(
-      maxHeightFactor: 0.68,
+      maxHeightFactor: 0.72,
       child: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             _HeaderRow(contextInfo: widget.contextInfo),
             const SizedBox(height: LingferTokens.space16),
-            _ContextSenseSection(
-              aiContextSense: widget.aiContextSense,
-              aiContextNote: widget.aiContextNote,
-              isAiLoading: widget.isAiLoading,
-              aiErrorText: widget.aiErrorText,
-            ),
-            const SizedBox(height: LingferTokens.space12),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () =>
-                  setState(() => _dictExpandedOverride = !_isDictExpanded),
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(vertical: LingferTokens.space4),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: <Widget>[
-                    Text(
-                      _isDictExpanded
-                          ? LingferStrings.dictionarySenseLabel
-                          : LingferStrings.expandDictSense,
-                      style: TextStyle(
-                        color: palette.inkSecondary,
-                        fontSize: LingferTokens.fontSizeCaption,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    Icon(
-                      _isDictExpanded
-                          ? CupertinoIcons.chevron_up
-                          : CupertinoIcons.chevron_down,
-                      size: 14,
-                      color: palette.inkSecondary,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            if (_isDictExpanded) ...<Widget>[
-              const SizedBox(height: LingferTokens.space4),
+            if (dictFirst) ...<Widget>[
               Text(
-                entry != null && entry.fullZh.isNotEmpty
-                    ? entry.fullZh
-                    : LingferStrings.wordNotInDictionary,
+                dictText,
                 maxLines: 4,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -110,6 +83,52 @@ class _WordLookupSheetState extends State<WordLookupSheet> {
                   height: 1.4,
                 ),
               ),
+              const SizedBox(height: LingferTokens.space12),
+              LookupCollapsibleToggleRow(
+                label: LingferStrings.senseInContextLabel,
+                expanded: _studyContextExpanded,
+                onTap: () => setState(
+                  () => _studyContextExpanded = !_studyContextExpanded,
+                ),
+              ),
+              if (_studyContextExpanded) ...<Widget>[
+                const SizedBox(height: LingferTokens.space8),
+                _ContextSenseSection(
+                  aiContextSense: widget.aiContextSense,
+                  aiContextNote: widget.aiContextNote,
+                  isAiLoading: widget.isAiLoading,
+                  aiErrorText: widget.aiErrorText,
+                ),
+              ],
+            ] else ...<Widget>[
+              _ContextSenseSection(
+                aiContextSense: widget.aiContextSense,
+                aiContextNote: widget.aiContextNote,
+                isAiLoading: widget.isAiLoading,
+                aiErrorText: widget.aiErrorText,
+              ),
+              const SizedBox(height: LingferTokens.space12),
+              LookupCollapsibleToggleRow(
+                label: _isDictExpanded
+                    ? LingferStrings.dictionarySenseLabel
+                    : LingferStrings.expandDictSense,
+                expanded: _isDictExpanded,
+                onTap: () =>
+                    setState(() => _dictExpandedOverride = !_isDictExpanded),
+              ),
+              if (_isDictExpanded) ...<Widget>[
+                const SizedBox(height: LingferTokens.space4),
+                Text(
+                  dictText,
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: palette.ink,
+                    fontSize: LingferTokens.fontSizeBody,
+                    height: 1.4,
+                  ),
+                ),
+              ],
             ],
             if (widget.firstEncounterBookTitle != null) ...<Widget>[
               const SizedBox(height: LingferTokens.space16),
@@ -124,29 +143,12 @@ class _WordLookupSheetState extends State<WordLookupSheet> {
               targetWord: widget.contextInfo.surface,
             ),
             const SizedBox(height: LingferTokens.space24),
-            Row(
-              children: <Widget>[
-                Expanded(
-                  flex: 3,
-                  child: LingferPrimaryButton(
-                    label: widget.isAlreadySaved
-                        ? LingferStrings.alreadyInVocab
-                        : LingferStrings.addToVocab,
-                    icon: widget.isAlreadySaved
-                        ? CupertinoIcons.checkmark_alt
-                        : CupertinoIcons.bookmark_fill,
-                    onPressed: widget.isAlreadySaved ? null : widget.onSaveVocab,
-                  ),
-                ),
-                const SizedBox(width: LingferTokens.space12),
-                Expanded(
-                  flex: 2,
-                  child: LingferSecondaryButton(
-                    label: LingferStrings.markAsKnown,
-                    onPressed: widget.onMarkKnown,
-                  ),
-                ),
-              ],
+            LookupActionButtons(
+              dictFirst: dictFirst,
+              isAlreadySaved: widget.isAlreadySaved,
+              onSaveVocab: widget.onSaveVocab,
+              onMarkKnown: widget.onMarkKnown,
+              onTranslateParagraph: widget.onTranslateParagraph,
             ),
           ],
         ),

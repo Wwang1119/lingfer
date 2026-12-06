@@ -11,6 +11,7 @@ const String _kGlossEnabledKey = 'lingfer.v2.gloss_enabled';
 const String _kReaderFontSizeKey = 'lingfer.v2.reader_font_size';
 const String _kOnboardingDoneKey = 'lingfer.v2.onboarding_done';
 const String _kMigrationDoneKey = 'lingfer.v2.v1_migrated';
+const String _kNewBookModeKey = 'lingfer.v2.new_book_mode';
 
 @immutable
 class ReadingPrefs {
@@ -20,6 +21,7 @@ class ReadingPrefs {
     this.glossEnabled = true,
     this.readerFontSize = LingferTokens.defaultReaderFontSize,
     this.onboardingCompleted = false,
+    this.newBookDefaultMode,
   });
 
   final int userLevel;
@@ -27,6 +29,8 @@ class ReadingPrefs {
   final bool glossEnabled;
   final double readerFontSize;
   final bool onboardingCompleted;
+  /// `null` = auto-derive by `sourceType` (`catalog` -> `study`, else `reading`).
+  final String? newBookDefaultMode;
 
   ReadingPrefs copyWith({
     int? userLevel,
@@ -34,6 +38,7 @@ class ReadingPrefs {
     bool? glossEnabled,
     double? readerFontSize,
     bool? onboardingCompleted,
+    String? Function()? newBookDefaultMode,
   }) {
     return ReadingPrefs(
       userLevel: userLevel ?? this.userLevel,
@@ -41,6 +46,9 @@ class ReadingPrefs {
       glossEnabled: glossEnabled ?? this.glossEnabled,
       readerFontSize: readerFontSize ?? this.readerFontSize,
       onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
+      newBookDefaultMode: newBookDefaultMode != null
+          ? newBookDefaultMode()
+          : this.newBookDefaultMode,
     );
   }
 }
@@ -65,6 +73,7 @@ class ReadingPrefsNotifier extends Notifier<ReadingPrefs> {
         ? rawSize
         : LingferTokens.defaultReaderFontSize;
     final onboardingDone = prefs.getBool(_kOnboardingDoneKey) ?? false;
+    final rawNewMode = prefs.getString(_kNewBookModeKey);
 
     return ReadingPrefs(
       userLevel: level,
@@ -72,7 +81,19 @@ class ReadingPrefsNotifier extends Notifier<ReadingPrefs> {
       glossEnabled: enabled,
       readerFontSize: size,
       onboardingCompleted: onboardingDone,
+      newBookDefaultMode:
+          (rawNewMode != null && rawNewMode.isNotEmpty) ? rawNewMode : null,
     );
+  }
+
+  Future<void> setNewBookDefaultMode(String? mode) async {
+    state = state.copyWith(newBookDefaultMode: () => mode);
+    final prefs = ref.read(sharedPreferencesProvider);
+    if (mode == null || mode.isEmpty) {
+      await prefs?.remove(_kNewBookModeKey);
+    } else {
+      await prefs?.setString(_kNewBookModeKey, mode);
+    }
   }
 
   Future<void> setUserLevel(int level) async {

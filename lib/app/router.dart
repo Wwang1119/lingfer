@@ -9,6 +9,7 @@ import '../core/db/app_database.dart';
 import '../features/importer/data/scan_import_service.dart';
 import '../features/library/ui/library_screen.dart';
 import '../features/onboarding/ui/onboarding_screen.dart';
+import '../features/reader/domain/reading_mode.dart';
 import '../features/reader/ui/reader_screen.dart';
 import '../features/settings/data/reading_prefs.dart';
 import '../features/settings/ui/component_preview_screen.dart';
@@ -130,14 +131,20 @@ Widget? _buildReaderSourceAction(
   return null;
 }
 
-class _MainTabScaffold extends StatelessWidget {
+class _MainTabScaffold extends ConsumerWidget {
   const _MainTabScaffold({required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = LingferAppTheme.paletteOf(context);
+    final dueCount = ref.watch(dueReviewCountStreamProvider).asData?.value ?? 0;
+    final books = ref.watch(booksStreamProvider).asData?.value;
+    final topMode = (books != null && books.isNotEmpty)
+        ? ReadingMode.resolveForBook(books.first)
+        : ReadingMode.study;
+    final badgeCount = topMode.showReviewBadge ? dueCount : 0;
 
     return Scaffold(
       backgroundColor: palette.background,
@@ -150,6 +157,7 @@ class _MainTabScaffold extends StatelessWidget {
             bottom: 0,
             child: FloatingCapsuleNavBar(
               currentIndex: navigationShell.currentIndex,
+              vocabBadgeCount: badgeCount,
               onTap: (index) {
                 navigationShell.goBranch(
                   index,

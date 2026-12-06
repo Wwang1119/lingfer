@@ -6,6 +6,7 @@ import '../../../core/db/providers.dart';
 import '../../../core/errors/app_error.dart';
 import '../../lexicon/domain/lexicon_models.dart';
 import '../../vocab/data/vocab_service.dart';
+import '../domain/reading_mode.dart';
 import 'word_lookup_sheet.dart';
 
 /// Stateful wrapper around [WordLookupSheet] showing instant prefetched
@@ -17,6 +18,8 @@ class ConnectedWordLookupSheet extends ConsumerStatefulWidget {
     required this.contextInfo,
     required this.initiallySaved,
     required this.onMarkedKnown,
+    this.readingMode = ReadingMode.reading,
+    this.onTranslateParagraph,
     this.prefetchedSense,
     this.firstEncounterBookTitle,
     this.firstEncounterSentence,
@@ -27,6 +30,8 @@ class ConnectedWordLookupSheet extends ConsumerStatefulWidget {
   final TappedWordContext contextInfo;
   final bool initiallySaved;
   final VoidCallback onMarkedKnown;
+  final ReadingMode readingMode;
+  final VoidCallback? onTranslateParagraph;
   final String? prefetchedSense;
   final String? firstEncounterBookTitle;
   final String? firstEncounterSentence;
@@ -129,6 +134,8 @@ class _ConnectedWordLookupSheetState
     return WordLookupSheet(
       contextInfo: widget.contextInfo,
       isAlreadySaved: _isSaved,
+      readingMode: widget.readingMode,
+      onTranslateParagraph: widget.onTranslateParagraph,
       aiContextSense: _aiSense,
       aiContextNote: _aiNote,
       isAiLoading: _isLoadingAi,

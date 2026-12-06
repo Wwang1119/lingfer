@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lingfer/app/strings.dart';
 import 'package:lingfer/core/db/app_database.dart';
 import 'package:lingfer/core/db/tables.dart';
+import 'package:lingfer/features/reader/domain/reading_mode.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart' as raw_sql;
 
@@ -366,5 +367,70 @@ void main() {
       asOf: DateTime.fromMillisecondsSinceEpoch(1800000000 * 1000),
     );
     expect(due.map((d) => d.entry.lemma).toList(), <String>['austere']);
+  });
+
+  test('G1 schemaVersion 2 -> 3 migration preserves books/vocab and persists readingMode + showInlineZh', () async {
+    final dir = await Directory.systemTemp.createTemp('lingfer_mig_v2_v3_');
+    final dbFile = File(p.join(dir.path, 'v2_snapshot.sqlite'));
+    addTearDown(() async {
+      if (dir.existsSync()) {
+        await dir.delete(recursive: true);
+      }
+    });
+
+    final raw = raw_sql.sqlite3.open(dbFile.path);
+    raw.execute('''
+      CREATE TABLE books (
+        id TEXT NOT NULL PRIMARY KEY,
+        title TEXT NOT NULL,
+        author TEXT NOT NULL,
+        source_type TEXT NOT NULL,
+        file_path TEXT NOT NULL,
+        cover_path TEXT,
+        added_at INTEGER NOT NULL,
+        last_opened_at INTEGER,
+        progress_paragraph_id TEXT,
+        progress_percent REAL NOT NULL DEFAULT 0.0,
+        content_hash TEXT
+      );
+      CREATE TABLE chapters (id TEXT NOT NULL PRIMARY KEY, book_id TEXT NOT NULL, "index" INTEGER NOT NULL, title TEXT NOT NULL);
+      CREATE TABLE paragraphs (id TEXT NOT NULL PRIMARY KEY, book_id TEXT NOT NULL, chapter_id TEXT NOT NULL, "index" INTEGER NOT NULL, text TEXT NOT NULL);
+      CREATE TABLE known_words (lemma TEXT NOT NULL PRIMARY KEY, marked_at INTEGER NOT NULL);
+      CREATE TABLE vocab_entries (
+        id TEXT NOT NULL PRIMARY KEY, lemma TEXT NOT NULL, surface TEXT NOT NULL,
+        sentence TEXT NOT NULL, book_id TEXT NOT NULL, paragraph_id TEXT NOT NULL,
+        dict_sense TEXT NOT NULL, context_sense TEXT NOT NULL, created_at INTEGER NOT NULL,
+        status TEXT NOT NULL DEFAULT 'learning', mastered_at INTEGER
+      );
+      CREATE TABLE review_states (vocab_id TEXT NOT NULL PRIMARY KEY, ease REAL NOT NULL, interval_days INTEGER NOT NULL, repetitions INTEGER NOT NULL, due_at INTEGER NOT NULL, last_reviewed_at INTEGER);
+      CREATE TABLE ai_cache (key TEXT NOT NULL PRIMARY KEY, value TEXT NOT NULL, created_at INTEGER NOT NULL);
+      CREATE TABLE highlights (id TEXT NOT NULL PRIMARY KEY, book_id TEXT NOT NULL, paragraph_id TEXT NOT NULL, created_at INTEGER NOT NULL);
+      INSERT INTO books VALUES ('cat1', 'Walden', 'Thoreau', 'catalog', '/tmp/w.epub', NULL, 1700000000, NULL, NULL, 0.1, 'h1');
+      INSERT INTO books VALUES ('pdf1', 'Attention Paper', 'Vaswani', 'pdf', '/tmp/a.pdf', NULL, 1700000010, NULL, NULL, 0.5, 'h2');
+      PRAGMA user_version = 2;
+    ''');
+    raw.close();
+
+    final upgraded = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase(dbFile),
+        closeStreamsSynchronously: true,
+      ),
+    );
+    addTearDown(upgraded.close);
+
+    final catBook = (await upgraded.booksDao.getBookById('cat1'))!;
+    final pdfBook = (await upgraded.booksDao.getBookById('pdf1'))!;
+    expect(ReadingMode.resolveForBook(catBook), ReadingMode.study);
+    expect(ReadingMode.resolveForBook(pdfBook), ReadingMode.reading);
+
+    await upgraded.booksDao.updateBookReadingMode(
+      bookId: 'pdf1',
+      readingMode: ReadingMode.parallel.storageKey,
+      showInlineZh: false,
+    );
+    final updatedPdf = (await upgraded.booksDao.getBookById('pdf1'))!;
+    expect(ReadingMode.resolveForBook(updatedPdf), ReadingMode.parallel);
+    expect(updatedPdf.showInlineZh, isFalse);
   });
 }

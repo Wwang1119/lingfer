@@ -124,6 +124,31 @@ class $BooksTable extends Books with TableInfo<$BooksTable, Book> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _readingModeMeta = const VerificationMeta(
+    'readingMode',
+  );
+  @override
+  late final GeneratedColumn<String> readingMode = GeneratedColumn<String>(
+    'reading_mode',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _showInlineZhMeta = const VerificationMeta(
+    'showInlineZh',
+  );
+  @override
+  late final GeneratedColumn<bool> showInlineZh = GeneratedColumn<bool>(
+    'show_inline_zh',
+    aliasedName,
+    true,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("show_inline_zh" IN (0, 1))',
+    ),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -137,6 +162,8 @@ class $BooksTable extends Books with TableInfo<$BooksTable, Book> {
     progressParagraphId,
     progressPercent,
     contentHash,
+    readingMode,
+    showInlineZh,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -237,6 +264,24 @@ class $BooksTable extends Books with TableInfo<$BooksTable, Book> {
         ),
       );
     }
+    if (data.containsKey('reading_mode')) {
+      context.handle(
+        _readingModeMeta,
+        readingMode.isAcceptableOrUnknown(
+          data['reading_mode']!,
+          _readingModeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('show_inline_zh')) {
+      context.handle(
+        _showInlineZhMeta,
+        showInlineZh.isAcceptableOrUnknown(
+          data['show_inline_zh']!,
+          _showInlineZhMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -290,6 +335,14 @@ class $BooksTable extends Books with TableInfo<$BooksTable, Book> {
         DriftSqlType.string,
         data['${effectivePrefix}content_hash'],
       ),
+      readingMode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reading_mode'],
+      ),
+      showInlineZh: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}show_inline_zh'],
+      ),
     );
   }
 
@@ -311,6 +364,8 @@ class Book extends DataClass implements Insertable<Book> {
   final String? progressParagraphId;
   final double progressPercent;
   final String? contentHash;
+  final String? readingMode;
+  final bool? showInlineZh;
   const Book({
     required this.id,
     required this.title,
@@ -323,6 +378,8 @@ class Book extends DataClass implements Insertable<Book> {
     this.progressParagraphId,
     required this.progressPercent,
     this.contentHash,
+    this.readingMode,
+    this.showInlineZh,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -345,6 +402,12 @@ class Book extends DataClass implements Insertable<Book> {
     map['progress_percent'] = Variable<double>(progressPercent);
     if (!nullToAbsent || contentHash != null) {
       map['content_hash'] = Variable<String>(contentHash);
+    }
+    if (!nullToAbsent || readingMode != null) {
+      map['reading_mode'] = Variable<String>(readingMode);
+    }
+    if (!nullToAbsent || showInlineZh != null) {
+      map['show_inline_zh'] = Variable<bool>(showInlineZh);
     }
     return map;
   }
@@ -370,6 +433,12 @@ class Book extends DataClass implements Insertable<Book> {
       contentHash: contentHash == null && nullToAbsent
           ? const Value.absent()
           : Value(contentHash),
+      readingMode: readingMode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(readingMode),
+      showInlineZh: showInlineZh == null && nullToAbsent
+          ? const Value.absent()
+          : Value(showInlineZh),
     );
   }
 
@@ -392,6 +461,8 @@ class Book extends DataClass implements Insertable<Book> {
       ),
       progressPercent: serializer.fromJson<double>(json['progressPercent']),
       contentHash: serializer.fromJson<String?>(json['contentHash']),
+      readingMode: serializer.fromJson<String?>(json['readingMode']),
+      showInlineZh: serializer.fromJson<bool?>(json['showInlineZh']),
     );
   }
   @override
@@ -409,6 +480,8 @@ class Book extends DataClass implements Insertable<Book> {
       'progressParagraphId': serializer.toJson<String?>(progressParagraphId),
       'progressPercent': serializer.toJson<double>(progressPercent),
       'contentHash': serializer.toJson<String?>(contentHash),
+      'readingMode': serializer.toJson<String?>(readingMode),
+      'showInlineZh': serializer.toJson<bool?>(showInlineZh),
     };
   }
 
@@ -424,6 +497,8 @@ class Book extends DataClass implements Insertable<Book> {
     Value<String?> progressParagraphId = const Value.absent(),
     double? progressPercent,
     Value<String?> contentHash = const Value.absent(),
+    Value<String?> readingMode = const Value.absent(),
+    Value<bool?> showInlineZh = const Value.absent(),
   }) => Book(
     id: id ?? this.id,
     title: title ?? this.title,
@@ -438,6 +513,8 @@ class Book extends DataClass implements Insertable<Book> {
         : this.progressParagraphId,
     progressPercent: progressPercent ?? this.progressPercent,
     contentHash: contentHash.present ? contentHash.value : this.contentHash,
+    readingMode: readingMode.present ? readingMode.value : this.readingMode,
+    showInlineZh: showInlineZh.present ? showInlineZh.value : this.showInlineZh,
   );
   Book copyWithCompanion(BooksCompanion data) {
     return Book(
@@ -462,6 +539,12 @@ class Book extends DataClass implements Insertable<Book> {
       contentHash: data.contentHash.present
           ? data.contentHash.value
           : this.contentHash,
+      readingMode: data.readingMode.present
+          ? data.readingMode.value
+          : this.readingMode,
+      showInlineZh: data.showInlineZh.present
+          ? data.showInlineZh.value
+          : this.showInlineZh,
     );
   }
 
@@ -478,7 +561,9 @@ class Book extends DataClass implements Insertable<Book> {
           ..write('lastOpenedAt: $lastOpenedAt, ')
           ..write('progressParagraphId: $progressParagraphId, ')
           ..write('progressPercent: $progressPercent, ')
-          ..write('contentHash: $contentHash')
+          ..write('contentHash: $contentHash, ')
+          ..write('readingMode: $readingMode, ')
+          ..write('showInlineZh: $showInlineZh')
           ..write(')'))
         .toString();
   }
@@ -496,6 +581,8 @@ class Book extends DataClass implements Insertable<Book> {
     progressParagraphId,
     progressPercent,
     contentHash,
+    readingMode,
+    showInlineZh,
   );
   @override
   bool operator ==(Object other) =>
@@ -511,7 +598,9 @@ class Book extends DataClass implements Insertable<Book> {
           other.lastOpenedAt == this.lastOpenedAt &&
           other.progressParagraphId == this.progressParagraphId &&
           other.progressPercent == this.progressPercent &&
-          other.contentHash == this.contentHash);
+          other.contentHash == this.contentHash &&
+          other.readingMode == this.readingMode &&
+          other.showInlineZh == this.showInlineZh);
 }
 
 class BooksCompanion extends UpdateCompanion<Book> {
@@ -526,6 +615,8 @@ class BooksCompanion extends UpdateCompanion<Book> {
   final Value<String?> progressParagraphId;
   final Value<double> progressPercent;
   final Value<String?> contentHash;
+  final Value<String?> readingMode;
+  final Value<bool?> showInlineZh;
   final Value<int> rowid;
   const BooksCompanion({
     this.id = const Value.absent(),
@@ -539,6 +630,8 @@ class BooksCompanion extends UpdateCompanion<Book> {
     this.progressParagraphId = const Value.absent(),
     this.progressPercent = const Value.absent(),
     this.contentHash = const Value.absent(),
+    this.readingMode = const Value.absent(),
+    this.showInlineZh = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   BooksCompanion.insert({
@@ -553,6 +646,8 @@ class BooksCompanion extends UpdateCompanion<Book> {
     this.progressParagraphId = const Value.absent(),
     this.progressPercent = const Value.absent(),
     this.contentHash = const Value.absent(),
+    this.readingMode = const Value.absent(),
+    this.showInlineZh = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        title = Value(title),
@@ -572,6 +667,8 @@ class BooksCompanion extends UpdateCompanion<Book> {
     Expression<String>? progressParagraphId,
     Expression<double>? progressPercent,
     Expression<String>? contentHash,
+    Expression<String>? readingMode,
+    Expression<bool>? showInlineZh,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -587,6 +684,8 @@ class BooksCompanion extends UpdateCompanion<Book> {
         'progress_paragraph_id': progressParagraphId,
       if (progressPercent != null) 'progress_percent': progressPercent,
       if (contentHash != null) 'content_hash': contentHash,
+      if (readingMode != null) 'reading_mode': readingMode,
+      if (showInlineZh != null) 'show_inline_zh': showInlineZh,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -603,6 +702,8 @@ class BooksCompanion extends UpdateCompanion<Book> {
     Value<String?>? progressParagraphId,
     Value<double>? progressPercent,
     Value<String?>? contentHash,
+    Value<String?>? readingMode,
+    Value<bool?>? showInlineZh,
     Value<int>? rowid,
   }) {
     return BooksCompanion(
@@ -617,6 +718,8 @@ class BooksCompanion extends UpdateCompanion<Book> {
       progressParagraphId: progressParagraphId ?? this.progressParagraphId,
       progressPercent: progressPercent ?? this.progressPercent,
       contentHash: contentHash ?? this.contentHash,
+      readingMode: readingMode ?? this.readingMode,
+      showInlineZh: showInlineZh ?? this.showInlineZh,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -659,6 +762,12 @@ class BooksCompanion extends UpdateCompanion<Book> {
     if (contentHash.present) {
       map['content_hash'] = Variable<String>(contentHash.value);
     }
+    if (readingMode.present) {
+      map['reading_mode'] = Variable<String>(readingMode.value);
+    }
+    if (showInlineZh.present) {
+      map['show_inline_zh'] = Variable<bool>(showInlineZh.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -679,6 +788,8 @@ class BooksCompanion extends UpdateCompanion<Book> {
           ..write('progressParagraphId: $progressParagraphId, ')
           ..write('progressPercent: $progressPercent, ')
           ..write('contentHash: $contentHash, ')
+          ..write('readingMode: $readingMode, ')
+          ..write('showInlineZh: $showInlineZh, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3262,6 +3373,8 @@ typedef $$BooksTableCreateCompanionBuilder =
       Value<String?> progressParagraphId,
       Value<double> progressPercent,
       Value<String?> contentHash,
+      Value<String?> readingMode,
+      Value<bool?> showInlineZh,
       Value<int> rowid,
     });
 typedef $$BooksTableUpdateCompanionBuilder =
@@ -3277,6 +3390,8 @@ typedef $$BooksTableUpdateCompanionBuilder =
       Value<String?> progressParagraphId,
       Value<double> progressPercent,
       Value<String?> contentHash,
+      Value<String?> readingMode,
+      Value<bool?> showInlineZh,
       Value<int> rowid,
     });
 
@@ -3340,6 +3455,16 @@ class $$BooksTableFilterComposer extends Composer<_$AppDatabase, $BooksTable> {
 
   ColumnFilters<String> get contentHash => $composableBuilder(
     column: $table.contentHash,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get readingMode => $composableBuilder(
+    column: $table.readingMode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get showInlineZh => $composableBuilder(
+    column: $table.showInlineZh,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -3407,6 +3532,16 @@ class $$BooksTableOrderingComposer
     column: $table.contentHash,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get readingMode => $composableBuilder(
+    column: $table.readingMode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get showInlineZh => $composableBuilder(
+    column: $table.showInlineZh,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$BooksTableAnnotationComposer
@@ -3460,6 +3595,16 @@ class $$BooksTableAnnotationComposer
     column: $table.contentHash,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get readingMode => $composableBuilder(
+    column: $table.readingMode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get showInlineZh => $composableBuilder(
+    column: $table.showInlineZh,
+    builder: (column) => column,
+  );
 }
 
 class $$BooksTableTableManager
@@ -3501,6 +3646,8 @@ class $$BooksTableTableManager
                 Value<String?> progressParagraphId = const Value.absent(),
                 Value<double> progressPercent = const Value.absent(),
                 Value<String?> contentHash = const Value.absent(),
+                Value<String?> readingMode = const Value.absent(),
+                Value<bool?> showInlineZh = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => BooksCompanion(
                 id: id,
@@ -3514,6 +3661,8 @@ class $$BooksTableTableManager
                 progressParagraphId: progressParagraphId,
                 progressPercent: progressPercent,
                 contentHash: contentHash,
+                readingMode: readingMode,
+                showInlineZh: showInlineZh,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -3529,6 +3678,8 @@ class $$BooksTableTableManager
                 Value<String?> progressParagraphId = const Value.absent(),
                 Value<double> progressPercent = const Value.absent(),
                 Value<String?> contentHash = const Value.absent(),
+                Value<String?> readingMode = const Value.absent(),
+                Value<bool?> showInlineZh = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => BooksCompanion.insert(
                 id: id,
@@ -3542,6 +3693,8 @@ class $$BooksTableTableManager
                 progressParagraphId: progressParagraphId,
                 progressPercent: progressPercent,
                 contentHash: contentHash,
+                readingMode: readingMode,
+                showInlineZh: showInlineZh,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

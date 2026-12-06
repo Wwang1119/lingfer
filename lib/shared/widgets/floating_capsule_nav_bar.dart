@@ -15,11 +15,13 @@ class FloatingCapsuleNavBar extends StatefulWidget {
   const FloatingCapsuleNavBar({
     required this.currentIndex,
     required this.onTap,
+    this.vocabBadgeCount = 0,
     super.key,
   });
 
   final int currentIndex;
   final ValueChanged<int> onTap;
+  final int vocabBadgeCount;
 
   @override
   State<FloatingCapsuleNavBar> createState() => _FloatingCapsuleNavBarState();
@@ -120,6 +122,7 @@ class _FloatingCapsuleNavBarState extends State<FloatingCapsuleNavBar> {
             activeIcon: CupertinoIcons.bookmark_fill,
             label: LingferStrings.tabVocab,
             selected: widget.currentIndex == 1,
+            badgeCount: widget.vocabBadgeCount,
             onTap: () => widget.onTap(1),
           ),
           _CapsuleTabItem(
@@ -158,6 +161,7 @@ class _CapsuleTabItem extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.badgeCount = 0,
   });
 
   final IconData icon;
@@ -165,6 +169,7 @@ class _CapsuleTabItem extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final int badgeCount;
 
   @override
   Widget build(BuildContext context) {
@@ -191,10 +196,39 @@ class _CapsuleTabItem extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: <Widget>[
-              Icon(
-                selected ? activeIcon : icon,
-                size: 19,
-                color: fg,
+              Stack(
+                clipBehavior: Clip.none,
+                children: <Widget>[
+                  Icon(
+                    selected ? activeIcon : icon,
+                    size: 19,
+                    color: fg,
+                  ),
+                  if (badgeCount > 0)
+                    Positioned(
+                      right: -9,
+                      top: -3,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: palette.revisit,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          badgeCount > 99 ? '99+' : '$badgeCount',
+                          style: const TextStyle(
+                            color: LingferTokens.coverInk,
+                            fontSize: 9,
+                            fontWeight: FontWeight.w700,
+                            height: 1.1,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
               const SizedBox(height: 2),
               Text(

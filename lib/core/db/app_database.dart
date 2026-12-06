@@ -42,7 +42,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -63,6 +63,10 @@ class AppDatabase extends _$AppDatabase {
                   mastered_at = COALESCE(mastered_at, CAST(strftime('%s','now') AS INTEGER))
               WHERE lemma IN (SELECT lemma FROM known_words);
             ''');
+          }
+          if (from < 3) {
+            await m.addColumn(books, books.readingMode);
+            await m.addColumn(books, books.showInlineZh);
           }
         },
       );

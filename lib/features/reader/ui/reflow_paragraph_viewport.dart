@@ -8,7 +8,6 @@ import '../../settings/data/reading_prefs.dart';
 import '../domain/reader_session_controller.dart';
 import 'glossed_paragraph_text.dart';
 import 'paragraph_translation_block.dart';
-import 'reader_sheets.dart';
 
 class ParagraphTxState {
   const ParagraphTxState({
@@ -27,6 +26,10 @@ class ReflowParagraphViewport extends StatelessWidget {
   const ReflowParagraphViewport({
     required this.window,
     required this.prefs,
+    required this.showWordMarks,
+    required this.showInlineZh,
+    required this.isParallelMode,
+    required this.manuallyTranslatedIds,
     required this.lexicon,
     required this.known,
     required this.vocab,
@@ -39,6 +42,7 @@ class ReflowParagraphViewport extends StatelessWidget {
     required this.onScrollSettled,
     required this.onToggleToolbar,
     required this.onWordTap,
+    required this.onParagraphLongPress,
     required this.onTranslateParagraph,
     required this.onCollapseTranslation,
     super.key,
@@ -46,6 +50,10 @@ class ReflowParagraphViewport extends StatelessWidget {
 
   final ReaderWindowData window;
   final ReadingPrefs prefs;
+  final bool showWordMarks;
+  final bool showInlineZh;
+  final bool isParallelMode;
+  final Set<String> manuallyTranslatedIds;
   final LexiconDataSource lexicon;
   final Set<String> known;
   final Set<String> vocab;
@@ -58,6 +66,7 @@ class ReflowParagraphViewport extends StatelessWidget {
   final VoidCallback onScrollSettled;
   final VoidCallback onToggleToolbar;
   final ValueChanged<TappedWordContext> onWordTap;
+  final ValueChanged<Paragraph> onParagraphLongPress;
   final ValueChanged<Paragraph> onTranslateParagraph;
   final ValueChanged<String> onCollapseTranslation;
 
@@ -98,17 +107,21 @@ class ReflowParagraphViewport extends StatelessWidget {
   }
 
   Widget _buildParagraphItem(BuildContext context, Paragraph para) {
-    final glosses = helper?.glossesForParagraph(
-          paragraph: para,
-          userLevel: prefs.userLevel,
-          density: prefs.glossDensity,
-          glossEnabled: prefs.glossEnabled,
-          knownLemmas: known,
-          vocabLemmas: vocab,
-          lexicon: lexicon,
-        ) ??
-        const <WordGloss>[];
-    final tx = expandedTranslations[para.id];
+    final glosses = showWordMarks
+        ? (helper?.glossesForParagraph(
+              paragraph: para,
+              userLevel: prefs.userLevel,
+              density: prefs.glossDensity,
+              glossEnabled: true,
+              knownLemmas: known,
+              vocabLemmas: vocab,
+              lexicon: lexicon,
+            ) ??
+            const <WordGloss>[])
+        : const <WordGloss>[];
+    final showTx =
+        isParallelMode || manuallyTranslatedIds.contains(para.id);
+    final tx = showTx ? expandedTranslations[para.id] : null;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: LingferTokens.space16),
@@ -120,21 +133,14 @@ class ReflowParagraphViewport extends StatelessWidget {
             text: para.content,
             glosses: glosses,
             fontSize: prefs.readerFontSize,
-            glossEnabled: prefs.glossEnabled,
+            glossEnabled: showInlineZh,
+            showWordMarks: showWordMarks,
             lexicon: lexicon,
             isHighlighted: highlights.contains(para.id),
             isFlashing: flashingParagraphId == para.id,
             onCenterTap: onToggleToolbar,
             onWordTap: onWordTap,
-            onParagraphLongPress: () => showReaderParagraphActionSheet(
-              context: context,
-              currentlyHighlighted: highlights.contains(para.id),
-              onTranslate: () => onTranslateParagraph(para),
-              onToggleHighlight: () => helper?.toggleHighlight(
-                bookId: window.book.id,
-                paragraphId: para.id,
-              ),
-            ),
+            onParagraphLongPress: () => onParagraphLongPress(para),
           ),
           if (tx != null)
             ParagraphTranslationBlock(

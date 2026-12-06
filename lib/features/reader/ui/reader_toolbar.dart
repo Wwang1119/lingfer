@@ -5,9 +5,10 @@ import 'package:flutter/cupertino.dart';
 import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
+import '../../../shared/widgets/widgets.dart';
+import '../domain/reading_mode.dart';
 
-/// Floating reader top and bottom toolbars — the single blurred overlay
-/// surface permitted by `docs/PLAN.md` Section 5.
+/// Floating reader top and bottom toolbars (`docs/PLAN.md` Section 5 & `Stage G1`).
 class ReaderToolbarOverlay extends StatelessWidget {
   const ReaderToolbarOverlay({
     required this.visible,
@@ -18,6 +19,8 @@ class ReaderToolbarOverlay extends StatelessWidget {
     required this.onOpenToc,
     required this.onOpenTypography,
     required this.onToggleGloss,
+    this.readingMode = ReadingMode.reading,
+    this.onReadingModeChanged,
     this.trailingAction,
     super.key,
   });
@@ -30,6 +33,8 @@ class ReaderToolbarOverlay extends StatelessWidget {
   final VoidCallback onOpenToc;
   final VoidCallback onOpenTypography;
   final VoidCallback onToggleGloss;
+  final ReadingMode readingMode;
+  final ValueChanged<ReadingMode>? onReadingModeChanged;
   final Widget? trailingAction;
 
   @override
@@ -81,6 +86,11 @@ class ReaderToolbarOverlay extends StatelessWidget {
                           ),
                         ),
                       ),
+                      if (onReadingModeChanged != null)
+                        ReadingModeCapsuleButton(
+                          mode: readingMode,
+                          onSelected: onReadingModeChanged!,
+                        ),
                       ?trailingAction,
                       CupertinoButton(
                         padding: EdgeInsets.zero,
@@ -204,6 +214,100 @@ class PdfModeTogglePill extends StatelessWidget {
         onValueChanged: (val) {
           if (val != null) onChanged(val);
         },
+      ),
+    );
+  }
+}
+
+/// Top-bar capsule showing active [ReadingMode] (`学习 / 阅读 / 对照`), opening
+/// a three-option picker sheet on tap (`Stage G1`, Section 3.3).
+class ReadingModeCapsuleButton extends StatelessWidget {
+  const ReadingModeCapsuleButton({
+    required this.mode,
+    required this.onSelected,
+    super.key,
+  });
+
+  final ReadingMode mode;
+  final ValueChanged<ReadingMode> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = LingferAppTheme.paletteOf(context);
+    final bg = palette.brightness == Brightness.dark
+        ? LingferTokens.brandTintDark
+        : LingferTokens.brandTintLight;
+
+    return Padding(
+      padding: const EdgeInsets.only(right: LingferTokens.space4),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _showModeSheet(context),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                mode.labelZh,
+                style: TextStyle(
+                  color: palette.brand,
+                  fontSize: LingferTokens.fontSizeCaption,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(width: 3),
+              Icon(
+                CupertinoIcons.chevron_down,
+                size: 11,
+                color: palette.brand,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showModeSheet(BuildContext context) {
+    LingferBottomSheetShell.show<void>(
+      context: context,
+      builder: (sheetCtx) => LingferBottomSheetShell(
+        title: '选择阅读模式',
+        maxHeightFactor: 0.48,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            CupertinoSlidingSegmentedControl<ReadingMode>(
+              groupValue: mode,
+              children: const <ReadingMode, Widget>{
+                ReadingMode.study: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Text(LingferStrings.modeStudy),
+                ),
+                ReadingMode.reading: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Text(LingferStrings.modeReading),
+                ),
+                ReadingMode.parallel: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Text(LingferStrings.modeParallel),
+                ),
+              },
+              onValueChanged: (next) {
+                if (next != null) {
+                  Navigator.of(sheetCtx).pop();
+                  onSelected(next);
+                }
+              },
+            ),
+          ],
+        ),
       ),
     );
   }

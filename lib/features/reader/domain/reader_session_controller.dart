@@ -27,6 +27,12 @@ class ReaderWindowData {
   final List<Paragraph> windowParagraphs;
   final int totalBookParagraphs;
   final int initialScrollIndex;
+
+  ReaderWindowData copyWithBook(Book nextBook) => ReaderWindowData(
+        book: nextBook, chapters: chapters, activeChapterIndex: activeChapterIndex,
+        windowParagraphs: windowParagraphs, totalBookParagraphs: totalBookParagraphs,
+        initialScrollIndex: initialScrollIndex,
+      );
 }
 
 /// Domain controller handling chapter-window loading, gloss memoization,

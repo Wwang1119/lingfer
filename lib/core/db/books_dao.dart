@@ -63,6 +63,30 @@ class BooksDao extends DatabaseAccessor<AppDatabase> with _$BooksDaoMixin {
     );
   }
 
+  Future<void> updateBookReadingMode({
+    required String bookId,
+    required String readingMode,
+    bool? showInlineZh,
+  }) {
+    return (update(books)..where((t) => t.id.equals(bookId))).write(
+      BooksCompanion(
+        readingMode: Value<String?>(readingMode),
+        showInlineZh: showInlineZh != null
+            ? Value<bool?>(showInlineZh)
+            : const Value<bool?>.absent(),
+      ),
+    );
+  }
+
+  Future<void> updateBookShowInlineZh({
+    required String bookId,
+    required bool showInlineZh,
+  }) {
+    return (update(books)..where((t) => t.id.equals(bookId))).write(
+      BooksCompanion(showInlineZh: Value<bool?>(showInlineZh)),
+    );
+  }
+
   Future<void> upsertBook(BooksCompanion entry) {
     return into(books).insertOnConflictUpdate(entry);
   }

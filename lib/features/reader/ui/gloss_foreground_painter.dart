@@ -3,6 +3,7 @@ import 'dart:ui' show PointMode;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 
+import '../../../app/theme/tokens.dart';
 import '../../lexicon/domain/lexicon_models.dart';
 import '../domain/gloss_layout_resolver.dart';
 
@@ -37,6 +38,7 @@ class GlossForegroundPainter extends CustomPainter {
     required this.glosses,
     required this.textScaler,
     required this.locale,
+    this.showInlineZh = true,
   });
 
   final String text;
@@ -47,6 +49,7 @@ class GlossForegroundPainter extends CustomPainter {
   final List<WordGloss> glosses;
   final TextScaler textScaler;
   final Locale? locale;
+  final bool showInlineZh;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -80,7 +83,9 @@ class GlossForegroundPainter extends CustomPainter {
       }
       final firstBox = boxes.first.toRect();
       var glossWidth = 0.0;
-      if (gloss.kind == GlossKind.regular && gloss.shortZh.isNotEmpty) {
+      if (showInlineZh &&
+          gloss.kind == GlossKind.regular &&
+          gloss.shortZh.isNotEmpty) {
         final gp = TextPainter(
           text: TextSpan(text: gloss.shortZh, style: glossStyle),
           textDirection: TextDirection.ltr,
@@ -104,11 +109,25 @@ class GlossForegroundPainter extends CustomPainter {
       );
     }
 
-    final placed = resolveNonOverlappingGlosses(
-      candidates: rawCandidates,
-      maxWidth: size.width,
-      minHorizontalGap: 6.0,
-    );
+    final placed = showInlineZh
+        ? resolveNonOverlappingGlosses(
+            candidates: rawCandidates,
+            maxWidth: size.width,
+            minHorizontalGap: 6.0,
+          )
+        : rawCandidates
+            .map(
+              (c) => PlacedGlossBox(
+                gloss: c.gloss,
+                wordLeft: c.wordLeft,
+                wordRight: c.wordRight,
+                lineTop: c.lineTop,
+                lineBottom: c.lineBottom,
+                glossLeft: c.wordLeft,
+                glossRight: c.wordLeft,
+              ),
+            )
+            .toList(growable: false);
 
     final dotPaint = Paint()
       ..color = revisitColor
@@ -136,15 +155,27 @@ class GlossForegroundPainter extends CustomPainter {
         }
       } else {
         final gp = labelPainters[box.gloss];
-        if (gp != null) {
-          if (box.wordRight - box.wordLeft > 2.0) {
-            final underlineY = box.lineBottom - 1.0;
-            canvas.drawLine(
-              Offset(box.wordLeft + 0.5, underlineY),
-              Offset(box.wordRight - 0.5, underlineY),
-              anchorPaint,
+        if (box.wordRight - box.wordLeft > 2.0) {
+          if (!showInlineZh) {
+            final markRect = Rect.fromLTRB(
+              box.wordLeft - 1.0,
+              box.lineTop + 1.5,
+              box.wordRight + 1.0,
+              box.lineBottom - 0.5,
+            );
+            canvas.drawRRect(
+              RRect.fromRectAndRadius(markRect, const Radius.circular(2.5)),
+              Paint()..color = LingferTokens.pdfWordTintLight,
             );
           }
+          final underlineY = box.lineBottom - 1.0;
+          canvas.drawLine(
+            Offset(box.wordLeft + 0.5, underlineY),
+            Offset(box.wordRight - 0.5, underlineY),
+            anchorPaint,
+          );
+        }
+        if (gp != null) {
           final glossTop = box.lineTop - gp.height - 2.5;
           gp.paint(canvas, Offset(box.glossLeft, glossTop));
         }
@@ -160,6 +191,7 @@ class GlossForegroundPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant GlossForegroundPainter oldDelegate) {
     return oldDelegate.text != text ||
+        oldDelegate.showInlineZh != showInlineZh ||
         oldDelegate.bodyStyle != bodyStyle ||
         oldDelegate.glossStyle != glossStyle ||
         oldDelegate.heightBehavior != heightBehavior ||

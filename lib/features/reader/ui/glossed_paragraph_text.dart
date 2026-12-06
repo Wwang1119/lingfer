@@ -31,6 +31,7 @@ class GlossedParagraphText extends StatelessWidget {
     required this.fontSize,
     required this.glossEnabled,
     required this.lexicon,
+    this.showWordMarks = true,
     this.isHighlighted = false,
     this.isFlashing = false,
     this.onWordTap,
@@ -43,7 +44,10 @@ class GlossedParagraphText extends StatelessWidget {
   final String text;
   final List<WordGloss> glosses;
   final double fontSize;
+  /// Controls whether inline Chinese ruby glosses are painted above words (`showInlineZh`).
   final bool glossEnabled;
+  /// Controls whether word marks (soft tint / underline / revisit dots) are painted (`Stage G1`).
+  final bool showWordMarks;
   final LexiconDataSource lexicon;
   final bool isHighlighted;
   final bool isFlashing;
@@ -54,10 +58,8 @@ class GlossedParagraphText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
-    final activeGlosses = glossEnabled
-        ? glosses
-        : glosses.where((g) => g.kind == GlossKind.revisit).toList();
-    final hasRegularGloss =
+    final activeGlosses = showWordMarks ? glosses : const <WordGloss>[];
+    final hasRegularGloss = glossEnabled &&
         activeGlosses.any((g) => g.kind == GlossKind.regular);
     final lineHeight = hasRegularGloss
         ? LingferTokens.readerLineHeightGlossed
@@ -104,6 +106,7 @@ class GlossedParagraphText extends StatelessWidget {
             heightBehavior: heightBehavior,
             revisitColor: palette.revisit,
             glosses: activeGlosses,
+            showInlineZh: glossEnabled,
             maxWidth: constraints.maxWidth,
             lexicon: lexicon,
             onWordTap: onWordTap,
@@ -125,6 +128,7 @@ class _InteractiveParagraphCanvas extends StatelessWidget {
     required this.heightBehavior,
     required this.revisitColor,
     required this.glosses,
+    required this.showInlineZh,
     required this.maxWidth,
     required this.lexicon,
     this.onWordTap,
@@ -139,6 +143,7 @@ class _InteractiveParagraphCanvas extends StatelessWidget {
   final TextHeightBehavior heightBehavior;
   final Color revisitColor;
   final List<WordGloss> glosses;
+  final bool showInlineZh;
   final double maxWidth;
   final LexiconDataSource lexicon;
   final ValueChanged<TappedWordContext>? onWordTap;
@@ -177,6 +182,7 @@ class _InteractiveParagraphCanvas extends StatelessWidget {
           glosses: glosses,
           textScaler: textScaler,
           locale: locale,
+          showInlineZh: showInlineZh,
         ),
         child: Text(
           text,
