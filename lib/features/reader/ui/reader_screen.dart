@@ -7,12 +7,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
-import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../core/ai/ai_client.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/db/providers.dart';
-import '../../../core/errors/app_error.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../lexicon/data/lexicon_repository.dart';
 import '../../settings/data/reading_prefs.dart';
@@ -54,6 +52,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   bool _isLoading = true;
   bool _toolbarVisible = false;
   bool _pdfOriginalMode = true;
+  int? _pdfJumpPage;
   double _liveProgress = 0;
   String? _flashingParagraphId;
   Timer? _flashTimer;
@@ -132,17 +131,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
   Future<void> _jumpToChapter(int chapterIndex) async {
     final helper = _helper;
-    if (helper == null) {
-      return;
-    }
+    if (helper == null) return;
     setState(() => _isLoading = true);
     final nextWindow = await helper.loadBookWindow(
       bookId: widget.bookId,
       targetChapterIndex: chapterIndex,
     );
-    if (!mounted) {
-      return;
-    }
+    if (!mounted) return;
     setState(() {
       _window = nextWindow;
       _isLoading = false;
@@ -154,36 +149,15 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     }
   }
 
-  Future<void> _translateParagraph(Paragraph para) async {
-    _manuallyTranslatedIds.add(para.id);
-    setState(() {
-      _expandedTranslations[para.id] = const ParagraphTxState(isLoading: true);
-    });
-    try {
-      final zh = await ref.read(aiClientProvider).translate(text: para.content);
-      if (mounted) {
-        setState(() {
-          _expandedTranslations[para.id] = ParagraphTxState(text: zh);
-        });
-      }
-    } on LingferError catch (err) {
-      if (mounted) {
-        setState(() {
-          _expandedTranslations[para.id] = ParagraphTxState(
-            error: err.userMessage,
-          );
-        });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _expandedTranslations[para.id] = const ParagraphTxState(
-            error: LingferStrings.paragraphTranslationFailed,
-          );
-        });
-      }
-    }
-  }
+  Future<void> _translateParagraph(Paragraph para) =>
+      translateSingleParagraphInline(
+        ref: ref,
+        para: para,
+        manuallyTranslatedIds: _manuallyTranslatedIds,
+        expandedTranslations: _expandedTranslations,
+        isMounted: () => mounted,
+        onStateMutated: () => setState(() {}),
+      );
 
   Future<void> _setBookReadingMode(ReadingMode nextMode) async {
     final w = _window;
@@ -271,10 +245,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           PdfNativeReaderView(
             pdfPath: window.book.filePath,
             initialProgressPercent: _liveProgress,
+            jumpToPageRequest: _pdfJumpPage,
             fallbackParagraphs: window.windowParagraphs,
             userLevel: prefs.userLevel,
             density: prefs.glossDensity,
             glossEnabled: showWordMarks,
+            longPressOpensDirectDrawer: activeMode.longPressOpensDirectDrawer,
             knownLemmas: known,
             vocabLemmas: vocab,
             lexicon: lexicon,
@@ -292,6 +268,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             },
             onCenterTap: () =>
                 setState(() => _toolbarVisible = !_toolbarVisible),
+            onPassageSelected: (txt, _, {required openGuideTab}) =>
+                showPassageQuickTranslateSheet(
+              context: context,
+              ref: ref,
+              selectedText: txt,
+              openGuideTab: openGuideTab,
+            ),
             onWordTap: (wordCtx, prefetched) => openReaderWordLookupSheet(
               context: context,
               ref: ref,
@@ -315,6 +298,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             showWordMarks: showWordMarks,
             showInlineZh: showInlineZh,
             isParallelMode: activeMode == ReadingMode.parallel,
+            longPressOpensDirectDrawer: activeMode.longPressOpensDirectDrawer,
             manuallyTranslatedIds: _manuallyTranslatedIds,
             lexicon: lexicon,
             known: known,
@@ -338,6 +322,29 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               paragraphs: window.windowParagraphs,
               helper: _helper,
               onTranslateParagraphFromLookup: _translateParagraph,
+            ),
+            onFigureCitationTap: isPdfBook
+                ? (kind, numVal) async {
+                    final page = await resolvePdfFigureOrTablePage(
+                      ref: ref,
+                      window: window,
+                      kind: kind,
+                      number: numVal,
+                    );
+                    if (mounted && page != null) {
+                      setState(() {
+                        _pdfJumpPage = page;
+                        _pdfOriginalMode = true;
+                      });
+                    }
+                  }
+                : null,
+            onSelectionPassageAction: (txt, {required openGuideTab}) =>
+                showPassageQuickTranslateSheet(
+              context: context,
+              ref: ref,
+              selectedText: txt,
+              openGuideTab: openGuideTab,
             ),
             onParagraphLongPress: (para) => dispatchReaderParagraphLongPress(
               context: context,

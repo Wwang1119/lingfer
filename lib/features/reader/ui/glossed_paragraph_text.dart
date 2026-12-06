@@ -7,6 +7,10 @@ import '../../lexicon/domain/lexicon_models.dart';
 import 'gloss_foreground_painter.dart';
 
 final RegExp _tapWordRegex = RegExp(r"[A-Za-z]+(?:['’-][A-Za-z]+)*");
+final RegExp _figureCitationRegex = RegExp(
+  r'\b(Figure|Fig\.?|Table)\s+(\d+)\b',
+  caseSensitive: false,
+);
 
 const TextHeightBehavior _kGlossedHeightBehavior = TextHeightBehavior(
   applyHeightToFirstAscent: true,
@@ -35,6 +39,7 @@ class GlossedParagraphText extends StatelessWidget {
     this.isHighlighted = false,
     this.isFlashing = false,
     this.onWordTap,
+    this.onFigureCitationTap,
     this.onCenterTap,
     this.onParagraphLongPress,
     super.key,
@@ -52,6 +57,7 @@ class GlossedParagraphText extends StatelessWidget {
   final bool isHighlighted;
   final bool isFlashing;
   final ValueChanged<TappedWordContext>? onWordTap;
+  final void Function(String kind, int number)? onFigureCitationTap;
   final VoidCallback? onCenterTap;
   final VoidCallback? onParagraphLongPress;
 
@@ -110,6 +116,7 @@ class GlossedParagraphText extends StatelessWidget {
             maxWidth: constraints.maxWidth,
             lexicon: lexicon,
             onWordTap: onWordTap,
+            onFigureCitationTap: onFigureCitationTap,
             onFallbackTap: onCenterTap,
             onLongPress: onParagraphLongPress,
           );
@@ -132,6 +139,7 @@ class _InteractiveParagraphCanvas extends StatelessWidget {
     required this.maxWidth,
     required this.lexicon,
     this.onWordTap,
+    this.onFigureCitationTap,
     this.onFallbackTap,
     this.onLongPress,
   });
@@ -147,6 +155,7 @@ class _InteractiveParagraphCanvas extends StatelessWidget {
   final double maxWidth;
   final LexiconDataSource lexicon;
   final ValueChanged<TappedWordContext>? onWordTap;
+  final void Function(String kind, int number)? onFigureCitationTap;
   final VoidCallback? onFallbackTap;
   final VoidCallback? onLongPress;
 
@@ -214,6 +223,22 @@ class _InteractiveParagraphCanvas extends StatelessWidget {
     );
 
     final offset = painter.getPositionForOffset(localPosition).offset;
+    if (onFigureCitationTap != null) {
+      for (final figMatch in _figureCitationRegex.allMatches(text)) {
+        if (offset >= figMatch.start && offset <= figMatch.end) {
+          final kindRaw = (figMatch.group(1) ?? 'Figure').toLowerCase();
+          final numVal = int.tryParse(figMatch.group(2) ?? '');
+          if (numVal != null) {
+            painter.dispose();
+            onFigureCitationTap!(
+              kindRaw.startsWith('tab') ? 'table' : 'figure',
+              numVal,
+            );
+            return;
+          }
+        }
+      }
+    }
     for (final match in _tapWordRegex.allMatches(text)) {
       if (offset >= match.start && offset <= match.end) {
         final boxes = painter

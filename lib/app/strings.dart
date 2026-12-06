@@ -98,7 +98,16 @@ abstract final class LingferStrings {
   static const String passageTranslationTab = '译文';
   static const String copyText = '复制';
   static const String boxSelectPdf = '框选';
+  static const String switchToOcrResult = '用 OCR 结果';
+  static const String wholeParagraphAction = '整段';
   static const String stitchNextPageFirstPara = '接上下一页首段';
+  static const String guideStyleAcademic = '学术';
+  static const String guideStyleLiterary = '文学';
+  static const String guideSectionCore = '核心意思';
+  static const String guideSectionArgumentRole = '在论证里的位置';
+  static const String guideSectionLiteraryRole = '语气与脉络';
+  static const String guideSectionKeyPoints = '指代与难点';
+  static const String passageGuideFailed = '暂时无法获取段落导读';
   static const String appendScanPages = '追加拍照页面';
   static const String highlightParagraph = '高亮这一段';
   static const String removeHighlight = '取消高亮';

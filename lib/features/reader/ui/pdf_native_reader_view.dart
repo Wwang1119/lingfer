@@ -11,9 +11,10 @@ import '../../lexicon/domain/lexicon_models.dart';
 import '../domain/pdf_page_gloss_controller.dart';
 import 'pdf_page_overlay_painter.dart';
 
-/// Continuous vertical original-layout PDF reader with pinch/double-tap zoom,
-/// tap-any-word contextual DeepSeek lookup, soft ultra-syllabus word tints,
-/// revisit dotted underlines, and clearance-safe micro-glosses (`Phase F`).
+/// Continuous vertical original-layout PDF reader (`Stage G2`, Sections 4.1, 4.2, 5.2):
+/// - Pointer-count gate (`>= 2` fingers immediately locks outer scroll so pinch-to-zoom succeeds 5/5).
+/// - Per-page `InteractiveViewer` (zoom never leaks across pages).
+/// - Pure stable marks + 350ms long-press handles / marquee box OCR / cross-page stitch.
 class PdfNativeReaderView extends ConsumerStatefulWidget {
   const PdfNativeReaderView({
     required this.pdfPath,
@@ -22,12 +23,15 @@ class PdfNativeReaderView extends ConsumerStatefulWidget {
     required this.userLevel,
     required this.density,
     required this.glossEnabled,
+    required this.longPressOpensDirectDrawer,
     required this.knownLemmas,
     required this.vocabLemmas,
     required this.lexicon,
     required this.onProgressChanged,
     required this.onCenterTap,
     required this.onWordTap,
+    required this.onPassageSelected,
+    this.jumpToPageRequest,
     super.key,
   });
 
@@ -37,6 +41,7 @@ class PdfNativeReaderView extends ConsumerStatefulWidget {
   final int userLevel;
   final GlossDensity density;
   final bool glossEnabled;
+  final bool longPressOpensDirectDrawer;
   final Set<String> knownLemmas;
   final Set<String> vocabLemmas;
   final LexiconDataSource lexicon;
@@ -45,6 +50,12 @@ class PdfNativeReaderView extends ConsumerStatefulWidget {
   final VoidCallback onCenterTap;
   final void Function(TappedWordContext wordCtx, String? prefetchedSense)
       onWordTap;
+  final void Function(
+    String selectedText,
+    int pageIndex, {
+    required bool openGuideTab,
+  }) onPassageSelected;
+  final int? jumpToPageRequest;
 
   @override
   ConsumerState<PdfNativeReaderView> createState() =>
@@ -55,28 +66,40 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
   final ItemScrollController _itemScrollCtrl = ItemScrollController();
   final ItemPositionsListener _positionsListener =
       ItemPositionsListener.create();
-  final TransformationController _zoomCtrl = TransformationController();
+
+  final Set<int> _downPointers = <int>{};
+  final Set<int> _zoomedPages = <int>{};
 
   PdfPageGlossController? _ctrl;
   bool _loadingDoc = true;
-  bool _isZoomed = false;
   int _currentPage = 0;
   int? _selectedPage;
   int? _selectedWordIdx;
-  Offset? _lastDoubleTapLocal;
+
+  bool get _lockOuterScroll =>
+      _downPointers.length >= 2 || _zoomedPages.isNotEmpty;
 
   @override
   void initState() {
     super.initState();
-    _zoomCtrl.addListener(_onZoomChanged);
     _positionsListener.itemPositions.addListener(_onPositionsChanged);
     _initController();
   }
 
-  void _onZoomChanged() {
-    final zoomed = _zoomCtrl.value.getMaxScaleOnAxis() > 1.03;
-    if (zoomed != _isZoomed && mounted) {
-      setState(() => _isZoomed = zoomed);
+  @override
+  void didUpdateWidget(covariant PdfNativeReaderView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final req = widget.jumpToPageRequest;
+    if (req != null &&
+        req != oldWidget.jumpToPageRequest &&
+        _ctrl != null &&
+        req >= 0 &&
+        req < _ctrl!.pageSizes.length) {
+      _currentPage = req;
+      _loadWindowAround(req);
+      if (_itemScrollCtrl.isAttached) {
+        _itemScrollCtrl.jumpTo(index: req);
+      }
     }
   }
 
@@ -91,11 +114,13 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
     await ctrl.initDocumentSizes();
     if (!mounted) return;
     final total = ctrl.pageSizes.length;
-    final startPage = total <= 1
-        ? 0
-        : (widget.initialProgressPercent.clamp(0.0, 1.0) * (total - 1))
-            .round()
-            .clamp(0, total - 1);
+    final startPage = widget.jumpToPageRequest != null
+        ? widget.jumpToPageRequest!.clamp(0, (total - 1).clamp(0, total))
+        : (total <= 1
+            ? 0
+            : (widget.initialProgressPercent.clamp(0.0, 1.0) * (total - 1))
+                .round()
+                .clamp(0, total - 1));
     setState(() {
       _currentPage = startPage;
       _loadingDoc = false;
@@ -110,29 +135,10 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
       ctrl.ensurePageLoaded(
         p,
         onUpdated: () {
-          if (mounted) {
-            setState(() {});
-            _schedulePrefetch(centerPage);
-          }
+          if (mounted) setState(() {});
         },
       );
     }
-    _schedulePrefetch(centerPage);
-  }
-
-  void _schedulePrefetch(int page) {
-    _ctrl?.schedulePrefetchAroundPage(
-      currentPage: page,
-      userLevel: widget.userLevel,
-      density: widget.density,
-      glossEnabled: widget.glossEnabled,
-      knownLemmas: widget.knownLemmas,
-      vocabLemmas: widget.vocabLemmas,
-      lexicon: widget.lexicon,
-      onUpdated: () {
-        if (mounted) setState(() {});
-      },
-    );
   }
 
   void _onPositionsChanged() {
@@ -158,23 +164,9 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
     }
   }
 
-  void _handleDoubleTap() {
-    if (_isZoomed) {
-      _zoomCtrl.value = Matrix4.identity();
-      return;
-    }
-    final focal = _lastDoubleTapLocal ?? const Offset(180, 300);
-    const s = 1.85;
-    _zoomCtrl.value = Matrix4.identity()
-      ..translateByDouble(-focal.dx * (s - 1), -focal.dy * (s - 1), 0, 1)
-      ..scaleByDouble(s, s, 1, 1);
-  }
-
   @override
   void dispose() {
     _positionsListener.itemPositions.removeListener(_onPositionsChanged);
-    _zoomCtrl.removeListener(_onZoomChanged);
-    _zoomCtrl.dispose();
     _ctrl?.dispose();
     super.dispose();
   }
@@ -191,36 +183,43 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
     }
     final initialIdx = _currentPage.clamp(0, totalPages - 1);
 
-    return GestureDetector(
-      onDoubleTapDown: (d) => _lastDoubleTapLocal = d.localPosition,
-      onDoubleTap: _handleDoubleTap,
-      child: InteractiveViewer(
-        transformationController: _zoomCtrl,
-        minScale: 1.0,
-        maxScale: 3.5,
-        panEnabled: _isZoomed,
-        child: SafeArea(
-          bottom: false,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 760),
-              child: ScrollablePositionedList.builder(
-                itemScrollController: _itemScrollCtrl,
-                itemPositionsListener: _positionsListener,
-                initialScrollIndex: initialIdx,
-                physics: _isZoomed
-                    ? const NeverScrollableScrollPhysics()
-                    : const BouncingScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(
-                  LingferTokens.space12,
-                  LingferTokens.space16,
-                  LingferTokens.space12,
-                  LingferTokens.space32 * 2,
-                ),
-                itemCount: totalPages,
-                itemBuilder: (context, pageIdx) =>
-                    _buildPageCard(context, ctrl, pageIdx, totalPages),
+    return Listener(
+      onPointerDown: (e) {
+        final before = _lockOuterScroll;
+        _downPointers.add(e.pointer);
+        if (_lockOuterScroll != before && mounted) setState(() {});
+      },
+      onPointerUp: (e) {
+        final before = _lockOuterScroll;
+        _downPointers.remove(e.pointer);
+        if (_lockOuterScroll != before && mounted) setState(() {});
+      },
+      onPointerCancel: (e) {
+        final before = _lockOuterScroll;
+        _downPointers.remove(e.pointer);
+        if (_lockOuterScroll != before && mounted) setState(() {});
+      },
+      child: SafeArea(
+        bottom: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: ScrollablePositionedList.builder(
+              itemScrollController: _itemScrollCtrl,
+              itemPositionsListener: _positionsListener,
+              initialScrollIndex: initialIdx,
+              physics: _lockOuterScroll
+                  ? const NeverScrollableScrollPhysics()
+                  : const BouncingScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(
+                LingferTokens.space12,
+                LingferTokens.space16,
+                LingferTokens.space12,
+                LingferTokens.space32 * 2,
               ),
+              itemCount: totalPages,
+              itemBuilder: (context, pageIdx) =>
+                  _buildPageCard(context, ctrl, pageIdx, totalPages),
             ),
           ),
         ),
@@ -263,8 +262,26 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
         layout: layout,
         overlays: overlays,
         selectedWordIndex: _selectedPage == pageIdx ? _selectedWordIdx : null,
+        longPressOpensDirectDrawer: widget.longPressOpensDirectDrawer,
+        onZoomChanged: (zoomed) {
+          final before = _lockOuterScroll;
+          if (zoomed) {
+            _zoomedPages.add(pageIdx);
+          } else {
+            _zoomedPages.remove(pageIdx);
+          }
+          if (_lockOuterScroll != before && mounted) setState(() {});
+        },
         onTapLocal: (localPos, renderedSize) =>
             _handlePageTap(ctrl, pageIdx, layout, localPos, renderedSize),
+        onPassageSelected: (text, {required openGuideTab}) =>
+            widget.onPassageSelected(
+          text,
+          pageIdx,
+          openGuideTab: openGuideTab,
+        ),
+        onFetchNextPageFirstParagraph: () =>
+            ctrl.fetchFirstParagraphTextOfPage(pageIdx + 1),
       ),
     );
   }

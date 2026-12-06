@@ -9,6 +9,7 @@ import '../../../core/db/providers.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../lexicon/domain/lexicon_models.dart';
 import '../../settings/data/reading_prefs.dart';
+import 'selection_floating_capsule.dart';
 
 final readerKnownLemmasProvider = StreamProvider<Set<String>>(
   (ref) => ref.watch(vocabDaoProvider).watchKnownLemmas(),
@@ -28,34 +29,31 @@ void showReaderParagraphActionSheet({
   required bool currentlyHighlighted,
   required VoidCallback onTranslate,
   required VoidCallback onToggleHighlight,
+  VoidCallback? onExplain,
+  String paragraphText = '',
 }) {
-  showCupertinoModalPopup<void>(
+  LingferBottomSheetShell.show<void>(
     context: context,
-    builder: (popupCtx) => CupertinoActionSheet(
-      actions: <CupertinoActionSheetAction>[
-        CupertinoActionSheetAction(
-          onPressed: () {
-            Navigator.of(popupCtx).pop();
+    builder: (sheetCtx) => LingferBottomSheetShell(
+      maxHeightFactor: 0.36,
+      child: Center(
+        child: SelectionFloatingCapsule(
+          selectedText: paragraphText,
+          isHighlighted: currentlyHighlighted,
+          onTranslate: () {
+            Navigator.of(sheetCtx).pop();
             onTranslate();
           },
-          child: const Text(LingferStrings.translateParagraph),
-        ),
-        CupertinoActionSheetAction(
-          onPressed: () {
-            Navigator.of(popupCtx).pop();
+          onExplain: () {
+            Navigator.of(sheetCtx).pop();
+            (onExplain ?? onTranslate)();
+          },
+          onToggleHighlight: () {
+            Navigator.of(sheetCtx).pop();
             onToggleHighlight();
           },
-          child: Text(
-            currentlyHighlighted
-                ? LingferStrings.removeHighlight
-                : LingferStrings.highlightParagraph,
-          ),
+          onDismiss: () => Navigator.of(sheetCtx).pop(),
         ),
-      ],
-      cancelButton: CupertinoActionSheetAction(
-        isDefaultAction: true,
-        onPressed: () => Navigator.of(popupCtx).pop(),
-        child: const Text(LingferStrings.cancel),
       ),
     ),
   );

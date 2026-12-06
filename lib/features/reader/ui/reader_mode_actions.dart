@@ -1,11 +1,17 @@
 import 'package:drift/drift.dart' show Value;
-import 'package:flutter/widgets.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
+import '../../../app/strings.dart';
+import '../../../app/theme/app_theme.dart';
+import '../../../app/theme/tokens.dart';
+import '../../../core/ai/ai_client.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/db/providers.dart';
+import '../../../core/errors/app_error.dart';
 import '../../../shared/widgets/widgets.dart';
+import '../../importer/data/pdf_importer.dart';
 import '../../lexicon/domain/lexicon_models.dart';
 import '../../settings/data/reading_prefs.dart';
 import '../domain/parallel_translation_queue.dart';
@@ -14,6 +20,38 @@ import '../domain/reading_mode.dart';
 import 'connected_word_lookup_sheet.dart';
 import 'reader_sheets.dart';
 import 'reflow_paragraph_viewport.dart';
+
+Future<void> translateSingleParagraphInline({
+  required WidgetRef ref,
+  required Paragraph para,
+  required Set<String> manuallyTranslatedIds,
+  required Map<String, ParagraphTxState> expandedTranslations,
+  required bool Function() isMounted,
+  required VoidCallback onStateMutated,
+}) async {
+  manuallyTranslatedIds.add(para.id);
+  expandedTranslations[para.id] = const ParagraphTxState(isLoading: true);
+  onStateMutated();
+  try {
+    final zh = await ref.read(aiClientProvider).translate(text: para.content);
+    if (isMounted()) {
+      expandedTranslations[para.id] = ParagraphTxState(text: zh);
+      onStateMutated();
+    }
+  } on LingferError catch (err) {
+    if (isMounted()) {
+      expandedTranslations[para.id] = ParagraphTxState(error: err.userMessage);
+      onStateMutated();
+    }
+  } catch (_) {
+    if (isMounted()) {
+      expandedTranslations[para.id] = const ParagraphTxState(
+        error: LingferStrings.paragraphTranslationFailed,
+      );
+      onStateMutated();
+    }
+  }
+}
 
 Future<ReaderWindowData> persistBookReadingMode({
   required WidgetRef ref,
@@ -184,5 +222,87 @@ Future<void> openReaderWordLookupSheet({
       firstEncounterSentence: existingSource?.entry.sentence,
       onMarkedKnown: () => helper?.invalidateGlossCache(),
     ),
+  );
+}
+
+/// Resolves the 0-based PDF page index defining `Figure N` or `Table N` (`Section 2.2`).
+Future<int?> resolvePdfFigureOrTablePage({
+  required WidgetRef ref,
+  required ReaderWindowData window,
+  required String kind,
+  required int number,
+}) async {
+  final pdf = ref.read(pdfImporterProvider);
+  final pageCount = await pdf.getPageCount(window.book.filePath);
+  if (pageCount <= 0) return null;
+
+  final captionRe = RegExp(
+    kind == 'table'
+        ? r'^\s*Table\s+' + number.toString() + r'\b'
+        : r'^\s*(?:Figure|Fig\.?)\s+' + number.toString() + r'\b',
+    caseSensitive: false,
+    multiLine: true,
+  );
+
+  // Check SQLite paragraphs first to estimate target page without scanning every PDF page
+  final allParas = await ref
+      .read(readerDaoProvider)
+      .getParagraphsForBookPaginated(bookId: window.book.id, offset: 0, limit: 5000);
+  if (allParas.isNotEmpty) {
+    final idx = allParas.indexWhere((p) => captionRe.hasMatch(p.content));
+    if (idx >= 0) {
+      final est =
+          ((idx / allParas.length) * pageCount).floor().clamp(0, pageCount - 1);
+      for (final p in <int>[est, est - 1, est + 1]) {
+        if (p < 0 || p >= pageCount) continue;
+        final layout = await pdf.extractPageLayout(
+          path: window.book.filePath,
+          pageIndex: p,
+        );
+        if (captionRe.hasMatch(layout.pageText)) return p;
+      }
+      return est;
+    }
+  }
+  return null;
+}
+
+/// Opens a quick passage translation sheet (upgraded in Stage G3 to full SSE `[译文 | 导读]` drawer).
+Future<void> showPassageQuickTranslateSheet({
+  required BuildContext context,
+  required WidgetRef ref,
+  required String selectedText,
+  bool openGuideTab = false,
+}) async {
+  if (selectedText.trim().isEmpty) return;
+  await LingferBottomSheetShell.show<void>(
+    context: context,
+    builder: (sheetCtx) {
+      final palette = LingferAppTheme.paletteOf(sheetCtx);
+      return LingferBottomSheetShell(
+        title: openGuideTab
+            ? LingferStrings.aiPassageGuide
+            : LingferStrings.passageTranslationTab,
+        maxHeightFactor: 0.62,
+        child: FutureBuilder<String>(
+          future: ref.read(aiClientProvider).translate(text: selectedText),
+          builder: (ctx, snap) {
+            if (snap.connectionState == ConnectionState.waiting) {
+              return const Center(child: CupertinoActivityIndicator());
+            }
+            return SingleChildScrollView(
+              child: Text(
+                snap.data ?? LingferStrings.paragraphTranslationFailed,
+                style: TextStyle(
+                  color: palette.ink,
+                  fontSize: LingferTokens.fontSizeBody,
+                  height: 1.55,
+                ),
+              ),
+            );
+          },
+        ),
+      );
+    },
   );
 }

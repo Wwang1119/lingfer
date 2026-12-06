@@ -1,4 +1,7 @@
-import 'package:flutter/widgets.dart';
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show SelectedContent;
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
 import '../../../app/theme/tokens.dart';
@@ -8,6 +11,7 @@ import '../../settings/data/reading_prefs.dart';
 import '../domain/reader_session_controller.dart';
 import 'glossed_paragraph_text.dart';
 import 'paragraph_translation_block.dart';
+import 'selection_floating_capsule.dart';
 
 class ParagraphTxState {
   const ParagraphTxState({
@@ -21,14 +25,16 @@ class ParagraphTxState {
   final String? error;
 }
 
-/// Reflowable paragraph reader list extracted from `ReaderScreen` (`T2.5`).
-class ReflowParagraphViewport extends StatelessWidget {
+/// Reflowable paragraph reader list wrapped in native `SelectionArea`
+/// with custom `[译文] [导读] [⋯]` capsule menu (`Stage G2`, Section 5.1).
+class ReflowParagraphViewport extends StatefulWidget {
   const ReflowParagraphViewport({
     required this.window,
     required this.prefs,
     required this.showWordMarks,
     required this.showInlineZh,
     required this.isParallelMode,
+    required this.longPressOpensDirectDrawer,
     required this.manuallyTranslatedIds,
     required this.lexicon,
     required this.known,
@@ -43,8 +49,10 @@ class ReflowParagraphViewport extends StatelessWidget {
     required this.onToggleToolbar,
     required this.onWordTap,
     required this.onParagraphLongPress,
+    required this.onSelectionPassageAction,
     required this.onTranslateParagraph,
     required this.onCollapseTranslation,
+    this.onFigureCitationTap,
     super.key,
   });
 
@@ -53,6 +61,7 @@ class ReflowParagraphViewport extends StatelessWidget {
   final bool showWordMarks;
   final bool showInlineZh;
   final bool isParallelMode;
+  final bool longPressOpensDirectDrawer;
   final Set<String> manuallyTranslatedIds;
   final LexiconDataSource lexicon;
   final Set<String> known;
@@ -67,8 +76,116 @@ class ReflowParagraphViewport extends StatelessWidget {
   final VoidCallback onToggleToolbar;
   final ValueChanged<TappedWordContext> onWordTap;
   final ValueChanged<Paragraph> onParagraphLongPress;
+  final void Function(String selectedText, {required bool openGuideTab})
+      onSelectionPassageAction;
   final ValueChanged<Paragraph> onTranslateParagraph;
   final ValueChanged<String> onCollapseTranslation;
+  final void Function(String kind, int number)? onFigureCitationTap;
+
+  @override
+  State<ReflowParagraphViewport> createState() =>
+      _ReflowParagraphViewportState();
+}
+
+class _ReflowParagraphViewportState extends State<ReflowParagraphViewport> {
+  SelectedContent? _selectedContent;
+  Paragraph? _activePara;
+  Offset? _pressStartPos;
+  Timer? _stationaryTimer;
+  bool _suppressNextMenu = false;
+
+  @override
+  void dispose() {
+    _stationaryTimer?.cancel();
+    super.dispose();
+  }
+
+  void _onParaPointerDown(PointerDownEvent e, Paragraph para) {
+    _activePara = para;
+    _pressStartPos = e.position;
+    _suppressNextMenu = false;
+    _stationaryTimer?.cancel();
+    if (!widget.longPressOpensDirectDrawer) return;
+    _stationaryTimer = Timer(const Duration(milliseconds: 460), () {
+      if (!mounted || _pressStartPos == null) return;
+      _suppressNextMenu = true;
+      widget.onParagraphLongPress(para);
+    });
+  }
+
+  void _onParaPointerMove(PointerMoveEvent e) {
+    if (_pressStartPos != null &&
+        (e.position - _pressStartPos!).distance > 10.0) {
+      _stationaryTimer?.cancel();
+      _pressStartPos = null;
+      _suppressNextMenu = false;
+    }
+  }
+
+  void _onParaPointerEnd() {
+    _stationaryTimer?.cancel();
+    _pressStartPos = null;
+  }
+
+  Widget _buildSelectionToolbar(
+    BuildContext _,
+    SelectableRegionState selectableState,
+  ) {
+    if (_suppressNextMenu) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        selectableState.hideToolbar();
+      });
+      return const SizedBox.shrink();
+    }
+    final text = (_selectedContent?.plainText ?? '').trim();
+    final para = _activePara;
+    final anchor = selectableState.contextMenuAnchors.primaryAnchor;
+    return CustomSingleChildLayout(
+      delegate: TextSelectionToolbarLayoutDelegate(
+        anchorAbove: anchor,
+        anchorBelow:
+            selectableState.contextMenuAnchors.secondaryAnchor ?? anchor,
+      ),
+      child: SelectionFloatingCapsule(
+        selectedText: text,
+        isHighlighted:
+            para != null ? widget.highlights.contains(para.id) : null,
+        onTranslate: () {
+          selectableState.hideToolbar();
+          final target = text.isNotEmpty ? text : (para?.content ?? '');
+          if (target.isNotEmpty) {
+            widget.onSelectionPassageAction(target, openGuideTab: false);
+          }
+        },
+        onExplain: () {
+          selectableState.hideToolbar();
+          final target = text.isNotEmpty ? text : (para?.content ?? '');
+          if (target.isNotEmpty) {
+            widget.onSelectionPassageAction(target, openGuideTab: true);
+          }
+        },
+        onSelectWholeParagraph: para != null
+            ? () {
+                selectableState.hideToolbar();
+                widget.onSelectionPassageAction(
+                  para.content,
+                  openGuideTab: false,
+                );
+              }
+            : null,
+        onToggleHighlight: (para != null && widget.helper != null)
+            ? () {
+                selectableState.hideToolbar();
+                widget.helper!.toggleHighlight(
+                  bookId: widget.window.book.id,
+                  paragraphId: para.id,
+                );
+              }
+            : null,
+        onDismiss: selectableState.hideToolbar,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -79,26 +196,32 @@ class ReflowParagraphViewport extends StatelessWidget {
           constraints: const BoxConstraints(
             maxWidth: LingferTokens.readerMaxContentWidth,
           ),
-          child: NotificationListener<ScrollNotification>(
-            onNotification: (notification) {
-              if (notification is ScrollEndNotification) {
-                onScrollSettled();
-              }
-              return false;
-            },
-            child: ScrollablePositionedList.builder(
-              itemScrollController: scrollController,
-              itemPositionsListener: positionsListener,
-              initialScrollIndex: window.initialScrollIndex,
-              padding: const EdgeInsets.fromLTRB(
-                LingferTokens.readerHorizontalPadding,
-                LingferTokens.space32,
-                LingferTokens.readerHorizontalPadding,
-                LingferTokens.space32 * 2,
+          child: SelectionArea(
+            onSelectionChanged: (content) => _selectedContent = content,
+            contextMenuBuilder: _buildSelectionToolbar,
+            child: NotificationListener<ScrollNotification>(
+              onNotification: (notification) {
+                if (notification is ScrollEndNotification) {
+                  widget.onScrollSettled();
+                }
+                return false;
+              },
+              child: ScrollablePositionedList.builder(
+                itemScrollController: widget.scrollController,
+                itemPositionsListener: widget.positionsListener,
+                initialScrollIndex: widget.window.initialScrollIndex,
+                padding: const EdgeInsets.fromLTRB(
+                  LingferTokens.readerHorizontalPadding,
+                  LingferTokens.space32,
+                  LingferTokens.readerHorizontalPadding,
+                  LingferTokens.space32 * 2,
+                ),
+                itemCount: widget.window.windowParagraphs.length,
+                itemBuilder: (context, index) => _buildParagraphItem(
+                  context,
+                  widget.window.windowParagraphs[index],
+                ),
               ),
-              itemCount: window.windowParagraphs.length,
-              itemBuilder: (context, index) =>
-                  _buildParagraphItem(context, window.windowParagraphs[index]),
             ),
           ),
         ),
@@ -107,50 +230,56 @@ class ReflowParagraphViewport extends StatelessWidget {
   }
 
   Widget _buildParagraphItem(BuildContext context, Paragraph para) {
-    final glosses = showWordMarks
-        ? (helper?.glossesForParagraph(
+    final glosses = widget.showWordMarks
+        ? (widget.helper?.glossesForParagraph(
               paragraph: para,
-              userLevel: prefs.userLevel,
-              density: prefs.glossDensity,
+              userLevel: widget.prefs.userLevel,
+              density: widget.prefs.glossDensity,
               glossEnabled: true,
-              knownLemmas: known,
-              vocabLemmas: vocab,
-              lexicon: lexicon,
+              knownLemmas: widget.known,
+              vocabLemmas: widget.vocab,
+              lexicon: widget.lexicon,
             ) ??
             const <WordGloss>[])
         : const <WordGloss>[];
     final showTx =
-        isParallelMode || manuallyTranslatedIds.contains(para.id);
-    final tx = showTx ? expandedTranslations[para.id] : null;
+        widget.isParallelMode || widget.manuallyTranslatedIds.contains(para.id);
+    final tx = showTx ? widget.expandedTranslations[para.id] : null;
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: LingferTokens.space16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          GlossedParagraphText(
-            paragraphId: para.id,
-            text: para.content,
-            glosses: glosses,
-            fontSize: prefs.readerFontSize,
-            glossEnabled: showInlineZh,
-            showWordMarks: showWordMarks,
-            lexicon: lexicon,
-            isHighlighted: highlights.contains(para.id),
-            isFlashing: flashingParagraphId == para.id,
-            onCenterTap: onToggleToolbar,
-            onWordTap: onWordTap,
-            onParagraphLongPress: () => onParagraphLongPress(para),
-          ),
-          if (tx != null)
-            ParagraphTranslationBlock(
-              isLoading: tx.isLoading,
-              translationText: tx.text,
-              errorText: tx.error,
-              onCollapse: () => onCollapseTranslation(para.id),
-              onRetry: () => onTranslateParagraph(para),
+    return Listener(
+      onPointerDown: (e) => _onParaPointerDown(e, para),
+      onPointerMove: _onParaPointerMove,
+      onPointerUp: (_) => _onParaPointerEnd(),
+      onPointerCancel: (_) => _onParaPointerEnd(),
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: LingferTokens.space16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            GlossedParagraphText(
+              paragraphId: para.id,
+              text: para.content,
+              glosses: glosses,
+              fontSize: widget.prefs.readerFontSize,
+              glossEnabled: widget.showInlineZh,
+              showWordMarks: widget.showWordMarks,
+              lexicon: widget.lexicon,
+              isHighlighted: widget.highlights.contains(para.id),
+              isFlashing: widget.flashingParagraphId == para.id,
+              onCenterTap: widget.onToggleToolbar,
+              onWordTap: widget.onWordTap,
+              onFigureCitationTap: widget.onFigureCitationTap,
             ),
-        ],
+            if (tx != null)
+              ParagraphTranslationBlock(
+                isLoading: tx.isLoading,
+                translationText: tx.text,
+                errorText: tx.error,
+                onCollapse: () => widget.onCollapseTranslation(para.id),
+                onRetry: () => widget.onTranslateParagraph(para),
+              ),
+          ],
+        ),
       ),
     );
   }

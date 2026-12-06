@@ -12,6 +12,7 @@ import 'package:lingfer/features/importer/data/scan_import_service.dart';
 import 'package:lingfer/features/importer/domain/pdf_reflow_engine.dart';
 import 'package:lingfer/features/importer/domain/pdf_xy_cut.dart';
 import 'package:lingfer/features/library/data/booklist_repository.dart';
+import 'package:lingfer/features/reader/domain/pdf_crop_ocr_helper.dart';
 import 'package:path/path.dart' as p;
 
 void main() {
@@ -257,5 +258,54 @@ Smith et al. (2025) Foundations of Representation Learning.
     expect(leftPara1.text, isNot(contains('Second left paragraph')));
     expect(leftPara1.text, isNot(contains('Right decoder')));
     expect(leftPara1.text, isNot(contains('Figure 1')));
+  });
+
+  test('Stage G2: PdfCropOcrHelper auto-OCR gate, column clamping, and Law 1 pure-marks enforcement', () {
+    expect(PdfCropOcrHelper.needsAutoOcrFallback(''), isTrue);
+    expect(PdfCropOcrHelper.needsAutoOcrFallback('12.4 % = 0.03'), isTrue);
+    expect(PdfCropOcrHelper.needsAutoOcrFallback('only two'), isTrue);
+    expect(
+      PdfCropOcrHelper.needsAutoOcrFallback('three valid words'),
+      isFalse,
+    );
+
+    final rawJson = jsonDecode(
+      File('test/fixtures/two_column_page.json').readAsStringSync(),
+    ) as Map<String, dynamic>;
+    final rawWords = (rawJson['words'] as List<dynamic>).map((item) {
+      final m = item as Map<String, dynamic>;
+      return RawPdfWord(
+        surface: m['surface'] as String,
+        x: (m['x'] as num).toDouble(),
+        y: (m['y'] as num).toDouble(),
+        w: (m['w'] as num).toDouble(),
+        h: (m['h'] as num).toDouble(),
+      );
+    }).toList();
+    final layout = PdfXyCutAnalyzer.analyze(pageIndex: 0, rawWords: rawWords);
+    final leftIdx = layout.words.indexWhere((w) => w.surface == 'Left');
+    final leftCol = layout.words[leftIdx].columnIndex;
+
+    // Dragging pointer far into right half (x = 380 / 400 = 0.95) still clamps to left column!
+    final clamped = PdfCropOcrHelper.nearestWordInColumn(
+      localPos: const Offset(380, 120),
+      pageSize: const Size(400, 600),
+      layout: layout,
+      lockedColumn: leftCol,
+    );
+    expect(clamped, isNotNull);
+    expect(layout.words[clamped!].columnIndex, leftCol);
+
+    // Law 1 & Law 2: PdfPureMarksPainter never invokes TextPainter to draw inline Chinese on PDF bitmaps
+    final painterSource = File(
+      'lib/features/reader/ui/pdf_pure_marks_painter.dart',
+    ).readAsStringSync();
+    expect(painterSource.contains('TextPainter('), isFalse);
+
+    // CupertinoActionSheet is eliminated from reader_sheets.dart
+    final sheetsSource = File(
+      'lib/features/reader/ui/reader_sheets.dart',
+    ).readAsStringSync();
+    expect(sheetsSource.contains('CupertinoActionSheet'), isFalse);
   });
 }

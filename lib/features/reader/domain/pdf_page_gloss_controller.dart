@@ -82,6 +82,18 @@ class PdfPageGlossController {
 
   PdfPageLayoutData? cachedPageLayout(int pageIndex) => _layoutCache[pageIndex];
 
+  Future<String> fetchFirstParagraphTextOfPage(int pageIndex) async {
+    if (_disposed || pageIndex < 0 || pageIndex >= pageSizes.length) return '';
+    final layout = _layoutCache[pageIndex] ??
+        await _pdfImporter.extractPageLayout(
+          path: pdfPath,
+          pageIndex: pageIndex,
+        );
+    _layoutCache[pageIndex] = layout;
+    if (layout.words.isEmpty) return '';
+    return layout.extractParagraphForWord(0).text;
+  }
+
   String? prefetchedSenseForPage(int pageIndex, String lemma) {
     return _contextualPageSenses[pageIndex]?[lemma.toLowerCase()];
   }

@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lingfer/app/app.dart';
@@ -9,6 +10,7 @@ import 'package:lingfer/core/db/app_database.dart';
 import 'package:lingfer/core/db/providers.dart';
 import 'package:lingfer/features/importer/data/v1_migration_service.dart';
 import 'package:lingfer/features/library/data/booklist_repository.dart';
+import 'package:lingfer/features/reader/ui/selection_floating_capsule.dart';
 
 void main() {
   testWidgets('three bottom tabs switch cleanly and theme updates live', (
@@ -100,5 +102,56 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(LingferStrings.importFromCamera), findsOneWidget);
     expect(find.text(LingferStrings.importFromPhotos), findsOneWidget);
+  });
+
+  testWidgets('Stage G2: SelectionFloatingCapsule renders [译文 | 导读 | ⋯] without clipping on Fold5 344dp outer width', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(344 * 3, 800 * 3);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    var translated = false;
+    var explained = false;
+    var boxed = false;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: LingferAppTheme.buildMaterialTheme(LingferThemeKind.light),
+        home: Scaffold(
+          body: Center(
+            child: SelectionFloatingCapsule(
+              selectedText: 'Attention mechanisms allow modeling dependencies.',
+              onTranslate: () => translated = true,
+              onExplain: () => explained = true,
+              onEnterBoxSelect: () => boxed = true,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text(LingferStrings.passageTranslationTab), findsOneWidget);
+    expect(find.text(LingferStrings.aiPassageGuide), findsOneWidget);
+    expect(find.text('⋯'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text(LingferStrings.passageTranslationTab));
+    expect(translated, isTrue);
+    await tester.tap(find.text(LingferStrings.aiPassageGuide));
+    expect(explained, isTrue);
+
+    await tester.tap(find.text('⋯'));
+    await tester.pumpAndSettle();
+    expect(find.text(LingferStrings.copyText), findsOneWidget);
+    expect(find.textContaining(LingferStrings.boxSelectPdf), findsOneWidget);
+
+    await tester.tap(find.textContaining(LingferStrings.boxSelectPdf));
+    await tester.pumpAndSettle();
+    expect(boxed, isTrue);
   });
 }
