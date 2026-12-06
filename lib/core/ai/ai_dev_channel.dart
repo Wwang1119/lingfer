@@ -82,8 +82,9 @@ class DebugAiCredentialStore {
             '{"sense_zh":"<=20 Chinese chars","pos":"n./v./adj./adv.","note":"optional <=25 chars"}';
       case 'paragraph_sense':
         return 'Given JSON {"paragraph":"...","words":["w1",...]}, return strict JSON '
-            'mapping each word to its exact 2-5 Chinese char meaning in this paragraph, '
-            'no POS prefix or parentheses: {"w1":"语境义"}';
+            'mapping each target word ONLY (do NOT include adjacent object nouns) '
+            'to its exact 2-4 Chinese char meaning in this paragraph, no POS or '
+            'parentheses (e.g. "address" in "address gradients" -> "解决"): {"w1":"语境义"}';
       case 'translate':
         return 'Translate JSON {"text":"..."} into natural Chinese. Return strict JSON: {"translation_zh":"..."}';
       case 'ocr_cleanup':

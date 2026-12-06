@@ -116,6 +116,27 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "extractPagesText" -> extractPdfText(path, result)
                     "getPageCount" -> getPdfPageCount(path, result)
+                    "getDocumentPageSizes" -> {
+                        worker.execute {
+                            try {
+                                val sizes = PdfPageLayoutExtractor.getDocumentPageSizes(path)
+                                runOnUiThread { result.success(sizes) }
+                            } catch (err: Exception) {
+                                runOnUiThread { result.error("invalid_pdf", err.localizedMessage, null) }
+                            }
+                        }
+                    }
+                    "extractPageWords" -> {
+                        val pageIndex = call.argument<Int>("pageIndex") ?: 0
+                        worker.execute {
+                            try {
+                                val data = PdfPageLayoutExtractor.extractPageWords(path, pageIndex)
+                                runOnUiThread { result.success(data) }
+                            } catch (err: Exception) {
+                                runOnUiThread { result.error("invalid_page", err.localizedMessage, null) }
+                            }
+                        }
+                    }
                     "renderPagePng" -> {
                         val pageIndex = call.argument<Int>("pageIndex") ?: 0
                         val width = call.argument<Double>("width") ?: 1080.0

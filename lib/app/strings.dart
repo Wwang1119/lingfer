@@ -86,6 +86,8 @@ abstract final class LingferStrings {
   static const String glossToggleLabel = '超纲词轻注释';
   static const String glossDensityLabel = '注释密度';
   static const String viewOriginalPdf = '看原版 PDF';
+  static const String pdfModeOriginal = '原版';
+  static const String pdfModeReflow = '重排';
   static const String appendScanPages = '追加拍照页面';
   static const String highlightParagraph = '高亮这一段';
   static const String removeHighlight = '取消高亮';

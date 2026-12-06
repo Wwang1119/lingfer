@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
@@ -7,6 +8,7 @@ import 'package:lingfer/core/db/app_database.dart';
 import 'package:lingfer/core/errors/app_error.dart';
 import 'package:lingfer/features/importer/data/import_service.dart';
 import 'package:lingfer/features/importer/data/scan_import_service.dart';
+import 'package:lingfer/features/importer/domain/pdf_page_layout.dart';
 import 'package:lingfer/features/importer/domain/pdf_reflow_engine.dart';
 import 'package:lingfer/features/library/data/booklist_repository.dart';
 import 'package:path/path.dart' as p;
@@ -168,5 +170,42 @@ Smith et al. (2025) Foundations of Representation Learning.
         ),
       ),
     );
+  });
+
+  test('Phase F: PdfPageLayoutData hit-tests word boxes and extracts de-hyphenated sentences', () {
+    const layout = PdfPageLayoutData(
+      pageIndex: 0,
+      pageText:
+          'We propose the Transformer architecture, dispens-\ning with recurrence and convolutions entirely.',
+      words: <PdfWordBox>[
+        PdfWordBox(
+          surface: 'Transformer',
+          x: 0.20,
+          y: 0.10,
+          w: 0.14,
+          h: 0.02,
+          clearanceAbove: 0.03,
+        ),
+        PdfWordBox(
+          surface: 'dispensing',
+          x: 0.55,
+          y: 0.10,
+          w: 0.12,
+          h: 0.02,
+          clearanceAbove: 0.005,
+        ),
+      ],
+    );
+
+    const canvasSize = Size(400, 600);
+    // Tap inside 'dispensing' (around x=240, y=65)
+    final hit = layout.hitTestWordIndex(const Offset(240, 65), canvasSize);
+    expect(hit, 1);
+    expect(
+      layout.extractSentenceForWord(1),
+      contains('dispensing with recurrence and convolutions entirely.'),
+    );
+    // Tap empty margin -> null (triggers toolbar toggle)
+    expect(layout.hitTestWordIndex(const Offset(20, 400), canvasSize), isNull);
   });
 }

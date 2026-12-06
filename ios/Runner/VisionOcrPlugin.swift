@@ -253,6 +253,11 @@ public final class PdfKitPlugin: NSObject, FlutterPlugin {
       extractPagesText(atPath: path, result: result)
     case "getPageCount":
       getPageCount(atPath: path, result: result)
+    case "getDocumentPageSizes":
+      getDocumentPageSizes(atPath: path, result: result)
+    case "extractPageWords":
+      let pageIndex = args["pageIndex"] as? Int ?? 0
+      extractPageWords(atPath: path, pageIndex: pageIndex, result: result)
     case "renderPagePng":
       let pageIndex = args["pageIndex"] as? Int ?? 0
       let width = args["width"] as? Double ?? 1080.0
@@ -341,6 +346,105 @@ public final class PdfKitPlugin: NSObject, FlutterPlugin {
       }
       DispatchQueue.main.async {
         result(FlutterStandardTypedData(bytes: pngData))
+      }
+    }
+  }
+
+  private func getDocumentPageSizes(atPath path: String, result: @escaping FlutterResult) {
+    DispatchQueue.global(qos: .userInitiated).async {
+      let url = URL(fileURLWithPath: path)
+      guard let doc = PDFDocument(url: url) else {
+        DispatchQueue.main.async {
+          result(FlutterError(code: "invalid_pdf", message: "Cannot open PDF", details: path))
+        }
+        return
+      }
+      var sizes: [[String: Double]] = []
+      sizes.reserveCapacity(doc.pageCount)
+      for idx in 0..<doc.pageCount {
+        let bounds = doc.page(at: idx)?.bounds(for: .mediaBox) ?? CGRect(x: 0, y: 0, width: 595, height: 842)
+        sizes.append([
+          "width": Double(max(1.0, bounds.width)),
+          "height": Double(max(1.0, bounds.height)),
+        ])
+      }
+      DispatchQueue.main.async {
+        result(sizes)
+      }
+    }
+  }
+
+  private func extractPageWords(atPath path: String, pageIndex: Int, result: @escaping FlutterResult) {
+    DispatchQueue.global(qos: .userInitiated).async {
+      let url = URL(fileURLWithPath: path)
+      guard
+        let doc = PDFDocument(url: url),
+        pageIndex >= 0,
+        pageIndex < doc.pageCount,
+        let page = doc.page(at: pageIndex)
+      else {
+        DispatchQueue.main.async {
+          result(["pageText": "", "words": []])
+        }
+        return
+      }
+      let mediaBox = page.bounds(for: .mediaBox)
+      let pw = max(1.0, mediaBox.width)
+      let ph = max(1.0, mediaBox.height)
+      let fullText = page.string ?? ""
+      let nsText = fullText as NSString
+      let regex = try? NSRegularExpression(pattern: "[A-Za-z][A-Za-z'\\-]{1,}", options: [])
+      let matches = regex?.matches(in: fullText, options: [], range: NSRange(location: 0, length: nsText.length)) ?? []
+
+      var rawBoxes: [(surface: String, x: Double, y: Double, w: Double, h: Double)] = []
+      for m in matches {
+        let word = nsText.substring(with: m.range)
+        guard let sel = page.selection(for: m.range) else { continue }
+        let b = sel.bounds(for: page)
+        if b.isNull || b.isEmpty || b.width <= 0 || b.height <= 0 { continue }
+        let nx = Double((b.minX - mediaBox.minX) / pw)
+        let ny = Double(1.0 - ((b.maxY - mediaBox.minY) / ph))
+        let nw = Double(b.width / pw)
+        let nh = Double(b.height / ph)
+        rawBoxes.append((
+          surface: word,
+          x: min(max(nx, 0.0), 1.0),
+          y: min(max(ny, 0.0), 1.0),
+          w: min(max(nw, 0.004), 1.0),
+          h: min(max(nh, 0.006), 0.25)
+        ))
+      }
+
+      var wordsOut: [[String: Any]] = []
+      wordsOut.reserveCapacity(rawBoxes.count)
+      for i in 0..<rawBoxes.count {
+        let cur = rawBoxes[i]
+        var nearestAbove = 0.0
+        for j in 0..<rawBoxes.count where i != j {
+          let other = rawBoxes[j]
+          let oBottom = other.y + other.h
+          if oBottom <= cur.y + cur.h * 0.22 {
+            let overlap = min(cur.x + cur.w, other.x + other.w) - max(cur.x, other.x)
+            if overlap > -0.02 && oBottom > nearestAbove {
+              nearestAbove = oBottom
+            }
+          }
+        }
+        wordsOut.append([
+          "surface": cur.surface,
+          "x": cur.x,
+          "y": cur.y,
+          "w": cur.w,
+          "h": cur.h,
+          "clearanceAbove": max(0.0, cur.y - nearestAbove),
+        ])
+      }
+
+      DispatchQueue.main.async {
+        result([
+          "pageText": fullText,
+          "words": wordsOut,
+        ])
       }
     }
   }

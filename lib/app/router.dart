@@ -9,7 +9,6 @@ import '../core/db/app_database.dart';
 import '../features/importer/data/scan_import_service.dart';
 import '../features/library/ui/library_screen.dart';
 import '../features/onboarding/ui/onboarding_screen.dart';
-import '../features/reader/ui/original_pdf_sheet.dart';
 import '../features/reader/ui/reader_screen.dart';
 import '../features/settings/data/reading_prefs.dart';
 import '../features/settings/ui/component_preview_screen.dart';
@@ -17,7 +16,6 @@ import '../features/settings/ui/settings_screen.dart';
 import '../features/vocab/ui/review_screen.dart';
 import '../features/vocab/ui/vocab_screen.dart';
 import '../shared/widgets/widgets.dart';
-import 'strings.dart';
 import 'theme/app_theme.dart';
 import 'theme/tokens.dart';
 
@@ -113,26 +111,6 @@ Widget? _buildReaderSourceAction(
   Book book,
 ) {
   final palette = LingferAppTheme.paletteOf(context);
-  if (book.sourceType == 'pdf') {
-    return CupertinoButton(
-      padding: const EdgeInsets.symmetric(horizontal: LingferTokens.space8),
-      onPressed: () => LingferBottomSheetShell.show<void>(
-        context: context,
-        builder: (_) => OriginalPdfSheet(
-          pdfPath: book.filePath,
-          title: book.title,
-        ),
-      ),
-      child: Text(
-        LingferStrings.viewOriginalPdf,
-        style: TextStyle(
-          color: palette.brand,
-          fontSize: LingferTokens.fontSizeCaption,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    );
-  }
   if (book.sourceType == 'scan') {
     return CupertinoButton(
       padding: const EdgeInsets.symmetric(horizontal: LingferTokens.space8),

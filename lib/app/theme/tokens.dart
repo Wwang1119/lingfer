@@ -201,6 +201,12 @@ abstract final class LingferTokens {
   static const Color amberTint = Color(0x24C98A1B);
   static const Color grabberColor = Color(0x61808088);
 
+  // Phase F native PDF word tint & selected word highlight
+  static const Color pdfWordTintLight = Color(0x1F3F6E9E);
+  static const Color pdfWordTintDark = Color(0x2E3F6E9E);
+  static const Color pdfWordSelectedFill = Color(0x38C98A1B);
+  static const Color pdfPaperCanvas = Color(0xFFFFFFFF);
+
   // Motion
   static const Duration animationDuration = Duration(milliseconds: 200);
   static const Curve animationCurve = Curves.easeOutCubic;

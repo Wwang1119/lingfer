@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/errors/app_error.dart';
 import '../domain/parsed_document.dart';
+import '../domain/pdf_page_layout.dart';
 import '../domain/pdf_reflow_engine.dart';
 
 /// Bridges native `lingfer/pdf_kit` (Apple `PDFKit` on iOS, `PdfRenderer` on Android)
@@ -101,6 +102,88 @@ class PdfImporter {
       );
     } catch (_) {
       return null;
+    }
+  }
+
+  Future<List<PdfPageDimension>> getDocumentPageSizes(String path) async {
+    if (!_supportsNativeChannel) {
+      return const <PdfPageDimension>[
+        PdfPageDimension(width: 595, height: 842),
+      ];
+    }
+    try {
+      final raw = await _channel.invokeListMethod<dynamic>(
+        'getDocumentPageSizes',
+        <String, dynamic>{'path': path},
+      );
+      if (raw == null || raw.isEmpty) {
+        final count = await getPageCount(path);
+        return List<PdfPageDimension>.filled(
+          count,
+          const PdfPageDimension(width: 595, height: 842),
+        );
+      }
+      return raw.map((item) {
+        final map = item is Map ? item : const <dynamic, dynamic>{};
+        return PdfPageDimension(
+          width: (map['width'] as num?)?.toDouble() ?? 595,
+          height: (map['height'] as num?)?.toDouble() ?? 842,
+        );
+      }).toList(growable: false);
+    } catch (_) {
+      final count = await getPageCount(path);
+      return List<PdfPageDimension>.filled(
+        count,
+        const PdfPageDimension(width: 595, height: 842),
+      );
+    }
+  }
+
+  Future<PdfPageLayoutData> extractPageLayout({
+    required String path,
+    required int pageIndex,
+  }) async {
+    if (!_supportsNativeChannel) {
+      return PdfPageLayoutData(
+        pageIndex: pageIndex,
+        pageText: '',
+        words: const <PdfWordBox>[],
+      );
+    }
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>(
+        'extractPageWords',
+        <String, dynamic>{'path': path, 'pageIndex': pageIndex},
+      );
+      final pageText = (raw?['pageText'] as String?) ?? '';
+      final rawWords = (raw?['words'] as List<dynamic>?) ?? const <dynamic>[];
+      final words = <PdfWordBox>[];
+      for (final item in rawWords) {
+        if (item is! Map) continue;
+        final surface = (item['surface'] as String? ?? '').trim();
+        if (surface.isEmpty) continue;
+        words.add(
+          PdfWordBox(
+            surface: surface,
+            x: (item['x'] as num?)?.toDouble() ?? 0,
+            y: (item['y'] as num?)?.toDouble() ?? 0,
+            w: (item['w'] as num?)?.toDouble() ?? 0.01,
+            h: (item['h'] as num?)?.toDouble() ?? 0.015,
+            clearanceAbove: (item['clearanceAbove'] as num?)?.toDouble() ?? 0,
+          ),
+        );
+      }
+      return PdfPageLayoutData(
+        pageIndex: pageIndex,
+        pageText: pageText,
+        words: words,
+      );
+    } catch (_) {
+      return PdfPageLayoutData(
+        pageIndex: pageIndex,
+        pageText: '',
+        words: const <PdfWordBox>[],
+      );
     }
   }
 

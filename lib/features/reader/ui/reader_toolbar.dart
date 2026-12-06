@@ -2,6 +2,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/cupertino.dart';
 
+import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 
@@ -162,6 +163,47 @@ class ReaderToolbarOverlay extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Compact segmented switch in the reader top bar toggling PDF Original vs Reflow (`Phase F`).
+class PdfModeTogglePill extends StatelessWidget {
+  const PdfModeTogglePill({
+    required this.isOriginalLayout,
+    required this.onChanged,
+    super.key,
+  });
+
+  final bool isOriginalLayout;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(right: LingferTokens.space4),
+      child: CupertinoSlidingSegmentedControl<bool>(
+        groupValue: isOriginalLayout,
+        children: const <bool, Widget>{
+          true: Padding(
+            padding: EdgeInsets.symmetric(horizontal: 6),
+            child: Text(
+              LingferStrings.pdfModeOriginal,
+              style: TextStyle(fontSize: LingferTokens.fontSizeCaption),
+            ),
+          ),
+          false: Padding(
+            padding: EdgeInsets.symmetric(horizontal: 6),
+            child: Text(
+              LingferStrings.pdfModeReflow,
+              style: TextStyle(fontSize: LingferTokens.fontSizeCaption),
+            ),
+          ),
+        },
+        onValueChanged: (val) {
+          if (val != null) onChanged(val);
+        },
       ),
     );
   }

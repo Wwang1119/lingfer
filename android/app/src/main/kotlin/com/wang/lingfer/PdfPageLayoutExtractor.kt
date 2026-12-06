@@ -1,0 +1,220 @@
+package com.wang.lingfer
+
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.text.PDFTextStripper
+import com.tom_roush.pdfbox.text.TextPosition
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.OutputStreamWriter
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Extracts PDF page dimensions and normalized word bounding boxes (`0.0..1.0`)
+ * with inter-line vertical clearance using PDFBox-Android `TextPosition` (`Phase F`).
+ */
+object PdfPageLayoutExtractor {
+
+    fun getDocumentPageSizes(path: String): List<Map<String, Double>> {
+        val out = ArrayList<Map<String, Double>>()
+        ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+            PdfRenderer(pfd).use { renderer ->
+                for (i in 0 until renderer.pageCount) {
+                    renderer.openPage(i).use { page ->
+                        out.add(
+                            mapOf(
+                                "width" to page.width.toDouble().coerceAtLeast(1.0),
+                                "height" to page.height.toDouble().coerceAtLeast(1.0),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        return out
+    }
+
+    fun extractPageWords(path: String, pageIndex: Int): Map<String, Any> {
+        PDDocument.load(File(path)).use { doc ->
+            if (pageIndex < 0 || pageIndex >= doc.numberOfPages) {
+                return mapOf("pageText" to "", "words" to emptyList<Map<String, Any>>())
+            }
+            val glyphs = ArrayList<GlyphBox>(2048)
+            val collector = object : PDFTextStripper() {
+                override fun writeString(text: String?, textPositions: MutableList<TextPosition>?) {
+                    if (textPositions == null) return
+                    for (tp in textPositions) {
+                        val u = tp.unicode ?: continue
+                        if (u.isEmpty()) continue
+                        val pw = tp.pageWidth.coerceAtLeast(1f)
+                        val ph = tp.pageHeight.coerceAtLeast(1f)
+                        val glyphH = max(tp.heightDir, tp.fontSizeInPt * 0.82f).coerceAtLeast(4f)
+                        val left = (tp.xDirAdj / pw).coerceIn(0f, 1f)
+                        val top = ((tp.yDirAdj - glyphH) / ph).coerceIn(0f, 1f)
+                        val width = (tp.widthDirAdj / pw).coerceIn(0.001f, 1f)
+                        val height = ((glyphH * 1.22f) / ph).coerceIn(0.004f, 0.25f)
+                        glyphs.add(
+                            GlyphBox(
+                                text = normalizeLigature(u),
+                                x = left,
+                                y = top,
+                                w = width,
+                                h = height,
+                                baseline = tp.yDirAdj / ph,
+                            ),
+                        )
+                    }
+                }
+            }
+            collector.sortByPosition = true
+            collector.startPage = pageIndex + 1
+            collector.endPage = pageIndex + 1
+            val sink = ByteArrayOutputStream()
+            OutputStreamWriter(sink, Charsets.UTF_8).use { writer ->
+                collector.writeText(doc, writer)
+            }
+            val fullPageText = sink.toString(Charsets.UTF_8.name())
+
+            val rawWords = groupGlyphsIntoWords(glyphs)
+            val withClearance = attachClearanceAbove(rawWords)
+            return mapOf(
+                "pageText" to fullPageText,
+                "words" to withClearance,
+            )
+        }
+    }
+
+    private fun normalizeLigature(s: String): String {
+        return s
+            .replace("\uFB00", "ff")
+            .replace("\uFB01", "fi")
+            .replace("\uFB02", "fl")
+            .replace("\uFB03", "ffi")
+            .replace("\uFB04", "ffl")
+    }
+
+    private data class GlyphBox(
+        val text: String,
+        val x: Float,
+        val y: Float,
+        val w: Float,
+        val h: Float,
+        val baseline: Float,
+    )
+
+    private data class WordSpan(
+        val surface: String,
+        val x: Float,
+        val y: Float,
+        val w: Float,
+        val h: Float,
+        val baseline: Float,
+    )
+
+    private fun isWordChar(ch: Char): Boolean {
+        return ch in 'A'..'Z' || ch in 'a'..'z' || ch == '\'' || ch == '\u2019' || ch == '-'
+    }
+
+    private fun groupGlyphsIntoWords(glyphs: List<GlyphBox>): List<WordSpan> {
+        val result = ArrayList<WordSpan>()
+        val buf = StringBuilder()
+        var minX = 0f
+        var minY = 0f
+        var maxX = 0f
+        var maxY = 0f
+        var lastRight = 0f
+        var lastBase = 0f
+        var lastH = 0f
+
+        fun flush() {
+            val raw = buf.toString().trim('\'', '\u2019', '-')
+            buf.clear()
+            if (raw.length < 2 || !raw.any { it in 'A'..'Z' || it in 'a'..'z' }) return
+            result.add(
+                WordSpan(
+                    surface = raw,
+                    x = minX,
+                    y = minY,
+                    w = (maxX - minX).coerceAtLeast(0.004f),
+                    h = (maxY - minY).coerceAtLeast(0.008f),
+                    baseline = lastBase,
+                ),
+            )
+        }
+
+        for (g in glyphs) {
+            val clean = g.text.filter { !it.isISOControl() }
+            if (clean.isEmpty() || clean.all { it.isWhitespace() }) {
+                if (buf.isNotEmpty()) flush()
+                continue
+            }
+            val sameLine = buf.isNotEmpty() &&
+                abs(g.baseline - lastBase) <= max(g.h, lastH) * 0.55f &&
+                (g.x - lastRight) <= max(g.h, lastH) * 0.42f &&
+                (g.x >= lastRight - max(g.h, lastH) * 0.35f)
+
+            if (!sameLine && buf.isNotEmpty()) {
+                flush()
+            }
+
+            for (ch in clean) {
+                if (isWordChar(ch)) {
+                    if (buf.isEmpty()) {
+                        minX = g.x
+                        minY = g.y
+                        maxX = g.x + g.w
+                        maxY = g.y + g.h
+                    } else {
+                        minX = min(minX, g.x)
+                        minY = min(minY, g.y)
+                        maxX = max(maxX, g.x + g.w)
+                        maxY = max(maxY, g.y + g.h)
+                    }
+                    buf.append(if (ch == '\u2019') '\'' else ch)
+                    lastRight = g.x + g.w
+                    lastBase = g.baseline
+                    lastH = g.h
+                } else {
+                    if (buf.isNotEmpty()) flush()
+                }
+            }
+        }
+        if (buf.isNotEmpty()) flush()
+        return result
+    }
+
+    private fun attachClearanceAbove(words: List<WordSpan>): List<Map<String, Any>> {
+        val out = ArrayList<Map<String, Any>>(words.size)
+        for (i in words.indices) {
+            val w = words[i]
+            var nearestBottomAbove = 0f
+            val wRight = w.x + w.w
+            for (j in words.indices) {
+                if (i == j) continue
+                val other = words[j]
+                val oBottom = other.y + other.h
+                if (oBottom <= w.y + w.h * 0.22f && other.baseline < w.baseline - w.h * 0.4f) {
+                    val horizOverlap = min(wRight, other.x + other.w) - max(w.x, other.x)
+                    if (horizOverlap > -0.02f && oBottom > nearestBottomAbove) {
+                        nearestBottomAbove = oBottom
+                    }
+                }
+            }
+            val clearance = (w.y - nearestBottomAbove).coerceAtLeast(0f)
+            out.add(
+                mapOf(
+                    "surface" to w.surface,
+                    "x" to w.x.toDouble(),
+                    "y" to w.y.toDouble(),
+                    "w" to w.w.toDouble(),
+                    "h" to w.h.toDouble(),
+                    "clearanceAbove" to clearance.toDouble(),
+                ),
+            )
+        }
+        return out
+    }
+}

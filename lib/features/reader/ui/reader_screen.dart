@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -8,7 +9,6 @@ import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
 import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
-import '../../../app/theme/tokens.dart';
 import '../../../core/ai/ai_client.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/db/providers.dart';
@@ -19,24 +19,12 @@ import '../../lexicon/domain/lexicon_models.dart';
 import '../../settings/data/reading_prefs.dart';
 import '../domain/reader_session_controller.dart';
 import 'connected_word_lookup_sheet.dart';
-import 'glossed_paragraph_text.dart';
-import 'paragraph_translation_block.dart';
+import 'pdf_native_reader_view.dart';
 import 'reader_sheets.dart';
 import 'reader_toolbar.dart';
+import 'reflow_paragraph_viewport.dart';
 
-class _ParagraphTxState {
-  const _ParagraphTxState({
-    this.isLoading = false,
-    this.text,
-    this.error,
-  });
-
-  final bool isLoading;
-  final String? text;
-  final String? error;
-}
-
-/// Full-screen vertical reader (`T2.5`–`T2.7`, `T3.3`, `T3.5`, `T3.6`).
+/// Full-screen vertical reader (`T2.5`–`T2.7`, `T3.3`, `T3.5`, `T3.6`, `Phase F`).
 class ReaderScreen extends ConsumerStatefulWidget {
   const ReaderScreen({
     required this.bookId,
@@ -63,11 +51,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   ReaderWindowData? _window;
   bool _isLoading = true;
   bool _toolbarVisible = false;
+  bool _pdfOriginalMode = true;
   double _liveProgress = 0;
   String? _flashingParagraphId;
   Timer? _flashTimer;
-  final Map<String, _ParagraphTxState> _expandedTranslations =
-      <String, _ParagraphTxState>{};
+  final Map<String, ParagraphTxState> _expandedTranslations =
+      <String, ParagraphTxState>{};
 
   @override
   void initState() {
@@ -186,19 +175,19 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
   Future<void> _translateParagraph(Paragraph para) async {
     setState(() {
-      _expandedTranslations[para.id] = const _ParagraphTxState(isLoading: true);
+      _expandedTranslations[para.id] = const ParagraphTxState(isLoading: true);
     });
     try {
       final zh = await ref.read(aiClientProvider).translate(text: para.content);
       if (mounted) {
         setState(() {
-          _expandedTranslations[para.id] = _ParagraphTxState(text: zh);
+          _expandedTranslations[para.id] = ParagraphTxState(text: zh);
         });
       }
     } on LingferError catch (err) {
       if (mounted) {
         setState(() {
-          _expandedTranslations[para.id] = _ParagraphTxState(
+          _expandedTranslations[para.id] = ParagraphTxState(
             error: err.userMessage,
           );
         });
@@ -206,7 +195,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     } catch (_) {
       if (mounted) {
         setState(() {
-          _expandedTranslations[para.id] = const _ParagraphTxState(
+          _expandedTranslations[para.id] = const ParagraphTxState(
             error: LingferStrings.paragraphTranslationFailed,
           );
         });
@@ -248,112 +237,87 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final highlights =
         ref.watch(readerHighlightsProvider(widget.bookId)).asData?.value ??
             const <String>{};
+    final isPdfBook = window.book.sourceType == 'pdf' &&
+        (Platform.isAndroid || Platform.isIOS) &&
+        File(window.book.filePath).existsSync();
+    final showNativePdf = isPdfBook && _pdfOriginalMode;
 
     return Stack(
       children: <Widget>[
-        SafeArea(
-          bottom: false,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: LingferTokens.readerMaxContentWidth,
-              ),
-              child: NotificationListener<ScrollNotification>(
-                onNotification: (notification) {
-                  if (notification is ScrollEndNotification) {
-                    _triggerPrefetchAroundViewport();
-                  }
-                  return false;
-                },
-                child: ScrollablePositionedList.builder(
-                itemScrollController: _scrollController,
-                itemPositionsListener: _positionsListener,
-                initialScrollIndex: window.initialScrollIndex,
-                padding: const EdgeInsets.fromLTRB(
-                  LingferTokens.readerHorizontalPadding,
-                  LingferTokens.space32,
-                  LingferTokens.readerHorizontalPadding,
-                  LingferTokens.space32 * 2,
-                ),
-                itemCount: window.windowParagraphs.length,
-                itemBuilder: (context, index) {
-                  final para = window.windowParagraphs[index];
-                  final glosses = _helper?.glossesForParagraph(
-                        paragraph: para,
-                        userLevel: prefs.userLevel,
-                        density: prefs.glossDensity,
-                        glossEnabled: prefs.glossEnabled,
-                        knownLemmas: known,
-                        vocabLemmas: vocab,
-                        lexicon: lexicon,
-                      ) ??
-                      const <WordGloss>[];
-                  final tx = _expandedTranslations[para.id];
-
-                  return Padding(
-                    padding:
-                        const EdgeInsets.only(bottom: LingferTokens.space16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        GlossedParagraphText(
-                          paragraphId: para.id,
-                          text: para.content,
-                          glosses: glosses,
-                          fontSize: prefs.readerFontSize,
-                          glossEnabled: prefs.glossEnabled,
-                          lexicon: lexicon,
-                          isHighlighted: highlights.contains(para.id),
-                          isFlashing: _flashingParagraphId == para.id,
-                          onCenterTap: () => setState(
-                            () => _toolbarVisible = !_toolbarVisible,
-                          ),
-                          onWordTap: (wordCtx) =>
-                              _openWordLookup(context, wordCtx, vocab),
-                          onParagraphLongPress: () =>
-                              showReaderParagraphActionSheet(
-                            context: context,
-                            currentlyHighlighted: highlights.contains(para.id),
-                            onTranslate: () => _translateParagraph(para),
-                            onToggleHighlight: () => _helper?.toggleHighlight(
-                              bookId: widget.bookId,
-                              paragraphId: para.id,
-                            ),
-                          ),
-                        ),
-                        if (tx != null)
-                          ParagraphTranslationBlock(
-                            isLoading: tx.isLoading,
-                            translationText: tx.text,
-                            errorText: tx.error,
-                            onCollapse: () => setState(
-                              () => _expandedTranslations.remove(para.id),
-                            ),
-                            onRetry: () => _translateParagraph(para),
-                          ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-              ),
+        if (showNativePdf)
+          PdfNativeReaderView(
+            pdfPath: window.book.filePath,
+            initialProgressPercent: _liveProgress,
+            fallbackParagraphs: window.windowParagraphs,
+            userLevel: prefs.userLevel,
+            density: prefs.glossDensity,
+            glossEnabled: prefs.glossEnabled,
+            knownLemmas: known,
+            vocabLemmas: vocab,
+            lexicon: lexicon,
+            onProgressChanged: (pct, nearestPara) {
+              if ((pct - _liveProgress).abs() >= 0.01 && mounted) {
+                setState(() => _liveProgress = pct);
+              }
+              if (nearestPara != null) {
+                _helper?.scheduleProgressSave(
+                  bookId: widget.bookId,
+                  topParagraph: nearestPara,
+                  totalBookParagraphs: window.totalBookParagraphs,
+                );
+              }
+            },
+            onCenterTap: () =>
+                setState(() => _toolbarVisible = !_toolbarVisible),
+            onWordTap: (wordCtx, prefetched) => _openWordLookup(
+              context,
+              wordCtx,
+              vocab,
+              overridePrefetchedSense: prefetched,
             ),
+          )
+        else
+          ReflowParagraphViewport(
+            window: window,
+            prefs: prefs,
+            lexicon: lexicon,
+            known: known,
+            vocab: vocab,
+            highlights: highlights,
+            scrollController: _scrollController,
+            positionsListener: _positionsListener,
+            helper: _helper,
+            flashingParagraphId: _flashingParagraphId,
+            expandedTranslations: _expandedTranslations,
+            onScrollSettled: _triggerPrefetchAroundViewport,
+            onToggleToolbar: () =>
+                setState(() => _toolbarVisible = !_toolbarVisible),
+            onWordTap: (wordCtx) => _openWordLookup(context, wordCtx, vocab),
+            onTranslateParagraph: _translateParagraph,
+            onCollapseTranslation: (id) =>
+                setState(() => _expandedTranslations.remove(id)),
           ),
-        ),
         ReaderToolbarOverlay(
           visible: _toolbarVisible,
           bookTitle: window.book.title,
           progressPercent: _liveProgress,
           glossEnabled: prefs.glossEnabled,
-          trailingAction:
-              widget.trailingToolbarActionBuilder?.call(context, window.book),
+          trailingAction: isPdfBook
+              ? PdfModeTogglePill(
+                  isOriginalLayout: _pdfOriginalMode,
+                  onChanged: (v) => setState(() => _pdfOriginalMode = v),
+                )
+              : widget.trailingToolbarActionBuilder?.call(context, window.book),
           onBack: () => context.pop(),
           onOpenToc: () => LingferBottomSheetShell.show<void>(
             context: context,
             builder: (_) => TocBottomSheet(
               chapters: window.chapters,
               currentChapterIndex: window.activeChapterIndex,
-              onSelectChapter: _jumpToChapter,
+              onSelectChapter: (idx) {
+                setState(() => _pdfOriginalMode = false);
+                _jumpToChapter(idx);
+              },
             ),
           ),
           onOpenTypography: () => LingferBottomSheetShell.show<void>(
@@ -371,8 +335,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   Future<void> _openWordLookup(
     BuildContext context,
     TappedWordContext wordCtx,
-    Set<String> savedVocabLemmas,
-  ) async {
+    Set<String> savedVocabLemmas, {
+    String? overridePrefetchedSense,
+  }) async {
     final existingSource = await ref
         .read(vocabDaoProvider)
         .getVocabWithSourceByLemma(wordCtx.lemma);
@@ -386,7 +351,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         bookId: widget.bookId,
         contextInfo: wordCtx,
         initiallySaved: savedVocabLemmas.contains(wordCtx.lemma),
-        prefetchedSense:
+        prefetchedSense: overridePrefetchedSense ??
             _helper?.prefetchedContextSense(wordCtx.paragraphId, wordCtx.lemma),
         firstEncounterBookTitle: existingSource?.bookTitle,
         firstEncounterSentence: existingSource?.entry.sentence,
