@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/ai/ai_client.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/db/books_dao.dart';
 import '../../../core/db/reader_dao.dart';
@@ -29,23 +30,35 @@ class ReaderWindowData {
 }
 
 /// Domain controller handling chapter-window loading, gloss memoization,
+/// scroll-stop DeepSeek contextual prefetching with anti-layout-shift (`Phase C1`),
 /// and 1-second debounced reading progress persistence (`T2.5` & `T2.6`).
 class ReaderSessionHelper {
   ReaderSessionHelper({
     required BooksDao booksDao,
     required ReaderDao readerDao,
+    AiClient? aiClient,
   })  : _booksDao = booksDao,
-        _readerDao = readerDao;
+        _readerDao = readerDao,
+        _aiClient = aiClient;
 
   final BooksDao _booksDao;
   final ReaderDao _readerDao;
+  final AiClient? _aiClient;
   static const Uuid _uuid = Uuid();
 
   final Map<String, List<WordGloss>> _glossCache = <String, List<WordGloss>>{};
   final Map<String, Set<String>> _chapterSeenByChapterId =
       <String, Set<String>>{};
+  final Map<String, Map<String, String>> _activeContextualSenses =
+      <String, Map<String, String>>{};
+  final Map<String, Map<String, String>> _deferredContextualSenses =
+      <String, Map<String, String>>{};
+  final Set<String> _prefetchedParaIds = <String>{};
+
   String _cacheSignature = '';
   Timer? _progressDebounce;
+  Timer? _prefetchDebounce;
+  bool _disposed = false;
 
   Future<ReaderWindowData?> loadBookWindow({
     required String bookId,
@@ -75,8 +88,7 @@ class ReaderSessionHelper {
     if (targetChapterIndex == null && desiredParaId != null) {
       final para = await _readerDao.getParagraphById(desiredParaId);
       if (para != null) {
-        final matchIdx =
-            chapters.indexWhere((ch) => ch.id == para.chapterId);
+        final matchIdx = chapters.indexWhere((ch) => ch.id == para.chapterId);
         if (matchIdx >= 0) {
           resolvedChapterIdx = matchIdx;
         }
@@ -84,7 +96,6 @@ class ReaderSessionHelper {
     }
     resolvedChapterIdx = resolvedChapterIdx.clamp(0, chapters.length - 1);
 
-    // Only keep current chapter +/- 1 chapter in memory (`T2.5` rule 1)
     final startCh = (resolvedChapterIdx - 1).clamp(0, chapters.length - 1);
     final endCh = (resolvedChapterIdx + 1).clamp(0, chapters.length - 1);
     final windowChapterIds = <String>[
@@ -150,7 +161,7 @@ class ReaderSessionHelper {
       paragraph.chapterId,
       () => <String>{},
     );
-    final computed = selectGlosses(
+    final base = selectGlosses(
       paragraph: paragraph.content,
       userLevel: userLevel,
       density: density,
@@ -160,8 +171,139 @@ class ReaderSessionHelper {
       lexicon: lexicon,
       chapterSeenLemmas: chapterSeen,
     );
-    _glossCache[paragraph.id] = computed;
-    return computed;
+
+    final ctxOverrides = _activeContextualSenses[paragraph.id];
+    final resolved = ctxOverrides == null
+        ? base
+        : _applyContextualOverrides(base, ctxOverrides);
+    _glossCache[paragraph.id] = resolved;
+    return resolved;
+  }
+
+  String? prefetchedContextSense(String paragraphId, String lemma) {
+    final key = lemma.toLowerCase().trim();
+    return _activeContextualSenses[paragraphId]?[key] ??
+        _deferredContextualSenses[paragraphId]?[key];
+  }
+
+  /// Promotes any deferred contextual senses for paragraphs that scrolled off-screen (`C1`).
+  bool flushDeferredForOffscreenParagraphs(Set<String> currentlyVisibleIds) {
+    if (_deferredContextualSenses.isEmpty) {
+      return false;
+    }
+    var promoted = false;
+    final toPromote = _deferredContextualSenses.keys
+        .where((id) => !currentlyVisibleIds.contains(id))
+        .toList();
+    for (final paraId in toPromote) {
+      final map = _deferredContextualSenses.remove(paraId);
+      if (map != null) {
+        _activeContextualSenses[paraId] = map;
+        _glossCache.remove(paraId);
+        promoted = true;
+      }
+    }
+    return promoted;
+  }
+
+  /// Debounced `300ms` after scroll stops: prefetches contextual senses for
+  /// visible paragraphs + next 2 paragraphs (`Phase C1`).
+  void scheduleContextualPrefetch({
+    required List<Paragraph> targetParagraphs,
+    required Set<String> visibleParagraphIds,
+    required VoidCallback onGlossesRefined,
+  }) {
+    final ai = _aiClient;
+    if (ai == null) {
+      return;
+    }
+    _prefetchDebounce?.cancel();
+    _prefetchDebounce = Timer(const Duration(milliseconds: 300), () async {
+      if (_disposed || !(await ai.hasActiveEndpoint())) {
+        return;
+      }
+      var anyAppliedVisibleOrAhead = false;
+      for (final para in targetParagraphs) {
+        if (_disposed || _prefetchedParaIds.contains(para.id)) {
+          continue;
+        }
+        final cachedGlosses = _glossCache[para.id];
+        if (cachedGlosses == null) {
+          continue;
+        }
+        final targetLemmas = cachedGlosses
+            .where((g) => g.kind == GlossKind.regular)
+            .map((g) => g.lemma)
+            .toSet()
+            .toList();
+        if (targetLemmas.isEmpty) {
+          _prefetchedParaIds.add(para.id);
+          continue;
+        }
+
+        _prefetchedParaIds.add(para.id);
+        try {
+          final senses = await ai.paragraphSense(
+            paragraph: para.content,
+            words: targetLemmas,
+          );
+          if (_disposed || senses.isEmpty) {
+            continue;
+          }
+          final isVisible = visibleParagraphIds.contains(para.id);
+          if (!isVisible || _isWidthCompatible(cachedGlosses, senses)) {
+            _activeContextualSenses[para.id] = senses;
+            _glossCache[para.id] =
+                _applyContextualOverrides(cachedGlosses, senses);
+            anyAppliedVisibleOrAhead = true;
+          } else {
+            // Defer width-changing updates on visible paragraphs to prevent layout jump.
+            _deferredContextualSenses[para.id] = senses;
+          }
+        } catch (_) {
+          // Offline / quota error: keep local dictionary glosses silently (`C1`).
+        }
+      }
+      if (anyAppliedVisibleOrAhead && !_disposed) {
+        onGlossesRefined();
+      }
+    });
+  }
+
+  static bool _isWidthCompatible(
+    List<WordGloss> current,
+    Map<String, String> senses,
+  ) {
+    for (final g in current) {
+      if (g.kind != GlossKind.regular) continue;
+      final nextZh = senses[g.lemma];
+      if (nextZh != null &&
+          (nextZh.runes.length - g.shortZh.runes.length).abs() > 1) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  static List<WordGloss> _applyContextualOverrides(
+    List<WordGloss> base,
+    Map<String, String> overrides,
+  ) {
+    return base.map((g) {
+      if (g.kind != GlossKind.regular) return g;
+      final ctx = overrides[g.lemma];
+      if (ctx == null || ctx.isEmpty) return g;
+      return WordGloss(
+        start: g.start,
+        end: g.end,
+        surface: g.surface,
+        lemma: g.lemma,
+        shortZh: ctx,
+        level: g.level,
+        frq: g.frq,
+        kind: g.kind,
+      );
+    }).toList(growable: false);
   }
 
   void invalidateGlossCache() {
@@ -212,7 +354,39 @@ class ReaderSessionHelper {
     );
   }
 
+  /// Resolves visible + next 2 paragraphs from visible item indices (`Phase C1`).
+  void triggerPrefetchForVisibleIndices({
+    required ReaderWindowData window,
+    required List<int> visibleIndices,
+    required VoidCallback onGlossesRefined,
+  }) {
+    if (window.windowParagraphs.isEmpty) return;
+    final sorted = List<int>.of(visibleIndices)..sort();
+    final minIdx = sorted.isEmpty ? window.initialScrollIndex : sorted.first;
+    final maxIdx =
+        sorted.isEmpty ? (window.initialScrollIndex + 2) : sorted.last;
+    final visibleIds = <String>{
+      for (final idx in sorted)
+        if (idx >= 0 && idx < window.windowParagraphs.length)
+          window.windowParagraphs[idx].id,
+    };
+    if (flushDeferredForOffscreenParagraphs(visibleIds)) {
+      onGlossesRefined();
+    }
+    final prefetchEnd =
+        (maxIdx + 2).clamp(0, window.windowParagraphs.length - 1);
+    final targets = window.windowParagraphs
+        .sublist(minIdx.clamp(0, prefetchEnd), prefetchEnd + 1);
+    scheduleContextualPrefetch(
+      targetParagraphs: targets,
+      visibleParagraphIds: visibleIds,
+      onGlossesRefined: onGlossesRefined,
+    );
+  }
+
   void dispose() {
+    _disposed = true;
     _progressDebounce?.cancel();
+    _prefetchDebounce?.cancel();
   }
 }

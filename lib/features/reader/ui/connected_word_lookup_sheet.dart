@@ -8,14 +8,16 @@ import '../../lexicon/domain/lexicon_models.dart';
 import '../../vocab/data/vocab_service.dart';
 import 'word_lookup_sheet.dart';
 
-/// Stateful wrapper around [WordLookupSheet] fetching AI contextual sense
-/// and saving words offline-first into SQLite (`T3.3` & `T3.5`).
+/// Stateful wrapper around [WordLookupSheet] showing instant prefetched
+/// `paragraph_sense` when available (`Phase C2`), fetching full `sense + note`,
+/// and saving `contextSense` into SQLite (`T3.3` & `T3.5`).
 class ConnectedWordLookupSheet extends ConsumerStatefulWidget {
   const ConnectedWordLookupSheet({
     required this.bookId,
     required this.contextInfo,
     required this.initiallySaved,
     required this.onMarkedKnown,
+    this.prefetchedSense,
     this.firstEncounterBookTitle,
     this.firstEncounterSentence,
     super.key,
@@ -25,6 +27,7 @@ class ConnectedWordLookupSheet extends ConsumerStatefulWidget {
   final TappedWordContext contextInfo;
   final bool initiallySaved;
   final VoidCallback onMarkedKnown;
+  final String? prefetchedSense;
   final String? firstEncounterBookTitle;
   final String? firstEncounterSentence;
 
@@ -36,6 +39,7 @@ class ConnectedWordLookupSheet extends ConsumerStatefulWidget {
 class _ConnectedWordLookupSheetState
     extends ConsumerState<ConnectedWordLookupSheet> {
   String? _aiSense;
+  String? _aiNote;
   String? _aiError;
   bool _isLoadingAi = false;
   late bool _isSaved;
@@ -44,16 +48,22 @@ class _ConnectedWordLookupSheetState
   void initState() {
     super.initState();
     _isSaved = widget.initiallySaved;
+    if (widget.prefetchedSense != null &&
+        widget.prefetchedSense!.trim().isNotEmpty) {
+      _aiSense = widget.prefetchedSense!.trim();
+    }
     _fetchContextSense();
   }
 
   Future<void> _fetchContextSense() async {
     final ai = ref.read(aiClientProvider);
-    if (!ai.isConfigured || widget.contextInfo.sentence.trim().isEmpty) {
+    if (widget.contextInfo.sentence.trim().isEmpty ||
+        !(await ai.hasActiveEndpoint())) {
       return;
     }
+    if (!mounted) return;
     setState(() {
-      _isLoadingAi = true;
+      _isLoadingAi = _aiSense == null;
       _aiError = null;
     });
     try {
@@ -66,13 +76,16 @@ class _ConnectedWordLookupSheetState
           _aiSense = res.pos.isNotEmpty
               ? '${res.pos} ${res.senseZh}'
               : res.senseZh;
+          _aiNote = res.note;
           _isLoadingAi = false;
         });
       }
     } on LingferError catch (err) {
       if (mounted) {
         setState(() {
-          _aiError = err.userMessage;
+          if (_aiSense == null) {
+            _aiError = err.userMessage;
+          }
           _isLoadingAi = false;
         });
       }
@@ -117,6 +130,7 @@ class _ConnectedWordLookupSheetState
       contextInfo: widget.contextInfo,
       isAlreadySaved: _isSaved,
       aiContextSense: _aiSense,
+      aiContextNote: _aiNote,
       isAiLoading: _isLoadingAi,
       aiErrorText: _aiError,
       firstEncounterBookTitle: widget.firstEncounterBookTitle,

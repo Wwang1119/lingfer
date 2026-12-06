@@ -80,6 +80,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final helper = ReaderSessionHelper(
       booksDao: ref.read(booksDaoProvider),
       readerDao: ref.read(readerDaoProvider),
+      aiClient: ref.read(aiClientProvider),
     );
     _helper = helper;
     final data = await helper.loadBookWindow(
@@ -102,6 +103,24 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         });
       }
     });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _triggerPrefetchAroundViewport());
+  }
+
+  void _triggerPrefetchAroundViewport() {
+    final window = _window;
+    final helper = _helper;
+    if (window == null || helper == null) return;
+    final visibleIndices = _positionsListener.itemPositions.value
+        .where((p) => p.itemTrailingEdge > 0 && p.itemLeadingEdge < 1)
+        .map((p) => p.index)
+        .toList();
+    helper.triggerPrefetchForVisibleIndices(
+      window: window,
+      visibleIndices: visibleIndices,
+      onGlossesRefined: () {
+        if (mounted) setState(() {});
+      },
+    );
   }
 
   void _onPositionsChanged() {
@@ -239,7 +258,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               constraints: const BoxConstraints(
                 maxWidth: LingferTokens.readerMaxContentWidth,
               ),
-              child: ScrollablePositionedList.builder(
+              child: NotificationListener<ScrollNotification>(
+                onNotification: (notification) {
+                  if (notification is ScrollEndNotification) {
+                    _triggerPrefetchAroundViewport();
+                  }
+                  return false;
+                },
+                child: ScrollablePositionedList.builder(
                 itemScrollController: _scrollController,
                 itemPositionsListener: _positionsListener,
                 initialScrollIndex: window.initialScrollIndex,
@@ -310,6 +336,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                   );
                 },
               ),
+              ),
             ),
           ),
         ),
@@ -359,6 +386,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         bookId: widget.bookId,
         contextInfo: wordCtx,
         initiallySaved: savedVocabLemmas.contains(wordCtx.lemma),
+        prefetchedSense:
+            _helper?.prefetchedContextSense(wordCtx.paragraphId, wordCtx.lemma),
         firstEncounterBookTitle: existingSource?.bookTitle,
         firstEncounterSentence: existingSource?.entry.sentence,
         onMarkedKnown: () => _helper?.invalidateGlossCache(),

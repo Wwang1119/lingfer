@@ -1,6 +1,7 @@
 package com.wang.lingfer
 
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
@@ -41,6 +42,25 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         PDFBoxResourceLoader.init(applicationContext)
+
+        if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lingfer/secure_dev_store")
+                .setMethodCallHandler { call, result ->
+                    val k = call.argument<String>("key") ?: ""
+                    when (call.method) {
+                        "writeSecret" -> {
+                            SecureDevStore.write(
+                                applicationContext,
+                                k,
+                                call.argument<String>("value") ?: "",
+                            )
+                            result.success(null)
+                        }
+                        "readSecret" -> result.success(SecureDevStore.read(applicationContext, k))
+                        else -> result.notImplemented()
+                    }
+                }
+        }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lingfer/incoming_files")
             .also { incomingChannel = it }

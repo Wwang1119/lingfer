@@ -14,6 +14,10 @@ import '../db/providers.dart';
 import '../db/tables.dart';
 import '../db/vocab_dao.dart';
 import '../errors/app_error.dart';
+import 'ai_dev_channel.dart';
+import 'ai_models.dart';
+
+export 'ai_models.dart' show SenseResult;
 
 const String _kInstallIdPrefKey = 'lingfer.v2.install_id';
 const String _kDefaultPromptVersion = 'v1';
@@ -21,34 +25,7 @@ const String _kDefaultPromptVersion = 'v1';
 const String _kCompiledProxyUrl = String.fromEnvironment('DEEPSEEK_PROXY_URL');
 const String _kCompiledAppSecret = String.fromEnvironment('APP_SECRET');
 
-@immutable
-class SenseResult {
-  const SenseResult({
-    required this.senseZh,
-    required this.pos,
-    this.note,
-  });
-
-  factory SenseResult.fromJson(Map<String, dynamic> json) {
-    return SenseResult(
-      senseZh: (json['sense_zh'] as String? ?? '').trim(),
-      pos: (json['pos'] as String? ?? '').trim(),
-      note: (json['note'] as String?)?.trim(),
-    );
-  }
-
-  final String senseZh;
-  final String pos;
-  final String? note;
-
-  Map<String, dynamic> toJson() => <String, dynamic>{
-        'sense_zh': senseZh,
-        'pos': pos,
-        if (note != null && note!.isNotEmpty) 'note': note,
-      };
-}
-
-/// Sole AI network gateway across the entire app (`T3.2`).
+/// Sole AI network gateway across the entire app (`T3.2` & `Phase C`).
 /// Checks SQLite `ai_cache` first, attaches `X-Install-Id`, and retries once.
 class AiClient {
   AiClient({
@@ -58,6 +35,7 @@ class AiClient {
     String? proxyUrl,
     String? appSecret,
     String? fixedInstallId,
+    DebugAiCredentialStore? devStore,
     Duration timeout = const Duration(seconds: 15),
   })  : _vocabDao = vocabDao,
         _httpClient = httpClient ?? http.Client(),
@@ -65,6 +43,7 @@ class AiClient {
         _proxyUrl = (proxyUrl ?? _kCompiledProxyUrl).trim(),
         _appSecret = (appSecret ?? _kCompiledAppSecret).trim(),
         _fixedInstallId = fixedInstallId,
+        _devStore = devStore ?? const DebugAiCredentialStore(),
         _timeout = timeout;
 
   final VocabDao _vocabDao;
@@ -73,6 +52,7 @@ class AiClient {
   final String _proxyUrl;
   final String _appSecret;
   final String? _fixedInstallId;
+  final DebugAiCredentialStore _devStore;
   final Duration _timeout;
 
   static const Uuid _uuid = Uuid();
@@ -80,14 +60,19 @@ class AiClient {
 
   bool get isConfigured => _proxyUrl.isNotEmpty && _appSecret.isNotEmpty;
 
+  Future<bool> hasActiveEndpoint() async {
+    if (isConfigured) return true;
+    if (kDebugMode) {
+      final devKey = await _devStore.readDeepSeekKey();
+      return devKey.isNotEmpty;
+    }
+    return false;
+  }
+
   Future<String> getOrCreateInstallId() async {
     final fixed = _fixedInstallId;
-    if (fixed != null && fixed.isNotEmpty) {
-      return fixed;
-    }
-    if (_cachedInstallId != null) {
-      return _cachedInstallId!;
-    }
+    if (fixed != null && fixed.isNotEmpty) return fixed;
+    if (_cachedInstallId != null) return _cachedInstallId!;
     final existing = _prefs?.getString(_kInstallIdPrefKey);
     if (existing != null && existing.isNotEmpty) {
       _cachedInstallId = existing;
@@ -104,14 +89,13 @@ class AiClient {
     required String sentence,
     String promptVersion = _kDefaultPromptVersion,
   }) async {
-    final input = <String, dynamic>{
-      'word': word.trim(),
-      'sentence': sentence.trim(),
-    };
     final jsonMap = await _executeTask(
       task: 'sense',
       promptVersion: promptVersion,
-      input: input,
+      input: <String, dynamic>{
+        'word': word.trim(),
+        'sentence': sentence.trim(),
+      },
     );
     final res = SenseResult.fromJson(jsonMap);
     if (res.senseZh.isEmpty) {
@@ -121,6 +105,49 @@ class AiClient {
       );
     }
     return res;
+  }
+
+  /// Batch paragraph contextual glossing (`Phase C1`: `paragraph_sense`).
+  Future<Map<String, String>> paragraphSense({
+    required String paragraph,
+    required List<String> words,
+    String promptVersion = _kDefaultPromptVersion,
+  }) async {
+    final trimmedPara = paragraph.trim();
+    final normalizedWords = words
+        .map((w) => w.toLowerCase().trim())
+        .where((w) => w.isNotEmpty)
+        .toSet()
+        .toList()
+      ..sort();
+    if (trimmedPara.isEmpty || normalizedWords.isEmpty) {
+      return const <String, String>{};
+    }
+    final cappedWords = normalizedWords.take(6).toList(growable: false);
+    final jsonMap = await _executeTask(
+      task: 'paragraph_sense',
+      promptVersion: promptVersion,
+      input: <String, dynamic>{
+        'paragraph': trimmedPara.length > 2200
+            ? trimmedPara.substring(0, 2200)
+            : trimmedPara,
+        'words': cappedWords,
+      },
+    );
+    final rawMap = jsonMap['senses'] is Map<String, dynamic>
+        ? jsonMap['senses'] as Map<String, dynamic>
+        : jsonMap;
+    final out = <String, String>{};
+    for (final entry in rawMap.entries) {
+      final val = entry.value;
+      if (val is String && val.trim().isNotEmpty) {
+        final runes = val.trim().runes.toList(growable: false);
+        out[entry.key.toLowerCase().trim()] = runes.length <= 5
+            ? val.trim()
+            : String.fromCharCodes(runes.sublist(0, 5));
+      }
+    }
+    return out;
   }
 
   Future<String> translate({
@@ -150,9 +177,7 @@ class AiClient {
     String promptVersion = _kDefaultPromptVersion,
   }) async {
     final trimmed = text.trim();
-    if (trimmed.isEmpty) {
-      return '';
-    }
+    if (trimmed.isEmpty) return '';
     final jsonMap = await _executeTask(
       task: 'ocr_cleanup',
       promptVersion: promptVersion,
@@ -178,47 +203,77 @@ class AiClient {
     if (cachedRaw != null) {
       try {
         final decoded = jsonDecode(cachedRaw);
-        if (decoded is Map<String, dynamic>) {
-          return decoded;
-        }
+        if (decoded is Map<String, dynamic>) return decoded;
       } catch (_) {
-        // Ignore corrupted cache entry and re-fetch.
+        // Re-fetch on corrupted cache entry.
       }
     }
 
-    if (!isConfigured) {
+    var devApiKey = '';
+    var devGateway = '';
+    if (!isConfigured && kDebugMode) {
+      devApiKey = await _devStore.readDeepSeekKey();
+      devGateway = await _devStore.readCustomGateway();
+    }
+
+    if (!isConfigured && devApiKey.isEmpty) {
       throw const LingferError(
         kind: LingferErrorKind.unconfiguredAi,
         userMessage: LingferStrings.contextSenseUnavailable,
       );
     }
 
+    final useDirectDev = !isConfigured && kDebugMode && devApiKey.isNotEmpty;
     final installId = await getOrCreateInstallId();
-    final uri = Uri.parse(_proxyUrl);
-    final body = jsonEncode(<String, dynamic>{
-      'task': task,
-      'promptVersion': promptVersion,
-      'input': input,
-    });
+    final uri = Uri.parse(
+      useDirectDev
+          ? (devGateway.isNotEmpty
+              ? devGateway
+              : 'https://api.deepseek.com/chat/completions')
+          : _proxyUrl,
+    );
+    final body = useDirectDev
+        ? jsonEncode(<String, dynamic>{
+            'model': 'deepseek-chat',
+            'temperature': 0.2,
+            'response_format': const <String, String>{'type': 'json_object'},
+            'messages': <Map<String, String>>[
+              <String, String>{
+                'role': 'system',
+                'content': DebugAiCredentialStore.systemPromptForTask(task),
+              },
+              <String, String>{'role': 'user', 'content': canonicalInput},
+            ],
+          })
+        : jsonEncode(<String, dynamic>{
+            'task': task,
+            'promptVersion': promptVersion,
+            'input': input,
+          });
+    final headers = useDirectDev
+        ? <String, String>{
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $devApiKey',
+          }
+        : <String, String>{
+            'Content-Type': 'application/json',
+            'X-App-Secret': _appSecret,
+            'X-Install-Id': installId,
+          };
 
     LingferError? lastError;
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
         final response = await _httpClient
-            .post(
-              uri,
-              headers: <String, String>{
-                'Content-Type': 'application/json',
-                'X-App-Secret': _appSecret,
-                'X-Install-Id': installId,
-              },
-              body: body,
-            )
+            .post(uri, headers: headers, body: body)
             .timeout(_timeout);
 
         if (response.statusCode == 200) {
-          final parsed = jsonDecode(utf8.decode(response.bodyBytes));
-          if (parsed is Map<String, dynamic>) {
+          final rawJson = jsonDecode(utf8.decode(response.bodyBytes));
+          final Map<String, dynamic>? parsed = useDirectDev
+              ? extractOpenAiChoiceJson(rawJson)
+              : (rawJson is Map<String, dynamic> ? rawJson : null);
+          if (parsed != null) {
             await _vocabDao.putCachedAiResponse(
               key: cacheKey,
               jsonValue: jsonEncode(parsed),
@@ -232,8 +287,7 @@ class AiClient {
           );
         }
 
-        final mapped = _mapStatusError(response.statusCode);
-        // Do not retry deterministic auth / quota errors
+        final mapped = mapAiHttpStatusError(response.statusCode);
         if (response.statusCode == 400 ||
             response.statusCode == 401 ||
             response.statusCode == 429 ||
@@ -274,32 +328,6 @@ class AiClient {
           kind: LingferErrorKind.upstreamFailure,
           userMessage: LingferStrings.contextSenseUnavailable,
         );
-  }
-
-  LingferError _mapStatusError(int statusCode) {
-    switch (statusCode) {
-      case 401:
-        return const LingferError(
-          kind: LingferErrorKind.unauthorized,
-          userMessage: 'AI 服务访问凭证无效，请检查代理配置。',
-        );
-      case 429:
-        return const LingferError(
-          kind: LingferErrorKind.rateLimited,
-          userMessage: '今日免费 AI 额度已用完，词典释义仍可离线使用。',
-        );
-      case 503:
-        return const LingferError(
-          kind: LingferErrorKind.budgetExceeded,
-          userMessage: '今日公共 AI 服务预算已达上限，请明天再试。',
-        );
-      case 502:
-      default:
-        return const LingferError(
-          kind: LingferErrorKind.upstreamFailure,
-          userMessage: LingferStrings.contextSenseUnavailable,
-        );
-    }
   }
 }
 

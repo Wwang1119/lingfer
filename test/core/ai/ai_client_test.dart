@@ -132,4 +132,46 @@ void main() {
       expect(content.contains('_httpClient.post'), isFalse, reason: file.path);
     }
   });
+
+  test('Phase C: paragraphSense caches by canonical sorted words and clips <=5 Chinese chars', () async {
+    var calls = 0;
+    final mockHttp = MockClient((request) async {
+      calls++;
+      final decodedBody = jsonDecode(request.body) as Map<String, dynamic>;
+      expect(decodedBody['task'], 'paragraph_sense');
+      return http.Response.bytes(
+        utf8.encode(
+          jsonEncode(<String, dynamic>{
+            'address': '探讨解决核心问题',
+            'discipline': '学科',
+          }),
+        ),
+        200,
+      );
+    });
+
+    final client = AiClient(
+      vocabDao: db.vocabDao,
+      httpClient: mockHttp,
+      proxyUrl: 'https://proxy.example.com',
+      appSecret: 'sec-1',
+      fixedInstallId: '550e8400-e29b-41d4-a716-446655440000',
+    );
+
+    final r1 = await client.paragraphSense(
+      paragraph: 'Papers address contemporary disciplines.',
+      words: const <String>['discipline', 'address'],
+    );
+    expect(r1['address'], '探讨解决核'); // Clipped to <= 5 chars
+    expect(r1['discipline'], '学科');
+    expect(calls, 1);
+
+    // Reversed word order hits the same canonical SQLite cache entry!
+    final r2 = await client.paragraphSense(
+      paragraph: 'Papers address contemporary disciplines.',
+      words: const <String>['address', 'discipline'],
+    );
+    expect(r2, equals(r1));
+    expect(calls, 1);
+  });
 }

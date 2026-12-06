@@ -44,4 +44,28 @@ test('validates v2 tasks and rejects unknown tasks or malformed model outputs', 
   });
   const badOut = await badJsonHandler(req({ task: 'translate', promptVersion: 'v1', input: { text: 'Hello world.' } }));
   assert.equal(badOut.statusCode, 502);
+
+  const paraHandler = createHandler({
+    env,
+    counterStore: createMemoryCounterStore(),
+    provider: async () => ({
+      statusCode: 200,
+      body: JSON.stringify({
+        choices: [{ message: { content: JSON.stringify({ illuminate: '阐明', discipline: '学科领域分支' }) } }],
+      }),
+    }),
+  });
+  const paraRes = await paraHandler(req({
+    task: 'paragraph_sense',
+    promptVersion: 'v1',
+    input: {
+      paragraph: 'Hypotheses illuminate contemporary disciplines.',
+      words: ['illuminate', 'discipline'],
+    },
+  }));
+  assert.equal(paraRes.statusCode, 200);
+  assert.deepEqual(JSON.parse(paraRes.body), {
+    illuminate: '阐明',
+    discipline: '学科领域分',
+  });
 });

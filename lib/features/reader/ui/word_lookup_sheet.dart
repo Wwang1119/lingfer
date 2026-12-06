@@ -6,14 +6,16 @@ import '../../../app/theme/tokens.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../lexicon/domain/lexicon_models.dart';
 
-/// Half-height word lookup card displaying dictionary & context senses (`T2.7` & `T3.3`).
-class WordLookupSheet extends StatelessWidget {
+/// Half-height word lookup card displaying contextual sense + note first,
+/// collapsible dictionary entry below, and revisit banner (`T2.7`, `T3.3`, & `Phase C2`).
+class WordLookupSheet extends StatefulWidget {
   const WordLookupSheet({
     required this.contextInfo,
     required this.isAlreadySaved,
     required this.onMarkKnown,
     required this.onSaveVocab,
     this.aiContextSense,
+    this.aiContextNote,
     this.isAiLoading = false,
     this.aiErrorText,
     this.firstEncounterBookTitle,
@@ -26,62 +28,100 @@ class WordLookupSheet extends StatelessWidget {
   final VoidCallback onMarkKnown;
   final VoidCallback onSaveVocab;
   final String? aiContextSense;
+  final String? aiContextNote;
   final bool isAiLoading;
   final String? aiErrorText;
   final String? firstEncounterBookTitle;
   final String? firstEncounterSentence;
 
   @override
+  State<WordLookupSheet> createState() => _WordLookupSheetState();
+}
+
+class _WordLookupSheetState extends State<WordLookupSheet> {
+  bool? _dictExpandedOverride;
+
+  bool get _isDictExpanded =>
+      _dictExpandedOverride ??
+      (widget.aiContextSense == null || widget.aiContextSense!.isEmpty);
+
+  @override
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
-    final entry = contextInfo.entry;
+    final entry = widget.contextInfo.entry;
 
     return LingferBottomSheetShell(
-      maxHeightFactor: 0.65,
+      maxHeightFactor: 0.68,
       child: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            _HeaderRow(contextInfo: contextInfo),
+            _HeaderRow(contextInfo: widget.contextInfo),
             const SizedBox(height: LingferTokens.space16),
             _ContextSenseSection(
-              aiContextSense: aiContextSense,
-              isAiLoading: isAiLoading,
-              aiErrorText: aiErrorText,
+              aiContextSense: widget.aiContextSense,
+              aiContextNote: widget.aiContextNote,
+              isAiLoading: widget.isAiLoading,
+              aiErrorText: widget.aiErrorText,
             ),
-            const SizedBox(height: LingferTokens.space16),
-            Text(
-              LingferStrings.dictionarySenseLabel,
-              style: TextStyle(
-                color: palette.inkSecondary,
-                fontSize: LingferTokens.fontSizeCaption,
-                fontWeight: FontWeight.w600,
+            const SizedBox(height: LingferTokens.space12),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () =>
+                  setState(() => _dictExpandedOverride = !_isDictExpanded),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(vertical: LingferTokens.space4),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: <Widget>[
+                    Text(
+                      _isDictExpanded
+                          ? LingferStrings.dictionarySenseLabel
+                          : LingferStrings.expandDictSense,
+                      style: TextStyle(
+                        color: palette.inkSecondary,
+                        fontSize: LingferTokens.fontSizeCaption,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Icon(
+                      _isDictExpanded
+                          ? CupertinoIcons.chevron_up
+                          : CupertinoIcons.chevron_down,
+                      size: 14,
+                      color: palette.inkSecondary,
+                    ),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: LingferTokens.space4),
-            Text(
-              entry != null && entry.fullZh.isNotEmpty
-                  ? entry.fullZh
-                  : LingferStrings.wordNotInDictionary,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: palette.ink,
-                fontSize: LingferTokens.fontSizeBody,
-                height: 1.4,
+            if (_isDictExpanded) ...<Widget>[
+              const SizedBox(height: LingferTokens.space4),
+              Text(
+                entry != null && entry.fullZh.isNotEmpty
+                    ? entry.fullZh
+                    : LingferStrings.wordNotInDictionary,
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: palette.ink,
+                  fontSize: LingferTokens.fontSizeBody,
+                  height: 1.4,
+                ),
               ),
-            ),
-            if (firstEncounterBookTitle != null) ...<Widget>[
+            ],
+            if (widget.firstEncounterBookTitle != null) ...<Widget>[
               const SizedBox(height: LingferTokens.space16),
               _FirstEncounterBanner(
-                bookTitle: firstEncounterBookTitle!,
-                sentence: firstEncounterSentence ?? '',
+                bookTitle: widget.firstEncounterBookTitle!,
+                sentence: widget.firstEncounterSentence ?? '',
               ),
             ],
             const SizedBox(height: LingferTokens.space16),
             _HighlightedSentenceBlock(
-              sentence: contextInfo.sentence,
-              targetWord: contextInfo.surface,
+              sentence: widget.contextInfo.sentence,
+              targetWord: widget.contextInfo.surface,
             ),
             const SizedBox(height: LingferTokens.space24),
             Row(
@@ -89,13 +129,13 @@ class WordLookupSheet extends StatelessWidget {
                 Expanded(
                   flex: 3,
                   child: LingferPrimaryButton(
-                    label: isAlreadySaved
+                    label: widget.isAlreadySaved
                         ? LingferStrings.alreadyInVocab
                         : LingferStrings.addToVocab,
-                    icon: isAlreadySaved
+                    icon: widget.isAlreadySaved
                         ? CupertinoIcons.checkmark_alt
                         : CupertinoIcons.bookmark_fill,
-                    onPressed: isAlreadySaved ? null : onSaveVocab,
+                    onPressed: widget.isAlreadySaved ? null : widget.onSaveVocab,
                   ),
                 ),
                 const SizedBox(width: LingferTokens.space12),
@@ -103,7 +143,7 @@ class WordLookupSheet extends StatelessWidget {
                   flex: 2,
                   child: LingferSecondaryButton(
                     label: LingferStrings.markAsKnown,
-                    onPressed: onMarkKnown,
+                    onPressed: widget.onMarkKnown,
                   ),
                 ),
               ],
@@ -156,11 +196,13 @@ class _HeaderRow extends StatelessWidget {
 class _ContextSenseSection extends StatelessWidget {
   const _ContextSenseSection({
     this.aiContextSense,
+    this.aiContextNote,
     this.isAiLoading = false,
     this.aiErrorText,
   });
 
   final String? aiContextSense;
+  final String? aiContextNote;
   final bool isAiLoading;
   final String? aiErrorText;
 
@@ -185,8 +227,27 @@ class _ContextSenseSection extends StatelessWidget {
               fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: LingferTokens.space4),
-          if (isAiLoading)
+          const SizedBox(height: LingferTokens.space8),
+          if (aiContextSense != null && aiContextSense!.isNotEmpty) ...<Widget>[
+            Text(
+              aiContextSense!,
+              style: TextStyle(
+                color: palette.ink,
+                fontSize: LingferTokens.fontSizeBody,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            if (aiContextNote != null && aiContextNote!.isNotEmpty) ...<Widget>[
+              const SizedBox(height: LingferTokens.space4),
+              Text(
+                aiContextNote!,
+                style: TextStyle(
+                  color: palette.inkSecondary,
+                  fontSize: LingferTokens.fontSizeCaption,
+                ),
+              ),
+            ],
+          ] else if (isAiLoading)
             Container(
               height: LingferTokens.space16,
               width: 160,
@@ -197,15 +258,10 @@ class _ContextSenseSection extends StatelessWidget {
             )
           else
             Text(
-              aiContextSense ??
-                  aiErrorText ??
-                  LingferStrings.contextSenseUnavailable,
+              aiErrorText ?? LingferStrings.contextSenseUnavailable,
               style: TextStyle(
-                color: aiContextSense != null ? palette.ink : palette.inkSecondary,
-                fontSize: LingferTokens.fontSizeBody,
-                fontWeight: aiContextSense != null
-                    ? FontWeight.w600
-                    : FontWeight.normal,
+                color: palette.inkSecondary,
+                fontSize: LingferTokens.fontSizeCaption,
               ),
             ),
         ],
@@ -229,9 +285,8 @@ class _FirstEncounterBanner extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(LingferTokens.space12),
       decoration: BoxDecoration(
-        color: palette.background,
+        color: palette.highlight,
         borderRadius: BorderRadius.circular(LingferTokens.cardRadius),
-        border: Border.all(color: palette.revisit),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -239,7 +294,7 @@ class _FirstEncounterBanner extends StatelessWidget {
           Text(
             LingferStrings.firstEncounteredIn(bookTitle),
             style: TextStyle(
-              color: palette.revisit,
+              color: palette.ink,
               fontSize: LingferTokens.fontSizeCaption,
               fontWeight: FontWeight.w600,
             ),
@@ -275,10 +330,13 @@ class _HighlightedSentenceBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
-    final lowerSentence = sentence.toLowerCase();
-    final lowerTarget = targetWord.toLowerCase();
-    final idx = lowerSentence.indexOf(lowerTarget);
+    if (sentence.isEmpty) {
+      return const SizedBox.shrink();
+    }
 
+    final lowerSentence = sentence.toLowerCase();
+    final lowerWord = targetWord.toLowerCase();
+    final matchIdx = lowerSentence.indexOf(lowerWord);
     final baseStyle = TextStyle(
       fontFamily: LingferTokens.bodySerifFamily,
       color: palette.inkSecondary,
@@ -286,23 +344,25 @@ class _HighlightedSentenceBlock extends StatelessWidget {
       height: 1.5,
     );
 
-    if (idx < 0 || targetWord.isEmpty) {
+    if (matchIdx < 0) {
       return Text(sentence, style: baseStyle);
     }
 
+    final endIdx = matchIdx + targetWord.length;
     return RichText(
       text: TextSpan(
         style: baseStyle,
         children: <InlineSpan>[
-          TextSpan(text: sentence.substring(0, idx)),
+          if (matchIdx > 0) TextSpan(text: sentence.substring(0, matchIdx)),
           TextSpan(
-            text: sentence.substring(idx, idx + targetWord.length),
+            text: sentence.substring(matchIdx, endIdx),
             style: baseStyle.copyWith(
               color: palette.ink,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.bold,
             ),
           ),
-          TextSpan(text: sentence.substring(idx + targetWord.length)),
+          if (endIdx < sentence.length)
+            TextSpan(text: sentence.substring(endIdx)),
         ],
       ),
     );

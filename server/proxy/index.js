@@ -16,7 +16,7 @@ const https = require('node:https');
 const crypto = require('node:crypto');
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const ALLOWED_TASKS = new Set(['sense', 'translate', 'ocr_cleanup']);
+const ALLOWED_TASKS = new Set(['sense', 'paragraph_sense', 'translate', 'ocr_cleanup']);
 
 function loadPrompt(task, version = 'v1') {
   const safeVersion = /^[a-z0-9_.-]+$/i.test(version) ? version : 'v1';
@@ -77,6 +77,15 @@ function validateTaskInput(task, input) {
       && input.sentence.trim().length > 0
       && input.sentence.length <= 1200;
   }
+  if (task === 'paragraph_sense') {
+    return typeof input.paragraph === 'string'
+      && input.paragraph.trim().length > 0
+      && input.paragraph.length <= 2400
+      && Array.isArray(input.words)
+      && input.words.length >= 1
+      && input.words.length <= 8
+      && input.words.every((w) => typeof w === 'string' && w.trim().length > 0 && w.length <= 64);
+  }
   if (task === 'translate') {
     return typeof input.text === 'string'
       && input.text.trim().length > 0
@@ -119,9 +128,26 @@ function validateAndExtractModelJson(task, rawUpstreamBody) {
     if (typeof obj.pos !== 'string' || obj.pos.length > 24) return null;
     const out = { sense_zh: obj.sense_zh.trim(), pos: obj.pos.trim() };
     if (typeof obj.note === 'string' && obj.note.trim()) {
-      out.note = obj.note.trim().slice(0, 60);
+      out.note = [...obj.note.trim()].slice(0, 25).join('');
     }
     return out;
+  }
+
+  if (task === 'paragraph_sense') {
+    const mapCandidate = (obj.senses && typeof obj.senses === 'object' && !Array.isArray(obj.senses))
+      ? obj.senses
+      : obj;
+    const cleaned = {};
+    let count = 0;
+    for (const [k, v] of Object.entries(mapCandidate)) {
+      if (typeof v !== 'string' || !v.trim()) continue;
+      const trimmed = [...v.trim()].slice(0, 5).join('');
+      if (trimmed) {
+        cleaned[k.toLowerCase().trim()] = trimmed;
+        count += 1;
+      }
+    }
+    return count > 0 ? cleaned : null;
   }
 
   if (task === 'translate') {

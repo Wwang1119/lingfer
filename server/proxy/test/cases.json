@@ -6,6 +6,13 @@
     {"word": "harbor", "sentence": "He continued to harbor doubts about the hypothesis."},
     {"word": "yield", "sentence": "Repeated trials yielded consistent measurements across cohorts."}
   ],
+  "paragraph_sense": [
+    {"paragraph": "The committee promised to address the root causes while contemporary disciplines converged.", "words": ["address", "discipline"]},
+    {"paragraph": "The board refused to sanction further expenditure without an independent audit.", "words": ["sanction", "expenditure"]},
+    {"paragraph": "Optimism must be tempered with empirical caution across clinical trials.", "words": ["temper", "empirical"]},
+    {"paragraph": "He continued to harbor subtle doubts about the prevailing hypothesis.", "words": ["harbor", "prevailing"]},
+    {"paragraph": "Repeated experiments yielded novel insights into cellular metabolism.", "words": ["yield", "novel"]}
+  ],
   "translate": [
     {"text": "It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife."},
     {"text": "In my younger and more vulnerable years my father gave me some advice that I've been turning over in my mind ever since."},

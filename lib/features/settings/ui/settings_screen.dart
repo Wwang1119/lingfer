@@ -13,6 +13,7 @@ import '../../../shared/widgets/widgets.dart';
 import '../../lexicon/domain/lexicon_models.dart';
 import '../data/reading_prefs.dart';
 import '../data/usage_stats_service.dart';
+import 'dev_ai_config_sheet.dart';
 
 /// Complete Settings screen (`Section 5` + `T5.1` + `T6.3`):
 /// vocabulary level, gloss density, theme, font size, onboarding replay,
@@ -241,6 +242,15 @@ class SettingsScreen extends ConsumerWidget {
                 label: LingferStrings.debugComponentGallery,
                 icon: CupertinoIcons.paintbrush,
                 onPressed: () => context.push(LingferRoutes.debugComponents),
+              ),
+              const SizedBox(height: LingferTokens.space12),
+              LingferSecondaryButton(
+                label: '配置 DeepSeek 调试密钥（Debug）',
+                icon: CupertinoIcons.lock_shield,
+                onPressed: () => LingferBottomSheetShell.show<void>(
+                  context: context,
+                  builder: (_) => const DevAiConfigSheet(),
+                ),
               ),
             ],
           ],

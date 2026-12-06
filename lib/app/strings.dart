@@ -69,6 +69,8 @@ abstract final class LingferStrings {
   static const String collapseTranslation = '收起译文';
   static const String senseInContextLabel = '在这句话里的意思';
   static const String dictionarySenseLabel = '词典释义';
+  static const String expandDictSense = '展开完整词典释义';
+  static const String collapseDictSense = '收起词典释义';
   static const String wordNotInDictionary = '词典里没有这个词';
   static const String contextSenseUnavailable = '暂时无法获取语境释义';
   static const String paragraphTranslationFailed = '暂时无法获取段落译文';
