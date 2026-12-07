@@ -1,0 +1,166 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lingfer/features/importer/domain/pdf_xy_cut.dart';
+import 'package:lingfer/features/reader/domain/pdf_selection_state.dart';
+
+List<RawPdfWord> _makeLine({
+  required double startX,
+  required double y,
+  required List<String> tokens,
+  double w = 0.06,
+  double h = 0.012,
+  double gap = 0.01,
+  String lastTrailingPunct = '',
+}) {
+  final out = <RawPdfWord>[];
+  for (var i = 0; i < tokens.length; i++) {
+    out.add(
+      RawPdfWord(
+        surface: tokens[i],
+        x: startX + i * (w + gap),
+        y: y,
+        w: w,
+        h: h,
+        trailingPunct: i == tokens.length - 1 ? lastTrailingPunct : '',
+      ),
+    );
+  }
+  return out;
+}
+
+List<RawPdfWord> _buildStandardTwoColumnWords({bool rightContinuesLeft = false}) {
+  return <RawPdfWord>[
+    // Left column (x = 0.08..0.42), 3 lines
+    ..._makeLine(
+      startX: 0.11, // indented first line
+      y: 0.20,
+      tokens: const <String>['alpha', 'beta', 'gamma', 'delta', 'eps'],
+    ),
+    ..._makeLine(
+      startX: 0.08,
+      y: 0.22,
+      tokens: const <String>['zeta', 'eta', 'theta', 'iota', 'kappa'],
+      lastTrailingPunct: rightContinuesLeft ? '' : '.',
+    ),
+    if (rightContinuesLeft)
+      ..._makeLine(
+        startX: 0.08,
+        y: 0.24,
+        tokens: const <String>['lambda', 'mu', 'nu', 'xi', 'omicron'],
+      ),
+    // Right column (x = 0.54..0.88)
+    ..._makeLine(
+      startX: rightContinuesLeft ? 0.54 : 0.57, // unindented if continuation!
+      y: 0.20,
+      tokens: const <String>['one', 'two', 'three', 'four', 'five'],
+    ),
+    ..._makeLine(
+      startX: 0.54,
+      y: 0.22,
+      tokens: const <String>['six', 'seven', 'eight', 'nine', 'ten'],
+      lastTrailingPunct: '.',
+    ),
+  ];
+}
+
+void main() {
+  test('P0-5g Case A: Pure two-column body splits into two columns without cross-column bleed', () {
+    final layout = PdfXyCutAnalyzer.analyze(
+      pageIndex: 0,
+      rawWords: _buildStandardTwoColumnWords(),
+    );
+    final cols = layout.words.map((w) => w.columnIndex).toSet();
+    expect(cols, equals(<int>{0, 1}));
+
+    final alphaIdx = layout.words.indexWhere((w) => w.surface == 'alpha');
+    final sel = layout.extractParagraphForWord(alphaIdx);
+    expect(sel.text, contains('alpha'));
+    expect(sel.text, contains('kappa.'));
+    expect(sel.text, isNot(contains('one')));
+  });
+
+  test('P0-5g Case B: Bottom centered page number 12 is marked isPageFurniture and left-column bottom triggers canStitchNext', () {
+    final raw = <RawPdfWord>[
+      ..._buildStandardTwoColumnWords(),
+      ..._makeLine(startX: 0.48, y: 0.94, tokens: const <String>['12']),
+    ];
+    final layout = PdfXyCutAnalyzer.analyze(pageIndex: 0, rawWords: raw);
+    final pageNumWord = layout.words.firstWhere((w) => w.surface == '12');
+    expect(pageNumWord.isPageFurniture, isTrue);
+
+    final alphaIdx = layout.words.indexWhere((w) => w.surface == 'alpha');
+    final sel = layout.extractParagraphForWord(alphaIdx);
+    final state = PdfPageSelectionState()..selectParagraph(sel);
+    expect(
+      state.canStitchNext(layout: layout, pageIndex: 0, totalPages: 3),
+      isTrue,
+    );
+  });
+
+  test('P0-5g Case C: Top centered short running header (x 0.36..0.56) does NOT collapse two-column detection', () {
+    final raw = <RawPdfWord>[
+      // Short centered header straddling x=0.36..0.56 (width=0.20 < 0.54, does not cross 0.42 & 0.58 both!)
+      ..._makeLine(
+        startX: 0.36,
+        y: 0.05,
+        tokens: const <String>['IEEE', 'TRANS', '2026'],
+      ),
+      ..._buildStandardTwoColumnWords(),
+    ];
+    final layout = PdfXyCutAnalyzer.analyze(pageIndex: 0, rawWords: raw);
+    final bodyCols = layout.words
+        .where((w) => !w.isPageFurniture && w.surface != 'IEEE' && w.surface != 'TRANS' && w.surface != '2026')
+        .map((w) => w.columnIndex)
+        .toSet();
+    expect(bodyCols.length, 2);
+
+    final alphaIdx = layout.words.indexWhere((w) => w.surface == 'alpha');
+    final sel = layout.extractParagraphForWord(alphaIdx);
+    expect(sel.text, contains('alpha'));
+    expect(sel.text, isNot(contains('one')));
+    expect(sel.text, isNot(contains('six')));
+  });
+
+  test('P0-5g Case D: Interleaved cross-column orderedPageText (iOS PDFKit simulation) never contaminates left-column selection', () {
+    const iosInterleavedText =
+        'alpha beta gamma delta eps one two three four five\n'
+        'zeta eta theta iota kappa. six seven eight nine ten.';
+    final layout = PdfXyCutAnalyzer.analyze(
+      pageIndex: 0,
+      rawWords: _buildStandardTwoColumnWords(),
+      orderedPageText: iosInterleavedText,
+    );
+    final alphaIdx = layout.words.indexWhere((w) => w.surface == 'alpha');
+    final sel = layout.extractParagraphForWord(alphaIdx);
+    expect(sel.text, contains('alpha'));
+    expect(sel.text, contains('kappa.'));
+    expect(sel.text, isNot(contains('one')));
+    expect(sel.text, isNot(contains('six')));
+  });
+
+  test('P0-5g Case E: Next page with running header returns first body paragraph, NOT the header', () {
+    final raw = <RawPdfWord>[
+      ..._makeLine(
+        startX: 0.10,
+        y: 0.04,
+        tokens: const <String>['Journal', 'of', 'Things', 'Vol'],
+      ),
+      ..._buildStandardTwoColumnWords(),
+    ];
+    final layout = PdfXyCutAnalyzer.analyze(pageIndex: 1, rawWords: raw);
+    final head = layout.extractFirstBodyParagraph();
+    expect(head, isNotNull);
+    expect(head!.text, contains('alpha'));
+    expect(head.text, isNot(contains('Journal')));
+  });
+
+  test('P0-5g Case F: Paragraph continuing from bottom of left column into unindented top of right column extracts across columns', () {
+    final raw = _buildStandardTwoColumnWords(rightContinuesLeft: true);
+    final layout = PdfXyCutAnalyzer.analyze(pageIndex: 0, rawWords: raw);
+    final alphaIdx = layout.words.indexWhere((w) => w.surface == 'alpha');
+    final sel = layout.extractParagraphForWord(alphaIdx);
+    expect(sel.text, contains('alpha'));
+    expect(sel.text, contains('omicron'));
+    expect(sel.text, contains('one two three'));
+    expect(sel.text, contains('ten.'));
+  });
+}

@@ -21,6 +21,8 @@ class SelectionFloatingCapsule extends StatefulWidget {
     this.onSwitchToOcr,
     this.isUsingOcr = false,
     this.onStitchNextPage,
+    this.autoStitchedNotice,
+    this.onUndoAutoStitch,
     this.onDismiss,
     super.key,
   });
@@ -35,6 +37,8 @@ class SelectionFloatingCapsule extends StatefulWidget {
   final VoidCallback? onSwitchToOcr;
   final bool isUsingOcr;
   final VoidCallback? onStitchNextPage;
+  final String? autoStitchedNotice;
+  final VoidCallback? onUndoAutoStitch;
   final VoidCallback? onDismiss;
 
   @override
@@ -64,6 +68,10 @@ class _SelectionFloatingCapsuleState extends State<SelectionFloatingCapsule> {
         if (widget.onStitchNextPage != null) ...<Widget>[
           const SizedBox(height: 6),
           _buildStitchButton(palette, bg),
+        ],
+        if (widget.autoStitchedNotice != null) ...<Widget>[
+          const SizedBox(height: 6),
+          _buildAutoStitchNotice(palette, bg),
         ],
       ],
     );
@@ -199,6 +207,28 @@ class _SelectionFloatingCapsuleState extends State<SelectionFloatingCapsule> {
               },
             ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildAutoStitchNotice(LingferPalette palette, Color bg) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: widget.onUndoAutoStitch,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: palette.divider),
+        ),
+        child: Text(
+          '${widget.autoStitchedNotice!}  ×',
+          style: TextStyle(
+            color: palette.inkSecondary,
+            fontSize: LingferTokens.fontSizeGloss,
+          ),
+        ),
       ),
     );
   }

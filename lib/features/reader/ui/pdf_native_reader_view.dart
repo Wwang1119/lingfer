@@ -330,8 +330,8 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
           pageIdx,
           openGuideTab: openGuideTab,
         ),
-        onFetchNextPageFirstParagraph: () =>
-            ctrl.fetchFirstParagraphTextOfPage(pageIdx + 1),
+        onFetchPrevPageTail: () => ctrl.paragraphTailOfPage(pageIdx - 1),
+        onFetchNextPageHead: () => ctrl.paragraphHeadOfPage(pageIdx + 1),
       ),
     );
   }

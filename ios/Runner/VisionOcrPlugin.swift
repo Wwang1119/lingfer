@@ -393,15 +393,32 @@ public final class PdfKitPlugin: NSObject, FlutterPlugin {
       let ph = max(1.0, mediaBox.height)
       let fullText = page.string ?? ""
       let nsText = fullText as NSString
-      let regex = try? NSRegularExpression(pattern: "[A-Za-z][A-Za-z'\\-]{1,}", options: [])
+      let regex = try? NSRegularExpression(pattern: "[A-Za-z0-9][A-Za-z0-9'\\-]*", options: [])
       let matches = regex?.matches(in: fullText, options: [], range: NSRange(location: 0, length: nsText.length)) ?? []
+      let leadChars = CharacterSet(charactersIn: "([{\"“‘'")
+      let trailChars = CharacterSet(charactersIn: ",.;:!?)]\"”’'")
 
-      var rawBoxes: [(surface: String, x: Double, y: Double, w: Double, h: Double)] = []
+      var rawBoxes: [(surface: String, x: Double, y: Double, w: Double, h: Double, lead: String, trail: String)] = []
       for m in matches {
         let word = nsText.substring(with: m.range)
         guard let sel = page.selection(for: m.range) else { continue }
         let b = sel.bounds(for: page)
         if b.isNull || b.isEmpty || b.width <= 0 || b.height <= 0 { continue }
+        var lead = ""
+        if m.range.location > 0 {
+          let prevScalar = nsText.substring(with: NSRange(location: m.range.location - 1, length: 1))
+          if prevScalar.unicodeScalars.allSatisfy({ leadChars.contains($0) }) {
+            lead = prevScalar
+          }
+        }
+        var trail = ""
+        let afterIdx = m.range.location + m.range.length
+        if afterIdx < nsText.length {
+          let nextScalar = nsText.substring(with: NSRange(location: afterIdx, length: 1))
+          if nextScalar.unicodeScalars.allSatisfy({ trailChars.contains($0) }) {
+            trail = nextScalar
+          }
+        }
         let nx = Double((b.minX - mediaBox.minX) / pw)
         let ny = Double(1.0 - ((b.maxY - mediaBox.minY) / ph))
         let nw = Double(b.width / pw)
@@ -411,7 +428,9 @@ public final class PdfKitPlugin: NSObject, FlutterPlugin {
           x: min(max(nx, 0.0), 1.0),
           y: min(max(ny, 0.0), 1.0),
           w: min(max(nw, 0.004), 1.0),
-          h: min(max(nh, 0.006), 0.25)
+          h: min(max(nh, 0.006), 0.25),
+          lead: lead,
+          trail: trail
         ))
       }
 
@@ -445,12 +464,15 @@ public final class PdfKitPlugin: NSObject, FlutterPlugin {
           "h": cur.h,
           "clearanceAbove": max(0.0, cur.y - nearestAbove),
           "lineIndex": currentLineIdx,
+          "leadingPunct": cur.lead,
+          "trailingPunct": cur.trail,
         ])
       }
 
       DispatchQueue.main.async {
         result([
-          "pageText": fullText,
+          // V2.6 P0-5d (R12): Let Dart reconstruct pageText in XY-Cut reading order so multi-column PDFKit strings never interleave
+          "pageText": "",
           "words": wordsOut,
         ])
       }

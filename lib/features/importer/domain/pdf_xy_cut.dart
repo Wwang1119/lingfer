@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'pdf_page_layout.dart';
 
-/// Input word span prior to XY-Cut ordering and character indexing (`Stage G0`).
+/// Input word span prior to XY-Cut ordering and character indexing (`Stage G0` / `V2.6 P0-5`).
 class RawPdfWord {
   const RawPdfWord({
     required this.surface,
@@ -40,24 +40,25 @@ class _LineSegment {
   final double minY;
   final double maxY;
   bool forceSpanning = false;
+  bool isFurniture = false;
 
   double get width => maxX - minX;
-  double get height => maxY - minY;
+  double get height => math.max(0.006, maxY - minY);
 
-  /// Spanning element (title, abstract, full-width caption) if wide or crossing center gutter.
-  bool get isSpanning {
+  bool isSpanningWithGutter(({double gutterX, double valleyWidth})? gutter) {
     if (forceSpanning || width >= 0.54) return true;
+    if (gutter != null) {
+      final half = gutter.valleyWidth * 0.5;
+      return minX < gutter.gutterX - half && maxX > gutter.gutterX + half;
+    }
     return minX < 0.42 && maxX > 0.58;
   }
 }
 
-/// Pure-Dart Recursive XY-Cut layout analyzer (`Stage G0`, Section 4.3):
-/// 1. Clusters words on the same baseline with intra-column horizontal gaps into line segments.
-/// 2. Cuts horizontally into spanning bands (Title / Abstract / Full-width Figure captions)
-///    vs multi-column body bands.
-/// 3. Cuts multi-column bands vertically along X-axis whitespace valleys.
-/// 4. Emits words in strict reading order `(band -> column -> line -> x)` with
-///    `columnIndex`, `lineIndex`, and monotonic `charStart` / `charEnd`.
+final RegExp _pageNumberTokenRe =
+    RegExp(r'^(\d+|[ivxlcdm]+)$', caseSensitive: false);
+
+/// Pure-Dart Recursive XY-Cut layout analyzer (`Stage G0` & `V2.6 P0-5`).
 abstract final class PdfXyCutAnalyzer {
   static PdfPageLayoutData analyze({
     required int pageIndex,
@@ -72,55 +73,100 @@ abstract final class PdfXyCutAnalyzer {
       );
     }
 
-    final segments = _clusterIntoLineSegments(rawWords);
+    final allSegments = _clusterIntoLineSegments(rawWords);
+    _markPageFurniture(allSegments);
+
+    final topFurniture = <_LineSegment>[];
+    final bottomFurniture = <_LineSegment>[];
+    final bodySegments = <_LineSegment>[];
+    for (final s in allSegments) {
+      if (!s.isFurniture) {
+        bodySegments.add(s);
+      } else if (s.minY < 0.5) {
+        topFurniture.add(s);
+      } else {
+        bottomFurniture.add(s);
+      }
+    }
+
+    // Pass 1 (5f): Detect primary vertical column gutter from narrow (<0.48, >=4 words) body lines
+    final gutterCandidates = bodySegments
+        .where((s) => s.width < 0.48 && s.words.length >= 4)
+        .toList();
+    final primaryGutter = _detectGutterValley(gutterCandidates);
+
+    // Keep trailing short lines attached to an immediately preceding spanning block
+    for (var i = 1; i < bodySegments.length; i++) {
+      final prev = bodySegments[i - 1];
+      final cur = bodySegments[i];
+      if (!prev.isSpanningWithGutter(primaryGutter) ||
+          cur.isSpanningWithGutter(primaryGutter)) {
+        continue;
+      }
+      final avgH = (prev.height + cur.height) * 0.5;
+      final hasSameRowPeer = bodySegments.any(
+        (other) =>
+            !identical(other, cur) &&
+            ((other.minY + other.maxY) * 0.5 - (cur.minY + cur.maxY) * 0.5)
+                    .abs() <=
+                avgH * 0.6,
+      );
+      if (!hasSameRowPeer && (cur.minY - prev.maxY) <= avgH * 0.8) {
+        cur.forceSpanning = true;
+      }
+    }
+
     final orderedColumns = <_OrderedColumnBlock>[];
     var nextColId = 0;
 
-    // Step 1: Horizontal band split separating spanning elements from column bands
+    for (final f in topFurniture) {
+      orderedColumns.add(_OrderedColumnBlock(nextColId++, <_LineSegment>[f], true));
+    }
+
+    // Pass 2 (5f): Horizontal band split + recursive column cut on body segments
     var idx = 0;
-    while (idx < segments.length) {
-      if (segments[idx].isSpanning) {
-        final spanList = <_LineSegment>[segments[idx]];
+    while (idx < bodySegments.length) {
+      if (bodySegments[idx].isSpanningWithGutter(primaryGutter)) {
+        final spanList = <_LineSegment>[bodySegments[idx]];
         idx += 1;
-        while (idx < segments.length && segments[idx].isSpanning) {
-          // Separate distinct spanning blocks (e.g. Title vs Abstract) if gap is large
+        while (idx < bodySegments.length &&
+            bodySegments[idx].isSpanningWithGutter(primaryGutter)) {
           final prev = spanList.last;
-          final cur = segments[idx];
+          final cur = bodySegments[idx];
           if (cur.minY - prev.maxY > math.max(prev.height, cur.height) * 1.1) {
             break;
           }
           spanList.add(cur);
           idx += 1;
         }
-        orderedColumns.add(
-          _OrderedColumnBlock(columnIndex: nextColId++, lines: spanList),
-        );
+        orderedColumns.add(_OrderedColumnBlock(nextColId++, spanList));
       } else {
         final band = <_LineSegment>[];
-        while (idx < segments.length && !segments[idx].isSpanning) {
-          band.add(segments[idx]);
+        while (idx < bodySegments.length &&
+            !bodySegments[idx].isSpanningWithGutter(primaryGutter)) {
+          band.add(bodySegments[idx]);
           idx += 1;
         }
         final splitCols = _splitColumnsRecursive(band);
         for (final colLines in splitCols) {
           colLines.sort((a, b) => a.minY.compareTo(b.minY));
-          orderedColumns.add(
-            _OrderedColumnBlock(columnIndex: nextColId++, lines: colLines),
-          );
+          orderedColumns.add(_OrderedColumnBlock(nextColId++, colLines));
         }
       }
     }
 
-    // Step 2: Flatten into reading-order words with lineIndex & columnIndex
+    for (final f in bottomFurniture) {
+      orderedColumns.add(_OrderedColumnBlock(nextColId++, <_LineSegment>[f], true));
+    }
+
+    // Flatten into reading-order words with lineIndex, columnIndex, punctuation & furniture flags
     final preIndexedWords = <PdfWordBox>[];
     final textBuf = StringBuffer();
     var globalLineIdx = 0;
 
     for (var c = 0; c < orderedColumns.length; c++) {
       final col = orderedColumns[c];
-      if (c > 0 && textBuf.isNotEmpty) {
-        textBuf.write('\n\n');
-      }
+      if (c > 0 && textBuf.isNotEmpty) textBuf.write('\n\n');
       for (var l = 0; l < col.lines.length; l++) {
         final seg = col.lines[l];
         if (l > 0) {
@@ -137,6 +183,10 @@ abstract final class PdfXyCutAnalyzer {
           if (rw.leadingPunct.isNotEmpty) textBuf.write(rw.leadingPunct);
           textBuf.write(rw.surface);
           if (rw.trailingPunct.isNotEmpty) textBuf.write(rw.trailingPunct);
+          final terminalPunct = rw.trailingPunct.contains('.') ||
+              rw.trailingPunct.contains('!') ||
+              rw.trailingPunct.contains('?') ||
+              rw.trailingPunct.contains('。');
 
           preIndexedWords.add(
             PdfWordBox(
@@ -149,6 +199,10 @@ abstract final class PdfXyCutAnalyzer {
               lineIndex: globalLineIdx,
               columnIndex: col.columnIndex,
               suspectMerged: rw.suspectMerged,
+              isPageFurniture: col.isFurniture,
+              leadingPunct: rw.leadingPunct,
+              trailingPunct: rw.trailingPunct,
+              endsSentence: terminalPunct,
             ),
           );
         }
@@ -169,15 +223,40 @@ abstract final class PdfXyCutAnalyzer {
     );
   }
 
-  /// Monotonic single-pass pointer scan mapping each ordered [PdfWordBox]
-  /// to `[charStart, charEnd)` in [pageText] (`Stage G0`, Section 4.3.3).
+  static void _markPageFurniture(List<_LineSegment> segments) {
+    if (segments.length <= 1) return;
+    for (var i = 0; i < segments.length; i++) {
+      final s = segments[i];
+      final inEdge12 = s.minY <= 0.12 || s.maxY >= 0.88;
+      if (inEdge12 &&
+          s.words.every((w) => _pageNumberTokenRe.hasMatch(w.surface.trim()))) {
+        s.isFurniture = true;
+        continue;
+      }
+      final inEdge7 = s.minY <= 0.07 || s.maxY >= 0.93;
+      if (!inEdge7 || s.words.length > 8) continue;
+      var minVertGap = double.infinity;
+      for (var j = 0; j < segments.length; j++) {
+        if (i == j) continue;
+        final other = segments[j];
+        if (other.minY <= 0.07 && s.minY <= 0.07) continue;
+        if (other.maxY >= 0.93 && s.maxY >= 0.93) continue;
+        final gap = s.minY < other.minY
+            ? other.minY - s.maxY
+            : s.minY - other.maxY;
+        if (gap < minVertGap) minVertGap = gap;
+      }
+      if (minVertGap > s.height * 2.0) {
+        s.isFurniture = true;
+      }
+    }
+  }
+
   static List<PdfWordBox> buildCharIndex(
     String pageText,
     List<PdfWordBox> orderedWords,
   ) {
-    if (pageText.isEmpty || orderedWords.isEmpty) {
-      return orderedWords;
-    }
+    if (pageText.isEmpty || orderedWords.isEmpty) return orderedWords;
     final lowerText = pageText.toLowerCase();
     final out = <PdfWordBox>[];
     var cursor = 0;
@@ -197,7 +276,6 @@ abstract final class PdfXyCutAnalyzer {
         out.add(word.copyWithCharSpan(start, end));
         cursor = end;
       } else {
-        // Degrade gracefully to empty interval without poisoning monotonic cursor
         out.add(word.copyWithCharSpan(-1, -1));
       }
     }
@@ -205,17 +283,14 @@ abstract final class PdfXyCutAnalyzer {
   }
 
   static List<_LineSegment> _clusterIntoLineSegments(List<RawPdfWord> raw) {
-    final sorted = List<RawPdfWord>.of(raw)..sort((a, b) {
+    final sorted = List<RawPdfWord>.of(raw)
+      ..sort((a, b) {
         final ay = a.y + a.h * 0.5;
         final by = b.y + b.h * 0.5;
         final tol = math.max(a.h, b.h) * 0.55;
-        if ((ay - by).abs() <= tol) {
-          return a.x.compareTo(b.x);
-        }
-        return ay.compareTo(by);
+        return (ay - by).abs() <= tol ? a.x.compareTo(b.x) : ay.compareTo(by);
       });
 
-    // Group into vertical rows first, then split rows across wide horizontal column gutters
     final rows = <List<RawPdfWord>>[];
     for (final w in sorted) {
       final wy = w.y + w.h * 0.5;
@@ -223,16 +298,13 @@ abstract final class PdfXyCutAnalyzer {
       for (var i = rows.length - 1; i >= 0 && i >= rows.length - 4; i--) {
         final row = rows[i];
         final ry = row.first.y + row.first.h * 0.5;
-        final maxH = math.max(w.h, row.first.h);
-        if ((wy - ry).abs() <= maxH * 0.55) {
+        if ((wy - ry).abs() <= math.max(w.h, row.first.h) * 0.55) {
           row.add(w);
           placed = true;
           break;
         }
       }
-      if (!placed) {
-        rows.add(<RawPdfWord>[w]);
-      }
+      if (!placed) rows.add(<RawPdfWord>[w]);
     }
 
     final segments = <_LineSegment>[];
@@ -253,44 +325,22 @@ abstract final class PdfXyCutAnalyzer {
       }
       segments.add(_LineSegment(words: cur));
     }
-
     segments.sort((a, b) => a.minY.compareTo(b.minY));
-    // Keep trailing short lines attached to an immediately preceding spanning block
-    for (var i = 1; i < segments.length; i++) {
-      final prev = segments[i - 1];
-      final cur = segments[i];
-      if (!prev.isSpanning || cur.isSpanning) continue;
-      final avgH = (prev.height + cur.height) * 0.5;
-      final hasSameRowPeer = segments.any(
-        (other) =>
-            !identical(other, cur) &&
-            ((other.minY + other.maxY) * 0.5 - (cur.minY + cur.maxY) * 0.5)
-                    .abs() <=
-                avgH * 0.6,
-      );
-      if (!hasSameRowPeer && (cur.minY - prev.maxY) <= avgH * 0.8) {
-        cur.forceSpanning = true;
-      }
-    }
     return segments;
   }
 
-  static List<List<_LineSegment>> _splitColumnsRecursive(
-    List<_LineSegment> band,
+  static ({double gutterX, double valleyWidth})? _detectGutterValley(
+    List<_LineSegment> lines,
   ) {
-    if (band.length <= 1) return <List<_LineSegment>>[band];
+    if (lines.length <= 1) return null;
+    final globalMinX = lines.map((s) => s.minX).reduce(math.min);
+    final globalMaxX = lines.map((s) => s.maxX).reduce(math.max);
+    if (globalMaxX - globalMinX < 0.35) return null;
 
-    final globalMinX = band.map((s) => s.minX).reduce(math.min);
-    final globalMaxX = band.map((s) => s.maxX).reduce(math.max);
-    if (globalMaxX - globalMinX < 0.35) {
-      return <List<_LineSegment>>[band];
-    }
-
-    // Sweep 200 vertical probes across [globalMinX + 0.08 .. globalMaxX - 0.08]
     const bins = 200;
     final startX = globalMinX + 0.08;
     final endX = globalMaxX - 0.08;
-    if (endX <= startX) return <List<_LineSegment>>[band];
+    if (endX <= startX) return null;
 
     int? bestRunStart;
     var bestRunLen = 0;
@@ -299,7 +349,7 @@ abstract final class PdfXyCutAnalyzer {
 
     for (var b = 0; b < bins; b++) {
       final probeX = startX + (endX - startX) * (b / (bins - 1));
-      final hit = band.any((s) => s.minX < probeX && s.maxX > probeX);
+      final hit = lines.any((s) => s.minX < probeX && s.maxX > probeX);
       if (!hit) {
         curStart ??= b;
         curLen += 1;
@@ -312,21 +362,24 @@ abstract final class PdfXyCutAnalyzer {
         curLen = 0;
       }
     }
-
     final valleyWidth =
         bestRunLen == 0 ? 0.0 : (endX - startX) * (bestRunLen / bins);
-    if (bestRunStart == null || valleyWidth < 0.015) {
-      return <List<_LineSegment>>[band];
-    }
-
-    final splitX =
+    if (bestRunStart == null || valleyWidth < 0.015) return null;
+    final gutterX =
         startX + (endX - startX) * ((bestRunStart + bestRunLen * 0.5) / bins);
-    final left = band.where((s) => (s.minX + s.maxX) * 0.5 < splitX).toList();
-    final right = band.where((s) => (s.minX + s.maxX) * 0.5 >= splitX).toList();
-    if (left.isEmpty || right.isEmpty) {
-      return <List<_LineSegment>>[band];
-    }
+    return (gutterX: gutterX, valleyWidth: valleyWidth);
+  }
 
+  static List<List<_LineSegment>> _splitColumnsRecursive(
+    List<_LineSegment> band,
+  ) {
+    final valley = _detectGutterValley(band);
+    if (valley == null) return <List<_LineSegment>>[band];
+    final left =
+        band.where((s) => (s.minX + s.maxX) * 0.5 < valley.gutterX).toList();
+    final right =
+        band.where((s) => (s.minX + s.maxX) * 0.5 >= valley.gutterX).toList();
+    if (left.isEmpty || right.isEmpty) return <List<_LineSegment>>[band];
     return <List<_LineSegment>>[
       ..._splitColumnsRecursive(left),
       ..._splitColumnsRecursive(right),
@@ -335,11 +388,13 @@ abstract final class PdfXyCutAnalyzer {
 }
 
 class _OrderedColumnBlock {
-  const _OrderedColumnBlock({
-    required this.columnIndex,
-    required this.lines,
-  });
+  const _OrderedColumnBlock(
+    this.columnIndex,
+    this.lines, [
+    this.isFurniture = false,
+  ]);
 
   final int columnIndex;
   final List<_LineSegment> lines;
+  final bool isFurniture;
 }

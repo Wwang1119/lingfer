@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 
+import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../importer/domain/pdf_page_layout.dart';
+import '../../importer/domain/pdf_paragraph_extractor.dart';
 import '../domain/pdf_crop_ocr_helper.dart';
 import '../domain/pdf_page_gloss_controller.dart';
 import '../domain/pdf_selection_state.dart';
@@ -28,7 +30,8 @@ class PdfInteractivePageSurface extends StatefulWidget {
     required this.onSelectionDragChanged,
     required this.onTapLocal,
     required this.onPassageSelected,
-    required this.onFetchNextPageFirstParagraph,
+    required this.onFetchPrevPageTail,
+    required this.onFetchNextPageHead,
     super.key,
   });
 
@@ -46,7 +49,8 @@ class PdfInteractivePageSurface extends StatefulWidget {
   final void Function(Offset localPos, Size renderedSize) onTapLocal;
   final void Function(String selectedText, {required bool openGuideTab})
       onPassageSelected;
-  final Future<String> Function() onFetchNextPageFirstParagraph;
+  final Future<PdfParagraphSelection?> Function() onFetchPrevPageTail;
+  final Future<PdfParagraphSelection?> Function() onFetchNextPageHead;
 
   @override
   State<PdfInteractivePageSurface> createState() =>
@@ -166,6 +170,41 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
     final paraSel = layout.extractParagraphForWord(hitIdx);
     setState(() => _sel.selectParagraph(paraSel));
     _syncScrollLock();
+    unawaited(_tryAutoStitchAdjacentPages(paraSel));
+  }
+
+  Future<void> _tryAutoStitchAdjacentPages(PdfParagraphSelection paraSel) async {
+    if ((paraSel.reachedColumnBottom || paraSel.touchesPageEnd) &&
+        widget.pageIndex + 1 < widget.totalPages) {
+      final nextHead = await widget.onFetchNextPageHead();
+      if (mounted &&
+          _sel.mode == PdfSelectMode.wordRange &&
+          nextHead != null &&
+          PdfParagraphExtractor.shouldAutoAppendNextHead(
+            currentParagraphText: paraSel.text,
+            nextHeadText: nextHead.text,
+          )) {
+        setState(() {
+          _sel.stitchedTail = nextHead.text;
+          _sel.autoStitchedNextPage = widget.pageIndex + 2;
+        });
+      }
+    }
+    if (paraSel.reachedColumnTop && widget.pageIndex > 0) {
+      final prevTail = await widget.onFetchPrevPageTail();
+      if (mounted &&
+          _sel.mode == PdfSelectMode.wordRange &&
+          prevTail != null &&
+          PdfParagraphExtractor.shouldAutoAppendNextHead(
+            currentParagraphText: prevTail.text,
+            nextHeadText: paraSel.text,
+          )) {
+        setState(() {
+          _sel.stitchedHead = prevTail.text;
+          _sel.autoStitchedPrevPage = widget.pageIndex;
+        });
+      }
+    }
   }
 
   Future<void> _evaluateMarquee({required bool forceOcr}) async {
@@ -319,6 +358,12 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
                           : null,
                       onStitchNextPage:
                           canStitchNext ? _stitchNextPage : null,
+                      autoStitchedNotice: _autoStitchNoticeText(),
+                      onUndoAutoStitch: () => setState(() {
+                        _sel.stitchedHead = _sel.stitchedTail = null;
+                        _sel.autoStitchedPrevPage =
+                            _sel.autoStitchedNextPage = null;
+                      }),
                       onDismiss: _clearSelection,
                     ),
                   ),
@@ -330,8 +375,20 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
     );
   }
 
+  String? _autoStitchNoticeText() {
+    if (_sel.autoStitchedNextPage != null) {
+      return LingferStrings.autoStitchedNextPage(_sel.autoStitchedNextPage!);
+    }
+    if (_sel.autoStitchedPrevPage != null) {
+      return LingferStrings.autoStitchedPrevPage(_sel.autoStitchedPrevPage!);
+    }
+    return null;
+  }
+
   Future<void> _stitchNextPage() async {
-    final tail = await widget.onFetchNextPageFirstParagraph();
-    if (mounted && tail.isNotEmpty) setState(() => _sel.stitchedTail = tail);
+    final head = await widget.onFetchNextPageHead();
+    if (mounted && head != null && head.text.isNotEmpty) {
+      setState(() => _sel.stitchedTail = head.text);
+    }
   }
 }
