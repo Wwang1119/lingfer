@@ -26,7 +26,9 @@ class PdfInteractivePageSurface extends StatefulWidget {
     required this.overlays,
     required this.selectedWordIndex,
     required this.longPressOpensDirectDrawer,
-    required this.onZoomChanged,
+    required this.footerHeight,
+    required this.onSingleFingerPan,
+    required this.onSingleFingerFling,
     required this.onSelectionDragChanged,
     required this.onTapLocal,
     required this.onPassageSelected,
@@ -42,7 +44,9 @@ class PdfInteractivePageSurface extends StatefulWidget {
   final List<PdfWordOverlayItem> overlays;
   final int? selectedWordIndex;
   final bool longPressOpensDirectDrawer;
-  final ValueChanged<bool> onZoomChanged;
+  final double footerHeight;
+  final ValueChanged<double> onSingleFingerPan;
+  final ValueChanged<double> onSingleFingerFling;
   final ValueChanged<bool> onSelectionDragChanged;
   final void Function(Offset localPos, Size renderedSize) onTapLocal;
   final void Function(String selectedText, {required bool openGuideTab})
@@ -58,6 +62,8 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
   final TransformationController _zoomCtrl = TransformationController();
   bool _isZoomed = false;
   Offset? _doubleTapLocal;
+  double _lastZoomTranslateY = 0;
+  int _maxGesturePointers = 1;
 
   // Selection state (word range OR marquee box)
   int? _rangeStart;
@@ -83,10 +89,7 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
 
   void _handleZoomMatrix() {
     final z = _zoomCtrl.value.getMaxScaleOnAxis() > 1.03;
-    if (z != _isZoomed) {
-      setState(() => _isZoomed = z);
-      widget.onZoomChanged(z);
-    }
+    if (z != _isZoomed) setState(() => _isZoomed = z);
   }
 
   @override
@@ -310,15 +313,56 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
           ),
         ),
         const SizedBox(height: LingferTokens.space4),
-        Text(
-          '${widget.pageIndex + 1} / ${widget.totalPages}',
-          style: TextStyle(
-            color: palette.inkSecondary,
-            fontSize: LingferTokens.fontSizeGloss,
+        SizedBox(
+          height: widget.footerHeight,
+          child: Text(
+            '${widget.pageIndex + 1} / ${widget.totalPages}',
+            style: TextStyle(
+              color: palette.inkSecondary,
+              fontSize: LingferTokens.fontSizeGloss,
+              height: 1.2,
+            ),
           ),
         ),
       ],
     );
+  }
+
+  void _onScaleStart(ScaleStartDetails d) {
+    _lastZoomTranslateY = _zoomCtrl.value.getTranslation().y;
+    _maxGesturePointers = d.pointerCount;
+  }
+
+  void _onScaleUpdate(ScaleUpdateDetails d) {
+    if (d.pointerCount > _maxGesturePointers) {
+      _maxGesturePointers = d.pointerCount;
+    }
+    if (_activeDrag != _DragTarget.none ||
+        d.pointerCount >= 2 ||
+        (d.scale - 1.0).abs() > 0.01) {
+      _lastZoomTranslateY = _zoomCtrl.value.getTranslation().y;
+      return;
+    }
+    if (!_isZoomed) {
+      widget.onSingleFingerPan(d.focalPointDelta.dy);
+      return;
+    }
+    final nextTy = _zoomCtrl.value.getTranslation().y;
+    final consumedDy = nextTy - _lastZoomTranslateY;
+    _lastZoomTranslateY = nextTy;
+    final residualDy = d.focalPointDelta.dy - consumedDy;
+    if (residualDy.abs() > 0.5) {
+      widget.onSingleFingerPan(residualDy);
+    }
+  }
+
+  void _onScaleEnd(ScaleEndDetails d) {
+    if (_activeDrag == _DragTarget.none &&
+        _maxGesturePointers <= 1 &&
+        !_isZoomed) {
+      widget.onSingleFingerFling(d.velocity.pixelsPerSecond.dy);
+    }
+    _maxGesturePointers = 1;
   }
 
   Widget _buildZoomableSurface(
@@ -331,7 +375,10 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
       minScale: 1.0,
       maxScale: 3.5,
       panEnabled: _isZoomed && _activeDrag == _DragTarget.none,
-      scaleEnabled: _activeDrag == _DragTarget.none,
+      scaleEnabled: true,
+      onInteractionStart: _onScaleStart,
+      onInteractionUpdate: _onScaleUpdate,
+      onInteractionEnd: _onScaleEnd,
       child: Listener(
         onPointerDown: (e) => _onPointerDown(e, pageSize),
         onPointerMove: (e) => _onPointerMove(e, pageSize),
