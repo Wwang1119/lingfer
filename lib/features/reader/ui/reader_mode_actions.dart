@@ -205,16 +205,11 @@ double? resolveAndScheduleTopProgress({
 void dispatchReaderParagraphLongPress({
   required BuildContext context,
   required Paragraph para,
-  required ReadingMode mode,
   required Set<String> highlights,
   required ReaderSessionHelper? helper,
   required String bookId,
   required void Function(Paragraph para, {bool openGuideTab}) onComprehend,
 }) {
-  if (mode.longPressOpensDirectDrawer) {
-    onComprehend(para, openGuideTab: false);
-    return;
-  }
   showReaderParagraphActionSheet(
     context: context,
     paragraphText: para.content,

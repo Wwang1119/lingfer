@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show SelectedContent;
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
@@ -34,7 +32,6 @@ class ReflowParagraphViewport extends StatefulWidget {
     required this.showWordMarks,
     required this.showInlineZh,
     required this.isParallelMode,
-    required this.longPressOpensDirectDrawer,
     required this.manuallyTranslatedIds,
     required this.lexicon,
     required this.known,
@@ -48,7 +45,6 @@ class ReflowParagraphViewport extends StatefulWidget {
     required this.onScrollSettled,
     required this.onToggleToolbar,
     required this.onWordTap,
-    required this.onParagraphLongPress,
     required this.onSelectionPassageAction,
     required this.onTranslateParagraph,
     required this.onCollapseTranslation,
@@ -61,7 +57,6 @@ class ReflowParagraphViewport extends StatefulWidget {
   final bool showWordMarks;
   final bool showInlineZh;
   final bool isParallelMode;
-  final bool longPressOpensDirectDrawer;
   final Set<String> manuallyTranslatedIds;
   final LexiconDataSource lexicon;
   final Set<String> known;
@@ -75,7 +70,6 @@ class ReflowParagraphViewport extends StatefulWidget {
   final VoidCallback onScrollSettled;
   final VoidCallback onToggleToolbar;
   final ValueChanged<TappedWordContext> onWordTap;
-  final ValueChanged<Paragraph> onParagraphLongPress;
   final void Function(String selectedText, {required bool openGuideTab})
       onSelectionPassageAction;
   final ValueChanged<Paragraph> onTranslateParagraph;
@@ -90,53 +84,11 @@ class ReflowParagraphViewport extends StatefulWidget {
 class _ReflowParagraphViewportState extends State<ReflowParagraphViewport> {
   SelectedContent? _selectedContent;
   Paragraph? _activePara;
-  Offset? _pressStartPos;
-  Timer? _stationaryTimer;
-  bool _suppressNextMenu = false;
-
-  @override
-  void dispose() {
-    _stationaryTimer?.cancel();
-    super.dispose();
-  }
-
-  void _onParaPointerDown(PointerDownEvent e, Paragraph para) {
-    _activePara = para;
-    _pressStartPos = e.position;
-    _suppressNextMenu = false;
-    _stationaryTimer?.cancel();
-    if (!widget.longPressOpensDirectDrawer) return;
-    _stationaryTimer = Timer(const Duration(milliseconds: 460), () {
-      if (!mounted || _pressStartPos == null) return;
-      _suppressNextMenu = true;
-      widget.onParagraphLongPress(para);
-    });
-  }
-
-  void _onParaPointerMove(PointerMoveEvent e) {
-    if (_pressStartPos != null &&
-        (e.position - _pressStartPos!).distance > 10.0) {
-      _stationaryTimer?.cancel();
-      _pressStartPos = null;
-      _suppressNextMenu = false;
-    }
-  }
-
-  void _onParaPointerEnd() {
-    _stationaryTimer?.cancel();
-    _pressStartPos = null;
-  }
 
   Widget _buildSelectionToolbar(
     BuildContext _,
     SelectableRegionState selectableState,
   ) {
-    if (_suppressNextMenu) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        selectableState.hideToolbar();
-      });
-      return const SizedBox.shrink();
-    }
     final text = (_selectedContent?.plainText ?? '').trim();
     final para = _activePara;
     final anchor = selectableState.contextMenuAnchors.primaryAnchor;
@@ -247,10 +199,7 @@ class _ReflowParagraphViewportState extends State<ReflowParagraphViewport> {
     final tx = showTx ? widget.expandedTranslations[para.id] : null;
 
     return Listener(
-      onPointerDown: (e) => _onParaPointerDown(e, para),
-      onPointerMove: _onParaPointerMove,
-      onPointerUp: (_) => _onParaPointerEnd(),
-      onPointerCancel: (_) => _onParaPointerEnd(),
+      onPointerDown: (_) => _activePara = para,
       child: Padding(
         padding: const EdgeInsets.only(bottom: LingferTokens.space16),
         child: Column(

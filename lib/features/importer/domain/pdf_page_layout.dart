@@ -47,6 +47,7 @@ class PdfWordBox {
     this.charStart = -1,
     this.charEnd = -1,
     this.suspectMerged = false,
+    this.isPageFurniture = false,
   });
 
   final String surface;
@@ -60,6 +61,7 @@ class PdfWordBox {
   final int charStart;
   final int charEnd;
   final bool suspectMerged;
+  final bool isPageFurniture;
 
   PdfWordBox copyWithCharSpan(int start, int end) {
     return PdfWordBox(
@@ -74,6 +76,7 @@ class PdfWordBox {
       charStart: start,
       charEnd: end,
       suspectMerged: suspectMerged,
+      isPageFurniture: isPageFurniture,
     );
   }
 

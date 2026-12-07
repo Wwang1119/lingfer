@@ -24,7 +24,6 @@ class PdfNativeReaderView extends ConsumerStatefulWidget {
     required this.userLevel,
     required this.density,
     required this.glossEnabled,
-    required this.longPressOpensDirectDrawer,
     required this.knownLemmas,
     required this.vocabLemmas,
     required this.lexicon,
@@ -42,7 +41,6 @@ class PdfNativeReaderView extends ConsumerStatefulWidget {
   final int userLevel;
   final GlossDensity density;
   final bool glossEnabled;
-  final bool longPressOpensDirectDrawer;
   final Set<String> knownLemmas;
   final Set<String> vocabLemmas;
   final LexiconDataSource lexicon;
@@ -320,7 +318,6 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
         layout: layout,
         overlays: overlays,
         selectedWordIndex: _selectedPage == pageIdx ? _selectedWordIdx : null,
-        longPressOpensDirectDrawer: widget.longPressOpensDirectDrawer,
         footerHeight: _kPageFooterHeight,
         onSingleFingerPan: _handleSingleFingerPan,
         onSingleFingerFling: _handleSingleFingerFling,

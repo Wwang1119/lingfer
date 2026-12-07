@@ -62,9 +62,6 @@ enum ReadingMode {
   /// Point-word lookup card puts dictionary first in `study`, contextual sense first otherwise.
   bool get dictionaryFirstInLookup => this == ReadingMode.study;
 
-  /// Long-pressing a paragraph opens menu in `study`, or jumps straight to drawer in `reading`/`parallel`.
-  bool get longPressOpensDirectDrawer => this != ReadingMode.study;
-
   /// Due review badge is hidden in `parallel` mode (`Section 3.1`).
   bool get showReviewBadge => this != ReadingMode.parallel;
 }

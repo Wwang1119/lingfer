@@ -135,7 +135,7 @@ class PdfPureMarksPainter extends CustomPainter {
       _paintTeardropHandle(canvas, wordRectPx: lastRect, isStart: false);
     }
 
-    // 3. Paint marquee box selection if active
+    // 3. Paint marquee box selection + 4 corner handles if active (`P0-3`)
     if (marqueeNorm != null) {
       final box = Rect.fromLTRB(
         marqueeNorm!.left * size.width,
@@ -152,8 +152,12 @@ class PdfPureMarksPainter extends CustomPainter {
         Paint()
           ..color = brandColor
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.8,
+          ..strokeWidth = 1.6,
       );
+      final knobPaint = Paint()..color = brandColor;
+      for (final corner in PdfHandleGeometry.marqueeCornersPx(marqueeNorm!, size)) {
+        canvas.drawCircle(corner, PdfHandleGeometry.cornerKnobRadius, knobPaint);
+      }
     }
 
     // 4. Paint stable word marks (soft tint + thin underline + revisit dotted line)

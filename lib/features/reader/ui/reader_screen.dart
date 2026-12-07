@@ -278,7 +278,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             userLevel: prefs.userLevel,
             density: prefs.glossDensity,
             glossEnabled: showWordMarks,
-            longPressOpensDirectDrawer: activeMode.longPressOpensDirectDrawer,
             knownLemmas: known,
             vocabLemmas: vocab,
             lexicon: lexicon,
@@ -323,7 +322,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             showWordMarks: showWordMarks,
             showInlineZh: showInlineZh,
             isParallelMode: activeMode == ReadingMode.parallel,
-            longPressOpensDirectDrawer: activeMode.longPressOpensDirectDrawer,
             manuallyTranslatedIds: _manuallyTranslatedIds,
             lexicon: lexicon,
             known: known,
@@ -353,21 +351,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                 isPdfBook ? (k, n) => _jumpToFigure(window, k, n) : null,
             onSelectionPassageAction: (txt, {required openGuideTab}) =>
                 _comprehend(window, activeMode, txt, guide: openGuideTab),
-            onParagraphLongPress: (para) => dispatchReaderParagraphLongPress(
-              context: context,
-              para: para,
-              mode: activeMode,
-              highlights: highlights,
-              helper: _helper,
-              bookId: widget.bookId,
-              onComprehend: (p, {openGuideTab = false}) => _comprehend(
-                window,
-                activeMode,
-                p.content,
-                anchorId: p.id,
-                guide: openGuideTab,
-              ),
-            ),
             onTranslateParagraph: _translateParagraph,
             onCollapseTranslation: (id) => setState(() {
               _manuallyTranslatedIds.remove(id);
