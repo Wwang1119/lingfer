@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:lingfer/core/ai/ai_client.dart';
 import 'package:lingfer/core/db/app_database.dart';
 import 'package:lingfer/core/errors/app_error.dart';
+import 'package:lingfer/features/reader/domain/book_context_envelope.dart';
 
 void main() {
   late AppDatabase db;
@@ -173,5 +174,138 @@ void main() {
     );
     expect(r2, equals(r1));
     expect(calls, 1);
+  });
+
+  test('Stage G3: BookContextEnvelopeBuilder + SSE streamContextualTranslate & streamPassageExplain + ai_cache', () async {
+    final now = DateTime(2026, 12, 7);
+    const bookId = 'g3-paper-1';
+    const chId = 'g3-ch-1';
+    final book = Book(
+      id: bookId,
+      title: 'Scaling Autoregressive Decoders',
+      author: 'Vaswani et al.',
+      sourceType: 'pdf',
+      filePath: '/tmp/fake.pdf',
+      addedAt: now,
+      progressPercent: 0,
+    );
+    final chapter = const Chapter(
+      id: chId,
+      bookId: bookId,
+      index: 0,
+      title: '4 Empirical Evaluation',
+    );
+    await db.into(db.books).insert(book);
+    await db.into(db.chapters).insert(chapter);
+    await db.into(db.paragraphs).insert(
+          const Paragraph(
+            id: 'p0',
+            bookId: bookId,
+            chapterId: chId,
+            index: 0,
+            content:
+                'Abstract. Key-value memory bandwidth (KVMB) governs latency in autoregressive transformer inference.',
+          ),
+        );
+    await db.into(db.paragraphs).insert(
+          const Paragraph(
+            id: 'p1',
+            bookId: bookId,
+            chapterId: chId,
+            index: 1,
+            content:
+                'Encoder layers reduce activation variance across long batches, whereas beam search amplifies memory traffic.',
+          ),
+        );
+    await db.into(db.paragraphs).insert(
+          const Paragraph(
+            id: 'p2',
+            bookId: bookId,
+            chapterId: chId,
+            index: 2,
+            content:
+                'We attribute this discrepancy to KVMB saturation as illustrated in Figure 3.',
+          ),
+        );
+    await db.into(db.paragraphs).insert(
+          const Paragraph(
+            id: 'p3',
+            bookId: bookId,
+            chapterId: chId,
+            index: 3,
+            content:
+                'Figure 3: Generation latency versus batch size for greedy and beam-4 decoding.',
+          ),
+        );
+
+    final builder = BookContextEnvelopeBuilder(readerDao: db.readerDao);
+    final env1 = await builder.build(
+      book: book,
+      chapters: <Chapter>[chapter],
+      targetPassage:
+          'We attribute this discrepancy to KVMB saturation as illustrated in Figure 3.',
+      style: ComprehensionGuideStyle.academic,
+      anchorParagraphId: 'p2',
+    );
+    final env2 = await builder.build(
+      book: book,
+      chapters: <Chapter>[chapter],
+      targetPassage: 'Encoder layers reduce activation variance across long batches.',
+      style: ComprehensionGuideStyle.academic,
+      anchorParagraphId: 'p1',
+    );
+
+    // Byte-identical L1 + L2 prefix at the start of XML message!
+    final xml1 = env1.toXmlUserMessage();
+    final xml2 = env2.toXmlUserMessage();
+    expect(xml1.substring(0, 140), equals(xml2.substring(0, 140)));
+    expect(xml1, contains('<figure_captions>\nFigure 3:'));
+    expect(
+      xml1,
+      contains('<term_definitions>\nKey-value memory bandwidth (KVMB)'),
+    );
+    expect(xml1, contains('[Previous]'));
+    expect(xml1, contains('<target_passage style="academic">'));
+
+    var sseCalls = 0;
+    final sseHttp = MockClient.streaming((req, _) async {
+      sseCalls++;
+      final frames = <String>[
+        'data: {"delta":"{\\"core_meaning\\":\\"将延迟反常归因于键值带宽饱和\\",\\"role_in_context\\":\\"承接前文对比，结合图 3 给出核心机理\\",\\"key_points\\":[{\\"span\\":\\"this discrepancy\\",\\"explanation\\":\\"指编码器降低方差与束搜索放大流量之间的反差\\"}]}"}\n\n',
+        'data: {"usage":{"prompt_tokens":460,"prompt_cache_hit_tokens":384,"completion_tokens":52}}\n\n',
+        'data: [DONE]\n\n',
+      ];
+      return http.StreamedResponse(
+        Stream<List<int>>.fromIterable(frames.map(utf8.encode)),
+        200,
+        headers: const <String, String>{'content-type': 'text/event-stream'},
+      );
+    });
+
+    final client = AiClient(
+      vocabDao: db.vocabDao,
+      httpClient: sseHttp,
+      proxyUrl: 'https://proxy.example.com',
+      appSecret: 'sec-1',
+      fixedInstallId: '550e8400-e29b-41d4-a716-446655440000',
+    );
+
+    final snapshots =
+        await client.streamPassageExplain(envelope: env1).toList();
+    expect(snapshots, isNotEmpty);
+    final last = snapshots.last;
+    expect(last.isDone, isTrue);
+    expect(last.fromCache, isFalse);
+    expect(last.value.coreMeaning, contains('键值带宽饱和'));
+    expect(last.value.keyPoints.single.span, 'this discrepancy');
+    expect(last.usage?.promptCacheHitTokens, 384);
+    expect(sseCalls, 1);
+
+    // Second open on the same passage hits SQLite ai_cache with 0 HTTP requests!
+    final cachedSnaps =
+        await client.streamPassageExplain(envelope: env1).toList();
+    expect(cachedSnaps.single.fromCache, isTrue);
+    expect(cachedSnaps.single.value.keyPoints.single.span, 'this discrepancy');
+    expect(sseCalls, 1);
   });
 }

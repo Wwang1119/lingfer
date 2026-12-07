@@ -16,7 +16,14 @@ const https = require('node:https');
 const crypto = require('node:crypto');
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const ALLOWED_TASKS = new Set(['sense', 'paragraph_sense', 'translate', 'ocr_cleanup']);
+const ALLOWED_TASKS = new Set([
+  'sense',
+  'paragraph_sense',
+  'translate',
+  'ocr_cleanup',
+  'contextual_translate',
+  'passage_explain',
+]);
 
 function loadPrompt(task, version = 'v1') {
   const safeVersion = /^[a-z0-9_.-]+$/i.test(version) ? version : 'v1';
@@ -96,7 +103,45 @@ function validateTaskInput(task, input) {
       && input.text.trim().length > 0
       && input.text.length <= 6000;
   }
+  if (task === 'contextual_translate' || task === 'passage_explain') {
+    if (typeof input.targetPassage !== 'string'
+      || input.targetPassage.trim().length === 0
+      || input.targetPassage.length > 3600) {
+      return false;
+    }
+    const optStr = (v, max) => v == null || (typeof v === 'string' && v.length <= max);
+    const validStyle = input.style == null || input.style === 'academic' || input.style === 'literary';
+    return validStyle
+      && optStr(input.bookPrefix, 2600)
+      && optStr(input.chapterPath, 400)
+      && optStr(input.figureCaptions, 1000)
+      && optStr(input.termDefinitions, 1000)
+      && optStr(input.surroundingContext, 2600);
+  }
   return false;
+}
+
+function buildTaskUserContent(task, input) {
+  if (task !== 'contextual_translate' && task !== 'passage_explain') {
+    return JSON.stringify(input);
+  }
+  const style = input.style === 'literary' ? 'literary' : 'academic';
+  const parts = [
+    '<document_context>',
+    `<book_overview>\n${input.bookPrefix || ''}\n</book_overview>`,
+    `<chapter_path>${input.chapterPath || ''}</chapter_path>`,
+  ];
+  if (input.figureCaptions && input.figureCaptions.trim()) {
+    parts.push(`<figure_captions>\n${input.figureCaptions.trim()}\n</figure_captions>`);
+  }
+  if (input.termDefinitions && input.termDefinitions.trim()) {
+    parts.push(`<term_definitions>\n${input.termDefinitions.trim()}\n</term_definitions>`);
+  }
+  if (input.surroundingContext && input.surroundingContext.trim()) {
+    parts.push(`<surrounding_paragraphs>\n${input.surroundingContext.trim()}\n</surrounding_paragraphs>`);
+  }
+  parts.push('</document_context>', '', `<target_passage style="${style}">`, input.targetPassage.trim(), '</target_passage>');
+  return parts.join('\n');
 }
 
 function validateAndExtractModelJson(task, rawUpstreamBody) {
@@ -164,6 +209,34 @@ function validateAndExtractModelJson(task, rawUpstreamBody) {
     return { text: obj.text.trim() };
   }
 
+  if (task === 'contextual_translate') {
+    if (typeof obj.translation_zh !== 'string' || !obj.translation_zh.trim() || obj.translation_zh.length > 8000) {
+      return null;
+    }
+    return { translation_zh: obj.translation_zh.trim() };
+  }
+
+  if (task === 'passage_explain') {
+    if (typeof obj.core_meaning !== 'string' || !obj.core_meaning.trim()) return null;
+    if (typeof obj.role_in_context !== 'string' || !obj.role_in_context.trim()) return null;
+    const core = [...obj.core_meaning.trim()].slice(0, 44).join('');
+    const role = [...obj.role_in_context.trim()].slice(0, 56).join('');
+    const rawPts = Array.isArray(obj.key_points) ? obj.key_points : [];
+    const keyPoints = [];
+    for (const item of rawPts) {
+      if (!item || typeof item !== 'object') continue;
+      const span = typeof item.span === 'string' ? item.span.trim() : '';
+      const explanation = typeof item.explanation === 'string' ? item.explanation.trim() : '';
+      if (!span || !explanation) continue;
+      keyPoints.push({
+        span: span.slice(0, 120),
+        explanation: [...explanation].slice(0, 80).join(''),
+      });
+      if (keyPoints.length >= 2) break;
+    }
+    return { core_meaning: core, role_in_context: role, key_points: keyPoints };
+  }
+
   return null;
 }
 
@@ -195,15 +268,86 @@ function deepSeekRequest(bodyObj, apiKey) {
   });
 }
 
+function deepSeekStreamRequest(bodyObj, apiKey, onSseChunk) {
+  return new Promise((resolve, reject) => {
+    const postData = JSON.stringify({
+      ...(bodyObj ?? {}),
+      stream: true,
+      stream_options: { include_usage: true },
+    });
+    const req = https.request(
+      'https://api.deepseek.com/chat/completions',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${apiKey}`,
+          'Content-Length': Buffer.byteLength(postData),
+        },
+        timeout: 30_000,
+      },
+      (res) => {
+        const statusCode = res.statusCode || 500;
+        if (statusCode < 200 || statusCode >= 300) {
+          let errBody = '';
+          res.setEncoding('utf8');
+          res.on('data', (c) => (errBody += c));
+          res.on('end', () => resolve({ statusCode, body: errBody }));
+          return;
+        }
+        res.setEncoding('utf8');
+        let buffer = '';
+        let sseOut = '';
+        const emitFrame = (frame) => {
+          sseOut += frame;
+          if (typeof onSseChunk === 'function') onSseChunk(frame);
+        };
+        res.on('data', (chunk) => {
+          buffer += chunk;
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+          for (const rawLine of lines) {
+            const line = rawLine.trim();
+            if (!line.startsWith('data:')) continue;
+            const payloadStr = line.slice(5).trim();
+            if (payloadStr === '[DONE]') {
+              emitFrame('data: [DONE]\n\n');
+              continue;
+            }
+            try {
+              const parsed = JSON.parse(payloadStr);
+              const delta = parsed?.choices?.[0]?.delta?.content;
+              if (typeof delta === 'string' && delta.length > 0) {
+                emitFrame(`data: ${JSON.stringify({ delta })}\n\n`);
+              }
+              if (parsed?.usage) {
+                emitFrame(`data: ${JSON.stringify({ usage: parsed.usage })}\n\n`);
+              }
+            } catch (_) {
+              // Ignore partial/keepalive comments
+            }
+          }
+        });
+        res.on('end', () => resolve({ statusCode: 200, body: sseOut }));
+      },
+    );
+    req.on('timeout', () => req.destroy(new Error('Upstream stream timeout')));
+    req.on('error', reject);
+    req.write(postData);
+    req.end();
+  });
+}
+
 function createHandler({
   env = process.env,
   provider = deepSeekRequest,
+  streamProvider = deepSeekStreamRequest,
   counterStore = null,
   now = () => new Date(),
 } = {}) {
   const store = counterStore || createMemoryCounterStore();
 
-  return async (event) => {
+  return async (event, context = {}) => {
     const headers = (event && (event.headers || event.header)) || {};
     const method = String((event && (event.httpMethod || event.method)) || 'POST').toUpperCase();
     const corsHeaders = {
@@ -304,7 +448,7 @@ function createHandler({
             model: 'deepseek-chat',
             messages: [
               { role: 'system', content: systemPrompt },
-              { role: 'user', content: JSON.stringify(bodyObj.input) },
+              { role: 'user', content: buildTaskUserContent(bodyObj.task, bodyObj.input) },
             ],
             response_format: { type: 'json_object' },
             temperature: 0.2,
@@ -316,6 +460,23 @@ function createHandler({
             temperature: 0.2,
             max_tokens: Math.max(1, Math.min(800, Number(bodyObj.max_tokens) || 800)),
           };
+
+      const wantsStream = isV2Task
+        && Boolean(bodyObj.stream)
+        && (bodyObj.task === 'contextual_translate' || bodyObj.task === 'passage_explain');
+      if (wantsStream) {
+        const sseHeaders = {
+          ...corsHeaders,
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache',
+          'X-Accel-Buffering': 'no',
+        };
+        const streamRes = await streamProvider(payload, env.DEEPSEEK_API_KEY, context?.onChunk);
+        if (streamRes.statusCode < 200 || streamRes.statusCode >= 300) {
+          return { statusCode: 502, headers: corsHeaders, body: JSON.stringify({ error: 'Upstream failure' }) };
+        }
+        return { statusCode: 200, headers: sseHeaders, body: streamRes.body };
+      }
 
       const upstream = await provider(payload, env.DEEPSEEK_API_KEY);
       if (upstream.statusCode < 200 || upstream.statusCode >= 300) {
@@ -339,4 +500,5 @@ function createHandler({
 
 exports.createHandler = createHandler;
 exports.createMemoryCounterStore = createMemoryCounterStore;
+exports.buildTaskUserContent = buildTaskUserContent;
 exports.main_handler = createHandler();

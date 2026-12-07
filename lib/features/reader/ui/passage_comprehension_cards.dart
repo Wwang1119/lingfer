@@ -1,0 +1,276 @@
+import 'package:flutter/cupertino.dart';
+
+import '../../../app/strings.dart';
+import '../../../app/theme/tokens.dart';
+import '../../../core/ai/ai_client.dart';
+
+class ComprehensionSheetHeader extends StatelessWidget {
+  const ComprehensionSheetHeader({
+    required this.isGuideTab,
+    required this.isAcademicStyle,
+    required this.palette,
+    required this.onTabChanged,
+    required this.onToggleStyle,
+    super.key,
+  });
+
+  final bool isGuideTab;
+  final bool isAcademicStyle;
+  final LingferPalette palette;
+  final ValueChanged<bool> onTabChanged;
+  final VoidCallback onToggleStyle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        LingferTokens.space24,
+        LingferTokens.space12,
+        LingferTokens.space24,
+        LingferTokens.space8,
+      ),
+      child: Column(
+        children: <Widget>[
+          Container(
+            width: 36,
+            height: 4,
+            decoration: BoxDecoration(
+              color: palette.divider,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(height: LingferTokens.space12),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: CupertinoSlidingSegmentedControl<bool>(
+                  groupValue: isGuideTab,
+                  onValueChanged: (v) {
+                    if (v != null) onTabChanged(v);
+                  },
+                  children: const <bool, Widget>{
+                    false: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 12),
+                      child: Text(LingferStrings.passageTranslationTab),
+                    ),
+                    true: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 12),
+                      child: Text(LingferStrings.aiPassageGuide),
+                    ),
+                  },
+                ),
+              ),
+              const SizedBox(width: LingferTokens.space12),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onToggleStyle,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: palette.brand.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(
+                    isAcademicStyle
+                        ? LingferStrings.guideStyleAcademic
+                        : LingferStrings.guideStyleLiterary,
+                    style: TextStyle(
+                      color: palette.brand,
+                      fontSize: LingferTokens.fontSizeCaption,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class GuideSectionCard extends StatelessWidget {
+  const GuideSectionCard({
+    required this.label,
+    required this.body,
+    required this.palette,
+    super.key,
+  });
+
+  final String label;
+  final String body;
+  final LingferPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(LingferTokens.space16),
+      decoration: BoxDecoration(
+        color: palette.background,
+        borderRadius: BorderRadius.circular(LingferTokens.cardRadius),
+        border: Border.all(color: palette.divider),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            label,
+            style: TextStyle(
+              color: palette.inkSecondary,
+              fontSize: LingferTokens.fontSizeCaption,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: LingferTokens.space8),
+          Text(
+            body,
+            style: TextStyle(
+              color: palette.ink,
+              fontSize: LingferTokens.fontSizeBody,
+              height: 1.55,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class GuideKeyPointsCard extends StatelessWidget {
+  const GuideKeyPointsCard({
+    required this.points,
+    required this.palette,
+    super.key,
+  });
+
+  final List<PassageKeyPoint> points;
+  final LingferPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(LingferTokens.space16),
+      decoration: BoxDecoration(
+        color: palette.background,
+        borderRadius: BorderRadius.circular(LingferTokens.cardRadius),
+        border: Border.all(color: palette.divider),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            LingferStrings.guideSectionKeyPoints,
+            style: TextStyle(
+              color: palette.inkSecondary,
+              fontSize: LingferTokens.fontSizeCaption,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: LingferTokens.space8),
+          for (var i = 0; i < points.length; i++) ...<Widget>[
+            if (i > 0) const SizedBox(height: LingferTokens.space12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: palette.brand.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(
+                points[i].span,
+                style: TextStyle(
+                  color: palette.brand,
+                  fontFamily: LingferTokens.bodySerifFamily,
+                  fontSize: LingferTokens.fontSizeCaption + 1,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              points[i].explanation,
+              style: TextStyle(
+                color: palette.ink,
+                fontSize: LingferTokens.fontSizeBody - 1,
+                height: 1.5,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class ComprehensionSkeleton extends StatelessWidget {
+  const ComprehensionSkeleton({required this.palette, super.key});
+
+  final LingferPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final barColor = palette.divider.withValues(alpha: 0.55);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: LingferTokens.space8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          for (final wFactor in <double>[0.92, 0.84, 0.66]) ...<Widget>[
+            FractionallySizedBox(
+              widthFactor: wFactor,
+              child: Container(
+                height: 14,
+                decoration: BoxDecoration(
+                  color: barColor,
+                  borderRadius: BorderRadius.circular(7),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class ComprehensionErrorRetryBlock extends StatelessWidget {
+  const ComprehensionErrorRetryBlock({
+    required this.message,
+    required this.palette,
+    required this.onRetry,
+    super.key,
+  });
+
+  final String message;
+  final LingferPalette palette;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: LingferTokens.space16),
+      child: Column(
+        children: <Widget>[
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: palette.inkSecondary,
+              fontSize: LingferTokens.fontSizeCaption + 1,
+            ),
+          ),
+          const SizedBox(height: LingferTokens.space12),
+          CupertinoButton(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            onPressed: onRetry,
+            child: const Text(LingferStrings.retry),
+          ),
+        ],
+      ),
+    );
+  }
+}

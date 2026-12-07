@@ -1,11 +1,10 @@
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
 import '../../../app/strings.dart';
-import '../../../app/theme/app_theme.dart';
-import '../../../app/theme/tokens.dart';
 import '../../../core/ai/ai_client.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/db/providers.dart';
@@ -18,8 +17,55 @@ import '../domain/parallel_translation_queue.dart';
 import '../domain/reader_session_controller.dart';
 import '../domain/reading_mode.dart';
 import 'connected_word_lookup_sheet.dart';
+import 'passage_comprehension_sheet.dart';
 import 'reader_sheets.dart';
+import 'reader_toolbar.dart';
 import 'reflow_paragraph_viewport.dart';
+
+Widget buildConfiguredReaderToolbar({
+  required BuildContext context,
+  required ReaderWindowData window,
+  required bool visible,
+  required double progressPercent,
+  required bool showInlineZh,
+  required ReadingMode activeMode,
+  required bool isPdfBook,
+  required bool pdfOriginalMode,
+  required ValueChanged<bool> onPdfModeChanged,
+  required ValueChanged<ReadingMode> onReadingModeChanged,
+  required ValueChanged<int> onJumpChapter,
+  required VoidCallback onToggleInlineZh,
+  Widget? Function(BuildContext, Book)? trailingToolbarActionBuilder,
+}) {
+  return ReaderToolbarOverlay(
+    visible: visible,
+    bookTitle: window.book.title,
+    progressPercent: progressPercent,
+    glossEnabled: showInlineZh,
+    readingMode: activeMode,
+    onReadingModeChanged: onReadingModeChanged,
+    trailingAction: isPdfBook
+        ? PdfModeTogglePill(
+            isOriginalLayout: pdfOriginalMode,
+            onChanged: onPdfModeChanged,
+          )
+        : trailingToolbarActionBuilder?.call(context, window.book),
+    onBack: () => context.pop(),
+    onOpenToc: () => LingferBottomSheetShell.show<void>(
+      context: context,
+      builder: (_) => TocBottomSheet(
+        chapters: window.chapters,
+        currentChapterIndex: window.activeChapterIndex,
+        onSelectChapter: onJumpChapter,
+      ),
+    ),
+    onOpenTypography: () => LingferBottomSheetShell.show<void>(
+      context: context,
+      builder: (_) => const ReaderTypographySheet(),
+    ),
+    onToggleGloss: onToggleInlineZh,
+  );
+}
 
 Future<void> translateSingleParagraphInline({
   required WidgetRef ref,
@@ -163,16 +209,18 @@ void dispatchReaderParagraphLongPress({
   required Set<String> highlights,
   required ReaderSessionHelper? helper,
   required String bookId,
-  required ValueChanged<Paragraph> onTranslate,
+  required void Function(Paragraph para, {bool openGuideTab}) onComprehend,
 }) {
   if (mode.longPressOpensDirectDrawer) {
-    onTranslate(para);
+    onComprehend(para, openGuideTab: false);
     return;
   }
   showReaderParagraphActionSheet(
     context: context,
+    paragraphText: para.content,
     currentlyHighlighted: highlights.contains(para.id),
-    onTranslate: () => onTranslate(para),
+    onTranslate: () => onComprehend(para, openGuideTab: false),
+    onExplain: () => onComprehend(para, openGuideTab: true),
     onToggleHighlight: () => helper?.toggleHighlight(
       bookId: bookId,
       paragraphId: para.id,
@@ -267,42 +315,22 @@ Future<int?> resolvePdfFigureOrTablePage({
   return null;
 }
 
-/// Opens a quick passage translation sheet (upgraded in Stage G3 to full SSE `[译文 | 导读]` drawer).
-Future<void> showPassageQuickTranslateSheet({
+/// Opens the unified Stage G3 `[译文 | 导读]` comprehension drawer (`Section 5.3`).
+Future<void> openPassageComprehensionDrawer({
   required BuildContext context,
-  required WidgetRef ref,
+  required ReaderWindowData window,
+  required ReadingMode activeMode,
   required String selectedText,
+  String? anchorParagraphId,
   bool openGuideTab = false,
-}) async {
-  if (selectedText.trim().isEmpty) return;
-  await LingferBottomSheetShell.show<void>(
+}) {
+  return PassageComprehensionSheet.show(
     context: context,
-    builder: (sheetCtx) {
-      final palette = LingferAppTheme.paletteOf(sheetCtx);
-      return LingferBottomSheetShell(
-        title: openGuideTab
-            ? LingferStrings.aiPassageGuide
-            : LingferStrings.passageTranslationTab,
-        maxHeightFactor: 0.62,
-        child: FutureBuilder<String>(
-          future: ref.read(aiClientProvider).translate(text: selectedText),
-          builder: (ctx, snap) {
-            if (snap.connectionState == ConnectionState.waiting) {
-              return const Center(child: CupertinoActivityIndicator());
-            }
-            return SingleChildScrollView(
-              child: Text(
-                snap.data ?? LingferStrings.paragraphTranslationFailed,
-                style: TextStyle(
-                  color: palette.ink,
-                  fontSize: LingferTokens.fontSizeBody,
-                  height: 1.55,
-                ),
-              ),
-            );
-          },
-        ),
-      );
-    },
+    book: window.book,
+    chapters: window.chapters,
+    selectedText: selectedText,
+    readingMode: activeMode,
+    anchorParagraphId: anchorParagraphId,
+    openGuideTab: openGuideTab,
   );
 }

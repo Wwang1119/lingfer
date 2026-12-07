@@ -26,5 +26,38 @@
     {"text": "Allce was begin-\nning to get very tired of sitting by her sister on the bank."},
     {"text": "Observational stud-\nies cannot by themselves establish causal direc-\ntionality."},
     {"text": "Figure 2 illustrates the conver-\ngence rate across ten thousand iterations."}
+  ],
+  "contextual_translate": [
+    {
+      "bookPrefix": "Attention Is All You Need. The dominant sequence transduction models are based on complex recurrent or convolutional neural networks.",
+      "chapterPath": "3 Model Architecture > 3.2 Attention",
+      "surroundingContext": "Single-head attention averages over representation subspaces and limits resolution across distant tokens.",
+      "targetPassage": "Multi-head attention allows the model to jointly attend to information from different representation subspaces at different positions.",
+      "style": "academic"
+    },
+    {
+      "bookPrefix": "Pride and Prejudice. Chapter 1. It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.",
+      "chapterPath": "Chapter 1",
+      "surroundingContext": "However little known the feelings or views of such a man may be on his first entering a neighbourhood, this truth is so well fixed in the minds of the surrounding families.",
+      "targetPassage": "He is considered the rightful property of some one or other of their daughters.",
+      "style": "literary"
+    }
+  ],
+  "passage_explain": [
+    {
+      "bookPrefix": "Scaling Laws for Autoregressive Decoders. We investigate latency and variance tradeoffs in multi-column transformer inference.",
+      "chapterPath": "4 Empirical Evaluation",
+      "figureCaptions": "Figure 3: Token generation latency versus batch size under beam search (k=4) and greedy decoding.",
+      "surroundingContext": "Encoder layers reduce activation variance on long sequences, whereas autoregressive beam search amplifies per-step KV memory bandwidth.",
+      "targetPassage": "We attribute this discrepancy to KV-cache bandwidth saturation as shown in Figure 3.",
+      "style": "academic"
+    },
+    {
+      "bookPrefix": "The Great Gatsby. Chapter 1. In my younger and more vulnerable years my father gave me some advice that I've been turning over in my mind ever since.",
+      "chapterPath": "Chapter 1",
+      "surroundingContext": "Whenever you feel like criticizing any one, just remember that all the people in this world haven't had the advantages that you've had.",
+      "targetPassage": "He didn't say any more, but we've always been unusually communicative in a reserved way, and I understood that he meant a great deal more than that.",
+      "style": "literary"
+    }
   ]
 }

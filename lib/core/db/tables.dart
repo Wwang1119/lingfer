@@ -25,6 +25,19 @@ abstract final class AiCacheKeyGenerator {
     final raw = '$task:$promptVersion:$input';
     return sha256.convert(utf8.encode(raw)).toString();
   }
+
+  /// Stage G3 envelope cache key (`Section 5.3`):
+  /// `sha256(task + promptVersion + bookId + paragraphHash + contextHash)`.
+  static String forComprehension({
+    required String task,
+    required String promptVersion,
+    required String bookId,
+    required String paragraphHash,
+    required String contextHash,
+  }) {
+    final raw = '$task:$promptVersion:$bookId:$paragraphHash:$contextHash';
+    return sha256.convert(utf8.encode(raw)).toString();
+  }
 }
 
 class Books extends Table {

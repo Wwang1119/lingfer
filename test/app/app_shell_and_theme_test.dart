@@ -1,15 +1,22 @@
+import 'dart:convert';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:lingfer/app/app.dart';
 import 'package:lingfer/app/strings.dart';
 import 'package:lingfer/app/theme/app_theme.dart';
 import 'package:lingfer/app/theme/tokens.dart';
+import 'package:lingfer/core/ai/ai_client.dart';
 import 'package:lingfer/core/db/app_database.dart';
 import 'package:lingfer/core/db/providers.dart';
 import 'package:lingfer/features/importer/data/v1_migration_service.dart';
 import 'package:lingfer/features/library/data/booklist_repository.dart';
+import 'package:lingfer/features/reader/domain/reading_mode.dart';
+import 'package:lingfer/features/reader/ui/passage_comprehension_sheet.dart';
 import 'package:lingfer/features/reader/ui/selection_floating_capsule.dart';
 
 void main() {
@@ -153,5 +160,114 @@ void main() {
     await tester.tap(find.textContaining(LingferStrings.boxSelectPdf));
     await tester.pumpAndSettle();
     expect(boxed, isTrue);
+  });
+
+  testWidgets('Stage G3: PassageComprehensionSheet dual-caches [译文 | 导读] and omits empty key_points', (
+    tester,
+  ) async {
+    final db = AppDatabase.inMemory();
+    addTearDown(() => tester.runAsync(db.close));
+
+    final book = Book(
+      id: 'b-sheet-1',
+      title: 'Attention Paper',
+      author: 'Vaswani',
+      sourceType: 'pdf',
+      filePath: '/tmp/paper.pdf',
+      addedAt: DateTime(2026, 12, 7),
+      progressPercent: 0,
+    );
+    const ch = Chapter(
+      id: 'c-sheet-1',
+      bookId: 'b-sheet-1',
+      index: 0,
+      title: 'Introduction',
+    );
+    await tester.runAsync(() async {
+      await db.into(db.books).insert(book);
+      await db.into(db.chapters).insert(ch);
+    });
+
+    var txCalls = 0;
+    var guideCalls = 0;
+    final mockSse = MockClient.streaming((req, bodyStream) async {
+      final body =
+          jsonDecode(await bodyStream.bytesToString()) as Map<String, dynamic>;
+      final task = body['task'] as String;
+      if (task == 'contextual_translate') {
+        txCalls++;
+        final payload =
+            'data: {"delta":"{\\"translation_zh\\":\\"多头注意力 (multi-head attention) 提升并行表示能力。\\"}"}\n\ndata: [DONE]\n\n';
+        return http.StreamedResponse(
+          Stream<List<int>>.value(utf8.encode(payload)),
+          200,
+        );
+      }
+      guideCalls++;
+      final payload =
+          'data: {"delta":"{\\"core_meaning\\":\\"提出多头注意力并行子空间机制\\",\\"role_in_context\\":\\"在方法小节开头给出核心架构动机\\",\\"key_points\\":[]}"}\n\ndata: [DONE]\n\n';
+      return http.StreamedResponse(
+        Stream<List<int>>.value(utf8.encode(payload)),
+        200,
+      );
+    });
+
+    final ai = AiClient(
+      vocabDao: db.vocabDao,
+      httpClient: mockSse,
+      proxyUrl: 'https://proxy.example.com',
+      appSecret: 'sec',
+      fixedInstallId: '550e8400-e29b-41d4-a716-446655440000',
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          aiClientProvider.overrideWithValue(ai),
+        ],
+        child: MaterialApp(
+          theme: LingferAppTheme.buildMaterialTheme(LingferThemeKind.light),
+          home: Scaffold(
+            body: PassageComprehensionSheet(
+              book: book,
+              chapters: const <Chapter>[ch],
+              selectedText:
+                  'Multi-head attention improves parallel subspace representation.',
+              readingMode: ReadingMode.reading,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('多头注意力 (multi-head attention)'), findsOneWidget);
+    expect(find.text(LingferStrings.guideStyleAcademic), findsOneWidget);
+    expect(txCalls, 1);
+    expect(guideCalls, 0);
+
+    // Switch to [导读] tab -> fetches once and omits empty [指代与难点] card!
+    await tester.tap(find.text(LingferStrings.aiPassageGuide));
+    await tester.pump();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('提出多头注意力并行子空间机制'), findsOneWidget);
+    expect(find.text(LingferStrings.guideSectionKeyPoints), findsNothing);
+    expect(guideCalls, 1);
+
+    // Switch back to [译文] and back to [导读] -> zero additional network requests!
+    await tester.tap(find.text(LingferStrings.passageTranslationTab));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(LingferStrings.aiPassageGuide));
+    await tester.pumpAndSettle();
+    expect(txCalls, 1);
+    expect(guideCalls, 1);
   });
 }

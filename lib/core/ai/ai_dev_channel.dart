@@ -87,6 +87,22 @@ class DebugAiCredentialStore {
             'parentheses (e.g. "address" in "address gradients" -> "解决"): {"w1":"语境义"}';
       case 'translate':
         return 'Translate JSON {"text":"..."} into natural Chinese. Return strict JSON: {"translation_zh":"..."}';
+      case 'contextual_translate':
+        return 'You are an expert English-to-Chinese academic and literary translator. '
+            'The user message contains <document_context> (ONLY background to resolve pronouns, coreference, acronyms, and domain terms — NEVER translate or summarize <document_context>) '
+            'and <target_passage style="academic|literary"> (the ONLY text to translate). '
+            'In academic style, preserve specialized technical terms in English parentheses on first appearance, e.g. 多头注意力 (multi-head attention). '
+            'Return strict JSON only: {"translation_zh":"..."}';
+      case 'passage_explain':
+        return 'You are a concise, text-grounded reading comprehension guide for Chinese university students and researchers. '
+            'Use <document_context> STRICTLY ONLY to resolve coreference (this discrepancy, it, they), acronyms, captions, and structural context — NEVER summarize <document_context>. '
+            'Explain ONLY <target_passage style="academic|literary">. '
+            'If style="academic", role_in_context explains argumentative role and domain terms. '
+            'If style="literary", role_in_context explains tone, rhetoric, and subtext, and MUST NOT contain the word "论证". '
+            'Hard limits: core_meaning <= 40 Chinese chars; role_in_context <= 50 Chinese chars; '
+            'key_points: 0 to 2 objects {"span":"<exact English phrase from target_passage>","explanation":"<specific antecedent noun phrase or explanation <=55 chars>"}. '
+            'If no concrete coreference or trap exists, output "key_points":[]. '
+            'Return strict JSON only: {"core_meaning":"...","role_in_context":"...","key_points":[...]}';
       case 'ocr_cleanup':
       default:
         return 'Fix OCR hyphenation/typos in JSON {"text":"..."} without rewriting. Return strict JSON: {"text":"..."}';

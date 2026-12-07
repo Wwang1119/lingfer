@@ -6,12 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
-
 import '../../../app/theme/app_theme.dart';
 import '../../../core/ai/ai_client.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/db/providers.dart';
-import '../../../shared/widgets/widgets.dart';
 import '../../lexicon/data/lexicon_repository.dart';
 import '../../settings/data/reading_prefs.dart';
 import '../domain/parallel_translation_queue.dart';
@@ -20,7 +18,6 @@ import '../domain/reading_mode.dart';
 import 'pdf_native_reader_view.dart';
 import 'reader_mode_actions.dart';
 import 'reader_sheets.dart';
-import 'reader_toolbar.dart';
 import 'reflow_paragraph_viewport.dart';
 
 /// Full-screen vertical reader (`T2.5`–`T2.7`, `T3.3`, `T3.5`, `T3.6`, `Phase F`).
@@ -149,6 +146,37 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     }
   }
 
+  Future<void> _comprehend(
+    ReaderWindowData w,
+    ReadingMode m,
+    String t, {
+    String? anchorId,
+    bool guide = false,
+  }) =>
+      openPassageComprehensionDrawer(
+        context: context,
+        window: w,
+        activeMode: m,
+        selectedText: t,
+        anchorParagraphId: anchorId,
+        openGuideTab: guide,
+      );
+
+  Future<void> _jumpToFigure(ReaderWindowData w, String kind, int numVal) async {
+    final p = await resolvePdfFigureOrTablePage(
+      ref: ref,
+      window: w,
+      kind: kind,
+      number: numVal,
+    );
+    if (mounted && p != null) {
+      setState(() {
+        _pdfJumpPage = p;
+        _pdfOriginalMode = true;
+      });
+    }
+  }
+
   Future<void> _translateParagraph(Paragraph para) =>
       translateSingleParagraphInline(
         ref: ref,
@@ -269,12 +297,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             onCenterTap: () =>
                 setState(() => _toolbarVisible = !_toolbarVisible),
             onPassageSelected: (txt, _, {required openGuideTab}) =>
-                showPassageQuickTranslateSheet(
-              context: context,
-              ref: ref,
-              selectedText: txt,
-              openGuideTab: openGuideTab,
-            ),
+                _comprehend(window, activeMode, txt, guide: openGuideTab),
             onWordTap: (wordCtx, prefetched) => openReaderWordLookupSheet(
               context: context,
               ref: ref,
@@ -285,10 +308,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               paragraphs: window.windowParagraphs,
               helper: _helper,
               overridePrefetchedSense: prefetched,
-              onTranslateParagraphFromLookup: (para) {
-                setState(() => _pdfOriginalMode = false);
-                _translateParagraph(para);
-              },
+              onTranslateParagraphFromLookup: (para) => _comprehend(
+                window,
+                activeMode,
+                para.content,
+                anchorId: para.id,
+              ),
             ),
           )
         else
@@ -321,31 +346,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               activeMode: activeMode,
               paragraphs: window.windowParagraphs,
               helper: _helper,
-              onTranslateParagraphFromLookup: _translateParagraph,
+              onTranslateParagraphFromLookup: (p) =>
+                  _comprehend(window, activeMode, p.content, anchorId: p.id),
             ),
-            onFigureCitationTap: isPdfBook
-                ? (kind, numVal) async {
-                    final page = await resolvePdfFigureOrTablePage(
-                      ref: ref,
-                      window: window,
-                      kind: kind,
-                      number: numVal,
-                    );
-                    if (mounted && page != null) {
-                      setState(() {
-                        _pdfJumpPage = page;
-                        _pdfOriginalMode = true;
-                      });
-                    }
-                  }
-                : null,
+            onFigureCitationTap:
+                isPdfBook ? (k, n) => _jumpToFigure(window, k, n) : null,
             onSelectionPassageAction: (txt, {required openGuideTab}) =>
-                showPassageQuickTranslateSheet(
-              context: context,
-              ref: ref,
-              selectedText: txt,
-              openGuideTab: openGuideTab,
-            ),
+                _comprehend(window, activeMode, txt, guide: openGuideTab),
             onParagraphLongPress: (para) => dispatchReaderParagraphLongPress(
               context: context,
               para: para,
@@ -353,7 +360,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               highlights: highlights,
               helper: _helper,
               bookId: widget.bookId,
-              onTranslate: _translateParagraph,
+              onComprehend: (p, {openGuideTab = false}) => _comprehend(
+                window,
+                activeMode,
+                p.content,
+                anchorId: p.id,
+                guide: openGuideTab,
+              ),
             ),
             onTranslateParagraph: _translateParagraph,
             onCollapseTranslation: (id) => setState(() {
@@ -361,36 +374,23 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               _expandedTranslations.remove(id);
             }),
           ),
-        ReaderToolbarOverlay(
+        buildConfiguredReaderToolbar(
+          context: context,
+          window: window,
           visible: _toolbarVisible,
-          bookTitle: window.book.title,
           progressPercent: _liveProgress,
-          glossEnabled: showInlineZh,
-          readingMode: activeMode,
+          showInlineZh: showInlineZh,
+          activeMode: activeMode,
+          isPdfBook: isPdfBook,
+          pdfOriginalMode: _pdfOriginalMode,
+          onPdfModeChanged: (v) => setState(() => _pdfOriginalMode = v),
           onReadingModeChanged: _setBookReadingMode,
-          trailingAction: isPdfBook
-              ? PdfModeTogglePill(
-                  isOriginalLayout: _pdfOriginalMode,
-                  onChanged: (v) => setState(() => _pdfOriginalMode = v),
-                )
-              : widget.trailingToolbarActionBuilder?.call(context, window.book),
-          onBack: () => context.pop(),
-          onOpenToc: () => LingferBottomSheetShell.show<void>(
-            context: context,
-            builder: (_) => TocBottomSheet(
-              chapters: window.chapters,
-              currentChapterIndex: window.activeChapterIndex,
-              onSelectChapter: (idx) {
-                setState(() => _pdfOriginalMode = false);
-                _jumpToChapter(idx);
-              },
-            ),
-          ),
-          onOpenTypography: () => LingferBottomSheetShell.show<void>(
-            context: context,
-            builder: (_) => const ReaderTypographySheet(),
-          ),
-          onToggleGloss: () => _toggleBookInlineZh(!showInlineZh),
+          onJumpChapter: (idx) {
+            setState(() => _pdfOriginalMode = false);
+            _jumpToChapter(idx);
+          },
+          onToggleInlineZh: () => _toggleBookInlineZh(!showInlineZh),
+          trailingToolbarActionBuilder: widget.trailingToolbarActionBuilder,
         ),
       ],
     );
