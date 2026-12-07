@@ -56,6 +56,7 @@ object PdfPageLayoutExtractor {
                         val top = ((tp.yDirAdj - glyphH) / ph).coerceIn(0f, 1f)
                         val width = (tp.widthDirAdj / pw).coerceIn(0.001f, 1f)
                         val height = ((glyphH * 1.22f) / ph).coerceIn(0.004f, 0.25f)
+                        val spaceW = if (tp.widthOfSpace > 0f) tp.widthOfSpace / pw else 0f
                         glyphs.add(
                             GlyphBox(
                                 text = normalizeLigature(u),
@@ -64,6 +65,7 @@ object PdfPageLayoutExtractor {
                                 w = width,
                                 h = height,
                                 baseline = tp.yDirAdj / ph,
+                                spaceW = spaceW,
                             ),
                         )
                     }
@@ -96,6 +98,8 @@ object PdfPageLayoutExtractor {
             .replace("\uFB04", "ffl")
     }
 
+    private val camelInsideRegex = Regex("[a-z][A-Z]")
+
     private data class GlyphBox(
         val text: String,
         val x: Float,
@@ -103,6 +107,7 @@ object PdfPageLayoutExtractor {
         val w: Float,
         val h: Float,
         val baseline: Float,
+        val spaceW: Float,
     )
 
     private data class WordSpan(
@@ -114,6 +119,7 @@ object PdfPageLayoutExtractor {
         val baseline: Float,
         val leadingPunct: String,
         var trailingPunct: String,
+        val suspectMerged: Boolean,
     )
 
     private fun isWordChar(ch: Char): Boolean {
@@ -134,7 +140,7 @@ object PdfPageLayoutExtractor {
 
         fun flush(trail: String = "") {
             val raw = buf.toString().trim('\'', '\u2019')
-            val hadTrailingHyphen = raw.endsWith("-") && raw.length > 2
+            val hadTrailingHyphen = raw.endsWith("-") && raw.length > 1
             val trimmed = raw.trim('-')
             buf.clear()
             if (trimmed.isEmpty() || !trimmed.any { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' }) {
@@ -142,6 +148,7 @@ object PdfPageLayoutExtractor {
                 return
             }
             val finalTrail = (if (hadTrailingHyphen) "-" else "") + trail
+            val isSuspect = trimmed.length >= 18 || camelInsideRegex.containsMatchIn(trimmed)
             result.add(
                 WordSpan(
                     surface = trimmed,
@@ -152,6 +159,7 @@ object PdfPageLayoutExtractor {
                     baseline = lastBase,
                     leadingPunct = leadBuf,
                     trailingPunct = finalTrail,
+                    suspectMerged = isSuspect,
                 ),
             )
             leadBuf = ""
@@ -163,16 +171,26 @@ object PdfPageLayoutExtractor {
                 if (buf.isNotEmpty()) flush()
                 continue
             }
+            val hRef = max(g.h, lastH)
+            val maxGap = if (g.spaceW > 0f) {
+                (g.spaceW * 0.55f).coerceAtMost(hRef * 0.40f)
+            } else {
+                hRef * 0.16f
+            }
             val sameLine = buf.isNotEmpty() &&
-                abs(g.baseline - lastBase) <= max(g.h, lastH) * 0.55f &&
-                (g.x - lastRight) <= max(g.h, lastH) * 0.42f &&
-                (g.x >= lastRight - max(g.h, lastH) * 0.35f)
+                abs(g.baseline - lastBase) <= hRef * 0.55f &&
+                (g.x - lastRight) <= maxGap &&
+                (g.x >= lastRight - hRef * 0.35f)
 
             if (!sameLine && buf.isNotEmpty()) {
                 flush()
             }
 
             for (ch in clean) {
+                if (ch.isWhitespace()) {
+                    if (buf.isNotEmpty()) flush()
+                    continue
+                }
                 if (isWordChar(ch)) {
                     if (buf.isEmpty()) {
                         minX = g.x
@@ -230,6 +248,7 @@ object PdfPageLayoutExtractor {
                     "clearanceAbove" to clearance.toDouble(),
                     "leadingPunct" to w.leadingPunct,
                     "trailingPunct" to w.trailingPunct,
+                    "suspectMerged" to w.suspectMerged,
                 ),
             )
         }

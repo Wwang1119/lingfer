@@ -46,6 +46,7 @@ class PdfWordBox {
     this.columnIndex = 0,
     this.charStart = -1,
     this.charEnd = -1,
+    this.suspectMerged = false,
   });
 
   final String surface;
@@ -58,6 +59,7 @@ class PdfWordBox {
   final int columnIndex;
   final int charStart;
   final int charEnd;
+  final bool suspectMerged;
 
   PdfWordBox copyWithCharSpan(int start, int end) {
     return PdfWordBox(
@@ -71,6 +73,7 @@ class PdfWordBox {
       columnIndex: columnIndex,
       charStart: start,
       charEnd: end,
+      suspectMerged: suspectMerged,
     );
   }
 

@@ -108,6 +108,25 @@ abstract final class LingferStrings {
   static const String guideSectionLiteraryRole = '语气与脉络';
   static const String guideSectionKeyPoints = '指代与难点';
   static const String passageGuideFailed = '暂时无法获取段落导读';
+  static const String switchToNovelLens = '换成小说视角';
+  static const String switchToPaperLens = '换成论文视角';
+  static const String parallelNeedsReflowTitle = '切换至重排版式';
+  static const String parallelNeedsReflowMessage = '对照模式需要重排版式，将自动切换';
+  static const String suspectMergedTitle = '可能是识别粘连词';
+  static const String stillSaveWord = '仍要保存';
+  static const String vocabFixWrongWord = '这个词识别错了';
+  static const String vocabFixRenameTab = '改词';
+  static const String vocabFixSplitTab = '拆开';
+  static const String vocabFixRenameHint = '输入正确拼写（如 superpixel）';
+  static const String vocabFixSplitHint = '用空格分隔多个词（如 superpixel guided）';
+  static const String vocabFixApply = '保存修正';
+  static const String pdfDebugOverlayToggle = 'PDF 分栏调试框（Debug）';
+  static const String nextReviewTomorrow = '下次复习：明天';
+  static String nextReviewInDays(int days) => '下次复习：$days 天后';
+  static String autoStitchedNextPage(int pageNum) => '已自动接上第 $pageNum 页开头';
+  static String autoStitchedPrevPage(int pageNum) => '已自动接上第 $pageNum 页末尾';
+  static String suspectMergedSaveConfirm(String word) =>
+      '「$word」在词典里查不到，可能是 PDF 识别把几个词粘在一起了。仍要保存吗？';
   static const String appendScanPages = '追加拍照页面';
   static const String highlightParagraph = '高亮这一段';
   static const String removeHighlight = '取消高亮';

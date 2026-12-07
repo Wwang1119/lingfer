@@ -321,6 +321,7 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
         sentence: sentence,
         paragraphId: paraId,
         entry: entry,
+        suspectMerged: box.suspectMerged,
       ),
       ctrl.prefetchedSenseForPage(pageIdx, lemma),
     );

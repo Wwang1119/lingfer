@@ -13,6 +13,7 @@ class RawPdfWord {
     this.clearanceAbove = 0,
     this.trailingPunct = '',
     this.leadingPunct = '',
+    this.suspectMerged = false,
   });
 
   final String surface;
@@ -23,6 +24,7 @@ class RawPdfWord {
   final double clearanceAbove;
   final String trailingPunct;
   final String leadingPunct;
+  final bool suspectMerged;
 }
 
 class _LineSegment {
@@ -146,6 +148,7 @@ abstract final class PdfXyCutAnalyzer {
               clearanceAbove: rw.clearanceAbove,
               lineIndex: globalLineIdx,
               columnIndex: col.columnIndex,
+              suspectMerged: rw.suspectMerged,
             ),
           );
         }

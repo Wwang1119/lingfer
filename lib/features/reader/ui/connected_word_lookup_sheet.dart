@@ -1,9 +1,11 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/strings.dart';
 import '../../../core/ai/ai_client.dart';
 import '../../../core/db/providers.dart';
 import '../../../core/errors/app_error.dart';
+import '../../lexicon/data/lexicon_repository.dart';
 import '../../lexicon/domain/lexicon_models.dart';
 import '../../vocab/data/vocab_service.dart';
 import '../domain/reading_mode.dart';
@@ -102,18 +104,54 @@ class _ConnectedWordLookupSheetState
   }
 
   Future<void> _handleSaveVocab() async {
-    if (_isSaved) {
-      return;
+    if (_isSaved) return;
+    final lexicon = ref.read(lexiconDataSourceProvider).asData?.value;
+    final svc = ref.read(vocabServiceProvider);
+    final outcome = await svc.saveWordToVocabChecked(
+      lemma: widget.contextInfo.lemma,
+      surface: widget.contextInfo.surface,
+      sentence: widget.contextInfo.sentence,
+      bookId: widget.bookId,
+      paragraphId: widget.contextInfo.paragraphId,
+      dictSense: widget.contextInfo.entry?.fullZh ?? '',
+      contextSense: _aiSense,
+      lexicon: lexicon,
+      nativeSuspectFlag: widget.contextInfo.suspectMerged,
+    );
+    if (outcome == VocabSaveOutcome.suspectMerged) {
+      if (!mounted) return;
+      final confirmed = await showCupertinoDialog<bool>(
+        context: context,
+        builder: (ctx) => CupertinoAlertDialog(
+          title: const Text(LingferStrings.suspectMergedTitle),
+          content: Text(
+            LingferStrings.suspectMergedSaveConfirm(widget.contextInfo.surface),
+          ),
+          actions: <Widget>[
+            CupertinoDialogAction(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text(LingferStrings.cancel),
+            ),
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text(LingferStrings.stillSaveWord),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+      await svc.saveWordToVocabChecked(
+        lemma: widget.contextInfo.lemma,
+        surface: widget.contextInfo.surface,
+        sentence: widget.contextInfo.sentence,
+        bookId: widget.bookId,
+        paragraphId: widget.contextInfo.paragraphId,
+        dictSense: widget.contextInfo.entry?.fullZh ?? '',
+        contextSense: _aiSense,
+        forceSave: true,
+      );
     }
-    await ref.read(vocabServiceProvider).saveWordToVocab(
-          lemma: widget.contextInfo.lemma,
-          surface: widget.contextInfo.surface,
-          sentence: widget.contextInfo.sentence,
-          bookId: widget.bookId,
-          paragraphId: widget.contextInfo.paragraphId,
-          dictSense: widget.contextInfo.entry?.fullZh ?? '',
-          contextSense: _aiSense,
-        );
     if (mounted) {
       setState(() => _isSaved = true);
     }

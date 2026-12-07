@@ -92,6 +92,7 @@ class TappedWordContext {
     required this.sentence,
     required this.paragraphId,
     this.entry,
+    this.suspectMerged = false,
   });
 
   final String surface;
@@ -99,6 +100,7 @@ class TappedWordContext {
   final String sentence;
   final String paragraphId;
   final LexiconEntry? entry;
+  final bool suspectMerged;
 }
 
 abstract interface class LexiconDataSource {

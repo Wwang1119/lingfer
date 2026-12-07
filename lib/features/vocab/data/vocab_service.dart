@@ -8,8 +8,11 @@ import '../../../core/db/providers.dart';
 import '../../../core/db/tables.dart';
 import '../../../core/db/vocab_dao.dart';
 import '../../lexicon/domain/gloss_selector.dart';
+import '../../lexicon/domain/lexicon_models.dart';
 import '../domain/review_quiz_engine.dart';
 import '../domain/sm2.dart';
+
+enum VocabSaveOutcome { saved, duplicate, suspectMerged }
 
 /// Application service coordinating vocabulary saving, empty-sentence repair (`A1`),
 /// `learning/mastered` lifecycle (`A2`), AI sense backfill, and SM-2 persistence (`T3.3`–`T3.4`).
@@ -25,6 +28,74 @@ class VocabService {
   static const Uuid _uuid = Uuid();
 
   static const int graduationIntervalDays = 21;
+
+  static bool isSuspectMergedWord({
+    required String surface,
+    required String lemma,
+    required LexiconDataSource? lexicon,
+    bool nativeSuspectFlag = false,
+  }) {
+    if (lexicon == null) return nativeSuspectFlag;
+    final cleanSurface = surface.trim();
+    final lowerSurface = cleanSurface.toLowerCase();
+    final lowerLemma = lemma.trim().toLowerCase();
+    if (lexicon.lookup(lowerLemma) != null ||
+        lexicon.lookup(lowerSurface) != null) {
+      return false;
+    }
+    if (cleanSurface.contains('-')) {
+      final parts = cleanSurface
+          .split('-')
+          .map((s) => s.trim().toLowerCase())
+          .where((s) => s.isNotEmpty)
+          .toList();
+      if (parts.length >= 2 &&
+          parts.every(
+            (p) =>
+                lexicon.stopwords.contains(p) ||
+                lexicon.lookup(p) != null ||
+                lexicon.lemmaOf(p) != null,
+          )) {
+        return false;
+      }
+    }
+    return cleanSurface.length > 12 || nativeSuspectFlag;
+  }
+
+  Future<VocabSaveOutcome> saveWordToVocabChecked({
+    required String lemma,
+    required String surface,
+    required String sentence,
+    required String bookId,
+    required String paragraphId,
+    required String dictSense,
+    String? contextSense,
+    LexiconDataSource? lexicon,
+    bool nativeSuspectFlag = false,
+    bool forceSave = false,
+    DateTime? now,
+  }) async {
+    if (!forceSave &&
+        isSuspectMergedWord(
+          surface: surface,
+          lemma: lemma,
+          lexicon: lexicon,
+          nativeSuspectFlag: nativeSuspectFlag,
+        )) {
+      return VocabSaveOutcome.suspectMerged;
+    }
+    final ok = await saveWordToVocab(
+      lemma: lemma,
+      surface: surface,
+      sentence: sentence,
+      bookId: bookId,
+      paragraphId: paragraphId,
+      dictSense: dictSense,
+      contextSense: contextSense,
+      now: now,
+    );
+    return ok ? VocabSaveOutcome.saved : VocabSaveOutcome.duplicate;
+  }
 
   Future<bool> saveWordToVocab({
     required String lemma,
@@ -214,6 +285,63 @@ class VocabService {
 
   Future<void> deleteVocab(String vocabId) {
     return _vocabDao.deleteVocabEntry(vocabId);
+  }
+
+  /// Replaces a misrecognized vocab entry with [correctedWord] (`P0-4` / `R16`).
+  Future<bool> replaceVocabWord({
+    required VocabEntry oldEntry,
+    required String correctedWord,
+    required LexiconDataSource lexicon,
+    DateTime? now,
+  }) async {
+    final clean = correctedWord.trim();
+    if (clean.isEmpty) return false;
+    final lower = clean.toLowerCase();
+    final lemma = (lexicon.lemmaOf(lower) ?? lower).toLowerCase();
+    final lexEntry = lexicon.lookup(lemma) ?? lexicon.lookup(lower);
+    await _vocabDao.deleteVocabEntry(oldEntry.id);
+    return saveWordToVocab(
+      lemma: lemma,
+      surface: clean,
+      sentence: oldEntry.sentence,
+      bookId: oldEntry.bookId,
+      paragraphId: oldEntry.paragraphId,
+      dictSense: lexEntry?.fullZh ?? '',
+      now: now,
+    );
+  }
+
+  /// Splits a glued vocab entry into multiple independent entries (`P0-4` / `R16`).
+  Future<int> splitVocabEntry({
+    required VocabEntry oldEntry,
+    required String spaceSeparatedWords,
+    required LexiconDataSource lexicon,
+    DateTime? now,
+  }) async {
+    final parts = spaceSeparatedWords
+        .split(RegExp(r'[\s,;/]+'))
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    if (parts.length < 2) return 0;
+    await _vocabDao.deleteVocabEntry(oldEntry.id);
+    var savedCount = 0;
+    for (final part in parts) {
+      final lower = part.toLowerCase();
+      final lemma = (lexicon.lemmaOf(lower) ?? lower).toLowerCase();
+      final lexEntry = lexicon.lookup(lemma) ?? lexicon.lookup(lower);
+      final ok = await saveWordToVocab(
+        lemma: lemma,
+        surface: part,
+        sentence: oldEntry.sentence,
+        bookId: oldEntry.bookId,
+        paragraphId: oldEntry.paragraphId,
+        dictSense: lexEntry?.fullZh ?? '',
+        now: now,
+      );
+      if (ok) savedCount++;
+    }
+    return savedCount;
   }
 }
 

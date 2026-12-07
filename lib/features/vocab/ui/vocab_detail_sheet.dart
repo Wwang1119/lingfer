@@ -7,6 +7,7 @@ import '../../../app/theme/tokens.dart';
 import '../../../core/db/vocab_dao.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../data/vocab_service.dart';
+import 'vocab_fix_word_dialog.dart';
 
 /// Detail sheet for a saved vocabulary entry with offline `contextSense` backfill,
 /// jump-to-source-paragraph navigation, and `learning <-> mastered` toggle (`T3.3` & `A2`/`A3`).
@@ -77,70 +78,7 @@ class _VocabDetailSheetState extends ConsumerState<VocabDetailSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Text(
-              LingferStrings.senseInContextLabel,
-              style: TextStyle(
-                color: palette.inkSecondary,
-                fontSize: LingferTokens.fontSizeCaption,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: LingferTokens.space4),
-            if (_isLoadingBackfill)
-              const Align(
-                alignment: Alignment.centerLeft,
-                child: CupertinoActivityIndicator(),
-              )
-            else
-              Text(
-                _contextSense ?? LingferStrings.contextSenseUnavailable,
-                style: TextStyle(
-                  color: _contextSense != null
-                      ? palette.ink
-                      : palette.inkSecondary,
-                  fontSize: LingferTokens.fontSizeBody,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            const SizedBox(height: LingferTokens.space16),
-            Text(
-              LingferStrings.dictionarySenseLabel,
-              style: TextStyle(
-                color: palette.inkSecondary,
-                fontSize: LingferTokens.fontSizeCaption,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: LingferTokens.space4),
-            Text(
-              entry.dictSense.isNotEmpty
-                  ? entry.dictSense
-                  : LingferStrings.wordNotInDictionary,
-              style: TextStyle(
-                color: palette.ink,
-                fontSize: LingferTokens.fontSizeBody,
-              ),
-            ),
-            if (entry.sentence.trim().isNotEmpty) ...<Widget>[
-              const SizedBox(height: LingferTokens.space16),
-              Container(
-                padding: const EdgeInsets.all(LingferTokens.space12),
-                decoration: BoxDecoration(
-                  color: palette.background,
-                  borderRadius: BorderRadius.circular(LingferTokens.cardRadius),
-                  border: Border.all(color: palette.divider),
-                ),
-                child: Text(
-                  entry.sentence,
-                  style: TextStyle(
-                    fontFamily: LingferTokens.bodySerifFamily,
-                    color: palette.ink,
-                    fontSize: LingferTokens.fontSizeBody,
-                    height: 1.5,
-                  ),
-                ),
-              ),
-            ],
+            _buildSensesAndSentence(palette, entry),
             const SizedBox(height: LingferTokens.space24),
             if (widget.item.bookExists && widget.onJumpToSource != null) ...<Widget>[
               LingferPrimaryButton(
@@ -162,9 +100,99 @@ class _VocabDetailSheetState extends ConsumerState<VocabDetailSheet> {
                   : CupertinoIcons.checkmark_circle,
               onPressed: _toggleMasteredState,
             ),
+            const SizedBox(height: LingferTokens.space12),
+            CupertinoButton(
+              padding: const EdgeInsets.symmetric(vertical: LingferTokens.space8),
+              onPressed: () async {
+                final fixed = await LingferBottomSheetShell.show<bool>(
+                  context: context,
+                  builder: (_) => VocabFixWordSheet(entry: entry),
+                );
+                if (fixed == true && context.mounted) {
+                  Navigator.of(context).pop();
+                }
+              },
+              child: Text(
+                LingferStrings.vocabFixWrongWord,
+                style: TextStyle(
+                  color: palette.inkSecondary,
+                  fontSize: LingferTokens.fontSizeCaption,
+                ),
+              ),
+            ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildSensesAndSentence(dynamic palette, dynamic entry) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Text(
+          LingferStrings.senseInContextLabel,
+          style: TextStyle(
+            color: palette.inkSecondary,
+            fontSize: LingferTokens.fontSizeCaption,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: LingferTokens.space4),
+        if (_isLoadingBackfill)
+          const Align(
+            alignment: Alignment.centerLeft,
+            child: CupertinoActivityIndicator(),
+          )
+        else
+          Text(
+            _contextSense ?? LingferStrings.contextSenseUnavailable,
+            style: TextStyle(
+              color: _contextSense != null ? palette.ink : palette.inkSecondary,
+              fontSize: LingferTokens.fontSizeBody,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        const SizedBox(height: LingferTokens.space16),
+        Text(
+          LingferStrings.dictionarySenseLabel,
+          style: TextStyle(
+            color: palette.inkSecondary,
+            fontSize: LingferTokens.fontSizeCaption,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: LingferTokens.space4),
+        Text(
+          entry.dictSense.isNotEmpty
+              ? entry.dictSense
+              : LingferStrings.wordNotInDictionary,
+          style: TextStyle(
+            color: palette.ink,
+            fontSize: LingferTokens.fontSizeBody,
+          ),
+        ),
+        if (entry.sentence.trim().isNotEmpty) ...<Widget>[
+          const SizedBox(height: LingferTokens.space16),
+          Container(
+            padding: const EdgeInsets.all(LingferTokens.space12),
+            decoration: BoxDecoration(
+              color: palette.background,
+              borderRadius: BorderRadius.circular(LingferTokens.cardRadius),
+              border: Border.all(color: palette.divider),
+            ),
+            child: Text(
+              entry.sentence,
+              style: TextStyle(
+                fontFamily: LingferTokens.bodySerifFamily,
+                color: palette.ink,
+                fontSize: LingferTokens.fontSizeBody,
+                height: 1.5,
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

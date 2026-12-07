@@ -301,4 +301,131 @@ void main() {
     expect(q.isFinished, isTrue);
     expect(q.firstAttemptRememberedCount, 4);
   });
+
+  test('V2.6 P0-4 (R16): VocabService flags suspectMerged words, allows state-of-the-art, and supports rename & split', () async {
+    final db = AppDatabase.inMemory();
+    addTearDown(db.close);
+
+    final svc = VocabService(
+      vocabDao: db.vocabDao,
+      aiClient: AiClient(vocabDao: db.vocabDao, proxyUrl: '', appSecret: ''),
+    );
+    final lexicon = InMemoryLexiconDataSource(
+      stopwords: const <String>{'of', 'the'},
+      entries: const <String, LexiconEntry>{
+        'state': LexiconEntry(
+          word: 'state',
+          phonetic: '',
+          level: 2,
+          frq: 500,
+          shortZh: '状态',
+          fullZh: 'n. 状态',
+        ),
+        'art': LexiconEntry(
+          word: 'art',
+          phonetic: '',
+          level: 1,
+          frq: 400,
+          shortZh: '艺术',
+          fullZh: 'n. 艺术；技术',
+        ),
+        'superpixel': LexiconEntry(
+          word: 'superpixel',
+          phonetic: '',
+          level: 8,
+          frq: 18000,
+          shortZh: '超像素',
+          fullZh: 'n. 超像素',
+        ),
+        'guided': LexiconEntry(
+          word: 'guided',
+          phonetic: '',
+          level: 4,
+          frq: 3200,
+          shortZh: '引导的',
+          fullZh: 'adj. 引导的',
+        ),
+      },
+    );
+
+    final now = DateTime(2026, 12, 7);
+    await db.into(db.books).insert(
+          BooksCompanion.insert(
+            id: 'b-p04',
+            title: 'Paper',
+            author: 'Author',
+            sourceType: 'pdf',
+            filePath: '/tmp/p.pdf',
+            addedAt: now,
+          ),
+        );
+
+    // 1. Glued unknown >12-char string triggers suspectMerged unless forceSave=true
+    final blocked = await svc.saveWordToVocabChecked(
+      lemma: 'superpixelguided',
+      surface: 'superpixelguided',
+      sentence: 'Superpixel-guided attack improves transferability.',
+      bookId: 'b-p04',
+      paragraphId: 'p1',
+      dictSense: '',
+      lexicon: lexicon,
+      now: now,
+    );
+    expect(blocked, VocabSaveOutcome.suspectMerged);
+    expect(await db.vocabDao.getAllVocabWithSource(), isEmpty);
+
+    // 2. Hyphenated compound `state-of-the-art` where parts exist in lexicon is NOT flagged!
+    final hyphenOk = await svc.saveWordToVocabChecked(
+      lemma: 'state-of-the-art',
+      surface: 'state-of-the-art',
+      sentence: 'Outperforms state-of-the-art baselines.',
+      bookId: 'b-p04',
+      paragraphId: 'p1',
+      dictSense: '',
+      lexicon: lexicon,
+      now: now,
+    );
+    expect(hyphenOk, VocabSaveOutcome.saved);
+
+    // 3. Force-saved glued entry can be renamed or split into two clean entries
+    await svc.saveWordToVocabChecked(
+      lemma: 'superpixelguided',
+      surface: 'superpixelguided',
+      sentence: 'Superpixel-guided attack.',
+      bookId: 'b-p04',
+      paragraphId: 'p1',
+      dictSense: '',
+      lexicon: lexicon,
+      forceSave: true,
+      now: now,
+    );
+    final gluedRow = (await db.vocabDao.getAllVocabWithSource())
+        .firstWhere((e) => e.entry.lemma == 'superpixelguided');
+
+    final splitCount = await svc.splitVocabEntry(
+      oldEntry: gluedRow.entry,
+      spaceSeparatedWords: 'superpixel guided',
+      lexicon: lexicon,
+      now: now,
+    );
+    expect(splitCount, 2);
+
+    final afterSplit = await db.vocabDao.getAllVocabWithSource();
+    final lemmas = afterSplit.map((e) => e.entry.lemma).toSet();
+    expect(lemmas, isNot(contains('superpixelguided')));
+    expect(lemmas, containsAll(<String>['superpixel', 'guided']));
+
+    final guidedRow =
+        afterSplit.firstWhere((e) => e.entry.lemma == 'guided').entry;
+    await svc.replaceVocabWord(
+      oldEntry: guidedRow,
+      correctedWord: 'state',
+      lexicon: lexicon,
+      now: now,
+    );
+    final afterRename =
+        (await db.vocabDao.getAllVocabWithSource()).map((e) => e.entry.lemma).toSet();
+    expect(afterRename, isNot(contains('guided')));
+    expect(afterRename, contains('state'));
+  });
 }

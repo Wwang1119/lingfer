@@ -174,6 +174,7 @@ class PdfImporter {
             clearanceAbove: (item['clearanceAbove'] as num?)?.toDouble() ?? 0,
             leadingPunct: (item['leadingPunct'] as String?) ?? '',
             trailingPunct: (item['trailingPunct'] as String?) ?? '',
+            suspectMerged: (item['suspectMerged'] as bool?) ?? false,
           ),
         );
       }
