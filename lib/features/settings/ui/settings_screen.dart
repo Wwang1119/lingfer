@@ -96,7 +96,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                       ),
                       Text(
-                        'v2.6.2',
+                        'v2.6.3',
                         style: TextStyle(
                           color: palette.inkSecondary,
                           fontSize: LingferTokens.fontSizeCaption,
@@ -258,7 +258,12 @@ class _ReadingLevelCard extends ConsumerWidget {
                 }
               },
             ),
-            const SizedBox(height: LingferTokens.space16),
+            const SizedBox(height: LingferTokens.space8),
+            AnimatedSettingFootnote(
+              text: LingferStrings.glossDensityHint(prefs.glossDensity.name),
+              palette: palette,
+            ),
+            const SizedBox(height: LingferTokens.space12),
             Text(
               LingferStrings.newBookDefaultModeLabel,
               style: TextStyle(
@@ -283,6 +288,13 @@ class _ReadingLevelCard extends ConsumerWidget {
                       .setNewBookDefaultMode(val == 'auto' ? null : val);
                 }
               },
+            ),
+            const SizedBox(height: LingferTokens.space8),
+            AnimatedSettingFootnote(
+              text: LingferStrings.readingModeHint(
+                prefs.newBookDefaultMode ?? 'auto',
+              ),
+              palette: palette,
             ),
           ] else ...<Widget>[
             const SizedBox(height: LingferTokens.space12),

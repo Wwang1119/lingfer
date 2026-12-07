@@ -30,6 +30,15 @@ abstract final class LingferStrings {
   static const String densityLow = '低';
   static const String densityMedium = '中';
   static const String densityHigh = '高';
+  static const String densityLowHint = '平均每 40 词标 1 处最难超纲词，版面最克制';
+  static const String densityMediumHint = '平均每 20 词标 1 处超纲词，兼顾流畅阅读与提示';
+  static const String densityHighHint = '平均每 10 词标 1 处且重复出现也标注，适合密集精读';
+
+  static String glossDensityHint(String name) => switch (name) {
+        'low' => densityLowHint,
+        'high' => densityHighHint,
+        _ => densityMediumHint,
+      };
 
   // Library & Bookshelf
   static const String continueReading = '继续阅读';
@@ -93,6 +102,19 @@ abstract final class LingferStrings {
   static const String modeParallel = '对照';
   static const String modeAuto = '自动';
   static const String newBookDefaultModeLabel = '新书默认阅读模式';
+  static const String modeAutoHint =
+      '精选原著默认开启「学习」，外部导入的论文与文档默认开启「阅读」';
+  static const String modeStudyHint = '在超纲难词上方浮出中文小字，适合精读与积累词汇';
+  static const String modeReadingHint =
+      '隐藏行内中文，仅保留淡蓝难词标记，需要时点词查看语境释义';
+  static const String modeParallelHint = '隐去单词标记，在每段原文下方直接附上整段中文译文';
+
+  static String readingModeHint(String modeKey) => switch (modeKey) {
+        'study' => modeStudyHint,
+        'reading' => modeReadingHint,
+        'parallel' => modeParallelHint,
+        _ => modeAutoHint,
+      };
   static const String translateWholeParagraph = '整段译文';
   static const String aiPassageGuide = '导读';
   static const String passageTranslationTab = '译文';

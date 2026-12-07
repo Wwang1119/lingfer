@@ -7,6 +7,43 @@ import '../../../app/theme/tokens.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../data/reading_prefs.dart';
 
+class AnimatedSettingFootnote extends StatelessWidget {
+  const AnimatedSettingFootnote({
+    required this.text,
+    required this.palette,
+    super.key,
+  });
+
+  final String text;
+  final LingferPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 34),
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 180),
+        layoutBuilder: (currentChild, previousChildren) => Stack(
+          alignment: Alignment.topLeft,
+          children: <Widget>[
+            ...previousChildren,
+            ?currentChild,
+          ],
+        ),
+        child: Text(
+          text,
+          key: ValueKey<String>(text),
+          style: TextStyle(
+            color: palette.inkSecondary,
+            fontSize: LingferTokens.fontSizeCaption,
+            height: 1.45,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class LanguageChoicePill extends StatelessWidget {
   const LanguageChoicePill({
     required this.label,

@@ -61,10 +61,22 @@ void main() {
     expect(find.text(LingferStrings.myLevelSetting), findsNothing);
     expect(find.text(LingferStrings.nonEnglishSettingHint), findsOneWidget);
 
-    // Switch back to 英语 restores exam level rows intact
+    // Switch back to 英语 restores exam level rows intact + dynamic density/mode footnotes
     await tester.tap(find.text(LingferStrings.langEnglish));
     await tester.pumpAndSettle();
     expect(find.text(LingferStrings.myLevelSetting), findsOneWidget);
+    expect(find.text(LingferStrings.densityMediumHint), findsOneWidget);
+    expect(find.text(LingferStrings.modeAutoHint), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text(LingferStrings.modeStudy),
+      80,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(LingferStrings.modeStudy));
+    await tester.pumpAndSettle();
+    expect(find.text(LingferStrings.modeStudyHint), findsOneWidget);
 
     // Switch theme to Sepia and Dark
     await tester.scrollUntilVisible(

@@ -28,18 +28,11 @@ class ReaderToolbarOverlay extends StatelessWidget {
     super.key,
   });
 
-  final bool visible;
+  final bool visible, glossEnabled, isNativePdfView, showGlossToggle, isEnglishLanguage;
   final String bookTitle;
   final double progressPercent;
-  final bool glossEnabled;
-  final VoidCallback onBack;
-  final VoidCallback onOpenToc;
-  final VoidCallback onOpenTypography;
-  final VoidCallback onToggleGloss;
+  final VoidCallback onBack, onOpenToc, onOpenTypography, onToggleGloss;
   final ReadingMode readingMode;
-  final bool isNativePdfView;
-  final bool showGlossToggle;
-  final bool isEnglishLanguage;
   final ValueChanged<ReadingMode>? onReadingModeChanged;
   final Widget? trailingAction;
 
@@ -291,42 +284,83 @@ class ReadingModeCapsuleButton extends StatelessWidget {
   }
 
   void _showModeSheet(BuildContext context) {
+    final modes = <ReadingMode>[
+      if (allowStudyMode) ReadingMode.study,
+      ReadingMode.reading,
+      ReadingMode.parallel,
+    ];
     LingferBottomSheetShell.show<void>(
       context: context,
-      builder: (sheetCtx) => LingferBottomSheetShell(
-        title: '选择阅读模式',
-        maxHeightFactor: 0.48,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            CupertinoSlidingSegmentedControl<ReadingMode>(
-              groupValue: _effectiveMode,
-              children: <ReadingMode, Widget>{
-                if (allowStudyMode)
-                  ReadingMode.study: const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 8),
-                    child: Text(LingferStrings.modeStudy),
+      builder: (sheetCtx) {
+        final p = LingferAppTheme.paletteOf(sheetCtx);
+        return LingferBottomSheetShell(
+          title: '选择阅读模式',
+          maxHeightFactor: 0.56,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              CupertinoSlidingSegmentedControl<ReadingMode>(
+                groupValue: _effectiveMode,
+                children: <ReadingMode, Widget>{
+                  for (final m in modes)
+                    m: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text(m.labelZh),
+                    ),
+                },
+                onValueChanged: (next) {
+                  if (next != null) {
+                    Navigator.of(sheetCtx).pop();
+                    onSelected(next);
+                  }
+                },
+              ),
+              const SizedBox(height: LingferTokens.space16),
+              for (final m in modes)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: LingferTokens.space8),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      Navigator.of(sheetCtx).pop();
+                      onSelected(m);
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: LingferTokens.space12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: m == _effectiveMode
+                            ? p.brand.withValues(alpha: 0.08)
+                            : p.background,
+                        borderRadius:
+                            BorderRadius.circular(LingferTokens.space8),
+                        border: Border.all(
+                          color: m == _effectiveMode
+                              ? p.brand.withValues(alpha: 0.35)
+                              : p.divider,
+                        ),
+                      ),
+                      child: Text(
+                        '${m.labelZh}：${LingferStrings.readingModeHint(m.storageKey)}',
+                        style: TextStyle(
+                          color: m == _effectiveMode ? p.brand : p.inkSecondary,
+                          fontSize: LingferTokens.fontSizeCaption,
+                          fontWeight: m == _effectiveMode
+                              ? FontWeight.w600
+                              : FontWeight.w400,
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
                   ),
-                ReadingMode.reading: const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 8),
-                  child: Text(LingferStrings.modeReading),
                 ),
-                ReadingMode.parallel: const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 8),
-                  child: Text(LingferStrings.modeParallel),
-                ),
-              },
-              onValueChanged: (next) {
-                if (next != null) {
-                  Navigator.of(sheetCtx).pop();
-                  onSelected(next);
-                }
-              },
-            ),
-          ],
-        ),
-      ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
