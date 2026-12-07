@@ -39,6 +39,7 @@ class BookContextEnvelope {
     required this.chapterPath,
     required this.targetPassage,
     required this.style,
+    this.sourceLanguage = 'en',
     this.figureCaptions = '',
     this.termDefinitions = '',
     this.surroundingContext = '',
@@ -52,13 +53,15 @@ class BookContextEnvelope {
   final String surroundingContext;
   final String targetPassage;
   final ComprehensionGuideStyle style;
+  final String sourceLanguage;
 
   String get paragraphHash =>
       sha256.convert(utf8.encode(targetPassage.trim())).toString();
 
   String get contextHash {
+    final langSuffix = sourceLanguage == 'en' ? '' : '|$sourceLanguage';
     final raw =
-        '$bookPrefix|$chapterPath|$figureCaptions|$surroundingContext|$termDefinitions|${style.wireValue}';
+        '$bookPrefix|$chapterPath|$figureCaptions|$surroundingContext|$termDefinitions|${style.wireValue}$langSuffix';
     return sha256.convert(utf8.encode(raw)).toString();
   }
 
@@ -73,6 +76,7 @@ class BookContextEnvelope {
       surroundingContext: surroundingContext,
       targetPassage: targetPassage,
       style: nextStyle,
+      sourceLanguage: sourceLanguage,
     );
   }
 
@@ -85,6 +89,7 @@ class BookContextEnvelope {
           'surroundingContext': surroundingContext,
         'targetPassage': targetPassage.trim(),
         'style': style.wireValue,
+        if (sourceLanguage != 'en') 'lang': sourceLanguage,
       };
 
   /// Produces byte-for-byte identical XML layout matching `server/proxy/index.js`
@@ -110,10 +115,12 @@ class BookContextEnvelope {
         '<surrounding_paragraphs>\n${surroundingContext.trim()}\n</surrounding_paragraphs>',
       );
     }
+    final langAttr =
+        sourceLanguage == 'en' ? '' : ' lang="$sourceLanguage"';
     parts.addAll(<String>[
       '</document_context>',
       '',
-      '<target_passage style="${style.wireValue}">',
+      '<target_passage style="${style.wireValue}"$langAttr>',
       targetPassage.trim(),
       '</target_passage>',
     ]);
@@ -153,6 +160,7 @@ class BookContextEnvelopeBuilder {
     required List<Chapter> chapters,
     required String targetPassage,
     required ComprehensionGuideStyle style,
+    String sourceLanguage = 'en',
     String? anchorParagraphId,
   }) async {
     final allParas = await _readerDao.getParagraphsForBookPaginated(
@@ -213,6 +221,7 @@ class BookContextEnvelopeBuilder {
       surroundingContext: surrounding,
       targetPassage: targetPassage.trim(),
       style: style,
+      sourceLanguage: sourceLanguage,
     );
   }
 

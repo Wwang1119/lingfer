@@ -205,13 +205,12 @@ abstract final class PdfCropOcrHelper {
       }
 
       final chosenTokens = keptLinesCount >= 2 ? snappedTokens : rawHitTokens;
-      coordText = chosenTokens.join(' ').replaceAll(RegExp(r'-\s+'), '').trim();
+      coordText =
+          joinPdfTokens(chosenTokens).replaceAll(RegExp(r'-\s+'), '').trim();
     }
 
     if (!forceOcr &&
-        (coordText.split(RegExp(r'\s+')).where((t) => t.isNotEmpty).length >=
-                2 ||
-            !needsAutoOcrFallback(coordText))) {
+        (coordText.runes.length >= 4 || !needsAutoOcrFallback(coordText))) {
       return PdfMarqueeExtractionResult(text: coordText, usedOcr: false);
     }
     if (pagePngBytes == null) {

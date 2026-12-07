@@ -50,9 +50,29 @@ void main() {
     // Switch to Settings tab
     await tester.tap(find.text(LingferStrings.tabSettings));
     await tester.pumpAndSettle();
+    expect(find.text(LingferStrings.readingLanguageSetting), findsOneWidget);
+    expect(find.text(LingferStrings.myLevelSetting), findsOneWidget);
+    expect(find.text(LingferStrings.myLevelSettingHint), findsOneWidget);
+    expect(find.text(LingferStrings.exportUsageStats), findsNothing);
+
+    // Switching reading language to 日语 collapses English-only exam rows cleanly
+    await tester.tap(find.text(LingferStrings.langJapanese));
+    await tester.pumpAndSettle();
+    expect(find.text(LingferStrings.myLevelSetting), findsNothing);
+    expect(find.text(LingferStrings.nonEnglishSettingHint), findsOneWidget);
+
+    // Switch back to 英语 restores exam level rows intact
+    await tester.tap(find.text(LingferStrings.langEnglish));
+    await tester.pumpAndSettle();
     expect(find.text(LingferStrings.myLevelSetting), findsOneWidget);
 
     // Switch theme to Sepia and Dark
+    await tester.scrollUntilVisible(
+      find.text(LingferStrings.themeSepia),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text(LingferStrings.themeSepia));
     await tester.pumpAndSettle();
     final container = ProviderScope.containerOf(

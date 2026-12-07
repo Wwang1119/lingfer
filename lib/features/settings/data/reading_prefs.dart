@@ -12,10 +12,36 @@ const String _kReaderFontSizeKey = 'lingfer.v2.reader_font_size';
 const String _kOnboardingDoneKey = 'lingfer.v2.onboarding_done';
 const String _kMigrationDoneKey = 'lingfer.v2.v1_migrated';
 const String _kNewBookModeKey = 'lingfer.v2.new_book_mode';
+const String _kReadingLanguageKey = 'lingfer.v2.reading_language';
+
+enum ReadingLanguage {
+  english('en'),
+  japanese('ja'),
+  european('eu'),
+  chinese('zh'),
+  other('other');
+
+  const ReadingLanguage(this.code);
+  final String code;
+
+  bool get isEnglish => this == ReadingLanguage.english;
+  bool get isChinese => this == ReadingLanguage.chinese;
+  bool get isCjkScript =>
+      this == ReadingLanguage.japanese || this == ReadingLanguage.chinese;
+
+  static ReadingLanguage fromCode(String? raw) {
+    if (raw == null || raw.isEmpty) return ReadingLanguage.english;
+    for (final lang in ReadingLanguage.values) {
+      if (lang.code == raw || lang.name == raw) return lang;
+    }
+    return ReadingLanguage.english;
+  }
+}
 
 @immutable
 class ReadingPrefs {
   const ReadingPrefs({
+    this.readingLanguage = ReadingLanguage.english,
     this.userLevel = 3, // CET-4 default
     this.glossDensity = GlossDensity.medium,
     this.glossEnabled = true,
@@ -24,6 +50,7 @@ class ReadingPrefs {
     this.newBookDefaultMode,
   });
 
+  final ReadingLanguage readingLanguage;
   final int userLevel;
   final GlossDensity glossDensity;
   final bool glossEnabled;
@@ -33,6 +60,7 @@ class ReadingPrefs {
   final String? newBookDefaultMode;
 
   ReadingPrefs copyWith({
+    ReadingLanguage? readingLanguage,
     int? userLevel,
     GlossDensity? glossDensity,
     bool? glossEnabled,
@@ -41,6 +69,7 @@ class ReadingPrefs {
     String? Function()? newBookDefaultMode,
   }) {
     return ReadingPrefs(
+      readingLanguage: readingLanguage ?? this.readingLanguage,
       userLevel: userLevel ?? this.userLevel,
       glossDensity: glossDensity ?? this.glossDensity,
       glossEnabled: glossEnabled ?? this.glossEnabled,
@@ -74,8 +103,12 @@ class ReadingPrefsNotifier extends Notifier<ReadingPrefs> {
         : LingferTokens.defaultReaderFontSize;
     final onboardingDone = prefs.getBool(_kOnboardingDoneKey) ?? false;
     final rawNewMode = prefs.getString(_kNewBookModeKey);
+    final lang = ReadingLanguage.fromCode(
+      prefs.getString(_kReadingLanguageKey),
+    );
 
     return ReadingPrefs(
+      readingLanguage: lang,
       userLevel: level,
       glossDensity: density,
       glossEnabled: enabled,
@@ -84,6 +117,13 @@ class ReadingPrefsNotifier extends Notifier<ReadingPrefs> {
       newBookDefaultMode:
           (rawNewMode != null && rawNewMode.isNotEmpty) ? rawNewMode : null,
     );
+  }
+
+  Future<void> setReadingLanguage(ReadingLanguage language) async {
+    state = state.copyWith(readingLanguage: language);
+    await ref
+        .read(sharedPreferencesProvider)
+        ?.setString(_kReadingLanguageKey, language.code);
   }
 
   Future<void> setNewBookDefaultMode(String? mode) async {

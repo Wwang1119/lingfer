@@ -13,8 +13,9 @@ import '../../settings/data/reading_prefs.dart';
 import '../domain/onboarding_samples.dart';
 import 'onboarding_density_step.dart';
 
-/// 3-step onboarding (`U1` & `T5.1`):
-/// Step 1: Goal -> Step 2: Live density preview -> Step 3: Starter book (<= 4 taps).
+/// Multi-language aware onboarding (`U1` + `T5.1` + `V2.6.2`):
+/// Step 0: Reading language -> (if English: Step 1 Goal -> Step 2 Live density -> Step 3 Starter book;
+/// if non-English: enters Library directly in 1 tap).
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key});
 
@@ -24,26 +25,35 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   int _step = 0;
-  int _selectedGoalIdx = 0;
   bool _isOpeningBook = false;
 
+  Future<void> _selectLanguage(ReadingLanguage lang) async {
+    await ref.read(readingPrefsProvider.notifier).setReadingLanguage(lang);
+    if (!mounted) return;
+    if (lang.isEnglish) {
+      setState(() => _step = 1);
+      return;
+    }
+    await ref.read(readingPrefsProvider.notifier).setOnboardingCompleted(true);
+    if (mounted) {
+      context.go(LingferRoutes.library);
+    }
+  }
+
   Future<void> _selectGoal(int index) async {
-    setState(() {
-      _selectedGoalIdx = index;
-      _step = 1;
-    });
+    setState(() => _step = 2);
     await ref
         .read(readingPrefsProvider.notifier)
         .setUserLevel(onboardingGoalOptions[index].level);
   }
 
   Future<void> _pickStarterBook(BooklistItem item) async {
-    if (_isOpeningBook) {
-      return;
-    }
+    if (_isOpeningBook) return;
     setState(() => _isOpeningBook = true);
     try {
-      await ref.read(readingPrefsProvider.notifier).setOnboardingCompleted(true);
+      await ref
+          .read(readingPrefsProvider.notifier)
+          .setOnboardingCompleted(true);
       final bookId = await ref
           .read(booklistRepositoryProvider)
           .addCatalogBookToLibrary(item);
@@ -67,35 +77,61 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(LingferTokens.space24),
-          child: _step == 0
-              ? _Step1GoalSelection(
-                  selectedIndex: _selectedGoalIdx,
-                  onSelect: _selectGoal,
-                )
-              : _step == 1
-                  ? OnboardingDensityStep(
-                      onBack: () => setState(() => _step = 0),
-                      onNext: () => setState(() => _step = 2),
-                    )
-                  : _Step3StarterBooks(
-                      isOpening: _isOpeningBook,
-                      onBack: () => setState(() => _step = 1),
-                      onSelectBook: _pickStarterBook,
-                    ),
+          child: switch (_step) {
+            0 => _Step0LanguageSelection(onSelect: _selectLanguage),
+            1 => _Step1GoalSelection(
+                onBack: () => setState(() => _step = 0),
+                onSelect: _selectGoal,
+              ),
+            2 => OnboardingDensityStep(
+                onBack: () => setState(() => _step = 1),
+                onNext: () => setState(() => _step = 3),
+              ),
+            _ => _Step3StarterBooks(
+                isOpening: _isOpeningBook,
+                onBack: () => setState(() => _step = 2),
+                onSelectBook: _pickStarterBook,
+              ),
+          },
         ),
       ),
     );
   }
 }
 
-class _Step1GoalSelection extends StatelessWidget {
-  const _Step1GoalSelection({
-    required this.selectedIndex,
-    required this.onSelect,
-  });
+class _Step0LanguageSelection extends StatelessWidget {
+  const _Step0LanguageSelection({required this.onSelect});
 
-  final int selectedIndex;
-  final ValueChanged<int> onSelect;
+  final ValueChanged<ReadingLanguage> onSelect;
+
+  static const List<(ReadingLanguage, String, String)> _items =
+      <(ReadingLanguage, String, String)>[
+    (
+      ReadingLanguage.english,
+      LingferStrings.langEnglish,
+      LingferStrings.langEnglishDesc,
+    ),
+    (
+      ReadingLanguage.japanese,
+      LingferStrings.langJapanese,
+      LingferStrings.langJapaneseDesc,
+    ),
+    (
+      ReadingLanguage.european,
+      LingferStrings.langEuropean,
+      LingferStrings.langEuropeanDesc,
+    ),
+    (
+      ReadingLanguage.chinese,
+      LingferStrings.langChinese,
+      LingferStrings.langChineseDesc,
+    ),
+    (
+      ReadingLanguage.other,
+      LingferStrings.langOther,
+      LingferStrings.langOtherDesc,
+    ),
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -104,6 +140,99 @@ class _Step1GoalSelection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         const SizedBox(height: LingferTokens.space16),
+        Text(
+          LingferStrings.onboardingLangTitle,
+          style: TextStyle(
+            color: palette.ink,
+            fontSize: LingferTokens.fontSizeLargeTitle,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: LingferTokens.space8),
+        Text(
+          LingferStrings.onboardingLangSubtitle,
+          style: TextStyle(
+            color: palette.inkSecondary,
+            fontSize: LingferTokens.fontSizeBody,
+            height: 1.45,
+          ),
+        ),
+        const SizedBox(height: LingferTokens.space24),
+        Expanded(
+          child: ListView.separated(
+            itemCount: _items.length,
+            separatorBuilder: (_, _) =>
+                const SizedBox(height: LingferTokens.space12),
+            itemBuilder: (context, index) {
+              final (lang, title, desc) = _items[index];
+              return LingferSurfaceCard(
+                onTap: () => onSelect(lang),
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            title,
+                            style: TextStyle(
+                              color: palette.ink,
+                              fontSize: LingferTokens.fontSizeCardTitle,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: LingferTokens.space4),
+                          Text(
+                            desc,
+                            style: TextStyle(
+                              color: palette.inkSecondary,
+                              fontSize: LingferTokens.fontSizeCaption,
+                              height: 1.35,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: LingferTokens.space8),
+                    Icon(
+                      CupertinoIcons.chevron_right,
+                      color: palette.inkSecondary,
+                      size: LingferTokens.fontSizeBody,
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Step1GoalSelection extends StatelessWidget {
+  const _Step1GoalSelection({
+    required this.onBack,
+    required this.onSelect,
+  });
+
+  final VoidCallback onBack;
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = LingferAppTheme.paletteOf(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Align(
+          alignment: Alignment.centerLeft,
+          child: CupertinoButton(
+            padding: EdgeInsets.zero,
+            onPressed: onBack,
+            child: Icon(CupertinoIcons.chevron_back, color: palette.ink),
+          ),
+        ),
         Text(
           LingferStrings.onboardingStep1Title,
           style: TextStyle(

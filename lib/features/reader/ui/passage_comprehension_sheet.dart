@@ -10,6 +10,7 @@ import '../../../core/ai/ai_client.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/db/providers.dart';
 import '../../../core/errors/app_error.dart';
+import '../../settings/data/reading_prefs.dart';
 import '../domain/book_context_envelope.dart';
 import '../domain/reading_mode.dart';
 import 'passage_comprehension_cards.dart';
@@ -124,11 +125,13 @@ class _PassageComprehensionSheetState
     final builder = BookContextEnvelopeBuilder(
       readerDao: ref.read(readerDaoProvider),
     );
+    final langCode = ref.read(readingPrefsProvider).readingLanguage.code;
     final env = await builder.build(
       book: widget.book,
       chapters: widget.chapters,
       targetPassage: widget.selectedText,
       style: _style,
+      sourceLanguage: langCode,
       anchorParagraphId: widget.anchorParagraphId,
     );
     if (!mounted) return;

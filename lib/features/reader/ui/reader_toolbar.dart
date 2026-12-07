@@ -21,6 +21,8 @@ class ReaderToolbarOverlay extends StatelessWidget {
     required this.onToggleGloss,
     this.readingMode = ReadingMode.reading,
     this.isNativePdfView = false,
+    this.showGlossToggle = true,
+    this.isEnglishLanguage = true,
     this.onReadingModeChanged,
     this.trailingAction,
     super.key,
@@ -36,6 +38,8 @@ class ReaderToolbarOverlay extends StatelessWidget {
   final VoidCallback onToggleGloss;
   final ReadingMode readingMode;
   final bool isNativePdfView;
+  final bool showGlossToggle;
+  final bool isEnglishLanguage;
   final ValueChanged<ReadingMode>? onReadingModeChanged;
   final Widget? trailingAction;
 
@@ -91,6 +95,7 @@ class ReaderToolbarOverlay extends StatelessWidget {
                       if (!isNativePdfView && onReadingModeChanged != null)
                         ReadingModeCapsuleButton(
                           mode: readingMode,
+                          allowStudyMode: isEnglishLanguage,
                           onSelected: onReadingModeChanged!,
                         ),
                       ?trailingAction,
@@ -156,18 +161,21 @@ class ReaderToolbarOverlay extends StatelessWidget {
                           fontSize: LingferTokens.fontSizeCaption,
                         ),
                       ),
-                      const SizedBox(width: LingferTokens.space16),
-                      CupertinoButton(
-                        padding: EdgeInsets.zero,
-                        onPressed: onToggleGloss,
-                        child: Icon(
-                          glossEnabled
-                              ? CupertinoIcons.captions_bubble_fill
-                              : CupertinoIcons.captions_bubble,
-                          color:
-                              glossEnabled ? palette.brand : palette.inkSecondary,
+                      if (showGlossToggle) ...<Widget>[
+                        const SizedBox(width: LingferTokens.space16),
+                        CupertinoButton(
+                          padding: EdgeInsets.zero,
+                          onPressed: onToggleGloss,
+                          child: Icon(
+                            glossEnabled
+                                ? CupertinoIcons.captions_bubble_fill
+                                : CupertinoIcons.captions_bubble,
+                            color: glossEnabled
+                                ? palette.brand
+                                : palette.inkSecondary,
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ),
@@ -227,11 +235,18 @@ class ReadingModeCapsuleButton extends StatelessWidget {
   const ReadingModeCapsuleButton({
     required this.mode,
     required this.onSelected,
+    this.allowStudyMode = true,
     super.key,
   });
 
   final ReadingMode mode;
   final ValueChanged<ReadingMode> onSelected;
+  final bool allowStudyMode;
+
+  ReadingMode get _effectiveMode =>
+      (!allowStudyMode && mode == ReadingMode.study)
+          ? ReadingMode.reading
+          : mode;
 
   @override
   Widget build(BuildContext context) {
@@ -255,7 +270,7 @@ class ReadingModeCapsuleButton extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Text(
-                mode.labelZh,
+                _effectiveMode.labelZh,
                 style: TextStyle(
                   color: palette.brand,
                   fontSize: LingferTokens.fontSizeCaption,
@@ -286,17 +301,18 @@ class ReadingModeCapsuleButton extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             CupertinoSlidingSegmentedControl<ReadingMode>(
-              groupValue: mode,
-              children: const <ReadingMode, Widget>{
-                ReadingMode.study: Padding(
-                  padding: EdgeInsets.symmetric(vertical: 8),
-                  child: Text(LingferStrings.modeStudy),
-                ),
-                ReadingMode.reading: Padding(
+              groupValue: _effectiveMode,
+              children: <ReadingMode, Widget>{
+                if (allowStudyMode)
+                  ReadingMode.study: const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: Text(LingferStrings.modeStudy),
+                  ),
+                ReadingMode.reading: const Padding(
                   padding: EdgeInsets.symmetric(vertical: 8),
                   child: Text(LingferStrings.modeReading),
                 ),
-                ReadingMode.parallel: Padding(
+                ReadingMode.parallel: const Padding(
                   padding: EdgeInsets.symmetric(vertical: 8),
                   child: Text(LingferStrings.modeParallel),
                 ),

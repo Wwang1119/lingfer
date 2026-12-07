@@ -257,7 +257,8 @@ public final class PdfKitPlugin: NSObject, FlutterPlugin {
       getDocumentPageSizes(atPath: path, result: result)
     case "extractPageWords":
       let pageIndex = args["pageIndex"] as? Int ?? 0
-      extractPageWords(atPath: path, pageIndex: pageIndex, result: result)
+      let language = args["language"] as? String ?? "en"
+      extractPageWords(atPath: path, pageIndex: pageIndex, language: language, result: result)
     case "renderPagePng":
       let pageIndex = args["pageIndex"] as? Int ?? 0
       let width = args["width"] as? Double ?? 1080.0
@@ -374,7 +375,22 @@ public final class PdfKitPlugin: NSObject, FlutterPlugin {
     }
   }
 
-  private func extractPageWords(atPath path: String, pageIndex: Int, result: @escaping FlutterResult) {
+  private static func scopedWordPattern(for language: String) -> String {
+    switch language {
+    case "en":
+      return "[A-Za-z0-9][A-Za-z0-9'\\-]*"
+    case "eu":
+      return "[A-Za-z0-9\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u024F][A-Za-z0-9\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u024F'\\-]*"
+    case "ja":
+      return "[\\u3040-\\u30FF\\u3400-\\u4DBF\\u4E00-\\u9FFF\\u3005]|[A-Za-z0-9][A-Za-z0-9'\\-]*"
+    case "zh":
+      return "[\\u3400-\\u4DBF\\u4E00-\\u9FFF]|[A-Za-z0-9][A-Za-z0-9'\\-]*"
+    default:
+      return "[A-Za-z0-9\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u024F\\u0400-\\u04FF\\u0600-\\u06FF\\uAC00-\\uD7AF][A-Za-z0-9\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u024F\\u0400-\\u04FF\\u0600-\\u06FF\\uAC00-\\uD7AF'\\-]*"
+    }
+  }
+
+  private func extractPageWords(atPath path: String, pageIndex: Int, language: String, result: @escaping FlutterResult) {
     DispatchQueue.global(qos: .userInitiated).async {
       let url = URL(fileURLWithPath: path)
       guard
@@ -393,10 +409,10 @@ public final class PdfKitPlugin: NSObject, FlutterPlugin {
       let ph = max(1.0, mediaBox.height)
       let fullText = page.string ?? ""
       let nsText = fullText as NSString
-      let regex = try? NSRegularExpression(pattern: "[A-Za-z0-9][A-Za-z0-9'\\-]*", options: [])
+      let regex = try? NSRegularExpression(pattern: Self.scopedWordPattern(for: language), options: [])
       let matches = regex?.matches(in: fullText, options: [], range: NSRange(location: 0, length: nsText.length)) ?? []
-      let leadChars = CharacterSet(charactersIn: "([{\"“‘'")
-      let trailChars = CharacterSet(charactersIn: ",.;:!?)]\"”’'")
+      let leadChars = CharacterSet(charactersIn: "([{\"“‘'「『（《【")
+      let trailChars = CharacterSet(charactersIn: ",.;:!?)]\"”’'」』）》】、，。；：！？")
 
       var rawBoxes: [(surface: String, x: Double, y: Double, w: Double, h: Double, lead: String, trail: String)] = []
       for m in matches {

@@ -107,6 +107,34 @@ class PdfWordBox {
   }
 }
 
+final RegExp _cjkTrailRe = RegExp(
+  r'[\u3000-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uFF00-\uFFEF]$',
+);
+final RegExp _cjkLeadRe = RegExp(
+  r'^[\u3000-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uFF00-\uFFEF]',
+);
+
+/// Returns `true` when an ASCII space should be inserted between two adjacent PDF tokens.
+/// Returns `false` when both sides are CJK/Kana/fullwidth characters (`深度学习` instead of `深 度 学 习`).
+bool needsSpaceBetweenPdfTokens(String prev, String next) {
+  if (prev.isEmpty || next.isEmpty) return false;
+  return !(_cjkTrailRe.hasMatch(prev) && _cjkLeadRe.hasMatch(next));
+}
+
+String joinPdfTokens(Iterable<String> tokens) {
+  final buf = StringBuffer();
+  String? prev;
+  for (final tok in tokens) {
+    if (tok.isEmpty) continue;
+    if (prev != null && needsSpaceBetweenPdfTokens(prev, tok)) {
+      buf.write(' ');
+    }
+    buf.write(tok);
+    prev = tok;
+  }
+  return buf.toString();
+}
+
 const Set<String> _commonAbbrevs = <String>{
   'fig.',
   'sec.',
@@ -211,10 +239,9 @@ class PdfPageLayoutData {
     if (posInCol < 0) return word.surface;
     final from = math.max(0, posInCol - 10);
     final to = math.min(colWords.length, posInCol + 11);
-    return colWords
-        .sublist(from, to)
-        .map((idx) => words[idx].reconstructedToken)
-        .join(' ');
+    return joinPdfTokens(
+      colWords.sublist(from, to).map((idx) => words[idx].reconstructedToken),
+    );
   }
 
   PdfParagraphSelection? extractFirstBodyParagraph() =>
@@ -263,6 +290,7 @@ class PdfPageLayoutData {
           .trim();
     }
     final buf = StringBuffer();
+    String? prevTok;
     for (var i = s; i <= e; i++) {
       final tok = words[i].reconstructedToken;
       final cur = buf.toString();
@@ -272,10 +300,11 @@ class PdfPageLayoutData {
         buf
           ..clear()
           ..write(cur.substring(0, cur.length - 1));
-      } else if (i > s) {
+      } else if (prevTok != null && needsSpaceBetweenPdfTokens(prevTok, tok)) {
         buf.write(' ');
       }
       buf.write(tok);
+      prevTok = tok;
     }
     return buf.toString().trim();
   }

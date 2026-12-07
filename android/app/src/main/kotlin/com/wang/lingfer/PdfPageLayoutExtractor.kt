@@ -37,7 +37,7 @@ object PdfPageLayoutExtractor {
         return out
     }
 
-    fun extractPageWords(path: String, pageIndex: Int): Map<String, Any> {
+    fun extractPageWords(path: String, pageIndex: Int, language: String = "en"): Map<String, Any> {
         PDDocument.load(File(path)).use { doc ->
             if (pageIndex < 0 || pageIndex >= doc.numberOfPages) {
                 return mapOf("pageText" to "", "words" to emptyList<Map<String, Any>>())
@@ -79,7 +79,7 @@ object PdfPageLayoutExtractor {
                 collector.writeText(doc, writer)
             }
 
-            val rawWords = groupGlyphsIntoWords(glyphs)
+            val rawWords = groupGlyphsIntoWords(glyphs, language)
             val withClearance = attachClearanceAbove(rawWords)
             return mapOf(
                 // Ordered pageText is reconstructed after Recursive XY-Cut in Dart using word punctuation
@@ -122,11 +122,27 @@ object PdfPageLayoutExtractor {
         val suspectMerged: Boolean,
     )
 
-    private fun isWordChar(ch: Char): Boolean {
-        return ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9' || ch == '\'' || ch == '\u2019' || ch == '-'
+    private fun isCoreAlphaNum(ch: Char, lang: String): Boolean {
+        if (ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9') return true
+        return when (lang) {
+            "en" -> false
+            "eu" -> (ch in '\u00C0'..'\u00D6') || (ch in '\u00D8'..'\u00F6') || (ch in '\u00F8'..'\u024F')
+            "ja" -> (ch in '\u3040'..'\u30FF') || (ch in '\u3400'..'\u4DBF') || (ch in '\u4E00'..'\u9FFF') || ch == '\u3005'
+            "zh" -> (ch in '\u3400'..'\u4DBF') || (ch in '\u4E00'..'\u9FFF')
+            else -> (ch in '\u00C0'..'\u00D6') || (ch in '\u00D8'..'\u00F6') || (ch in '\u00F8'..'\u024F') ||
+                (ch in '\u0400'..'\u04FF') || (ch in '\u0600'..'\u06FF') || (ch in '\uAC00'..'\uD7AF') || (ch in '\u1100'..'\u11FF')
+        }
     }
 
-    private fun groupGlyphsIntoWords(glyphs: List<GlyphBox>): List<WordSpan> {
+    private fun isInstantCjkOrKana(ch: Char): Boolean {
+        return (ch in '\u3040'..'\u30FF') || (ch in '\u3400'..'\u4DBF') || (ch in '\u4E00'..'\u9FFF') || ch == '\u3005'
+    }
+
+    private fun isWordChar(ch: Char, lang: String): Boolean {
+        return isCoreAlphaNum(ch, lang) || ch == '\'' || ch == '\u2019' || ch == '-'
+    }
+
+    private fun groupGlyphsIntoWords(glyphs: List<GlyphBox>, lang: String): List<WordSpan> {
         val result = ArrayList<WordSpan>()
         val buf = StringBuilder()
         var leadBuf = ""
@@ -143,7 +159,7 @@ object PdfPageLayoutExtractor {
             val hadTrailingHyphen = raw.endsWith("-") && raw.length > 1
             val trimmed = raw.trim('-')
             buf.clear()
-            if (trimmed.isEmpty() || !trimmed.any { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' }) {
+            if (trimmed.isEmpty() || !trimmed.any { isCoreAlphaNum(it, lang) }) {
                 leadBuf = ""
                 return
             }
@@ -191,7 +207,20 @@ object PdfPageLayoutExtractor {
                     if (buf.isNotEmpty()) flush()
                     continue
                 }
-                if (isWordChar(ch)) {
+                if (isWordChar(ch, lang)) {
+                    if (isInstantCjkOrKana(ch)) {
+                        if (buf.isNotEmpty()) flush()
+                        minX = g.x
+                        minY = g.y
+                        maxX = g.x + g.w
+                        maxY = g.y + g.h
+                        buf.append(ch)
+                        lastRight = g.x + g.w
+                        lastBase = g.baseline
+                        lastH = g.h
+                        flush()
+                        continue
+                    }
                     if (buf.isEmpty()) {
                         minX = g.x
                         minY = g.y
@@ -207,11 +236,14 @@ object PdfPageLayoutExtractor {
                     lastRight = g.x + g.w
                     lastBase = g.baseline
                     lastH = g.h
-                } else if ("([{“\"'".contains(ch) && buf.isEmpty()) {
+                } else if ("([{“‘「『（《【\"'".contains(ch) && buf.isEmpty()) {
                     leadBuf += ch
                 } else if (buf.isNotEmpty()) {
                     flush(ch.toString())
-                } else if (result.isNotEmpty() && abs(g.baseline - result.last().baseline) <= max(g.h, 0.01f)) {
+                } else if (",.;:!?)]”’」』）》】、，。；：！？\"'".contains(ch) &&
+                    result.isNotEmpty() &&
+                    abs(g.baseline - result.last().baseline) <= max(g.h, 0.01f)
+                ) {
                     result.last().trailingPunct += ch
                 }
             }

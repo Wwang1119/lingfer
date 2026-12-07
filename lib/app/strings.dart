@@ -176,6 +176,19 @@ abstract final class LingferStrings {
   static const String backToVocab = '返回生词本';
 
   // Onboarding
+  static const String onboardingLangTitle = '你平时主要读哪种语言？';
+  static const String onboardingLangSubtitle =
+      '语渡可将外文段落译注为中文；阅读英语时，还会按你的词汇量提供轻注释。';
+  static const String langEnglish = '英语';
+  static const String langEnglishDesc = '原著与学术论文 · 支持词汇分级轻注释与段落导读';
+  static const String langJapanese = '日语';
+  static const String langJapaneseDesc = '文献与读物 · 纯净阅读，支持选段译文与导读';
+  static const String langEuropean = '法 / 德 / 西';
+  static const String langEuropeanDesc = '欧洲拉丁语系 · 纯净阅读，支持选段译文与导读';
+  static const String langChinese = '中文与古籍';
+  static const String langChineseDesc = '论文与古文 · 支持白话通俗释读与脉络导读';
+  static const String langOther = '其他外语';
+  static const String langOtherDesc = '俄语、韩语等 · 纯净阅读，支持选段译文与导读';
   static const String onboardingStep1Title = '你在准备什么？';
   static const String onboardingStep1Subtitle = '语渡只会为超出你当前水平的难词标上中文小字注释。';
   static const String onboardingStep2Title = '调一个舒服的注释密度';
@@ -186,7 +199,14 @@ abstract final class LingferStrings {
   static const String startReadingNow = '开始阅读';
 
   // Settings & Diagnostics
+  static const String readingLanguageSetting = '阅读原文语言';
   static const String myLevelSetting = '我的词汇等级';
+  static const String myLevelSettingHint =
+      '默认你已掌握该等级词汇，阅读时仅标蓝超出此等级的难词';
+  static const String nonEnglishSettingHint =
+      '当前语言采用纯净阅读模式，长按或框选段落即可获取中文译文与导读。';
+  static const String chineseSettingHint =
+      '当前采用纯净阅读模式，长按或框选段落即可获取白话释读与脉络导读。';
   static const String glossDensitySetting = '默认注释密度';
   static const String replayOnboarding = '重新打开新手引导';
   static const String exportUsageStats = '导出本机使用统计（JSON）';

@@ -128,9 +128,10 @@ class MainActivity : FlutterActivity() {
                     }
                     "extractPageWords" -> {
                         val pageIndex = call.argument<Int>("pageIndex") ?: 0
+                        val language = call.argument<String>("language") ?: "en"
                         worker.execute {
                             try {
-                                val data = PdfPageLayoutExtractor.extractPageWords(path, pageIndex)
+                                val data = PdfPageLayoutExtractor.extractPageWords(path, pageIndex, language)
                                 runOnUiThread { result.success(data) }
                             } catch (err: Exception) {
                                 runOnUiThread { result.error("invalid_page", err.localizedMessage, null) }

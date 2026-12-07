@@ -16,14 +16,8 @@ class RawPdfWord {
     this.suspectMerged = false,
   });
 
-  final String surface;
-  final double x;
-  final double y;
-  final double w;
-  final double h;
-  final double clearanceAbove;
-  final String trailingPunct;
-  final String leadingPunct;
+  final String surface, trailingPunct, leadingPunct;
+  final double x, y, w, h, clearanceAbove;
   final bool suspectMerged;
 }
 
@@ -35,10 +29,7 @@ class _LineSegment {
         maxY = words.map((w) => w.y + w.h).reduce(math.max);
 
   final List<RawPdfWord> words;
-  final double minX;
-  final double maxX;
-  final double minY;
-  final double maxY;
+  final double minX, maxX, minY, maxY;
   bool forceSpanning = false;
   bool isFurniture = false;
 
@@ -179,17 +170,21 @@ abstract final class PdfXyCutAnalyzer {
           ..sort((a, b) => a.x.compareTo(b.x));
         for (var wIdx = 0; wIdx < sortedWords.length; wIdx++) {
           final rw = sortedWords[wIdx];
-          if (wIdx > 0) textBuf.write(' ');
-          if (rw.leadingPunct.isNotEmpty) textBuf.write(rw.leadingPunct);
-          textBuf.write(rw.surface);
-          if (rw.trailingPunct.isNotEmpty) textBuf.write(rw.trailingPunct);
-          final terminalPunct = rw.trailingPunct.contains('.') ||
-              rw.trailingPunct.contains('!') ||
-              rw.trailingPunct.contains('?') ||
-              rw.trailingPunct.contains('。');
+          final curTok = '${rw.leadingPunct}${rw.surface}${rw.trailingPunct}';
+          if (wIdx > 0) {
+            final pRw = sortedWords[wIdx - 1];
+            if (needsSpaceBetweenPdfTokens(
+              '${pRw.leadingPunct}${pRw.surface}${pRw.trailingPunct}',
+              curTok,
+            )) {
+              textBuf.write(' ');
+            }
+          }
+          textBuf.write(curTok);
+          final terminalPunct =
+              RegExp(r'[.!?。！？]').hasMatch(rw.trailingPunct);
 
-          preIndexedWords.add(
-            PdfWordBox(
+          preIndexedWords.add(PdfWordBox(
               surface: rw.surface,
               x: rw.x,
               y: rw.y,

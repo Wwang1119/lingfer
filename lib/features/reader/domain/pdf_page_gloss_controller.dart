@@ -36,12 +36,14 @@ class PdfPageGlossController {
     required this.pdfPath,
     required PdfImporter pdfImporter,
     required List<Paragraph> fallbackParagraphs,
+    this.languageCode = 'en',
     AiClient? aiClient,
   })  : _pdfImporter = pdfImporter,
         _fallbackParagraphs = fallbackParagraphs,
         _aiClient = aiClient;
 
   final String pdfPath;
+  String languageCode;
   final PdfImporter _pdfImporter;
   final List<Paragraph> _fallbackParagraphs;
   final AiClient? _aiClient;
@@ -80,6 +82,15 @@ class PdfPageGlossController {
     return hit;
   }
 
+  void updateLanguageCode(String nextCode) {
+    if (languageCode == nextCode) return;
+    languageCode = nextCode;
+    _layoutCache.clear();
+    _loadingLayoutPages.clear();
+    _contextualPageSenses.clear();
+    _prefetchedPages.clear();
+  }
+
   PdfPageLayoutData? cachedPageLayout(int pageIndex) => _layoutCache[pageIndex];
 
   /// First body paragraph on [pageIndex], skipping `isPageFurniture` & spanning headers (`V2.6 P0-5c` / `R18`).
@@ -91,6 +102,7 @@ class PdfPageGlossController {
         await _pdfImporter.extractPageLayout(
           path: pdfPath,
           pageIndex: pageIndex,
+          languageCode: languageCode,
         );
     _layoutCache[pageIndex] = layout;
     return layout.extractFirstBodyParagraph();
@@ -105,6 +117,7 @@ class PdfPageGlossController {
         await _pdfImporter.extractPageLayout(
           path: pdfPath,
           pageIndex: pageIndex,
+          languageCode: languageCode,
         );
     _layoutCache[pageIndex] = layout;
     return layout.extractLastBodyParagraph();
@@ -187,6 +200,7 @@ class PdfPageGlossController {
         final layout = await _pdfImporter.extractPageLayout(
           path: pdfPath,
           pageIndex: pageIndex,
+          languageCode: languageCode,
         );
         _loadingLayoutPages.remove(pageIndex);
         if (_disposed) return;
@@ -206,7 +220,7 @@ class PdfPageGlossController {
     required LexiconDataSource lexicon,
   }) {
     final layout = _layoutCache[pageIndex];
-    if (layout == null || layout.words.isEmpty) {
+    if (layout == null || layout.words.isEmpty || languageCode != 'en') {
       return const <PdfWordOverlayItem>[];
     }
     final contextual = _contextualPageSenses[pageIndex];

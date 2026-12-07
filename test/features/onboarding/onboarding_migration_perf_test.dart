@@ -157,7 +157,16 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
 
-    // Step 1: Select CET-4 (Tap #1)
+    // Step 0: Select reading language (英语) under 1.4x TextScaler without overflow
+    expect(find.text(LingferStrings.onboardingLangTitle), findsOneWidget);
+    expect(find.text(LingferStrings.langJapanese), findsOneWidget);
+    expect(find.text(LingferStrings.langChinese), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text(LingferStrings.langEnglish));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    // Step 1: Select CET-4 (Tap #2)
     expect(find.text(LingferStrings.onboardingStep1Title), findsOneWidget);
     await tester.tap(find.text(LingferStrings.levelCet4));
     await tester.pump();

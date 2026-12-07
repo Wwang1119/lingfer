@@ -1,6 +1,7 @@
 import 'dart:ui' show Offset, Rect, Size;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lingfer/features/importer/domain/pdf_page_layout.dart';
 import 'package:lingfer/features/importer/domain/pdf_xy_cut.dart';
 import 'package:lingfer/features/reader/domain/pdf_crop_ocr_helper.dart';
 import 'package:lingfer/features/reader/domain/pdf_selection_state.dart';
@@ -252,5 +253,11 @@ void main() {
     expect(state.locksOuterScroll, isFalse);
     // Tap far outside 4 corners (x=500, y=500) -> returns false (not captured by box)!
     expect(state.handlePointerDown(const Offset(500, 500), pageSize, layout), isFalse);
+
+    // V2.6.2: CJK/Kana PDF tokens join without inter-character spaces while keeping spaces around Latin terms
+    expect(
+      joinPdfTokens(const <String>['深', '度', '学', '习', '与', 'Transformer', '架', '构。']),
+      '深度学习与 Transformer 架构。',
+    );
   });
 }

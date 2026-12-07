@@ -31,30 +31,27 @@ class PdfNativeReaderView extends ConsumerStatefulWidget {
     required this.onCenterTap,
     required this.onWordTap,
     required this.onPassageSelected,
+    this.languageCode = 'en',
     this.jumpToPageRequest,
     super.key,
   });
 
-  final String pdfPath;
+  final String pdfPath, languageCode;
   final double initialProgressPercent;
   final List<Paragraph> fallbackParagraphs;
   final int userLevel;
+  final int? jumpToPageRequest;
   final GlossDensity density;
   final bool glossEnabled;
-  final Set<String> knownLemmas;
-  final Set<String> vocabLemmas;
+  final Set<String> knownLemmas, vocabLemmas;
   final LexiconDataSource lexicon;
   final void Function(double progress, Paragraph? nearestParagraph)
       onProgressChanged;
   final VoidCallback onCenterTap;
   final void Function(TappedWordContext wordCtx, String? prefetchedSense)
       onWordTap;
-  final void Function(
-    String selectedText,
-    int pageIndex, {
-    required bool openGuideTab,
-  }) onPassageSelected;
-  final int? jumpToPageRequest;
+  final void Function(String text, int page, {required bool openGuideTab})
+      onPassageSelected;
 
   @override
   ConsumerState<PdfNativeReaderView> createState() =>
@@ -107,6 +104,10 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
   @override
   void didUpdateWidget(covariant PdfNativeReaderView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.languageCode != oldWidget.languageCode && _ctrl != null) {
+      _ctrl!.updateLanguageCode(widget.languageCode);
+      _loadWindowAround(_currentPage);
+    }
     final req = widget.jumpToPageRequest;
     if (req != null &&
         req != oldWidget.jumpToPageRequest &&
@@ -124,6 +125,7 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
       pdfPath: widget.pdfPath,
       pdfImporter: ref.read(pdfImporterProvider),
       fallbackParagraphs: widget.fallbackParagraphs,
+      languageCode: widget.languageCode,
       aiClient: ref.read(aiClientProvider),
     );
     _ctrl = ctrl;
@@ -179,8 +181,9 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
         pageIdx >= _pageOffsets.length) {
       return;
     }
-    final maxExt = _scrollCtrl.position.maxScrollExtent;
-    _scrollCtrl.jumpTo(_pageOffsets[pageIdx].clamp(0.0, maxExt));
+    _scrollCtrl.jumpTo(
+      _pageOffsets[pageIdx].clamp(0.0, _scrollCtrl.position.maxScrollExtent),
+    );
   }
 
   int _binarySearchPage(double offset) {
@@ -214,11 +217,9 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
 
   void _handleSingleFingerPan(double dy) {
     if (_draggingSelection || !_scrollCtrl.hasClients || dy == 0) return;
-    final maxExt = _scrollCtrl.position.maxScrollExtent;
-    final next = (_scrollCtrl.offset - dy).clamp(0.0, maxExt);
-    if ((next - _scrollCtrl.offset).abs() > 0.1) {
-      _scrollCtrl.jumpTo(next);
-    }
+    final next = (_scrollCtrl.offset - dy)
+        .clamp(0.0, _scrollCtrl.position.maxScrollExtent);
+    if ((next - _scrollCtrl.offset).abs() > 0.1) _scrollCtrl.jumpTo(next);
   }
 
   void _handleSingleFingerFling(double velocityDy) {
@@ -227,15 +228,13 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
         velocityDy.abs() < 180.0) {
       return;
     }
-    final maxExt = _scrollCtrl.position.maxScrollExtent;
     final sim = FrictionSimulation(0.06, _scrollCtrl.offset, -velocityDy);
-    final target = sim.finalX.clamp(0.0, maxExt);
+    final target = sim.finalX.clamp(0.0, _scrollCtrl.position.maxScrollExtent);
     final dist = (target - _scrollCtrl.offset).abs();
     if (dist < 4.0) return;
-    final ms = (dist * 0.55).round().clamp(140, 400);
     _scrollCtrl.animateTo(
       target,
-      duration: Duration(milliseconds: ms),
+      duration: Duration(milliseconds: (dist * 0.55).round().clamp(140, 400)),
       curve: Curves.decelerate,
     );
   }
@@ -372,7 +371,9 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
     Offset localPos,
     Size renderedSize,
   ) {
-    final hitIdx = layout?.hitTestWordIndex(localPos, renderedSize);
+    final hitIdx = widget.languageCode == 'en'
+        ? layout?.hitTestWordIndex(localPos, renderedSize)
+        : null;
     if (layout == null || hitIdx == null) {
       setState(() {
         _selectedPage = null;

@@ -256,12 +256,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final highlights =
         ref.watch(readerHighlightsProvider(widget.bookId)).asData?.value ??
             const <String>{};
+    final isEnglish = prefs.readingLanguage.isEnglish;
     final activeMode = ReadingMode.resolveForBook(
       window.book,
       newBookDefaultOverride: ReadingMode.tryParse(prefs.newBookDefaultMode),
     );
-    final showWordMarks = activeMode.showWordMarks;
-    final showInlineZh = activeMode.resolveShowInlineZh(window.book.showInlineZh);
+    final showWordMarks = isEnglish && activeMode.showWordMarks;
+    final showInlineZh =
+        isEnglish && activeMode.resolveShowInlineZh(window.book.showInlineZh);
     final isPdfBook = window.book.sourceType == 'pdf' &&
         (Platform.isAndroid || Platform.isIOS) &&
         File(window.book.filePath).existsSync();
@@ -272,12 +274,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         if (showNativePdf)
           PdfNativeReaderView(
             pdfPath: window.book.filePath,
+            languageCode: prefs.readingLanguage.code,
             initialProgressPercent: _liveProgress,
             jumpToPageRequest: _pdfJumpPage,
             fallbackParagraphs: window.windowParagraphs,
             userLevel: prefs.userLevel,
             density: prefs.glossDensity,
-            glossEnabled: window.book.showInlineZh ?? prefs.glossEnabled,
+            glossEnabled:
+                isEnglish && (window.book.showInlineZh ?? prefs.glossEnabled),
             knownLemmas: known,
             vocabLemmas: vocab,
             lexicon: lexicon,
@@ -335,18 +339,21 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             onScrollSettled: _triggerPrefetchAroundViewport,
             onToggleToolbar: () =>
                 setState(() => _toolbarVisible = !_toolbarVisible),
-            onWordTap: (wordCtx) => openReaderWordLookupSheet(
-              context: context,
-              ref: ref,
-              bookId: widget.bookId,
-              wordCtx: wordCtx,
-              savedVocabLemmas: vocab,
-              activeMode: activeMode,
-              paragraphs: window.windowParagraphs,
-              helper: _helper,
-              onTranslateParagraphFromLookup: (p) =>
-                  _comprehend(window, activeMode, p.content, anchorId: p.id),
-            ),
+            onWordTap: (wordCtx) {
+              if (!isEnglish) return;
+              openReaderWordLookupSheet(
+                context: context,
+                ref: ref,
+                bookId: widget.bookId,
+                wordCtx: wordCtx,
+                savedVocabLemmas: vocab,
+                activeMode: activeMode,
+                paragraphs: window.windowParagraphs,
+                helper: _helper,
+                onTranslateParagraphFromLookup: (p) =>
+                    _comprehend(window, activeMode, p.content, anchorId: p.id),
+              );
+            },
             onFigureCitationTap:
                 isPdfBook ? (k, n) => _jumpToFigure(window, k, n) : null,
             onSelectionPassageAction: (txt, {required openGuideTab}) =>
@@ -368,6 +375,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           activeMode: activeMode,
           isPdfBook: isPdfBook,
           pdfOriginalMode: _pdfOriginalMode,
+          isEnglishLanguage: isEnglish,
           onPdfModeChanged: (v) => setState(() => _pdfOriginalMode = v),
           onReadingModeChanged: _setBookReadingMode,
           onJumpChapter: (idx) {

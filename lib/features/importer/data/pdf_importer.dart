@@ -143,6 +143,7 @@ class PdfImporter {
   Future<PdfPageLayoutData> extractPageLayout({
     required String path,
     required int pageIndex,
+    String languageCode = 'en',
   }) async {
     if (!_supportsNativeChannel) {
       return PdfPageLayoutData(
@@ -154,7 +155,11 @@ class PdfImporter {
     try {
       final raw = await _channel.invokeMapMethod<String, dynamic>(
         'extractPageWords',
-        <String, dynamic>{'path': path, 'pageIndex': pageIndex},
+        <String, dynamic>{
+          'path': path,
+          'pageIndex': pageIndex,
+          'language': languageCode,
+        },
       );
       final pageText = (raw?['pageText'] as String?) ?? '';
       final rawWordsList =

@@ -35,6 +35,7 @@ Widget buildConfiguredReaderToolbar({
   required ValueChanged<ReadingMode> onReadingModeChanged,
   required ValueChanged<int> onJumpChapter,
   required VoidCallback onToggleInlineZh,
+  bool isEnglishLanguage = true,
   Widget? Function(BuildContext, Book)? trailingToolbarActionBuilder,
 }) {
   return ReaderToolbarOverlay(
@@ -44,6 +45,8 @@ Widget buildConfiguredReaderToolbar({
     glossEnabled: showInlineZh,
     readingMode: activeMode,
     isNativePdfView: isPdfBook && pdfOriginalMode,
+    showGlossToggle: isEnglishLanguage,
+    isEnglishLanguage: isEnglishLanguage,
     onReadingModeChanged: onReadingModeChanged,
     trailingAction: isPdfBook
         ? PdfModeTogglePill(
