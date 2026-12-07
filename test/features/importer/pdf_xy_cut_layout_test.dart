@@ -1,4 +1,4 @@
-import 'dart:ui' show Rect;
+import 'dart:ui' show Offset, Rect, Size;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lingfer/features/importer/domain/pdf_xy_cut.dart';
@@ -81,7 +81,7 @@ void main() {
     expect(sel.text, isNot(contains('one')));
   });
 
-  test('P0-5g Case B: Bottom centered page number 12 is marked isPageFurniture and left-column bottom triggers canStitchNext', () {
+  test('P0-5g Case B: Bottom centered page number 12 is marked isPageFurniture and only final body paragraph triggers canStitchNext', () {
     final raw = <RawPdfWord>[
       ..._buildStandardTwoColumnWords(),
       ..._makeLine(startX: 0.48, y: 0.94, tokens: const <String>['12']),
@@ -90,11 +90,21 @@ void main() {
     final pageNumWord = layout.words.firstWhere((w) => w.surface == '12');
     expect(pageNumWord.isPageFurniture, isTrue);
 
+    // Left column bottom continues into right column on the SAME page -> should NOT show next-page stitch!
     final alphaIdx = layout.words.indexWhere((w) => w.surface == 'alpha');
-    final sel = layout.extractParagraphForWord(alphaIdx);
-    final state = PdfPageSelectionState()..selectParagraph(sel);
+    final leftSel = layout.extractParagraphForWord(alphaIdx);
+    final leftState = PdfPageSelectionState()..selectParagraph(leftSel);
     expect(
-      state.canStitchNext(layout: layout, pageIndex: 0, totalPages: 3),
+      leftState.canStitchNext(layout: layout, pageIndex: 0, totalPages: 3),
+      isFalse,
+    );
+
+    // Right column bottom is the actual end of the page's body (before furniture '12') -> MUST trigger canStitchNext!
+    final sixIdx = layout.words.indexWhere((w) => w.surface == 'six');
+    final rightSel = layout.extractParagraphForWord(sixIdx);
+    final rightState = PdfPageSelectionState()..selectParagraph(rightSel);
+    expect(
+      rightState.canStitchNext(layout: layout, pageIndex: 0, totalPages: 3),
       isTrue,
     );
   });
@@ -186,5 +196,61 @@ void main() {
     expect(res.text, isNot(contains('one')));
     expect(res.text, isNot(contains('six')));
     expect(res.usedOcr, isFalse);
+  });
+
+  test('V2.6.1: Handle drag freely crosses mid-page spanning band into lower sub-column, and marquee exits on blank tap', () {
+    final raw = <RawPdfWord>[
+      ..._buildStandardTwoColumnWords(),
+      // Spanning equation / subheading band splitting page into upper & lower columnIndex IDs
+      ..._makeLine(
+        startX: 0.12,
+        y: 0.40,
+        tokens: const <String>['Equation', 'Band', 'Spanning', 'Across', 'Columns', 'Here', 'Now', 'End'],
+      ),
+      // Lower left column below the spanning band
+      ..._makeLine(
+        startX: 0.08,
+        y: 0.52,
+        tokens: const <String>['lowerA', 'lowerB', 'lowerC', 'lowerD'],
+        lastTrailingPunct: '.',
+      ),
+    ];
+    final layout = PdfXyCutAnalyzer.analyze(pageIndex: 0, rawWords: raw);
+    const pageSize = Size(600, 800);
+
+    final alphaIdx = layout.words.indexWhere((w) => w.surface == 'alpha');
+    final sel = layout.extractParagraphForWord(alphaIdx);
+    final state = PdfPageSelectionState()..selectParagraph(sel);
+
+    // Simulate dragging end handle straight down into lower-left column (x=0.22, y=0.525 + handle offset)
+    state.dragKind = PdfActiveDragKind.endHandle;
+    final moved = state.handlePointerMove(
+      const Offset(600 * 0.22, 800 * 0.525 + 12.5),
+      pageSize,
+      layout,
+    );
+    expect(moved, isTrue);
+    final lowerIdx = layout.words.indexWhere((w) => w.surface == 'lowerB');
+    expect(state.rangeEnd, greaterThanOrEqualTo(lowerIdx));
+
+    // Marquee cancel 1: entering marqueeArmed and tapping without dragging (< 14px) cancels immediately!
+    state.enterMarqueeArmed();
+    expect(state.locksOuterScroll, isTrue);
+    expect(state.handlePointerDown(const Offset(200, 200), pageSize, layout), isTrue);
+    final upTap = state.handlePointerUp(pageSize);
+    expect(upTap.cancelledByTap, isTrue);
+    expect(state.mode, PdfSelectMode.idle);
+    expect(state.locksOuterScroll, isFalse);
+
+    // Marquee cancel 2: once box exists, outer scroll is unlocked and tapping blank area returns false so onTapUp clears!
+    state.enterMarqueeArmed();
+    state.handlePointerDown(const Offset(60, 140), pageSize, layout);
+    state.handlePointerMove(const Offset(280, 260), pageSize, layout);
+    final upBox = state.handlePointerUp(pageSize);
+    expect(upBox.needsEval, isTrue);
+    expect(state.marqueeNorm, isNotNull);
+    expect(state.locksOuterScroll, isFalse);
+    // Tap far outside 4 corners (x=500, y=500) -> returns false (not captured by box)!
+    expect(state.handlePointerDown(const Offset(500, 500), pageSize, layout), isFalse);
   });
 }

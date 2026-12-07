@@ -4,10 +4,11 @@ import 'dart:ui';
 
 import '../../../app/strings.dart';
 import '../../importer/domain/pdf_page_layout.dart';
+import '../../importer/domain/pdf_paragraph_extractor.dart';
 import 'pdf_crop_ocr_helper.dart';
 import 'pdf_handle_geometry.dart';
 
-/// Explicit PDF selection state machine (`V2.6 P0-3` / `R6`, `R7`, `R9`).
+/// Explicit PDF selection state machine (`V2.6` + `V2.6.1` marquee & handle fixes).
 enum PdfSelectMode { idle, wordRange, marqueeArmed, marqueeDragging }
 
 enum PdfActiveDragKind {
@@ -30,16 +31,27 @@ class PdfPageSelectionState {
   int? autoStitchedPrevPage;
   String? stitchedTail;
   int? autoStitchedNextPage;
+  String? stitchedPreviewSnippet;
 
   Rect? marqueeNorm;
   Offset? marqueeAnchorNorm;
   String boxExtractedText = '';
   bool boxUsedOcr = false;
+  bool isEvaluatingBox = false;
+  bool isStitchingNext = false;
 
+  bool get hasActiveState => mode != PdfSelectMode.idle;
+
+  /// Only locks outer page scrolling during an active finger drag OR while waiting
+  /// to draw the initial marquee rectangle (`marqueeNorm == null`).
+  /// Once a marquee box is drawn (`marqueeNorm != null`), outer scroll is NOT locked
+  /// and tapping anywhere outside the 4 corner knobs cancels cleanly!
   bool get locksOuterScroll =>
       dragKind != PdfActiveDragKind.none ||
-      mode == PdfSelectMode.marqueeArmed ||
-      mode == PdfSelectMode.marqueeDragging;
+      (mode == PdfSelectMode.marqueeArmed && marqueeNorm == null);
+
+  bool get showArmedMarqueeBanner =>
+      mode == PdfSelectMode.marqueeArmed && marqueeNorm == null;
 
   bool get showSelectionCapsule =>
       (mode == PdfSelectMode.wordRange &&
@@ -47,9 +59,12 @@ class PdfPageSelectionState {
           rangeEnd != null) ||
       (mode == PdfSelectMode.marqueeArmed && marqueeNorm != null);
 
+  bool get isBoxSelectMode =>
+      mode == PdfSelectMode.marqueeArmed ||
+      mode == PdfSelectMode.marqueeDragging;
+
   String currentSelectedText(PdfPageLayoutData? layout) {
-    if (mode == PdfSelectMode.marqueeArmed ||
-        mode == PdfSelectMode.marqueeDragging) {
+    if (isBoxSelectMode) {
       return boxExtractedText;
     }
     if (layout == null || rangeStart == null || rangeEnd == null) return '';
@@ -72,39 +87,43 @@ class PdfPageSelectionState {
     autoStitchedPrevPage = null;
     stitchedTail = null;
     autoStitchedNextPage = null;
+    stitchedPreviewSnippet = null;
     marqueeNorm = null;
     marqueeAnchorNorm = null;
     boxExtractedText = '';
     boxUsedOcr = false;
+    isEvaluatingBox = false;
+    isStitchingNext = false;
   }
 
   void enterMarqueeArmed() {
+    clear();
     mode = PdfSelectMode.marqueeArmed;
-    dragKind = PdfActiveDragKind.none;
-    activeCorner = null;
-    rangeStart = rangeEnd = null;
-    stitchedHead = null;
-    autoStitchedPrevPage = null;
-    stitchedTail = null;
-    autoStitchedNextPage = null;
-    marqueeNorm = null;
-    boxExtractedText = '';
-    boxUsedOcr = false;
   }
 
   void selectParagraph(PdfParagraphSelection paraSel) {
+    clear();
     mode = PdfSelectMode.wordRange;
-    marqueeNorm = null;
-    stitchedHead = null;
-    autoStitchedPrevPage = null;
-    stitchedTail = null;
-    autoStitchedNextPage = null;
     rangeStart = paraSel.startWordIndex;
     rangeEnd = paraSel.endWordIndex;
     lockedColumn = paraSel.columnIndex;
   }
 
-  /// Returns `true` if pointer-down hit a handle or started a marquee stroke.
+  void applyNextPageStitch({
+    required int nextPageNumber,
+    required String nextHeadText,
+  }) {
+    final clean = nextHeadText.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (clean.isEmpty) return;
+    stitchedTail = clean;
+    autoStitchedNextPage = nextPageNumber;
+    stitchedPreviewSnippet =
+        clean.length <= 24 ? clean : '${clean.substring(0, 24)}…';
+  }
+
+  /// Returns `true` ONLY when pointer-down actually grabbed a teardrop handle,
+  /// a marquee corner handle, or began drawing the initial marquee box.
+  /// Tapping blank space when `marqueeNorm != null` returns `false` so `onTapUp` cancels!
   bool handlePointerDown(
     Offset local,
     Size pageSize,
@@ -126,6 +145,7 @@ class PdfPageSelectionState {
         dragKind = PdfActiveDragKind.endHandle;
         return true;
       }
+      return false;
     }
 
     if (mode == PdfSelectMode.marqueeArmed) {
@@ -139,13 +159,16 @@ class PdfPageSelectionState {
           activeCorner = corner;
           dragKind = PdfActiveDragKind.cornerHandle;
           mode = PdfSelectMode.marqueeDragging;
+          return true;
         }
-        return true;
+        // Tapped outside the 4 corners -> return false so onTapUp clears marquee!
+        return false;
       }
       marqueeAnchorNorm = Offset(
         (local.dx / pageSize.width).clamp(0.0, 1.0),
         (local.dy / pageSize.height).clamp(0.0, 1.0),
       );
+      marqueeNorm = null;
       dragKind = PdfActiveDragKind.newMarquee;
       mode = PdfSelectMode.marqueeDragging;
       return true;
@@ -177,18 +200,16 @@ class PdfPageSelectionState {
       return true;
     }
     if (layout == null) return false;
-    final snapped = PdfCropOcrHelper.nearestWordInColumn(
+    final isStart = dragKind == PdfActiveDragKind.startHandle;
+    final snapped = PdfCropOcrHelper.snapHandleToWord(
       localPos: local,
       pageSize: pageSize,
       layout: layout,
-      lockedColumn: lockedColumn,
+      isStartHandle: isStart,
     );
     if (snapped == null) return false;
-    stitchedHead = null;
-    autoStitchedPrevPage = null;
-    stitchedTail = null;
-    autoStitchedNextPage = null;
-    if (dragKind == PdfActiveDragKind.startHandle) {
+    undoAutoStitch();
+    if (isStart) {
       rangeStart = math.min(snapped, rangeEnd ?? snapped);
     } else if (dragKind == PdfActiveDragKind.endHandle) {
       rangeEnd = math.max(snapped, rangeStart ?? snapped);
@@ -196,24 +217,32 @@ class PdfPageSelectionState {
     return true;
   }
 
-  /// Returns `true` if marquee box finished dragging and needs evaluation.
-  bool handlePointerUp() {
+  /// Finalizes drag on pointer up. If user tapped in `marqueeArmed` without dragging
+  /// a box (`< 14px`), immediately exits marquee mode (`cancelledByTap = true`) instead of trapping!
+  ({bool needsEval, bool cancelledByTap}) handlePointerUp(Size pageSize) {
     final finished = dragKind;
     dragKind = PdfActiveDragKind.none;
     activeCorner = null;
-    if ((finished == PdfActiveDragKind.newMarquee ||
-            finished == PdfActiveDragKind.cornerHandle) &&
-        marqueeNorm != null) {
+    if (finished == PdfActiveDragKind.newMarquee) {
+      final wPx = (marqueeNorm?.width ?? 0) * pageSize.width;
+      final hPx = (marqueeNorm?.height ?? 0) * pageSize.height;
+      if (marqueeNorm == null || wPx < 14.0 || hPx < 14.0) {
+        clear();
+        return (needsEval: false, cancelledByTap: true);
+      }
       mode = PdfSelectMode.marqueeArmed;
-      return true;
+      return (needsEval: true, cancelledByTap: false);
     }
-    return false;
+    if (finished == PdfActiveDragKind.cornerHandle && marqueeNorm != null) {
+      mode = PdfSelectMode.marqueeArmed;
+      return (needsEval: true, cancelledByTap: false);
+    }
+    return (needsEval: false, cancelledByTap: false);
   }
 
   Future<void> evaluateMarquee({
     required PdfPageLayoutData? layout,
     required Uint8List? pagePngBytes,
-    required bool forceOcr,
   }) async {
     final norm = marqueeNorm;
     if (norm == null) return;
@@ -221,12 +250,14 @@ class PdfPageSelectionState {
       normalizedRect: norm,
       layout: layout,
       pagePngBytes: pagePngBytes,
-      forceOcr: forceOcr,
     );
     boxExtractedText = res.text;
     boxUsedOcr = res.usedOcr;
   }
 
+  /// Shows `＋ 接上下一页首段` strictly when selection reaches the end of the
+  /// ENTIRE page's non-furniture body reading order (e.g. bottom of right column
+  /// on a 2-column paper, NEVER bottom of left column or mid-page sub-columns).
   bool canStitchNext({
     required PdfPageLayoutData? layout,
     required int pageIndex,
@@ -240,18 +271,17 @@ class PdfPageSelectionState {
         stitchedTail != null) {
       return false;
     }
-    final endBox = layout.words[rangeEnd!];
     final lastBodyIdx = layout.words.lastIndexWhere((w) => !w.isPageFurniture);
-    final lastColIdx = layout.words.lastIndexWhere(
-      (w) => w.columnIndex == endBox.columnIndex && !w.isPageFurniture,
-    );
-    final isLastOfCol = lastColIdx >= 0 && rangeEnd == lastColIdx;
-    return isLastOfCol || (lastBodyIdx >= 0 && rangeEnd! >= lastBodyIdx);
+    if (lastBodyIdx < 0) return false;
+    return rangeEnd! >= math.max(0, lastBodyIdx - 1);
   }
 
   String? get autoStitchedNoticeText {
     if (autoStitchedNextPage != null) {
-      return LingferStrings.autoStitchedNextPage(autoStitchedNextPage!);
+      return LingferStrings.stitchedNextPagePreview(
+        autoStitchedNextPage!,
+        stitchedPreviewSnippet ?? '',
+      );
     }
     if (autoStitchedPrevPage != null) {
       return LingferStrings.autoStitchedPrevPage(autoStitchedPrevPage!);
@@ -262,5 +292,45 @@ class PdfPageSelectionState {
   void undoAutoStitch() {
     stitchedHead = stitchedTail = null;
     autoStitchedPrevPage = autoStitchedNextPage = null;
+    stitchedPreviewSnippet = null;
+  }
+
+  Future<bool> tryAutoStitchAdjacentPages({
+    required PdfParagraphSelection paraSel,
+    required int pageIndex,
+    required int totalPages,
+    required Future<PdfParagraphSelection?> Function() onFetchPrevPageTail,
+    required Future<PdfParagraphSelection?> Function() onFetchNextPageHead,
+  }) async {
+    var mutated = false;
+    if (paraSel.touchesPageEnd && pageIndex + 1 < totalPages) {
+      final nextHead = await onFetchNextPageHead();
+      if (mode == PdfSelectMode.wordRange &&
+          nextHead != null &&
+          PdfParagraphExtractor.shouldAutoAppendNextHead(
+            currentParagraphText: paraSel.text,
+            nextHeadText: nextHead.text,
+          )) {
+        applyNextPageStitch(
+          nextPageNumber: pageIndex + 2,
+          nextHeadText: nextHead.text,
+        );
+        mutated = true;
+      }
+    }
+    if (paraSel.reachedColumnTop && pageIndex > 0) {
+      final prevTail = await onFetchPrevPageTail();
+      if (mode == PdfSelectMode.wordRange &&
+          prevTail != null &&
+          PdfParagraphExtractor.shouldAutoAppendNextHead(
+            currentParagraphText: prevTail.text,
+            nextHeadText: paraSel.text,
+          )) {
+        stitchedHead = prevTail.text;
+        autoStitchedPrevPage = pageIndex;
+        mutated = true;
+      }
+    }
+    return mutated;
   }
 }

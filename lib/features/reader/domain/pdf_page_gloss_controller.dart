@@ -114,6 +114,25 @@ class PdfPageGlossController {
     return _contextualPageSenses[pageIndex]?[lemma.toLowerCase()];
   }
 
+  TappedWordContext buildTappedWordContext({
+    required int pageIndex,
+    required PdfPageLayoutData layout,
+    required int wordIndex,
+    required LexiconDataSource lexicon,
+  }) {
+    final box = layout.words[wordIndex];
+    final lower = box.surface.toLowerCase();
+    final lemma = (lexicon.lemmaOf(lower) ?? lower).toLowerCase();
+    return TappedWordContext(
+      surface: box.surface,
+      lemma: lemma,
+      sentence: layout.extractSentenceForWord(wordIndex),
+      paragraphId: paragraphIdForPage(pageIndex),
+      entry: lexicon.lookup(lemma) ?? lexicon.lookup(lower),
+      suspectMerged: box.suspectMerged,
+    );
+  }
+
   /// Resolves a real SQLite `paragraphId` matching this PDF page so saved vocab
   /// entries support "跳回书中原文".
   String paragraphIdForPage(int pageIndex) {

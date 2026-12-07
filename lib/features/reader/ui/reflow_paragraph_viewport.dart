@@ -116,15 +116,6 @@ class _ReflowParagraphViewportState extends State<ReflowParagraphViewport> {
             widget.onSelectionPassageAction(target, openGuideTab: true);
           }
         },
-        onSelectWholeParagraph: para != null
-            ? () {
-                selectableState.hideToolbar();
-                widget.onSelectionPassageAction(
-                  para.content,
-                  openGuideTab: false,
-                );
-              }
-            : null,
         onToggleHighlight: (para != null && widget.helper != null)
             ? () {
                 selectableState.hideToolbar();

@@ -100,28 +100,6 @@ Future<void> translateSingleParagraphInline({
   }
 }
 
-Future<bool> confirmParallelReflowSwitch(BuildContext context) async {
-  final ok = await showCupertinoDialog<bool>(
-    context: context,
-    builder: (ctx) => CupertinoAlertDialog(
-      title: const Text(LingferStrings.parallelNeedsReflowTitle),
-      content: const Text(LingferStrings.parallelNeedsReflowMessage),
-      actions: <Widget>[
-        CupertinoDialogAction(
-          onPressed: () => Navigator.of(ctx).pop(false),
-          child: const Text(LingferStrings.cancel),
-        ),
-        CupertinoDialogAction(
-          isDefaultAction: true,
-          onPressed: () => Navigator.of(ctx).pop(true),
-          child: const Text(LingferStrings.confirm),
-        ),
-      ],
-    ),
-  );
-  return ok == true;
-}
-
 Future<ReaderWindowData> persistBookReadingMode({
   required WidgetRef ref,
   required ReaderWindowData window,

@@ -75,6 +75,27 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
   int _currentPage = 0;
   int? _selectedPage;
   int? _selectedWordIdx;
+  int? _activeSelectionPage;
+  VoidCallback? _activeSelectionClearer;
+
+  void _updateActiveSelection(int pageIdx, bool active, VoidCallback clearer) {
+    if (active) {
+      if (_activeSelectionPage != null && _activeSelectionPage != pageIdx) {
+        _activeSelectionClearer?.call();
+      }
+      if (_activeSelectionPage != pageIdx || _activeSelectionClearer == null) {
+        setState(() {
+          _activeSelectionPage = pageIdx;
+          _activeSelectionClearer = clearer;
+        });
+      }
+    } else if (_activeSelectionPage == pageIdx) {
+      setState(() {
+        _activeSelectionPage = null;
+        _activeSelectionClearer = null;
+      });
+    }
+  }
 
   @override
   void initState() {
@@ -251,33 +272,39 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
       return const SizedBox.shrink();
     }
 
-    return SafeArea(
-      bottom: false,
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 760),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final cardWidth = math.max(
-                100.0,
-                constraints.maxWidth - LingferTokens.space12 * 2,
-              );
-              _ensurePageOffsets(cardWidth, ctrl.pageSizes);
-              return ListView.builder(
-                controller: _scrollCtrl,
-                physics: const NeverScrollableScrollPhysics(),
-                cacheExtent: 1200,
-                padding: const EdgeInsets.fromLTRB(
-                  LingferTokens.space12,
-                  LingferTokens.space16,
-                  LingferTokens.space12,
-                  LingferTokens.space32 * 2,
-                ),
-                itemCount: totalPages,
-                itemBuilder: (context, pageIdx) =>
-                    _buildPageCard(ctrl, pageIdx, totalPages),
-              );
-            },
+    return PopScope(
+      canPop: _activeSelectionClearer == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _activeSelectionClearer?.call();
+      },
+      child: SafeArea(
+        bottom: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final cardWidth = math.max(
+                  100.0,
+                  constraints.maxWidth - LingferTokens.space12 * 2,
+                );
+                _ensurePageOffsets(cardWidth, ctrl.pageSizes);
+                return ListView.builder(
+                  controller: _scrollCtrl,
+                  physics: const NeverScrollableScrollPhysics(),
+                  cacheExtent: 1200,
+                  padding: const EdgeInsets.fromLTRB(
+                    LingferTokens.space12,
+                    LingferTokens.space16,
+                    LingferTokens.space12,
+                    LingferTokens.space32 * 2,
+                  ),
+                  itemCount: totalPages,
+                  itemBuilder: (context, pageIdx) =>
+                      _buildPageCard(ctrl, pageIdx, totalPages),
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -322,6 +349,8 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
         onSingleFingerPan: _handleSingleFingerPan,
         onSingleFingerFling: _handleSingleFingerFling,
         onSelectionDragChanged: (dragging) => _draggingSelection = dragging,
+        onActiveSelectionChanged: (active, clearer) =>
+            _updateActiveSelection(pageIdx, active, clearer),
         onTapLocal: (localPos, renderedSize) =>
             _handlePageTap(ctrl, pageIdx, layout, localPos, renderedSize),
         onPassageSelected: (text, {required openGuideTab}) =>
@@ -357,23 +386,12 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
       _selectedPage = pageIdx;
       _selectedWordIdx = hitIdx;
     });
-    final box = layout.words[hitIdx];
-    final lower = box.surface.toLowerCase();
-    final lemma = (widget.lexicon.lemmaOf(lower) ?? lower).toLowerCase();
-    final entry = widget.lexicon.lookup(lemma) ?? widget.lexicon.lookup(lower);
-    final sentence = layout.extractSentenceForWord(hitIdx);
-    final paraId = ctrl.paragraphIdForPage(pageIdx);
-
-    widget.onWordTap(
-      TappedWordContext(
-        surface: box.surface,
-        lemma: lemma,
-        sentence: sentence,
-        paragraphId: paraId,
-        entry: entry,
-        suspectMerged: box.suspectMerged,
-      ),
-      ctrl.prefetchedSenseForPage(pageIdx, lemma),
+    final ctx = ctrl.buildTappedWordContext(
+      pageIndex: pageIdx,
+      layout: layout,
+      wordIndex: hitIdx,
+      lexicon: widget.lexicon,
     );
+    widget.onWordTap(ctx, ctrl.prefetchedSenseForPage(pageIdx, ctx.lemma));
   }
 }

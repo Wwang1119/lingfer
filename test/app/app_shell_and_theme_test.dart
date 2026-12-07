@@ -17,6 +17,7 @@ import 'package:lingfer/features/importer/data/v1_migration_service.dart';
 import 'package:lingfer/features/library/data/booklist_repository.dart';
 import 'package:lingfer/features/reader/domain/reading_mode.dart';
 import 'package:lingfer/features/reader/ui/passage_comprehension_sheet.dart';
+import 'package:lingfer/features/reader/ui/reader_toolbar.dart';
 import 'package:lingfer/features/reader/ui/selection_floating_capsule.dart';
 
 void main() {
@@ -111,7 +112,7 @@ void main() {
     expect(find.text(LingferStrings.importFromPhotos), findsOneWidget);
   });
 
-  testWidgets('Stage G2: SelectionFloatingCapsule renders [译文 | 导读 | ⋯] without clipping on Fold5 344dp outer width', (
+  testWidgets('Stage G2/V2.6.1: Flattened SelectionFloatingCapsule renders [译文 | 导读 | 复制 | 框选] without ⋯ or clipping on Fold5 344dp outer width, and Option A hides mode pill on Native PDF', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(344 * 3, 800 * 3);
@@ -129,35 +130,58 @@ void main() {
       MaterialApp(
         theme: LingferAppTheme.buildMaterialTheme(LingferThemeKind.light),
         home: Scaffold(
-          body: Center(
-            child: SelectionFloatingCapsule(
-              selectedText: 'Attention mechanisms allow modeling dependencies.',
-              onTranslate: () => translated = true,
-              onExplain: () => explained = true,
-              onEnterBoxSelect: () => boxed = true,
-            ),
+          body: Stack(
+            children: <Widget>[
+              ReaderToolbarOverlay(
+                visible: true,
+                bookTitle: 'Test PDF',
+                progressPercent: 0.4,
+                glossEnabled: true,
+                readingMode: ReadingMode.reading,
+                isNativePdfView: true,
+                onReadingModeChanged: (_) {},
+                trailingAction: PdfModeTogglePill(
+                  isOriginalLayout: true,
+                  onChanged: (_) {},
+                ),
+                onBack: () {},
+                onOpenToc: () {},
+                onOpenTypography: () {},
+                onToggleGloss: () {},
+              ),
+              Center(
+                child: SelectionFloatingCapsule(
+                  selectedText: 'Attention mechanisms allow modeling dependencies.',
+                  onTranslate: () => translated = true,
+                  onExplain: () => explained = true,
+                  onEnterBoxSelect: () => boxed = true,
+                ),
+              ),
+            ],
           ),
         ),
       ),
     );
     await tester.pumpAndSettle();
 
+    // Option A: Native PDF top bar shows [原版 | 重排] ONLY, hiding [阅读 ▾] mode capsule!
+    expect(find.byType(ReadingModeCapsuleButton), findsNothing);
+    expect(find.text(LingferStrings.pdfModeOriginal), findsOneWidget);
+    expect(find.text(LingferStrings.pdfModeReflow), findsOneWidget);
+
+    // Flattened single-row capsule: [译文 | 导读 | 复制 | 框选], no '⋯'!
     expect(find.text(LingferStrings.passageTranslationTab), findsOneWidget);
     expect(find.text(LingferStrings.aiPassageGuide), findsOneWidget);
-    expect(find.text('⋯'), findsOneWidget);
+    expect(find.text(LingferStrings.copyText), findsOneWidget);
+    expect(find.text(LingferStrings.boxSelectPdf), findsOneWidget);
+    expect(find.text('⋯'), findsNothing);
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.text(LingferStrings.passageTranslationTab));
     expect(translated, isTrue);
     await tester.tap(find.text(LingferStrings.aiPassageGuide));
     expect(explained, isTrue);
-
-    await tester.tap(find.text('⋯'));
-    await tester.pumpAndSettle();
-    expect(find.text(LingferStrings.copyText), findsOneWidget);
-    expect(find.textContaining(LingferStrings.boxSelectPdf), findsOneWidget);
-
-    await tester.tap(find.textContaining(LingferStrings.boxSelectPdf));
+    await tester.tap(find.text(LingferStrings.boxSelectPdf));
     await tester.pumpAndSettle();
     expect(boxed, isTrue);
   });

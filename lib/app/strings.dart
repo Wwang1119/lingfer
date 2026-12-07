@@ -97,10 +97,16 @@ abstract final class LingferStrings {
   static const String aiPassageGuide = '导读';
   static const String passageTranslationTab = '译文';
   static const String copyText = '复制';
+  static const String copiedSelectedTextToast = '已复制选中文字';
   static const String boxSelectPdf = '框选';
+  static const String boxSelectArmedHint = '拖动框选区域 · 点空白处取消';
+  static const String boxSelectRecognizing = '识别中…';
   static const String switchToOcrResult = '用 OCR 结果';
   static const String wholeParagraphAction = '整段';
   static const String stitchNextPageFirstPara = '接上下一页首段';
+  static const String stitchNextPageEmptyToast = '下一页未检测到可拼接正文';
+  static String stitchedNextPagePreview(int pageNum, String snippet) =>
+      snippet.isEmpty ? '已接上第 $pageNum 页首段' : '已接第 $pageNum 页：「$snippet」';
   static const String guideStyleAcademic = '学术';
   static const String guideStyleLiterary = '文学';
   static const String guideSectionCore = '核心意思';

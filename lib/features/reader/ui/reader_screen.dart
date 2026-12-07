@@ -190,13 +190,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   Future<void> _setBookReadingMode(ReadingMode nextMode) async {
     final w = _window;
     if (w == null) return;
-    final isPdf = w.book.sourceType == 'pdf' &&
-        (Platform.isAndroid || Platform.isIOS) &&
-        File(w.book.filePath).existsSync();
-    if (nextMode == ReadingMode.parallel && isPdf && _pdfOriginalMode) {
-      final ok = await confirmParallelReflowSwitch(context);
-      if (!ok || !mounted) return;
-    }
     final nextW = await persistBookReadingMode(
       ref: ref,
       window: w,
@@ -284,7 +277,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             fallbackParagraphs: window.windowParagraphs,
             userLevel: prefs.userLevel,
             density: prefs.glossDensity,
-            glossEnabled: showWordMarks,
+            glossEnabled: window.book.showInlineZh ?? prefs.glossEnabled,
             knownLemmas: known,
             vocabLemmas: vocab,
             lexicon: lexicon,
@@ -369,7 +362,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           window: window,
           visible: _toolbarVisible,
           progressPercent: _liveProgress,
-          showInlineZh: showInlineZh,
+          showInlineZh: showNativePdf
+              ? (window.book.showInlineZh ?? prefs.glossEnabled)
+              : showInlineZh,
           activeMode: activeMode,
           isPdfBook: isPdfBook,
           pdfOriginalMode: _pdfOriginalMode,
@@ -379,7 +374,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             setState(() => _pdfOriginalMode = false);
             _jumpToChapter(idx);
           },
-          onToggleInlineZh: () => _toggleBookInlineZh(!showInlineZh),
+          onToggleInlineZh: () => _toggleBookInlineZh(
+            !(showNativePdf
+                ? (window.book.showInlineZh ?? prefs.glossEnabled)
+                : showInlineZh),
+          ),
           trailingToolbarActionBuilder: widget.trailingToolbarActionBuilder,
         ),
       ],

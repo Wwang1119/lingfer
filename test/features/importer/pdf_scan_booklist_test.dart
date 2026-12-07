@@ -288,6 +288,7 @@ Smith et al. (2025) Foundations of Representation Learning.
     final leftCol = layout.words[leftIdx].columnIndex;
     final lastLeftIdx =
         layout.words.lastIndexWhere((w) => w.columnIndex == leftCol);
+    final rightIdx = layout.words.indexWhere((w) => w.surface == 'Right');
 
     // P0-2 (R3): Single source of truth for startKnob & endKnob geometry
     const wordPx = Rect.fromLTWH(40, 100, 60, 16);
@@ -295,23 +296,28 @@ Smith et al. (2025) Foundations of Representation Learning.
     expect(PdfHandleGeometry.endKnob(wordPx), const Offset(100, 121.5));
     expect(PdfHandleGeometry.hitRadius, greaterThanOrEqualTo(36.0));
 
-    // P0-2 (R5): Dragging past bottom of left column clamps to last word of left column (never null!)
-    final pastBottom = PdfCropOcrHelper.nearestWordInColumn(
-      localPos: const Offset(100, 560),
+    // V2.6.1: Dragging down to y=560 crosses past leftCol (y=0.28) into the lower Figure 1 caption (y=0.75),
+    // and dragging horizontally over to the right column freely crosses into right column!
+    final pastBottomLeft = PdfCropOcrHelper.snapHandleToWord(
+      localPos: const Offset(170, 560),
       pageSize: const Size(400, 600),
       layout: layout,
-      lockedColumn: leftCol,
+      isStartHandle: false,
     );
-    expect(pastBottom, lastLeftIdx);
+    expect(pastBottomLeft, isNotNull);
+    expect(pastBottomLeft, greaterThan(lastLeftIdx));
+    expect(layout.words[pastBottomLeft!].surface, 'architecture');
 
-    // P0-2 (R5): Far empty whitespace outside 0.12 distance cap returns null
-    final farBlank = PdfCropOcrHelper.nearestWordInColumn(
-      localPos: const Offset(395, 595),
+    final crossedToRight = PdfCropOcrHelper.snapHandleToWord(
+      localPos: Offset(
+        layout.words[rightIdx].x * 400 + 8,
+        layout.words[rightIdx].y * 600 + 18,
+      ),
       pageSize: const Size(400, 600),
       layout: layout,
-      lockedColumn: leftCol,
+      isStartHandle: false,
     );
-    expect(farBlank, isNull);
+    expect(crossedToRight, rightIdx);
 
     // Law 1 & Law 2: PdfPureMarksPainter never invokes TextPainter to draw inline Chinese on PDF bitmaps
     final painterSource = File(

@@ -1,19 +1,19 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart' show ScaffoldMessenger, SnackBar, SnackBarBehavior;
 import 'package:flutter/services.dart';
 
+import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../importer/domain/pdf_page_layout.dart';
-import '../../importer/domain/pdf_paragraph_extractor.dart';
-import '../domain/pdf_crop_ocr_helper.dart';
 import '../domain/pdf_page_gloss_controller.dart';
 import '../domain/pdf_selection_state.dart';
 import 'pdf_pure_marks_painter.dart';
-import 'selection_floating_capsule.dart';
+import 'pdf_selection_overlay_widgets.dart';
 
-/// Per-page interactive PDF surface (`V2.6 P0-1`, `P0-2`, `P0-3`).
+/// Per-page interactive PDF surface (`V2.6` + `V2.6.1`).
 class PdfInteractivePageSurface extends StatefulWidget {
   const PdfInteractivePageSurface({
     required this.pageIndex,
@@ -27,6 +27,7 @@ class PdfInteractivePageSurface extends StatefulWidget {
     required this.onSingleFingerPan,
     required this.onSingleFingerFling,
     required this.onSelectionDragChanged,
+    required this.onActiveSelectionChanged,
     required this.onTapLocal,
     required this.onPassageSelected,
     required this.onFetchPrevPageTail,
@@ -45,6 +46,8 @@ class PdfInteractivePageSurface extends StatefulWidget {
   final ValueChanged<double> onSingleFingerPan;
   final ValueChanged<double> onSingleFingerFling;
   final ValueChanged<bool> onSelectionDragChanged;
+  final void Function(bool active, VoidCallback clearSelection)
+      onActiveSelectionChanged;
   final void Function(Offset localPos, Size renderedSize) onTapLocal;
   final void Function(String selectedText, {required bool openGuideTab})
       onPassageSelected;
@@ -83,22 +86,28 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
   @override
   void dispose() {
     _longPressTimer?.cancel();
+    if (_sel.hasActiveState) {
+      widget.onSelectionDragChanged(false);
+    }
     _zoomCtrl.removeListener(_handleZoomMatrix);
     _zoomCtrl.dispose();
     super.dispose();
   }
 
-  void _syncScrollLock() =>
-      widget.onSelectionDragChanged(_sel.locksOuterScroll);
+  void _syncHostSelectionLocks() {
+    widget.onSelectionDragChanged(_sel.locksOuterScroll);
+    widget.onActiveSelectionChanged(_sel.hasActiveState, _clearSelection);
+  }
 
   void _clearSelection() {
+    if (!mounted) return;
     setState(_sel.clear);
-    _syncScrollLock();
+    _syncHostSelectionLocks();
   }
 
   void _enterMarqueeArmed() {
     setState(_sel.enterMarqueeArmed);
-    _syncScrollLock();
+    _syncHostSelectionLocks();
   }
 
   void _handleDoubleTap(Size pageSize) {
@@ -121,10 +130,10 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
     if (_downPointers.length == 1 &&
         _sel.handlePointerDown(local, pageSize, widget.layout)) {
       _suppressNextTapUp = true;
-      _syncScrollLock();
+      _syncHostSelectionLocks();
       return;
     }
-    if (_downPointers.length >= 2) {
+    if (_downPointers.length >= 2 || _sel.isBoxSelectMode) {
       _longPressTimer?.cancel();
       return;
     }
@@ -147,15 +156,26 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
     }
   }
 
-  Future<void> _onPointerUpOrCancel(int pointer) async {
+  Future<void> _onPointerUpOrCancel(int pointer, Size pageSize) async {
     _downPointers.remove(pointer);
     _longPressTimer?.cancel();
     _pressDownPos = null;
-    final needsEval = _sel.handlePointerUp();
-    _syncScrollLock();
-    if (needsEval) {
+    final up = _sel.handlePointerUp(pageSize);
+    _syncHostSelectionLocks();
+    if (up.cancelledByTap) {
+      _suppressNextTapUp = true;
       setState(() {});
-      await _evaluateMarquee(forceOcr: false);
+      return;
+    }
+    if (up.needsEval) {
+      setState(() => _sel.isEvaluatingBox = true);
+      await _sel.evaluateMarquee(
+        layout: widget.layout,
+        pagePngBytes: widget.pngBytes,
+      );
+      if (mounted) {
+        setState(() => _sel.isEvaluatingBox = false);
+      }
     }
   }
 
@@ -172,51 +192,20 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
     HapticFeedback.selectionClick();
     final paraSel = layout.extractParagraphForWord(hitIdx);
     setState(() => _sel.selectParagraph(paraSel));
-    _syncScrollLock();
-    unawaited(_tryAutoStitchAdjacentPages(paraSel));
-  }
-
-  Future<void> _tryAutoStitchAdjacentPages(PdfParagraphSelection paraSel) async {
-    if ((paraSel.reachedColumnBottom || paraSel.touchesPageEnd) &&
-        widget.pageIndex + 1 < widget.totalPages) {
-      final nextHead = await widget.onFetchNextPageHead();
-      if (mounted &&
-          _sel.mode == PdfSelectMode.wordRange &&
-          nextHead != null &&
-          PdfParagraphExtractor.shouldAutoAppendNextHead(
-            currentParagraphText: paraSel.text,
-            nextHeadText: nextHead.text,
-          )) {
-        setState(() {
-          _sel.stitchedTail = nextHead.text;
-          _sel.autoStitchedNextPage = widget.pageIndex + 2;
-        });
-      }
-    }
-    if (paraSel.reachedColumnTop && widget.pageIndex > 0) {
-      final prevTail = await widget.onFetchPrevPageTail();
-      if (mounted &&
-          _sel.mode == PdfSelectMode.wordRange &&
-          prevTail != null &&
-          PdfParagraphExtractor.shouldAutoAppendNextHead(
-            currentParagraphText: prevTail.text,
-            nextHeadText: paraSel.text,
-          )) {
-        setState(() {
-          _sel.stitchedHead = prevTail.text;
-          _sel.autoStitchedPrevPage = widget.pageIndex;
-        });
-      }
-    }
-  }
-
-  Future<void> _evaluateMarquee({required bool forceOcr}) async {
-    await _sel.evaluateMarquee(
-      layout: widget.layout,
-      pagePngBytes: widget.pngBytes,
-      forceOcr: forceOcr,
+    _syncHostSelectionLocks();
+    unawaited(
+      _sel
+          .tryAutoStitchAdjacentPages(
+            paraSel: paraSel,
+            pageIndex: widget.pageIndex,
+            totalPages: widget.totalPages,
+            onFetchPrevPageTail: widget.onFetchPrevPageTail,
+            onFetchNextPageHead: widget.onFetchNextPageHead,
+          )
+          .then((mutated) {
+        if (mutated && mounted) setState(() {});
+      }),
     );
-    if (mounted) setState(() {});
   }
 
   void _onScaleStart(ScaleStartDetails d) {
@@ -274,24 +263,31 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
                   Positioned.fill(
                     child: _buildZoomableSurface(pageSize, palette),
                   ),
-                  if (_sel.showSelectionCapsule)
-                    ValueListenableBuilder<Matrix4>(
-                      valueListenable: _zoomCtrl,
-                      builder: (_, matrix, _) => Positioned(
-                        left: 8,
-                        right: 8,
-                        top: PdfCropOcrHelper.computeZoomedCapsuleTopOffset(
-                          pageSize: pageSize,
-                          zoomScale: matrix.getMaxScaleOnAxis(),
-                          zoomTranslateY: matrix.getTranslation().y,
-                          layout: widget.layout,
-                          rangeStart: _sel.rangeStart,
-                          marqueeNorm: _sel.marqueeNorm,
-                        ),
-                        child: Center(
-                          child: _buildSelectionCapsule(canStitchNext),
+    // Armed banner & unscaled floating capsule
+                  if (_sel.showArmedMarqueeBanner)
+                    Positioned(
+                      left: 12,
+                      right: 12,
+                      top: 12,
+                      child: Center(
+                        child: PdfArmedMarqueeBanner(
+                          palette: palette,
+                          onCancel: _clearSelection,
                         ),
                       ),
+                    ),
+                  if (_sel.showSelectionCapsule)
+                    PdfUnscaledCapsuleLayer(
+                      zoomCtrl: _zoomCtrl,
+                      pageSize: pageSize,
+                      layout: widget.layout,
+                      selection: _sel,
+                      canStitchNext: canStitchNext,
+                      onPassageSelected: widget.onPassageSelected,
+                      onEnterBoxSelect: _enterMarqueeArmed,
+                      onStitchNextPage: _stitchNextPage,
+                      onUndoAutoStitch: () => setState(_sel.undoAutoStitch),
+                      onDismiss: _clearSelection,
                     ),
                 ],
               );
@@ -327,8 +323,8 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
       child: Listener(
         onPointerDown: (e) => _onPointerDown(e, pageSize),
         onPointerMove: (e) => _onPointerMove(e, pageSize),
-        onPointerUp: (e) => _onPointerUpOrCancel(e.pointer),
-        onPointerCancel: (e) => _onPointerUpOrCancel(e.pointer),
+        onPointerUp: (e) => _onPointerUpOrCancel(e.pointer, pageSize),
+        onPointerCancel: (e) => _onPointerUpOrCancel(e.pointer, pageSize),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onDoubleTapDown: (d) => _doubleTapLocal = d.localPosition,
@@ -359,33 +355,31 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
     );
   }
 
-  Widget _buildSelectionCapsule(bool canStitchNext) {
-    return SelectionFloatingCapsule(
-      selectedText: _sel.currentSelectedText(widget.layout),
-      isUsingOcr: _sel.boxUsedOcr,
-      onTranslate: () => widget.onPassageSelected(
-        _sel.currentSelectedText(widget.layout),
-        openGuideTab: false,
-      ),
-      onExplain: () => widget.onPassageSelected(
-        _sel.currentSelectedText(widget.layout),
-        openGuideTab: true,
-      ),
-      onEnterBoxSelect: _enterMarqueeArmed,
-      onSwitchToOcr: _sel.marqueeNorm != null
-          ? () => _evaluateMarquee(forceOcr: true)
-          : null,
-      onStitchNextPage: canStitchNext ? _stitchNextPage : null,
-      autoStitchedNotice: _sel.autoStitchedNoticeText,
-      onUndoAutoStitch: () => setState(_sel.undoAutoStitch),
-      onDismiss: _clearSelection,
-    );
-  }
-
   Future<void> _stitchNextPage() async {
+    setState(() => _sel.isStitchingNext = true);
     final head = await widget.onFetchNextPageHead();
-    if (mounted && head != null && head.text.isNotEmpty) {
-      setState(() => _sel.stitchedTail = head.text);
+    if (!mounted) return;
+    final headText = head?.text.trim() ?? '';
+    if (headText.isNotEmpty) {
+      HapticFeedback.mediumImpact();
+      setState(() {
+        _sel.isStitchingNext = false;
+        _sel.applyNextPageStitch(
+          nextPageNumber: widget.pageIndex + 2,
+          nextHeadText: headText,
+        );
+      });
+      return;
     }
+    setState(() => _sel.isStitchingNext = false);
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text(LingferStrings.stitchNextPageEmptyToast),
+          behavior: SnackBarBehavior.floating,
+          duration: Duration(milliseconds: 1600),
+        ),
+      );
   }
 }
