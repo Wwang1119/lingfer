@@ -13,6 +13,7 @@ import 'package:lingfer/features/importer/domain/pdf_reflow_engine.dart';
 import 'package:lingfer/features/importer/domain/pdf_xy_cut.dart';
 import 'package:lingfer/features/library/data/booklist_repository.dart';
 import 'package:lingfer/features/reader/domain/pdf_crop_ocr_helper.dart';
+import 'package:lingfer/features/reader/domain/pdf_handle_geometry.dart';
 import 'package:path/path.dart' as p;
 
 void main() {
@@ -285,16 +286,32 @@ Smith et al. (2025) Foundations of Representation Learning.
     final layout = PdfXyCutAnalyzer.analyze(pageIndex: 0, rawWords: rawWords);
     final leftIdx = layout.words.indexWhere((w) => w.surface == 'Left');
     final leftCol = layout.words[leftIdx].columnIndex;
+    final lastLeftIdx =
+        layout.words.lastIndexWhere((w) => w.columnIndex == leftCol);
 
-    // Dragging pointer far into right half (x = 380 / 400 = 0.95) still clamps to left column!
-    final clamped = PdfCropOcrHelper.nearestWordInColumn(
-      localPos: const Offset(380, 120),
+    // P0-2 (R3): Single source of truth for startKnob & endKnob geometry
+    const wordPx = Rect.fromLTWH(40, 100, 60, 16);
+    expect(PdfHandleGeometry.startKnob(wordPx), const Offset(40, 94.5));
+    expect(PdfHandleGeometry.endKnob(wordPx), const Offset(100, 121.5));
+    expect(PdfHandleGeometry.hitRadius, greaterThanOrEqualTo(36.0));
+
+    // P0-2 (R5): Dragging past bottom of left column clamps to last word of left column (never null!)
+    final pastBottom = PdfCropOcrHelper.nearestWordInColumn(
+      localPos: const Offset(100, 560),
       pageSize: const Size(400, 600),
       layout: layout,
       lockedColumn: leftCol,
     );
-    expect(clamped, isNotNull);
-    expect(layout.words[clamped!].columnIndex, leftCol);
+    expect(pastBottom, lastLeftIdx);
+
+    // P0-2 (R5): Far empty whitespace outside 0.12 distance cap returns null
+    final farBlank = PdfCropOcrHelper.nearestWordInColumn(
+      localPos: const Offset(395, 595),
+      pageSize: const Size(400, 600),
+      layout: layout,
+      lockedColumn: leftCol,
+    );
+    expect(farBlank, isNull);
 
     // Law 1 & Law 2: PdfPureMarksPainter never invokes TextPainter to draw inline Chinese on PDF bitmaps
     final painterSource = File(

@@ -46,29 +46,69 @@ abstract final class PdfCropOcrHelper {
         : rawTop;
   }
 
-  /// Snaps pointer position to the nearest word strictly inside `lockedColumn` (`Section 5.2`).
+  /// Snaps pointer position to the nearest word (`V2.6 P0-2` / `R5`):
+  /// 1. Prefers `lockedColumn` within `score <= 0.12`.
+  /// 2. If pointer Y has moved past the bottom of `lockedColumn` (within column X neighborhood),
+  ///    clamps cleanly to the last word of `lockedColumn` instead of returning `null`.
+  /// 3. Falls back to any word on the page within `score <= 0.12`.
   static int? nearestWordInColumn({
     required ui.Offset localPos,
     required ui.Size pageSize,
     required PdfPageLayoutData layout,
     required int lockedColumn,
   }) {
+    if (layout.words.isEmpty) return null;
     final nx = (localPos.dx / pageSize.width).clamp(0.0, 1.0);
     final ny = (localPos.dy / pageSize.height).clamp(0.0, 1.0);
-    int? best;
-    var bestScore = double.infinity;
+
+    int? bestSameCol;
+    var bestSameScore = double.infinity;
+    int? lastInCol;
+    var colMinX = 1.0;
+    var colMaxX = 0.0;
+
     for (var i = 0; i < layout.words.length; i++) {
       final w = layout.words[i];
       if (w.columnIndex != lockedColumn) continue;
-      final dy = (ny - (w.y + w.h * 0.5)).abs() * 3.0;
-      final dx = (nx - (w.x + w.w * 0.5)).abs();
+      lastInCol = i;
+      if (w.x < colMinX) colMinX = w.x;
+      if (w.x + w.w > colMaxX) colMaxX = w.x + w.w;
+      final dy = (ny - (w.y + w.h * 0.5)).abs() * 2.2;
+      final dx = (nx - (w.x + w.w * 0.5)).abs() * 0.6;
       final score = dy + dx;
-      if (score < bestScore) {
-        bestScore = score;
-        best = i;
+      if (score < bestSameScore) {
+        bestSameScore = score;
+        bestSameCol = i;
       }
     }
-    return best;
+
+    if (bestSameCol != null && bestSameScore <= 0.12) {
+      return bestSameCol;
+    }
+
+    // Past-column-bottom clamp: dragging below the column bottom lands on the column's last word
+    if (lastInCol != null) {
+      final lastW = layout.words[lastInCol];
+      if (ny > lastW.y + lastW.h &&
+          nx >= colMinX - 0.14 &&
+          nx <= colMaxX + 0.14) {
+        return lastInCol;
+      }
+    }
+
+    int? bestAny;
+    var bestAnyScore = double.infinity;
+    for (var i = 0; i < layout.words.length; i++) {
+      final w = layout.words[i];
+      final dy = (ny - (w.y + w.h * 0.5)).abs() * 2.2;
+      final dx = (nx - (w.x + w.w * 0.5)).abs() * 0.6;
+      final score = dy + dx;
+      if (score < bestAnyScore) {
+        bestAnyScore = score;
+        bestAny = i;
+      }
+    }
+    return (bestAny != null && bestAnyScore <= 0.12) ? bestAny : null;
   }
 
   static Future<PdfMarqueeExtractionResult> evaluateBoxSelection({

@@ -69,6 +69,7 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
 
   final Set<int> _downPointers = <int>{};
   final Set<int> _zoomedPages = <int>{};
+  bool _draggingSelectionHandle = false;
 
   PdfPageGlossController? _ctrl;
   bool _loadingDoc = true;
@@ -77,7 +78,9 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
   int? _selectedWordIdx;
 
   bool get _lockOuterScroll =>
-      _downPointers.length >= 2 || _zoomedPages.isNotEmpty;
+      _draggingSelectionHandle ||
+      _downPointers.length >= 2 ||
+      _zoomedPages.isNotEmpty;
 
   @override
   void initState() {
@@ -271,6 +274,11 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
             _zoomedPages.remove(pageIdx);
           }
           if (_lockOuterScroll != before && mounted) setState(() {});
+        },
+        onSelectionDragChanged: (dragging) {
+          if (_draggingSelectionHandle != dragging && mounted) {
+            setState(() => _draggingSelectionHandle = dragging);
+          }
         },
         onTapLocal: (localPos, renderedSize) =>
             _handlePageTap(ctrl, pageIdx, layout, localPos, renderedSize),

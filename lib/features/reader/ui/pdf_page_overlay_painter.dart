@@ -8,17 +8,14 @@ import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../importer/domain/pdf_page_layout.dart';
 import '../domain/pdf_crop_ocr_helper.dart';
+import '../domain/pdf_handle_geometry.dart';
 import '../domain/pdf_page_gloss_controller.dart';
 import 'pdf_pure_marks_painter.dart';
 import 'selection_floating_capsule.dart';
 
 enum _DragTarget { none, startHandle, endHandle, marqueeBox }
 
-/// Per-page interactive PDF surface (`Stage G2`, Sections 4.1, 4.2, 5.2):
-/// - Owns per-page `InteractiveViewer` + double-tap zoom (never leaks zoom across pages).
-/// - Paints ONLY stable marks (soft tint, thin underline, amber revisit dots — zero inline Chinese per Law 1 & Law 2).
-/// - Supports 350ms long-press paragraph selection with column-clamped dual teardrop handles,
-///   `[⬚ 框选]` marquee box with `<3` words offline OCR fallback, and cross-page stitch.
+/// Per-page interactive PDF surface (`V2.6`).
 class PdfInteractivePageSurface extends StatefulWidget {
   const PdfInteractivePageSurface({
     required this.pageIndex,
@@ -30,6 +27,7 @@ class PdfInteractivePageSurface extends StatefulWidget {
     required this.selectedWordIndex,
     required this.longPressOpensDirectDrawer,
     required this.onZoomChanged,
+    required this.onSelectionDragChanged,
     required this.onTapLocal,
     required this.onPassageSelected,
     required this.onFetchNextPageFirstParagraph,
@@ -45,6 +43,7 @@ class PdfInteractivePageSurface extends StatefulWidget {
   final int? selectedWordIndex;
   final bool longPressOpensDirectDrawer;
   final ValueChanged<bool> onZoomChanged;
+  final ValueChanged<bool> onSelectionDragChanged;
   final void Function(Offset localPos, Size renderedSize) onTapLocal;
   final void Function(String selectedText, {required bool openGuideTab})
       onPassageSelected;
@@ -112,14 +111,22 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
     return base;
   }
 
-  void _clearSelection() => setState(() {
-        _rangeStart = _rangeEnd = null;
-        _stitchedTail = null;
-        _marqueeNorm = null;
-        _boxExtractedText = '';
-        _boxUsedOcr = false;
-        _activeDrag = _DragTarget.none;
-      });
+  void _setActiveDrag(_DragTarget next) {
+    if (_activeDrag == next) return;
+    _activeDrag = next;
+    widget.onSelectionDragChanged(next != _DragTarget.none);
+  }
+
+  void _clearSelection() {
+    _setActiveDrag(_DragTarget.none);
+    setState(() {
+      _rangeStart = _rangeEnd = null;
+      _stitchedTail = null;
+      _marqueeNorm = null;
+      _boxExtractedText = '';
+      _boxUsedOcr = false;
+    });
+  }
 
   void _handleDoubleTap(Size pageSize) {
     if (_isZoomed) {
@@ -135,31 +142,36 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
 
   void _onPointerDown(PointerDownEvent e, Size pageSize) {
     _downPointers.add(e.pointer);
+    final local = e.localPosition;
+
+    // P0-2: 1. Check teardrop handle hit targets FIRST via PdfHandleGeometry
+    final layout = widget.layout;
+    if (_downPointers.length == 1 &&
+        layout != null &&
+        _rangeStart != null &&
+        _rangeEnd != null) {
+      final sRect = layout.words[_rangeStart!].toPixelRect(pageSize);
+      final eRect = layout.words[_rangeEnd!].toPixelRect(pageSize);
+      if ((local - PdfHandleGeometry.startKnob(sRect)).distance <=
+          PdfHandleGeometry.hitRadius) {
+        _setActiveDrag(_DragTarget.startHandle);
+        return;
+      }
+      if ((local - PdfHandleGeometry.endKnob(eRect)).distance <=
+          PdfHandleGeometry.hitRadius) {
+        _setActiveDrag(_DragTarget.endHandle);
+        return;
+      }
+    }
+
+    // 2. Check multi-finger gesture
     if (_downPointers.length >= 2) {
       _longPressTimer?.cancel();
       return;
     }
-    final local = e.localPosition;
-
-    // Check handle hit targets (>= 28x28dp) when word range is active
-    final layout = widget.layout;
-    if (layout != null && _rangeStart != null && _rangeEnd != null) {
-      final sRect = layout.words[_rangeStart!].toPixelRect(pageSize);
-      final eRect = layout.words[_rangeEnd!].toPixelRect(pageSize);
-      final startHandle = Offset(sRect.left, sRect.bottom + 8);
-      final endHandle = Offset(eRect.right, eRect.bottom + 8);
-      if ((local - startHandle).distance <= 24) {
-        _activeDrag = _DragTarget.startHandle;
-        return;
-      }
-      if ((local - endHandle).distance <= 24) {
-        _activeDrag = _DragTarget.endHandle;
-        return;
-      }
-    }
 
     if (_marqueeNorm != null) {
-      _activeDrag = _DragTarget.marqueeBox;
+      _setActiveDrag(_DragTarget.marqueeBox);
       _marqueeAnchorNorm = Offset(
         (local.dx / pageSize.width).clamp(0.0, 1.0),
         (local.dy / pageSize.height).clamp(0.0, 1.0),
@@ -167,6 +179,7 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
       return;
     }
 
+    // 3. Start 350ms long-press timer
     _pressDownPos = local;
     _longPressTimer?.cancel();
     _longPressTimer = Timer(const Duration(milliseconds: 350), () {
@@ -216,7 +229,7 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
     _longPressTimer?.cancel();
     _pressDownPos = null;
     final finishedDrag = _activeDrag;
-    _activeDrag = _DragTarget.none;
+    _setActiveDrag(_DragTarget.none);
 
     if (finishedDrag == _DragTarget.marqueeBox && _marqueeNorm != null) {
       await _evaluateMarqueeBox(forceOcr: false);
@@ -378,15 +391,8 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
                       onSwitchToOcr: _marqueeNorm != null
                           ? () => _evaluateMarqueeBox(forceOcr: true)
                           : null,
-                      onStitchNextPage: canStitchNext
-                          ? () async {
-                              final tail =
-                                  await widget.onFetchNextPageFirstParagraph();
-                              if (mounted && tail.isNotEmpty) {
-                                setState(() => _stitchedTail = tail);
-                              }
-                            }
-                          : null,
+                      onStitchNextPage:
+                          canStitchNext ? _stitchNextPage : null,
                       onDismiss: _clearSelection,
                     ),
                   ),
@@ -396,5 +402,10 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
         ),
       ),
     );
+  }
+
+  Future<void> _stitchNextPage() async {
+    final tail = await widget.onFetchNextPageFirstParagraph();
+    if (mounted && tail.isNotEmpty) setState(() => _stitchedTail = tail);
   }
 }

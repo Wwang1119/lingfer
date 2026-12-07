@@ -5,6 +5,7 @@ import 'package:flutter/cupertino.dart';
 import '../../../app/theme/tokens.dart';
 import '../../importer/domain/pdf_page_layout.dart';
 import '../../lexicon/domain/lexicon_models.dart';
+import '../domain/pdf_handle_geometry.dart';
 import '../domain/pdf_page_gloss_controller.dart';
 
 /// Paper card container + `PdfPureMarksPainter` overlay (`Stage G2`, Section 4.2).
@@ -130,18 +131,8 @@ class PdfPureMarksPainter extends CustomPainter {
       }
       final firstRect = layout!.words[s].toPixelRect(size);
       final lastRect = layout!.words[e].toPixelRect(size);
-      _paintTeardropHandle(
-        canvas,
-        anchorTop: Offset(firstRect.left, firstRect.top),
-        anchorBottom: Offset(firstRect.left, firstRect.bottom),
-        isStart: true,
-      );
-      _paintTeardropHandle(
-        canvas,
-        anchorTop: Offset(lastRect.right, lastRect.top),
-        anchorBottom: Offset(lastRect.right, lastRect.bottom),
-        isStart: false,
-      );
+      _paintTeardropHandle(canvas, wordRectPx: firstRect, isStart: true);
+      _paintTeardropHandle(canvas, wordRectPx: lastRect, isStart: false);
     }
 
     // 3. Paint marquee box selection if active
@@ -201,18 +192,26 @@ class PdfPureMarksPainter extends CustomPainter {
 
   void _paintTeardropHandle(
     Canvas canvas, {
-    required Offset anchorTop,
-    required Offset anchorBottom,
+    required Rect wordRectPx,
     required bool isStart,
   }) {
     final stemPaint = Paint()
       ..color = brandColor
       ..strokeWidth = 2.2;
-    canvas.drawLine(anchorTop, anchorBottom, stemPaint);
+    final x = isStart ? wordRectPx.left : wordRectPx.right;
+    canvas.drawLine(
+      Offset(x, wordRectPx.top),
+      Offset(x, wordRectPx.bottom),
+      stemPaint,
+    );
     final knobCenter = isStart
-        ? Offset(anchorTop.dx, anchorTop.dy - 5.5)
-        : Offset(anchorBottom.dx, anchorBottom.dy + 5.5);
-    canvas.drawCircle(knobCenter, 5.5, Paint()..color = brandColor);
+        ? PdfHandleGeometry.startKnob(wordRectPx)
+        : PdfHandleGeometry.endKnob(wordRectPx);
+    canvas.drawCircle(
+      knobCenter,
+      PdfHandleGeometry.knobRadius,
+      Paint()..color = brandColor,
+    );
   }
 
   @override
