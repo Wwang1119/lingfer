@@ -13,6 +13,7 @@ import '../../../shared/widgets/widgets.dart';
 import '../../lexicon/data/lexicon_repository.dart';
 import '../data/vocab_service.dart';
 import '../domain/review_quiz_engine.dart';
+import '../domain/sm2.dart';
 import 'review_card_widgets.dart';
 
 /// Full-screen contextual 4-choice review with in-session re-queueing (`A4`).
@@ -187,10 +188,32 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     );
   }
 
+  String _previewScheduleHint(VocabWithSource item, {required bool isRequeued}) {
+    if (!_answeredCorrectly || isRequeued) {
+      return LingferStrings.nextReviewTomorrow;
+    }
+    final now = DateTime.now();
+    final rs = item.reviewState;
+    final cur = rs == null
+        ? Sm2State.initial(now)
+        : Sm2State(
+            ease: rs.ease,
+            intervalDays: rs.intervalDays,
+            repetitions: rs.repetitions,
+            dueAt: rs.dueAt,
+            lastReviewedAt: rs.lastReviewedAt,
+          );
+    final next = Sm2State.next(state: cur, grade: 4, now: now);
+    return next.intervalDays <= 1
+        ? LingferStrings.nextReviewTomorrow
+        : LingferStrings.nextReviewInDays(next.intervalDays);
+  }
+
   Widget _buildActiveQuizBody(BuildContext context, VocabWithSource current) {
     final palette = LingferAppTheme.paletteOf(context);
     final lexicon = ref.watch(lexiconDataSourceProvider).asData?.value;
     final lexEntry = lexicon?.lookup(current.entry.lemma);
+    final isRequeued = _sessionQueue?.isCurrentRequeued ?? false;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -233,21 +256,32 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
             label: LingferStrings.reviewRevealDirectly,
             onPressed: _revealDirectly,
           )
-        else if (_answeredCorrectly) ...<Widget>[
-          LingferPrimaryButton(
-            label: LingferStrings.reviewNextItem,
-            onPressed: () => _advanceAfterReveal(markMastered: false),
+        else ...<Widget>[
+          Text(
+            _previewScheduleHint(current, isRequeued: isRequeued),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: palette.inkSecondary,
+              fontSize: LingferTokens.fontSizeCaption,
+            ),
           ),
           const SizedBox(height: LingferTokens.space8),
-          LingferSecondaryButton(
-            label: LingferStrings.reviewMarkMastered,
-            onPressed: () => _advanceAfterReveal(markMastered: true),
-          ),
-        ] else
-          LingferPrimaryButton(
-            label: LingferStrings.reviewRetryLater,
-            onPressed: () => _advanceAfterReveal(markMastered: false),
-          ),
+          if (_answeredCorrectly) ...<Widget>[
+            LingferPrimaryButton(
+              label: LingferStrings.reviewNextItem,
+              onPressed: () => _advanceAfterReveal(markMastered: false),
+            ),
+            const SizedBox(height: LingferTokens.space8),
+            LingferSecondaryButton(
+              label: LingferStrings.reviewMarkMastered,
+              onPressed: () => _advanceAfterReveal(markMastered: true),
+            ),
+          ] else
+            LingferPrimaryButton(
+              label: LingferStrings.reviewRetryLater,
+              onPressed: () => _advanceAfterReveal(markMastered: false),
+            ),
+        ],
       ],
     );
   }

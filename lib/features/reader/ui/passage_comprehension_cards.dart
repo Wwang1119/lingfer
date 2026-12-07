@@ -10,7 +10,7 @@ class ComprehensionSheetHeader extends StatelessWidget {
     required this.isAcademicStyle,
     required this.palette,
     required this.onTabChanged,
-    required this.onToggleStyle,
+    required this.onSwitchStyleLink,
     super.key,
   });
 
@@ -18,7 +18,7 @@ class ComprehensionSheetHeader extends StatelessWidget {
   final bool isAcademicStyle;
   final LingferPalette palette;
   final ValueChanged<bool> onTabChanged;
-  final VoidCallback onToggleStyle;
+  final VoidCallback onSwitchStyleLink;
 
   @override
   Widget build(BuildContext context) {
@@ -63,24 +63,16 @@ class ComprehensionSheetHeader extends StatelessWidget {
               const SizedBox(width: LingferTokens.space12),
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: onToggleStyle,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: palette.brand.withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
+                onTap: onSwitchStyleLink,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
                   child: Text(
                     isAcademicStyle
-                        ? LingferStrings.guideStyleAcademic
-                        : LingferStrings.guideStyleLiterary,
+                        ? LingferStrings.switchToNovelLens
+                        : LingferStrings.switchToPaperLens,
                     style: TextStyle(
-                      color: palette.brand,
-                      fontSize: LingferTokens.fontSizeCaption,
-                      fontWeight: FontWeight.w600,
+                      color: palette.inkSecondary,
+                      fontSize: LingferTokens.fontSizeGloss + 1,
                     ),
                   ),
                 ),

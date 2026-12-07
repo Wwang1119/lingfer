@@ -190,6 +190,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   Future<void> _setBookReadingMode(ReadingMode nextMode) async {
     final w = _window;
     if (w == null) return;
+    final isPdf = w.book.sourceType == 'pdf' &&
+        (Platform.isAndroid || Platform.isIOS) &&
+        File(w.book.filePath).existsSync();
+    if (nextMode == ReadingMode.parallel && isPdf && _pdfOriginalMode) {
+      final ok = await confirmParallelReflowSwitch(context);
+      if (!ok || !mounted) return;
+    }
     final nextW = await persistBookReadingMode(
       ref: ref,
       window: w,

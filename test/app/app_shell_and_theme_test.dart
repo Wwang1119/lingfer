@@ -247,7 +247,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('多头注意力 (multi-head attention)'), findsOneWidget);
-    expect(find.text(LingferStrings.guideStyleAcademic), findsOneWidget);
+    // P1-3 (R15): [学术 / 文学] segmented pill is removed; subtle corner link appears instead!
+    expect(find.text(LingferStrings.guideStyleAcademic), findsNothing);
+    expect(find.text(LingferStrings.switchToNovelLens), findsOneWidget);
     expect(txCalls, 1);
     expect(guideCalls, 0);
 
@@ -269,5 +271,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(txCalls, 1);
     expect(guideCalls, 1);
+
+    // Tap corner link `换成小说视角` -> flips link to `换成论文视角` and fetches literary guide!
+    await tester.tap(find.text(LingferStrings.switchToNovelLens));
+    await tester.pump();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(LingferStrings.switchToPaperLens), findsOneWidget);
+    expect(guideCalls, 2);
   });
 }

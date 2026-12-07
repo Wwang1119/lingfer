@@ -20,6 +20,7 @@ class ReaderToolbarOverlay extends StatelessWidget {
     required this.onOpenTypography,
     required this.onToggleGloss,
     this.readingMode = ReadingMode.reading,
+    this.isNativePdfView = false,
     this.onReadingModeChanged,
     this.trailingAction,
     super.key,
@@ -34,6 +35,7 @@ class ReaderToolbarOverlay extends StatelessWidget {
   final VoidCallback onOpenTypography;
   final VoidCallback onToggleGloss;
   final ReadingMode readingMode;
+  final bool isNativePdfView;
   final ValueChanged<ReadingMode>? onReadingModeChanged;
   final Widget? trailingAction;
 
@@ -89,6 +91,7 @@ class ReaderToolbarOverlay extends StatelessWidget {
                       if (onReadingModeChanged != null)
                         ReadingModeCapsuleButton(
                           mode: readingMode,
+                          isNativePdfView: isNativePdfView,
                           onSelected: onReadingModeChanged!,
                         ),
                       ?trailingAction,
@@ -225,11 +228,18 @@ class ReadingModeCapsuleButton extends StatelessWidget {
   const ReadingModeCapsuleButton({
     required this.mode,
     required this.onSelected,
+    this.isNativePdfView = false,
     super.key,
   });
 
   final ReadingMode mode;
   final ValueChanged<ReadingMode> onSelected;
+  final bool isNativePdfView;
+
+  ReadingMode get _effectiveDisplayMode =>
+      (isNativePdfView && mode == ReadingMode.study)
+          ? ReadingMode.reading
+          : mode;
 
   @override
   Widget build(BuildContext context) {
@@ -253,7 +263,7 @@ class ReadingModeCapsuleButton extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Text(
-                mode.labelZh,
+                _effectiveDisplayMode.labelZh,
                 style: TextStyle(
                   color: palette.brand,
                   fontSize: LingferTokens.fontSizeCaption,
@@ -284,17 +294,18 @@ class ReadingModeCapsuleButton extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             CupertinoSlidingSegmentedControl<ReadingMode>(
-              groupValue: mode,
-              children: const <ReadingMode, Widget>{
-                ReadingMode.study: Padding(
-                  padding: EdgeInsets.symmetric(vertical: 8),
-                  child: Text(LingferStrings.modeStudy),
-                ),
-                ReadingMode.reading: Padding(
+              groupValue: _effectiveDisplayMode,
+              children: <ReadingMode, Widget>{
+                if (!isNativePdfView)
+                  ReadingMode.study: const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: Text(LingferStrings.modeStudy),
+                  ),
+                ReadingMode.reading: const Padding(
                   padding: EdgeInsets.symmetric(vertical: 8),
                   child: Text(LingferStrings.modeReading),
                 ),
-                ReadingMode.parallel: Padding(
+                ReadingMode.parallel: const Padding(
                   padding: EdgeInsets.symmetric(vertical: 8),
                   child: Text(LingferStrings.modeParallel),
                 ),

@@ -28,8 +28,10 @@ abstract final class PdfCropOcrHelper {
     return alphaWords < 3;
   }
 
-  static double computeCapsuleTopOffset({
+  static double computeZoomedCapsuleTopOffset({
     required ui.Size pageSize,
+    required double zoomScale,
+    required double zoomTranslateY,
     required PdfPageLayoutData? layout,
     required int? rangeStart,
     required ui.Rect? marqueeNorm,
@@ -37,13 +39,17 @@ abstract final class PdfCropOcrHelper {
     double anchorY = 0.25;
     if (marqueeNorm != null) {
       anchorY = marqueeNorm.top;
-    } else if (layout != null && rangeStart != null) {
+    } else if (layout != null &&
+        rangeStart != null &&
+        rangeStart < layout.words.length) {
       anchorY = layout.words[rangeStart].y;
     }
-    final rawTop = anchorY * pageSize.height - 54;
-    return rawTop < 8
-        ? ((anchorY * pageSize.height) + 28).clamp(8.0, pageSize.height - 90)
-        : rawTop;
+    final screenY = anchorY * pageSize.height * zoomScale + zoomTranslateY;
+    final rawTop = screenY - 54.0;
+    if (rawTop < 8.0) {
+      return (screenY + 28.0 * zoomScale).clamp(8.0, pageSize.height - 92.0);
+    }
+    return rawTop.clamp(8.0, pageSize.height - 92.0);
   }
 
   /// Snaps pointer position to the nearest word (`V2.6 P0-2` / `R5`):
@@ -111,24 +117,60 @@ abstract final class PdfCropOcrHelper {
     return (bestAny != null && bestAnyScore <= 0.12) ? bestAny : null;
   }
 
+  /// Evaluates marquee box using line-snapping (`>= 60%` line width coverage, `>= 2` lines)
+  /// before falling back to cropped offline OCR (`V2.6 P1-4`).
   static Future<PdfMarqueeExtractionResult> evaluateBoxSelection({
     required ui.Rect normalizedRect,
     required PdfPageLayoutData? layout,
     required Uint8List? pagePngBytes,
     required bool forceOcr,
   }) async {
-    final picked = <String>[];
-    if (!forceOcr && layout != null) {
+    var coordText = '';
+    var keptLinesCount = 0;
+    if (!forceOcr && layout != null && layout.words.isNotEmpty) {
+      final fullLines = <String, List<PdfWordBox>>{};
+      final hitWordsByLine = <String, List<PdfWordBox>>{};
+      final lineOrder = <String>[];
+
       for (final w in layout.words) {
+        if (w.isPageFurniture) continue;
+        final key = '${w.columnIndex}:${w.lineIndex}';
+        if (!fullLines.containsKey(key)) {
+          fullLines[key] = <PdfWordBox>[];
+          lineOrder.add(key);
+        }
+        fullLines[key]!.add(w);
         final cx = w.x + w.w * 0.5;
         final cy = w.y + w.h * 0.5;
         if (normalizedRect.contains(ui.Offset(cx, cy))) {
-          picked.add(w.surface);
+          hitWordsByLine.putIfAbsent(key, () => <PdfWordBox>[]).add(w);
         }
       }
+
+      final snappedTokens = <String>[];
+      for (final key in lineOrder) {
+        final hits = hitWordsByLine[key];
+        if (hits == null || hits.isEmpty) continue;
+        final full = fullLines[key]!;
+        final fullMinX = full.first.x;
+        final fullMaxX = full.last.x + full.last.w;
+        final fullW = (fullMaxX - fullMinX).clamp(0.01, 1.0);
+        final hitMinX = hits.first.x;
+        final hitMaxX = hits.last.x + hits.last.w;
+        final coveredRatio = (hitMaxX - hitMinX + hits.first.w * 0.4) / fullW;
+        if (coveredRatio >= 0.60) {
+          keptLinesCount += 1;
+          for (final w in full) {
+            snappedTokens.add(w.reconstructedToken);
+          }
+        }
+      }
+      coordText = snappedTokens.join(' ').replaceAll(RegExp(r'-\s+'), '');
     }
-    final coordText = picked.join(' ');
-    if (!forceOcr && !needsAutoOcrFallback(coordText)) {
+
+    if (!forceOcr &&
+        keptLinesCount >= 2 &&
+        !needsAutoOcrFallback(coordText)) {
       return PdfMarqueeExtractionResult(text: coordText, usedOcr: false);
     }
     if (pagePngBytes == null) {

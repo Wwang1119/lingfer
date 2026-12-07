@@ -1,5 +1,8 @@
+import 'dart:ui' show Rect;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lingfer/features/importer/domain/pdf_xy_cut.dart';
+import 'package:lingfer/features/reader/domain/pdf_crop_ocr_helper.dart';
 import 'package:lingfer/features/reader/domain/pdf_selection_state.dart';
 
 List<RawPdfWord> _makeLine({
@@ -162,5 +165,26 @@ void main() {
     expect(sel.text, contains('omicron'));
     expect(sel.text, contains('one two three'));
     expect(sel.text, contains('ten.'));
+  });
+
+  test('P1-4: Marquee evaluateBoxSelection snaps full lines (>= 60% width) and drops accidental neighbor-column edges', () async {
+    final layout = PdfXyCutAnalyzer.analyze(
+      pageIndex: 0,
+      rawWords: _buildStandardTwoColumnWords(),
+    );
+    // Box covers ~80% of left column (x=0.07..0.38) AND accidentally clips 1 word ('one'/'six', ~18% width) of right column (x=0.54..0.60)
+    final res = await PdfCropOcrHelper.evaluateBoxSelection(
+      normalizedRect: const Rect.fromLTRB(0.07, 0.18, 0.61, 0.25),
+      layout: layout,
+      pagePngBytes: null,
+      forceOcr: false,
+    );
+    // Whole left-column lines are snapped (even 'eps' / 'kappa.' outside 0.38 if box ends at 0.38; here full left lines kept)
+    // AND partial right-column edge ('one', 'six' < 60% width) is discarded!
+    expect(res.text, contains('alpha beta gamma delta eps'));
+    expect(res.text, contains('zeta eta theta iota kappa.'));
+    expect(res.text, isNot(contains('one')));
+    expect(res.text, isNot(contains('six')));
+    expect(res.usedOcr, isFalse);
   });
 }

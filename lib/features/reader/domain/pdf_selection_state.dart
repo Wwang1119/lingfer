@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui';
 
+import '../../../app/strings.dart';
 import '../../importer/domain/pdf_page_layout.dart';
 import 'pdf_crop_ocr_helper.dart';
 import 'pdf_handle_geometry.dart';
@@ -246,5 +247,20 @@ class PdfPageSelectionState {
     );
     final isLastOfCol = lastColIdx >= 0 && rangeEnd == lastColIdx;
     return isLastOfCol || (lastBodyIdx >= 0 && rangeEnd! >= lastBodyIdx);
+  }
+
+  String? get autoStitchedNoticeText {
+    if (autoStitchedNextPage != null) {
+      return LingferStrings.autoStitchedNextPage(autoStitchedNextPage!);
+    }
+    if (autoStitchedPrevPage != null) {
+      return LingferStrings.autoStitchedPrevPage(autoStitchedPrevPage!);
+    }
+    return null;
+  }
+
+  void undoAutoStitch() {
+    stitchedHead = stitchedTail = null;
+    autoStitchedPrevPage = autoStitchedNextPage = null;
   }
 }

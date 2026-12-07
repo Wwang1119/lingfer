@@ -95,14 +95,21 @@ class _PassageComprehensionSheetState
   StreamSubscription<ComprehensionStreamSnapshot<PassageExplainResult>>?
       _guideSub;
 
+  String get _bookStylePrefKey => 'lingfer.v2.guide_style.${widget.book.id}';
+
   @override
   void initState() {
     super.initState();
     _activeTab = widget.initialTab;
-    _style = ComprehensionGuideStyle.defaultForBook(
-      widget.book,
-      widget.readingMode,
-    );
+    final savedName =
+        ref.read(sharedPreferencesProvider)?.getString(_bookStylePrefKey);
+    _style = ComprehensionGuideStyle.values
+            .where((s) => s.name == savedName)
+            .firstOrNull ??
+        ComprehensionGuideStyle.defaultForBook(
+          widget.book,
+          widget.readingMode,
+        );
     WidgetsBinding.instance.addPostFrameCallback((_) => _initAndEnsureActive());
   }
 
@@ -222,6 +229,9 @@ class _PassageComprehensionSheetState
         ? ComprehensionGuideStyle.literary
         : ComprehensionGuideStyle.academic;
     setState(() => _style = next);
+    unawaited(
+      ref.read(sharedPreferencesProvider)?.setString(_bookStylePrefKey, next.name),
+    );
     _ensureTabLoaded(_activeTab, next);
   }
 
@@ -261,7 +271,7 @@ class _PassageComprehensionSheetState
                             ? ComprehensionTab.guide
                             : ComprehensionTab.translation,
                       ),
-                      onToggleStyle: _toggleStyle,
+                      onSwitchStyleLink: _toggleStyle,
                     ),
                     Expanded(
                       child: ListView(

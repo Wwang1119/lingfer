@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 
-import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../importer/domain/pdf_page_layout.dart';
@@ -68,6 +67,7 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
   final Set<int> _downPointers = <int>{};
   Timer? _longPressTimer;
   Offset? _pressDownPos;
+  bool _suppressNextTapUp = false;
 
   @override
   void initState() {
@@ -116,9 +116,11 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
 
   void _onPointerDown(PointerDownEvent e, Size pageSize) {
     _downPointers.add(e.pointer);
+    _suppressNextTapUp = false;
     final local = e.localPosition;
     if (_downPointers.length == 1 &&
         _sel.handlePointerDown(local, pageSize, widget.layout)) {
+      _suppressNextTapUp = true;
       _syncScrollLock();
       return;
     }
@@ -158,6 +160,7 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
   }
 
   void _activateLongPressSelection(Offset localPos, Size pageSize) {
+    _suppressNextTapUp = true;
     final layout = widget.layout;
     final hitIdx = (layout == null || layout.words.isEmpty)
         ? null
@@ -263,11 +266,36 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
         AspectRatio(
           aspectRatio: widget.dimension.aspectRatio,
           child: LayoutBuilder(
-            builder: (_, c) => _buildZoomableSurface(
-              Size(c.maxWidth, c.maxHeight),
-              palette,
-              canStitchNext,
-            ),
+            builder: (_, c) {
+              final pageSize = Size(c.maxWidth, c.maxHeight);
+              return Stack(
+                clipBehavior: Clip.none,
+                children: <Widget>[
+                  Positioned.fill(
+                    child: _buildZoomableSurface(pageSize, palette),
+                  ),
+                  if (_sel.showSelectionCapsule)
+                    ValueListenableBuilder<Matrix4>(
+                      valueListenable: _zoomCtrl,
+                      builder: (_, matrix, _) => Positioned(
+                        left: 8,
+                        right: 8,
+                        top: PdfCropOcrHelper.computeZoomedCapsuleTopOffset(
+                          pageSize: pageSize,
+                          zoomScale: matrix.getMaxScaleOnAxis(),
+                          zoomTranslateY: matrix.getTranslation().y,
+                          layout: widget.layout,
+                          rangeStart: _sel.rangeStart,
+                          marqueeNorm: _sel.marqueeNorm,
+                        ),
+                        child: Center(
+                          child: _buildSelectionCapsule(canStitchNext),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
         ),
         const SizedBox(height: LingferTokens.space4),
@@ -286,11 +314,7 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
     );
   }
 
-  Widget _buildZoomableSurface(
-    Size pageSize,
-    LingferPalette palette,
-    bool canStitchNext,
-  ) {
+  Widget _buildZoomableSurface(Size pageSize, LingferPalette palette) {
     return InteractiveViewer(
       transformationController: _zoomCtrl,
       minScale: 1.0,
@@ -310,79 +334,52 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
           onDoubleTapDown: (d) => _doubleTapLocal = d.localPosition,
           onDoubleTap: () => _handleDoubleTap(pageSize),
           onTapUp: (d) {
+            if (_suppressNextTapUp) {
+              _suppressNextTapUp = false;
+              return;
+            }
             if (_sel.mode != PdfSelectMode.idle) {
               _clearSelection();
               return;
             }
             widget.onTapLocal(d.localPosition, pageSize);
           },
-          child: Stack(
-            children: <Widget>[
-              Positioned.fill(
-                child: PdfPagePaperCanvas(
-                  pngBytes: widget.pngBytes,
-                  layout: widget.layout,
-                  overlays: widget.overlays,
-                  selectedWordIndex: widget.selectedWordIndex,
-                  rangeStart: _sel.rangeStart,
-                  rangeEnd: _sel.rangeEnd,
-                  marqueeNorm: _sel.marqueeNorm,
-                  palette: palette,
-                ),
-              ),
-              if (_sel.showSelectionCapsule)
-                Positioned(
-                  left: 8,
-                  right: 8,
-                  top: PdfCropOcrHelper.computeCapsuleTopOffset(
-                    pageSize: pageSize,
-                    layout: widget.layout,
-                    rangeStart: _sel.rangeStart,
-                    marqueeNorm: _sel.marqueeNorm,
-                  ),
-                  child: Center(
-                    child: SelectionFloatingCapsule(
-                      selectedText: _sel.currentSelectedText(widget.layout),
-                      isUsingOcr: _sel.boxUsedOcr,
-                      onTranslate: () => widget.onPassageSelected(
-                        _sel.currentSelectedText(widget.layout),
-                        openGuideTab: false,
-                      ),
-                      onExplain: () => widget.onPassageSelected(
-                        _sel.currentSelectedText(widget.layout),
-                        openGuideTab: true,
-                      ),
-                      onEnterBoxSelect: _enterMarqueeArmed,
-                      onSwitchToOcr: _sel.marqueeNorm != null
-                          ? () => _evaluateMarquee(forceOcr: true)
-                          : null,
-                      onStitchNextPage:
-                          canStitchNext ? _stitchNextPage : null,
-                      autoStitchedNotice: _autoStitchNoticeText(),
-                      onUndoAutoStitch: () => setState(() {
-                        _sel.stitchedHead = _sel.stitchedTail = null;
-                        _sel.autoStitchedPrevPage =
-                            _sel.autoStitchedNextPage = null;
-                      }),
-                      onDismiss: _clearSelection,
-                    ),
-                  ),
-                ),
-            ],
+          child: PdfPagePaperCanvas(
+            pngBytes: widget.pngBytes,
+            layout: widget.layout,
+            overlays: widget.overlays,
+            selectedWordIndex: widget.selectedWordIndex,
+            rangeStart: _sel.rangeStart,
+            rangeEnd: _sel.rangeEnd,
+            marqueeNorm: _sel.marqueeNorm,
+            palette: palette,
           ),
         ),
       ),
     );
   }
 
-  String? _autoStitchNoticeText() {
-    if (_sel.autoStitchedNextPage != null) {
-      return LingferStrings.autoStitchedNextPage(_sel.autoStitchedNextPage!);
-    }
-    if (_sel.autoStitchedPrevPage != null) {
-      return LingferStrings.autoStitchedPrevPage(_sel.autoStitchedPrevPage!);
-    }
-    return null;
+  Widget _buildSelectionCapsule(bool canStitchNext) {
+    return SelectionFloatingCapsule(
+      selectedText: _sel.currentSelectedText(widget.layout),
+      isUsingOcr: _sel.boxUsedOcr,
+      onTranslate: () => widget.onPassageSelected(
+        _sel.currentSelectedText(widget.layout),
+        openGuideTab: false,
+      ),
+      onExplain: () => widget.onPassageSelected(
+        _sel.currentSelectedText(widget.layout),
+        openGuideTab: true,
+      ),
+      onEnterBoxSelect: _enterMarqueeArmed,
+      onSwitchToOcr: _sel.marqueeNorm != null
+          ? () => _evaluateMarquee(forceOcr: true)
+          : null,
+      onStitchNextPage: canStitchNext ? _stitchNextPage : null,
+      autoStitchedNotice: _sel.autoStitchedNoticeText,
+      onUndoAutoStitch: () => setState(_sel.undoAutoStitch),
+      onDismiss: _clearSelection,
+    );
   }
 
   Future<void> _stitchNextPage() async {

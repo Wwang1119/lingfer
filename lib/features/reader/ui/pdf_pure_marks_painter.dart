@@ -1,12 +1,15 @@
-import 'dart:typed_data';
-
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../../app/theme/tokens.dart';
 import '../../importer/domain/pdf_page_layout.dart';
 import '../../lexicon/domain/lexicon_models.dart';
 import '../domain/pdf_handle_geometry.dart';
 import '../domain/pdf_page_gloss_controller.dart';
+
+/// Debug-only toggle (`kDebugMode`) for visualizing XY-Cut columns, line boxes, and paragraph breaks (`V2.6 P2-2`).
+final ValueNotifier<bool> debugPdfLayoutOverlayNotifier =
+    ValueNotifier<bool>(false);
 
 /// Paper card container + `PdfPureMarksPainter` overlay (`Stage G2`, Section 4.2).
 class PdfPagePaperCanvas extends StatelessWidget {
@@ -49,25 +52,47 @@ class PdfPagePaperCanvas extends StatelessWidget {
         borderRadius: BorderRadius.circular(LingferTokens.space8),
         child: pngBytes == null
             ? const Center(child: CupertinoActivityIndicator())
-            : CustomPaint(
-                foregroundPainter: PdfPureMarksPainter(
-                  layout: layout,
-                  overlays: overlays,
-                  selectedWordIndex: selectedWordIndex,
-                  rangeStart: rangeStart,
-                  rangeEnd: rangeEnd,
-                  marqueeNorm: marqueeNorm,
-                  brandColor: palette.brand,
-                  glossColor: palette.gloss,
-                  revisitColor: palette.revisit,
-                ),
-                child: Image.memory(
-                  pngBytes!,
-                  fit: BoxFit.fill,
-                  gaplessPlayback: true,
-                ),
-              ),
+            : (kDebugMode
+                ? ValueListenableBuilder<bool>(
+                    valueListenable: debugPdfLayoutOverlayNotifier,
+                    builder: (_, showDebug, child) =>
+                        _buildMarksPaint(showDebug: showDebug, child: child!),
+                    child: _buildPageBitmap(),
+                  )
+                : _buildMarksPaint(
+                    showDebug: false,
+                    child: _buildPageBitmap(),
+                  )),
       ),
+    );
+  }
+
+  Widget _buildPageBitmap() {
+    return Image.memory(
+      pngBytes!,
+      fit: BoxFit.fill,
+      gaplessPlayback: true,
+    );
+  }
+
+  Widget _buildMarksPaint({required bool showDebug, required Widget child}) {
+    return CustomPaint(
+      foregroundPainter: PdfPureMarksPainter(
+        layout: layout,
+        overlays: overlays,
+        selectedWordIndex: selectedWordIndex,
+        rangeStart: rangeStart,
+        rangeEnd: rangeEnd,
+        marqueeNorm: marqueeNorm,
+        brandColor: palette.brand,
+        glossColor: palette.gloss,
+        revisitColor: palette.revisit,
+        debugColors: showDebug
+            ? <Color>[palette.danger, palette.gloss, palette.success]
+            : const <Color>[],
+        showDebugLayout: showDebug,
+      ),
+      child: child,
     );
   }
 }
@@ -86,6 +111,8 @@ class PdfPureMarksPainter extends CustomPainter {
     required this.brandColor,
     required this.glossColor,
     required this.revisitColor,
+    this.debugColors = const <Color>[],
+    this.showDebugLayout = false,
   });
 
   final PdfPageLayoutData? layout;
@@ -97,6 +124,8 @@ class PdfPureMarksPainter extends CustomPainter {
   final Color brandColor;
   final Color glossColor;
   final Color revisitColor;
+  final List<Color> debugColors;
+  final bool showDebugLayout;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -135,7 +164,7 @@ class PdfPureMarksPainter extends CustomPainter {
       _paintTeardropHandle(canvas, wordRectPx: lastRect, isStart: false);
     }
 
-    // 3. Paint marquee box selection + 4 corner handles if active (`P0-3`)
+    // 3. Paint marquee box selection (8% glass tint + 1.2px stroke + 4 corner knobs, `P1-4`)
     if (marqueeNorm != null) {
       final box = Rect.fromLTRB(
         marqueeNorm!.left * size.width,
@@ -145,19 +174,23 @@ class PdfPureMarksPainter extends CustomPainter {
       );
       canvas.drawRRect(
         RRect.fromRectAndRadius(box, const Radius.circular(6)),
-        selectionFill,
+        Paint()..color = brandColor.withValues(alpha: 0.08),
       );
       canvas.drawRRect(
         RRect.fromRectAndRadius(box, const Radius.circular(6)),
         Paint()
           ..color = brandColor
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.6,
+          ..strokeWidth = 1.2,
       );
       final knobPaint = Paint()..color = brandColor;
       for (final corner in PdfHandleGeometry.marqueeCornersPx(marqueeNorm!, size)) {
         canvas.drawCircle(corner, PdfHandleGeometry.cornerKnobRadius, knobPaint);
       }
+    }
+
+    if (kDebugMode && showDebugLayout && layout != null) {
+      _paintDebugLayoutOverlay(canvas, size, layout!);
     }
 
     // 4. Paint stable word marks (soft tint + thin underline + revisit dotted line)
@@ -218,6 +251,42 @@ class PdfPureMarksPainter extends CustomPainter {
     );
   }
 
+  void _paintDebugLayoutOverlay(
+    Canvas canvas,
+    Size size,
+    PdfPageLayoutData layoutData,
+  ) {
+    if (debugColors.isEmpty) return;
+    final lineBounds = <int, Rect>{};
+    for (final w in layoutData.words) {
+      final r = w.toPixelRect(size);
+      final c = debugColors[w.columnIndex % debugColors.length];
+      canvas.drawRect(r, Paint()..color = c.withValues(alpha: 0.16));
+      lineBounds[w.lineIndex] =
+          lineBounds.containsKey(w.lineIndex) ? lineBounds[w.lineIndex]!.expandToInclude(r) : r;
+    }
+    final lineStroke = Paint()
+      ..color = brandColor.withValues(alpha: 0.35)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.8;
+    for (final lr in lineBounds.values) {
+      canvas.drawRect(lr, lineStroke);
+    }
+    final paraRule = Paint()
+      ..color = revisitColor
+      ..strokeWidth = 1.4;
+    for (final w in layoutData.words) {
+      if (w.endsSentence) {
+        final r = w.toPixelRect(size);
+        canvas.drawLine(
+          Offset(r.left, r.bottom + 2),
+          Offset(r.right, r.bottom + 2),
+          paraRule,
+        );
+      }
+    }
+  }
+
   @override
   bool shouldRepaint(covariant PdfPureMarksPainter oldDelegate) {
     return oldDelegate.overlays != overlays ||
@@ -226,6 +295,7 @@ class PdfPureMarksPainter extends CustomPainter {
         oldDelegate.rangeEnd != rangeEnd ||
         oldDelegate.marqueeNorm != marqueeNorm ||
         oldDelegate.layout != layout ||
+        oldDelegate.showDebugLayout != showDebugLayout ||
         oldDelegate.glossColor != glossColor;
   }
 }
