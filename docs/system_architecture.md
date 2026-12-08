@@ -62,7 +62,7 @@ flowchart LR
 
 ## 计划中的账号后台 · 北京 ECS 管账号，DirectMail 送邮件
 
-以下是目标设计。邮箱登录和跨设备同步仍是实施计划。DirectMail 已按量开通，发信子域已通过验证，已创建触发型发件人 `verify@mail.lingfer.cn`。一封真实测试邮件调用成功，阿里云返回 HTTP 200，收件箱待确认。
+以下是目标设计。邮箱登录和跨设备同步仍是实施计划。DirectMail 已按量开通，发信子域已通过验证，已创建触发型发件人 `verify@mail.lingfer.cn`。已向一个获授权的 163 测试邮箱发送真实测试邮件。阿里云发信接口返回 HTTP 200，投递详情显示 SendOk，163 收信服务器返回 250。
 
 ```mermaid
 flowchart LR
