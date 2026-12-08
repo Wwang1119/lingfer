@@ -96,7 +96,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                       ),
                       Text(
-                        'v2.6.3',
+                        'v2.6.4',
                         style: TextStyle(
                           color: palette.inkSecondary,
                           fontSize: LingferTokens.fontSizeCaption,

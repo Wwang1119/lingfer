@@ -67,24 +67,26 @@ abstract final class PdfXyCutAnalyzer {
     final allSegments = _clusterIntoLineSegments(rawWords);
     _markPageFurniture(allSegments);
 
-    final topFurniture = <_LineSegment>[];
-    final bottomFurniture = <_LineSegment>[];
-    final bodySegments = <_LineSegment>[];
+    final topFurniture = <_LineSegment>[],
+        bottomFurniture = <_LineSegment>[],
+        bodySegments = <_LineSegment>[];
     for (final s in allSegments) {
       if (!s.isFurniture) {
         bodySegments.add(s);
-      } else if (s.minY < 0.5) {
-        topFurniture.add(s);
       } else {
-        bottomFurniture.add(s);
+        (s.minY < 0.5 ? topFurniture : bottomFurniture).add(s);
       }
     }
 
-    // Pass 1 (5f): Detect primary vertical column gutter from narrow (<0.48, >=4 words) body lines
+    // Pass 1 (5f): Detect primary vertical column gutter from narrow (<0.48, >=4 words) body lines,
+    // tolerating <= 12% crossing lines (e.g. 3-column centered author affiliations on IEEE Page 1).
     final gutterCandidates = bodySegments
         .where((s) => s.width < 0.48 && s.words.length >= 4)
         .toList();
-    final primaryGutter = _detectGutterValley(gutterCandidates);
+    final primaryGutter = _detectGutterValley(
+      gutterCandidates,
+      maxAllowedHits: (gutterCandidates.length * 0.12).floor(),
+    );
 
     // Keep trailing short lines attached to an immediately preceding spanning block
     for (var i = 1; i < bodySegments.length; i++) {
@@ -222,28 +224,25 @@ abstract final class PdfXyCutAnalyzer {
     if (segments.length <= 1) return;
     for (var i = 0; i < segments.length; i++) {
       final s = segments[i];
-      final inEdge12 = s.minY <= 0.12 || s.maxY >= 0.88;
-      if (inEdge12 &&
+      if ((s.minY <= 0.12 || s.maxY >= 0.88) &&
           s.words.every((w) => _pageNumberTokenRe.hasMatch(w.surface.trim()))) {
         s.isFurniture = true;
         continue;
       }
-      final inEdge7 = s.minY <= 0.07 || s.maxY >= 0.93;
-      if (!inEdge7 || s.words.length > 8) continue;
+      if (!(s.minY <= 0.07 || s.maxY >= 0.93) || s.words.length > 8) continue;
       var minVertGap = double.infinity;
       for (var j = 0; j < segments.length; j++) {
         if (i == j) continue;
         final other = segments[j];
-        if (other.minY <= 0.07 && s.minY <= 0.07) continue;
-        if (other.maxY >= 0.93 && s.maxY >= 0.93) continue;
-        final gap = s.minY < other.minY
-            ? other.minY - s.maxY
-            : s.minY - other.maxY;
+        if ((other.minY <= 0.07 && s.minY <= 0.07) ||
+            (other.maxY >= 0.93 && s.maxY >= 0.93)) {
+          continue;
+        }
+        final gap =
+            s.minY < other.minY ? other.minY - s.maxY : s.minY - other.maxY;
         if (gap < minVertGap) minVertGap = gap;
       }
-      if (minVertGap > s.height * 2.0) {
-        s.isFurniture = true;
-      }
+      if (minVertGap > s.height * 2.0) s.isFurniture = true;
     }
   }
 
@@ -255,21 +254,19 @@ abstract final class PdfXyCutAnalyzer {
     final lowerText = pageText.toLowerCase();
     final out = <PdfWordBox>[];
     var cursor = 0;
-
     for (final word in orderedWords) {
       final needle = word.surface.toLowerCase();
       if (needle.isEmpty || cursor >= lowerText.length) {
         out.add(word.copyWithCharSpan(-1, -1));
         continue;
       }
-      final searchLimit = math.min(lowerText.length, cursor + 320);
-      final window = lowerText.substring(cursor, searchLimit);
+      final window =
+          lowerText.substring(cursor, math.min(lowerText.length, cursor + 320));
       final relIdx = window.indexOf(needle);
       if (relIdx >= 0) {
         final start = cursor + relIdx;
-        final end = start + needle.length;
-        out.add(word.copyWithCharSpan(start, end));
-        cursor = end;
+        cursor = start + needle.length;
+        out.add(word.copyWithCharSpan(start, cursor));
       } else {
         out.add(word.copyWithCharSpan(-1, -1));
       }
@@ -305,12 +302,23 @@ abstract final class PdfXyCutAnalyzer {
     final segments = <_LineSegment>[];
     for (final row in rows) {
       row.sort((a, b) => a.x.compareTo(b.x));
+      var medianGap = 0.008;
+      if (row.length >= 4) {
+        final gaps = <double>[
+          for (var i = 1; i < row.length; i++)
+            math.max(0.0, row[i].x - (row[i - 1].x + row[i - 1].w)),
+        ]..sort();
+        medianGap = gaps[gaps.length ~/ 2];
+      }
       var cur = <RawPdfWord>[row.first];
       for (var i = 1; i < row.length; i++) {
         final prev = cur.last;
         final next = row[i];
         final gap = next.x - (prev.x + prev.w);
-        final gutterThreshold = math.max(0.032, math.max(prev.h, next.h) * 2.1);
+        final hCap =
+            math.max(0.016, math.min(0.028, math.max(prev.h, next.h) * 1.65));
+        final gutterThreshold =
+            math.max(0.014, math.min(hCap, medianGap * 2.35));
         if (gap > gutterThreshold) {
           segments.add(_LineSegment(words: cur));
           cur = <RawPdfWord>[next];
@@ -325,8 +333,9 @@ abstract final class PdfXyCutAnalyzer {
   }
 
   static ({double gutterX, double valleyWidth})? _detectGutterValley(
-    List<_LineSegment> lines,
-  ) {
+    List<_LineSegment> lines, {
+    int maxAllowedHits = 0,
+  }) {
     if (lines.length <= 1) return null;
     final globalMinX = lines.map((s) => s.minX).reduce(math.min);
     final globalMaxX = lines.map((s) => s.maxX).reduce(math.max);
@@ -337,18 +346,18 @@ abstract final class PdfXyCutAnalyzer {
     final endX = globalMaxX - 0.08;
     if (endX <= startX) return null;
 
-    int? bestRunStart;
-    var bestRunLen = 0;
-    int? curStart;
-    var curLen = 0;
+    int? bestRunStart, curStart;
+    var bestRunLen = 0, curLen = 0;
 
     for (var b = 0; b < bins; b++) {
       final probeX = startX + (endX - startX) * (b / (bins - 1));
-      final hit = lines.any((s) => s.minX < probeX && s.maxX > probeX);
-      if (!hit) {
+      var hits = 0;
+      for (final s in lines) {
+        if (s.minX < probeX && s.maxX > probeX && ++hits > maxAllowedHits) break;
+      }
+      if (hits <= maxAllowedHits) {
         curStart ??= b;
-        curLen += 1;
-        if (curLen > bestRunLen) {
+        if (++curLen > bestRunLen) {
           bestRunLen = curLen;
           bestRunStart = curStart;
         }
@@ -383,12 +392,7 @@ abstract final class PdfXyCutAnalyzer {
 }
 
 class _OrderedColumnBlock {
-  const _OrderedColumnBlock(
-    this.columnIndex,
-    this.lines, [
-    this.isFurniture = false,
-  ]);
-
+  const _OrderedColumnBlock(this.columnIndex, this.lines, [this.isFurniture = false]);
   final int columnIndex;
   final List<_LineSegment> lines;
   final bool isFurniture;

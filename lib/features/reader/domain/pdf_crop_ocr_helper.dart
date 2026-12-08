@@ -150,11 +150,13 @@ abstract final class PdfCropOcrHelper {
     return bestAny;
   }
 
-  /// Evaluates marquee box automatically:
-  /// 1. Multi-line selections (`>= 2` full lines with `>= 60%` width coverage) snap to full lines,
-  ///    discarding accidental neighbor-column edges (`< 60%`).
-  /// 2. Single-line or phrase selections (`< 2` full lines) directly extract the boxed PDF words.
-  /// 3. Image/formula/scanned regions (`< 2` alphabetic words in PDF text layer) automatically run offline PNG crop OCR.
+  /// Evaluates marquee box strictly from the user's drawn rectangle (`normalizedRect`):
+  /// 1. Collects all non-furniture words inside `normalizedRect` (never reliant on page-wide `lineIndex`,
+  ///    so merged cross-column lines can NEVER cause lines inside the box to be dropped!).
+  /// 2. Splits horizontal X-clusters across any column gutter (`gap > 0.022`) and drops only tiny
+  ///    accidental neighbor-column edge slivers (`width < 40%` of primary boxed column width),
+  ///    preserving 100% of lines (including 1-word paragraph tails like `lation.`) in the boxed column.
+  /// 3. Automatically falls back to cropped offline PNG OCR when `< 2` alphabetic words exist (figures/scans).
   static Future<PdfMarqueeExtractionResult> evaluateBoxSelection({
     required ui.Rect normalizedRect,
     required PdfPageLayoutData? layout,
@@ -163,50 +165,53 @@ abstract final class PdfCropOcrHelper {
   }) async {
     var coordText = '';
     if (!forceOcr && layout != null && layout.words.isNotEmpty) {
-      final fullLines = <String, List<PdfWordBox>>{};
-      final hitWordsByLine = <String, List<PdfWordBox>>{};
-      final lineOrder = <String>[];
-      final rawHitTokens = <String>[];
-
+      final hits = <PdfWordBox>[];
       for (final w in layout.words) {
         if (w.isPageFurniture) continue;
-        final key = '${w.columnIndex}:${w.lineIndex}';
-        if (!fullLines.containsKey(key)) {
-          fullLines[key] = <PdfWordBox>[];
-          lineOrder.add(key);
-        }
-        fullLines[key]!.add(w);
         final cx = w.x + w.w * 0.5;
         final cy = w.y + w.h * 0.5;
-        if (normalizedRect.contains(ui.Offset(cx, cy))) {
-          hitWordsByLine.putIfAbsent(key, () => <PdfWordBox>[]).add(w);
-          rawHitTokens.add(w.reconstructedToken);
+        if (cx >= normalizedRect.left &&
+            cx <= normalizedRect.right &&
+            cy >= normalizedRect.top - w.h * 0.25 &&
+            cy <= normalizedRect.bottom + w.h * 0.25) {
+          hits.add(w);
         }
       }
 
-      final snappedTokens = <String>[];
-      var keptLinesCount = 0;
-      for (final key in lineOrder) {
-        final hits = hitWordsByLine[key];
-        if (hits == null || hits.isEmpty) continue;
-        final full = fullLines[key]!;
-        final fullMinX = full.first.x;
-        final fullMaxX = full.last.x + full.last.w;
-        final fullW = math.max(0.01, fullMaxX - fullMinX);
-        final hitMinX = hits.first.x;
-        final hitMaxX = hits.last.x + hits.last.w;
-        final coveredRatio = (hitMaxX - hitMinX + hits.first.w * 0.4) / fullW;
-        if (coveredRatio >= 0.60) {
-          keptLinesCount += 1;
-          for (final w in full) {
-            snappedTokens.add(w.reconstructedToken);
+      if (hits.isNotEmpty) {
+        final kept = _filterStrayGutterSlivers(hits);
+        // Cluster kept words into top-to-bottom visual rows and sort left-to-right per row
+        kept.sort((a, b) {
+          final ay = a.y + a.h * 0.5;
+          final by = b.y + b.h * 0.5;
+          final tol = math.max(a.h, b.h) * 0.55;
+          return (ay - by).abs() <= tol ? a.x.compareTo(b.x) : ay.compareTo(by);
+        });
+        final rows = <List<PdfWordBox>>[];
+        for (final w in kept) {
+          final wy = w.y + w.h * 0.5;
+          var placed = false;
+          for (var i = rows.length - 1; i >= 0 && i >= rows.length - 3; i--) {
+            final r = rows[i];
+            final ry = r.first.y + r.first.h * 0.5;
+            if ((wy - ry).abs() <= math.max(w.h, r.first.h) * 0.55) {
+              r.add(w);
+              placed = true;
+              break;
+            }
+          }
+          if (!placed) rows.add(<PdfWordBox>[w]);
+        }
+        final orderedTokens = <String>[];
+        for (final r in rows) {
+          r.sort((a, b) => a.x.compareTo(b.x));
+          for (final w in r) {
+            orderedTokens.add(w.reconstructedToken);
           }
         }
+        coordText =
+            joinPdfTokens(orderedTokens).replaceAll(RegExp(r'-\s+'), '').trim();
       }
-
-      final chosenTokens = keptLinesCount >= 2 ? snappedTokens : rawHitTokens;
-      coordText =
-          joinPdfTokens(chosenTokens).replaceAll(RegExp(r'-\s+'), '').trim();
     }
 
     if (!forceOcr &&
@@ -224,6 +229,50 @@ abstract final class PdfCropOcrHelper {
       text: ocrText.isNotEmpty ? ocrText : coordText,
       usedOcr: ocrText.isNotEmpty,
     );
+  }
+
+  /// Groups boxed words into horizontal X-intervals (`gap > 0.022` = column gutter)
+  /// and discards accidental neighbor-column edge slivers (`intervalWidth < primaryWidth * 0.40`).
+  static List<PdfWordBox> _filterStrayGutterSlivers(List<PdfWordBox> hits) {
+    final byX = List<PdfWordBox>.of(hits)..sort((a, b) => a.x.compareTo(b.x));
+    final bands = <List<PdfWordBox>>[];
+    var curBand = <PdfWordBox>[byX.first];
+    var curMaxRight = byX.first.x + byX.first.w;
+
+    for (var i = 1; i < byX.length; i++) {
+      final w = byX[i];
+      if (w.x - curMaxRight > 0.022) {
+        bands.add(curBand);
+        curBand = <PdfWordBox>[w];
+        curMaxRight = w.x + w.w;
+      } else {
+        curBand.add(w);
+        if (w.x + w.w > curMaxRight) curMaxRight = w.x + w.w;
+      }
+    }
+    bands.add(curBand);
+    if (bands.length <= 1) return hits;
+
+    double bandWidth(List<PdfWordBox> b) {
+      var minX = 1.0;
+      var maxX = 0.0;
+      for (final w in b) {
+        if (w.x < minX) minX = w.x;
+        if (w.x + w.w > maxX) maxX = w.x + w.w;
+      }
+      return math.max(0.005, maxX - minX);
+    }
+
+    var maxW = 0.0;
+    for (final b in bands) {
+      final bw = bandWidth(b);
+      if (bw > maxW) maxW = bw;
+    }
+    if (maxW < 0.18) return hits;
+    return <PdfWordBox>[
+      for (final b in bands)
+        if (bandWidth(b) >= maxW * 0.40) ...b,
+    ];
   }
 
   static Future<String> recognizeNormalizedRegion({

@@ -260,4 +260,64 @@ void main() {
       '深度学习与 Transformer 架构。',
     );
   });
+
+  test('V2.6.4 Fold5 Live Regression: IEEE Page 1 narrow gutter (0.024) + centered 3-col author block never drops lines 1-4 in marquee or long-press', () async {
+    // Reproduces the exact Fold5 Page 1 layout of 邓若雪小论文终稿 (1):
+    // - Centered middle author block at y=0.10 straddling x=0.38..0.60 (>=4 words, width < 0.48)
+    // - Narrow IEEE 2-column gutter: left column ends at x=0.486, right column starts at x=0.510 (gap = 0.024 < old 0.032!)
+    // - Left column 7-line Introduction paragraph (y=0.52..0.64), where lines 1-4 share exact Y with right column
+    //   and line 6 sits opposite a right-column paragraph gap!
+    List<RawPdfWord> ieeeRow(double startX, double y, List<String> words, {String trail = ''}) {
+      return _makeLine(
+        startX: startX,
+        y: y,
+        tokens: words,
+        w: 0.058,
+        h: 0.013,
+        gap: 0.008,
+        lastTrailingPunct: trail,
+      );
+    }
+
+    final raw = <RawPdfWord>[
+      // Centered 2nd author block in 3-column IEEE header
+      ...ieeeRow(0.38, 0.10, const <String>['Faculty', 'of', 'Data', 'Science']),
+      // Left column 7 lines (x=0.09..0.478; indented line 1 starts at 0.11..0.432)
+      ...ieeeRow(0.11, 0.52, const <String>['Recent', 'advances', 'in', 'GANs', 'models']),
+      ...ieeeRow(0.09, 0.54, const <String>['improved', 'realism', 'and', 'consistency', 'of', 'deep']),
+      ...ieeeRow(0.09, 0.56, const <String>['synthetic', 'images.', 'While', 'this', 'progress', 'has']),
+      ...ieeeRow(0.09, 0.58, const <String>['transformed', 'digital', 'content', 'creation,', 'it', 'also']),
+      ...ieeeRow(0.09, 0.60, const <String>['introduced', 'serious', 'security', 'concerns,', 'such', 'as']),
+      ...ieeeRow(0.09, 0.62, const <String>['dissemination,', 'deepfake', 'misuse,', 'and', 'manipu'], trail: '-'),
+      ...ieeeRow(0.09, 0.64, const <String>['lation'], trail: '.'),
+      // Right column at exact same Y on lines 1-4 (starting at x=0.500 -> narrow IEEE gap = 0.500 - 0.478 = 0.022!)
+      ...ieeeRow(0.50, 0.52, const <String>['attackers', 'typically', 'lack', 'access', 'to', 'black']),
+      ...ieeeRow(0.50, 0.54, const <String>['parameters', 'of', 'detector', 'making', 'existing', 'box']),
+      ...ieeeRow(0.50, 0.56, const <String>['adversarial', 'methods', 'adapted', 'from', 'general', 'image']),
+      ...ieeeRow(0.50, 0.58, const <String>['classification', 'frameworks', 'and', 'structural', 'limited', 'to'], trail: '.'),
+      // Right column paragraph gap at y=0.60..0.62, resuming at y=0.64
+      ...ieeeRow(0.52, 0.64, const <String>['To', 'overcome', 'these', 'shortcomings', 'we', 'propose']),
+    ];
+
+    final layout = PdfXyCutAnalyzer.analyze(pageIndex: 0, rawWords: raw);
+
+    // 1. Marquee box over the 7-line left-column paragraph MUST keep all 7 lines (Recent ... manipulation.)!
+    final boxRes = await PdfCropOcrHelper.evaluateBoxSelection(
+      normalizedRect: const Rect.fromLTRB(0.07, 0.51, 0.495, 0.655),
+      layout: layout,
+      pagePngBytes: null,
+    );
+    expect(boxRes.text, startsWith('Recent advances in GANs'));
+    expect(boxRes.text, contains('While this progress has transformed digital content'));
+    expect(boxRes.text, contains('introduced serious security concerns'));
+    expect(boxRes.text, endsWith('manipulation.'));
+    expect(boxRes.text, isNot(contains('attackers')));
+
+    // 2. Long-press paragraph extraction on 'Recent' ALSO keeps all 7 left-column lines without right-column bleed!
+    final recentIdx = layout.words.indexWhere((w) => w.surface == 'Recent');
+    final paraSel = layout.extractParagraphForWord(recentIdx);
+    expect(paraSel.text, startsWith('Recent advances in GANs'));
+    expect(paraSel.text, endsWith('manipulation.'));
+    expect(paraSel.text, isNot(contains('attackers')));
+  });
 }
