@@ -1,0 +1,22 @@
+# 语渡 v2 文档索引
+
+本分支维护重构后的 Flutter 客户端、本地阅读数据和 AI 代理。跨版本的架构图与部署计划集中在默认分支。
+
+## 架构与开发
+
+- [v2 分层、导入和词注架构](ARCHITECTURE.md) · [开发指南](DEVELOPMENT.md)
+- [AI 代理部署与验证](../server/proxy/README.md) · [旧版、v2 与账号后台架构图](https://github.com/Wwang1119/lingfer/blob/main/docs/system_architecture.md)
+- [北京 ECS、备案与邮箱验证码计划](https://github.com/Wwang1119/lingfer/blob/main/docs/backend_rollout_plan.md)
+
+## 版本计划与交接
+
+| 阶段 | 文档 |
+| --- | --- |
+| V2.6 PDF 阅读器专项 | [修复计划](v2_6_pdf_reader_repair_plan.md) · [专项交接](v2_6_handoff_prompt.md) |
+| V2.5 | [阶段计划](v2_5_detailed_plan.md) · [阶段交接](v2_5_handoff_prompt.md) |
+| V2.3 与早期规划 | [迭代修订](v2_iteration_plan_revised.md) · [v2 产品与任务规划](PLAN.md) · [想法池](IDEAS.md) |
+
+## 技术记录
+
+- [PDF 重排技术决策](decisions/pdf.md) · [词注与大书性能实测](perf.md)
+- [公版书单来源与许可](../assets/books/SOURCES.md)
