@@ -10,8 +10,12 @@ iPhone 的首次画中画排查基线为 TestFlight **2.1.1（15）**。复现�
 
 ## 开发入口
 
+[文档索引](docs/README.md)按开发、部署、发布和历史验收分组。重构后的客户端在 [v2 分支](https://github.com/Wwang1119/lingfer/tree/v2)。
+
 | 要做的事 | 文档 |
 | --- | --- |
+| 理解旧版、v2 与账号后台 | [架构图与数据流](docs/system_architecture.md) |
+| 查看备案与部署进度 | [语渡后端部署计划](docs/backend_rollout_plan.md) |
 | 首次运行与日常开发 | 本页及[开发说明](docs/DEVELOPMENT.md) |
 | 查看主线已知问题 | [项目状态与待办](docs/PROJECT_STATUS.md) |
 | 阅读产品方向提案 | [语渡 v2 重建计划](docs/PLAN.md) · [提案讨论（PR #5）](https://github.com/Wwang1119/lingfer/pull/5) |
