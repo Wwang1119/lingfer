@@ -13,7 +13,8 @@
 | `lingfer.cn` | 2026-12-08 购买一年，实付 ¥30，2027-12-08 到期。个人模板已通过，域名实名审核也已通过，控制台显示「正常」 | 等待实名信息同步后办理备案，续费时以 [阿里云域名控制台](https://dc.console.aliyun.com/) 显示的价格为准 |
 | iOS 商店 | [语渡 Lingfer 的中国大陆商品页](https://apps.apple.com/cn/app/%E8%AF%AD%E6%B8%A1/id6760685092) 已核实，沿用现有 App 记录 | 到「App 合规」核对备案和提审材料 |
 | 旧 App 备案 | App Store Connect → 语渡 →「App 合规」的中国大陆 ICP 备案号字段为空。工信部按「语渡」精确查询共 1 条，属于另一备案主体，尚无证据匹配当前 App。腾讯云此前查看的账号没有显示备案记录或订单 | 以工信部对应 App 的记录或接入商核实为准 |
-| 账号与发信 | 邮箱验证码、登录会话和邮件推送均待实现。阿里云邮件推送待开通并实测投递 | 先做本地自动化测试，再用自有 QQ 和 163 邮箱测试 |
+| 腾讯云 AI 代理 | 北京地域的 `yudu-proxy` 云函数在列且状态正常。12 月 1–7 日该账号的「云函数 SCF」费用为 ¥0.00 | 复核正式安装包的代理地址和实际调用，后续账单以出账为准 |
+| 账号与发信 | 邮箱验证码和登录会话待实现。阿里云 DirectMail 控制台显示尚未开通 | 先用模拟邮件做本地测试，再用自有 QQ 和 163 邮箱测试 |
 
 ## 备案与 App Store
 
@@ -31,9 +32,9 @@
 
 | 分支与位置 | 已提交的实现 |
 | --- | --- |
-| 默认分支 `main` · [`cloudbase/deepseek_proxy/`](https://github.com/Wwang1119/lingfer/tree/main/cloudbase/deepseek_proxy) | 腾讯云 CloudBase 的 DeepSeek 转发函数，另有本地开发用 HTTP 适配器。学习数据可以本地备份和恢复。 |
+| 默认分支 `main` · [`cloudbase/deepseek_proxy/`](https://github.com/Wwang1119/lingfer/tree/main/cloudbase/deepseek_proxy) | 腾讯云的 DeepSeek 转发云函数，另有本地开发用 HTTP 适配器。目录沿用 CloudBase 名称，实际资源在腾讯云 SCF 控制台。学习数据可以本地备份和恢复。 |
 | 开发分支 `v2` · [`server/proxy/`](https://github.com/Wwang1119/lingfer/tree/v2/server/proxy) | 任务式 AI 代理，包含上下文翻译和段落解读的流式响应，支持进程内限流。Flutter 使用本地 SQLite。 |
-| 北京 ECS 与账号系统 | 邮箱验证码、会话、跨设备同步及 DirectMail 仍处于计划阶段。现有 CloudBase 线上实际运行版本待从控制台确认。 |
+| 北京 ECS 与账号系统 | 邮箱验证码、会话、跨设备同步及 DirectMail 仍处于计划阶段。当前正式安装包的实际代理地址和代理代码版本待进一步核对。 |
 
 两条分支的 `lib/` 是 Flutter 客户端，`ios/` 和 `android/` 是原生工程，`assets/` 是资源，`test/` 是测试。`main` 的 `docs/` 包含发布说明、历史计划和 UI 验收截图，当前后台与备案状态以本文为入口。实现工作以 `v2` 为基础。
 
@@ -57,7 +58,7 @@
 - [ ] 域名实名、适用的备案和 Apple 合规材料已核实。备案通过后，将 `api.lingfer.cn` 解析至 ECS，部署 HTTPS 并验证续期方式。
 - [ ] 正式 API 从 iOS 真机测试通过。HTTPS 仅暴露应用入口，数据库和管理入口保持在私网或受限管理端。用户数据和收费相关操作均由服务端验证会话和数据归属。
 - [ ] 验证码真实投递、限流、会话撤销、账号删除、隐私告知、实例重启、备份恢复以及回滚均有验收结果。正式构建使用生产地址，并检查测试账号、测试发送器及调试入口的隔离。
-- [ ] 若后续迁移现有 AI 代理，另做兼容验收。当前代理是 CloudBase 云函数入口，移到 ECS 需要 HTTP 接入层并验证普通 JSON、流式响应和旧版客户端。先核实现用凭据和旧客户端依赖，按影响范围安排凭据轮换和版本切换。 [v2 代理实现](https://github.com/Wwang1119/lingfer/blob/v2/server/proxy/index.js)
+- [ ] 若后续迁移现有 AI 代理，另做兼容验收。仓库当前代理采用腾讯云事件函数入口，移到 ECS 需要 HTTP 接入层并验证普通 JSON、流式响应和旧版客户端。先核实现用凭据和旧客户端依赖，按影响范围安排凭据轮换和版本切换。 [v2 代理实现](https://github.com/Wwang1119/lingfer/blob/v2/server/proxy/index.js)
 - [ ] GitHub 提交中仅放代码、示例配置和脱敏的验收结果。真实凭据、验证码、会话、数据库、服务器公网 IP、订单与身份证明保存在各自的受限位置。
 
 ## 给实现 AI 的首个任务
