@@ -1,6 +1,6 @@
 # 语渡后端部署与邮箱验证码计划
 
-更新于 2026-12-08。`lingfer.cn` 实名已通过，先按短信等满三天，再用北京 ECS 以开发者本人为主体办理语渡 App 备案。等待期间可以开发账号服务并在本地、北京 ECS 私测。正式账号 API 拟使用 `api.lingfer.cn`，验证码由语渡后端生成，由阿里云邮件推送投递。
+更新于 2026-12-09。`lingfer.cn` 实名已通过，先按短信等满三天，再用北京 ECS 以开发者本人为主体办理语渡 App 备案。等待期间可以开发账号服务并在本地、北京 ECS 私测。正式账号 API 拟使用 `api.lingfer.cn`，验证码由语渡后端生成，由阿里云邮件推送投递。
 
 旧版、v2 和计划中的账号后台的数据流见 [架构图](system_architecture.md)。相关文档和历史验收见 [文档索引](README.md)。
 
@@ -14,7 +14,7 @@
 | iOS 商店 | [语渡 Lingfer 的中国大陆商品页](https://apps.apple.com/cn/app/%E8%AF%AD%E6%B8%A1/id6760685092) 已核实，沿用现有 App 记录 | 到「App 合规」核对备案和提审材料 |
 | 旧 App 备案 | App Store Connect → 语渡 →「App 合规」的中国大陆 ICP 备案号字段为空。工信部按「语渡」精确查询共 1 条，属于另一备案主体，尚无证据匹配当前 App。腾讯云此前查看的账号没有显示备案记录或订单 | 以工信部对应 App 的记录或接入商核实为准 |
 | 腾讯云 AI 代理 | 北京地域的 `yudu-proxy` 云函数在列且状态正常。12 月 1–7 日该账号的「云函数 SCF」费用为 ¥0.00 | 复核正式安装包的代理地址和实际调用，后续账单以出账为准 |
-| 账号与发信 | 邮箱验证码和登录会话待实现。阿里云 DirectMail 控制台显示尚未开通 | 先用模拟邮件做本地测试，再用自有 QQ 和 163 邮箱测试 |
+| 账号与发信 | 邮箱验证码登录和会话待实现。DirectMail 已按量开通。杭州 `mail.lingfer.cn` 验证通过，触发发件人是 `verify@mail.lingfer.cn`。一封真实测试邮件调用成功，阿里云返回 HTTP 200，收件箱待确认 | 在北京 ECS 私测环境接入真实发信，从 App 发码并完成验码登录 |
 
 ## 备案与 App Store
 
@@ -38,29 +38,31 @@
 
 两条分支的 `lib/` 是 Flutter 客户端，`ios/` 和 `android/` 是原生工程，`assets/` 是资源，`test/` 是测试。`main` 的 `docs/` 包含发布说明、历史计划和 UI 验收截图，当前后台与备案状态以本文为入口。实现工作以 `v2` 为基础。
 
-## 第一阶段 · 本地账号服务
+## 第一阶段 · 开发账号服务并对接真实发信
+
+备案等待期间可开发 Flutter 登录页、配置邮件 DNS、在 ECS 私测环境联调真实验证码。正式账号 API 等备案通过后再对外开放。 [可直接交给实现 AI 的完整提示词](auth_implementation_prompt.md)
 
 - 以当前 `v2` 开发代码为基础。Flutter 从设置页进入邮箱登录，在独立的账号模块读取 `AUTH_BASE_URL`。现有 AI 代理在构建时配置地址，账号服务先独立验证。 [v2 设置页](https://github.com/Wwang1119/lingfer/blob/v2/lib/features/settings/ui/settings_screen.dart) · [v2 AI 客户端](https://github.com/Wwang1119/lingfer/blob/v2/lib/core/ai/ai_client.dart)
-- 提供请求验证码、校验并登录、查询当前用户、刷新会话、退出，以及 App 内发起删除账号的接口。把邮件发送封装成独立适配器。先用测试发送器在测试进程内捕获邮件。本地开发可用单实例数据库，先交付可重复执行的数据迁移和测试。
+- 提供请求验证码、校验并登录、查询当前用户、刷新会话、退出，以及 App 内发起删除账号的接口。把邮件发送封装成独立适配器，接入已开通的 DirectMail。单机私测可以使用单实例数据库，交付可重复执行的数据迁移和测试。
 - 由服务器用安全随机数生成 6 位码，数据库存带服务端密钥的验证码摘要。初始测试参数为 10 分钟有效、60 秒重发间隔、每个挑战最多 5 次校验。限制邮箱、来源 IP 和全局发码量，发码响应避免泄露邮箱是否已注册。校验成功后原子消费挑战并建立会话。用系统安全存储保存会话凭据，服务端按当前用户校验数据归属。
 - 本地验收涵盖首次登录、再次登录、错误码、过期、重放、并发校验只有一次成功、发码和验码限流、发送失败、刷新和退出撤销、账号隔离与账号删除。日志记录请求标识和错误类别，邮箱用脱敏值。
 
 ## 第二阶段 · 北京 ECS 私测和真实发信
 
 1. 使用独立服务账户运行开发环境，应用与数据库先监听本机或私网。SSH 使用密钥并限制管理来源。通过 SSH 隧道访问测试 API，核对服务重启、健康检查、日志和数据库备份恢复。开发与生产各用独立的数据库、配置和会话密钥。
-2. 申请开通 [阿里云邮件推送 DirectMail](https://www.aliyun.com/product/directmail)，以控制台实际开通状态和配额为准。官方要求阿里云账号实名。计划选杭州发信区域，北京 ECS 通过杭州公网 HTTPS 接入点 `dm.aliyuncs.com` 调用 `SingleSendMail`。由语渡后端生成、校验验证码并处理重发，DirectMail 负责邮件投递。 [开通流程](https://help.aliyun.com/zh/direct-mail/purchase-procedure) · [地域接入点](https://help.aliyun.com/zh/direct-mail/api-endpoints/) · [单封发信 API](https://help.aliyun.com/zh/direct-mail/api-dm-2015-11-23-singlesendmail/)
-3. 拟用 `mail.lingfer.cn` 作发信子域，创建触发类发信地址。按 DirectMail 控制台生成的值为发信子域配置并验证 SPF、DKIM、DMARC、MX。ECS 使用最小权限实例 RAM 角色和短期凭据。发信请求、凭据和验证码都在服务端处理。 [发信域名配置](https://help.aliyun.com/zh/direct-mail/user-guide/how-to-configure-sending-domain-names) · [ECS 实例 RAM 角色](https://help.aliyun.com/zh/ecs/user-guide/attach-an-instance-ram-role-to-an-ecs-instance)
-4. 开启真实发信时，将测试收件人限为指定列表，并配置全局测试发信上限。给 QQ 邮箱和 163 邮箱各发一封，记录收到时间、收件箱或垃圾箱、失败码，再测试输入验证码和重发。邮件 API 返回成功只表示发信请求已受理，真实到达以邮箱和投递记录为准。
+2. 复用已开通的 [阿里云邮件推送 DirectMail](https://www.aliyun.com/product/directmail) 杭州区域和实际账户额度，北京 ECS 通过杭州公网 HTTPS 接入点 `dm.aliyuncs.com` 调用 `SingleSendMail`。由语渡后端生成、校验验证码并处理重发，DirectMail 负责邮件投递。 [开通流程](https://help.aliyun.com/zh/direct-mail/purchase-procedure) · [地域接入点](https://help.aliyun.com/zh/direct-mail/api-endpoints/) · [单封发信 API](https://help.aliyun.com/zh/direct-mail/api-dm-2015-11-23-singlesendmail/)
+3. 复用已通过 SPF、DKIM、DMARC、MX 校验的 `mail.lingfer.cn` 与触发型发件人 `verify@mail.lingfer.cn`。ECS 使用最小权限实例 RAM 角色和短期凭据。发信请求、凭据和验证码都在服务端处理。 [发信域名配置](https://help.aliyun.com/zh/direct-mail/user-guide/how-to-configure-sending-domain-names) · [ECS 实例 RAM 角色](https://help.aliyun.com/zh/ecs/user-guide/attach-an-instance-ram-role-to-an-ecs-instance)
+4. 开启真实发信时，将测试收件人限为指定列表，并配置全局测试发信上限。用获授权的 QQ 和 163 收件箱实测。在 Flutter 申请验证码、收到邮件后把码填回 App 完成登录，再测试重发。记录收到时间、收件箱或垃圾箱和失败原因。邮件 API 返回成功只表示发信请求已受理，真实到达以邮箱和投递记录为准。
 5. 费用按邮件量核算。官方公开额度为每主账号**总计 2,000 封**，每天最多免费 200 封。超出免费额度后的按量单价为 ¥2/千封，以开通时计费页为准。 [邮件推送计费](https://help.aliyun.com/zh/direct-mail/billing-methods)
 
 ## 第三阶段 · 正式上线验收
 
 - [ ] 域名实名、适用的备案和 Apple 合规材料已核实。备案通过后，将 `api.lingfer.cn` 解析至 ECS，部署 HTTPS 并验证续期方式。
 - [ ] 正式 API 从 iOS 真机测试通过。HTTPS 仅暴露应用入口，数据库和管理入口保持在私网或受限管理端。用户数据和收费相关操作均由服务端验证会话和数据归属。
-- [ ] 验证码真实投递、限流、会话撤销、账号删除、隐私告知、实例重启、备份恢复以及回滚均有验收结果。正式构建使用生产地址，并检查测试账号、测试发送器及调试入口的隔离。
+- [ ] 验证码真实投递、限流、会话撤销、账号删除、隐私告知、实例重启、备份恢复以及回滚均有验收结果。正式构建使用生产地址，并检查测试账号及调试入口的隔离。
 - [ ] 若后续迁移现有 AI 代理，另做兼容验收。仓库当前代理采用腾讯云事件函数入口，移到 ECS 需要 HTTP 接入层并验证普通 JSON、流式响应和旧版客户端。先核实现用凭据和旧客户端依赖，按影响范围安排凭据轮换和版本切换。 [v2 代理实现](https://github.com/Wwang1119/lingfer/blob/v2/server/proxy/index.js)
 - [ ] GitHub 提交中仅放代码、示例配置和脱敏的验收结果。真实凭据、验证码、会话、数据库、服务器公网 IP、订单与身份证明保存在各自的受限位置。
 
 ## 给实现 AI 的首个任务
 
-从 `v2` 当前代码实现第一阶段。先交付可本地运行的账号服务、测试发送器、接口测试和 Flutter 邮箱登录入口。汇报实际运行命令、通过的用例、需要在控制台由管理员准备的配置，以及第二阶段所需的部署步骤。
+从 `v2` 当前代码实现邮箱登录的第一段可验收功能。交付 Flutter 登录入口、北京 ECS 私测账号 API 和已授权测试邮箱的真实验码登录记录。 [实现提示词与验收清单](auth_implementation_prompt.md)
