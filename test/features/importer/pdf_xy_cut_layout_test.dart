@@ -83,7 +83,7 @@ void main() {
     expect(sel.text, isNot(contains('one')));
   });
 
-  test('P0-5g Case B: Bottom centered page number 12 is marked isPageFurniture and only final body paragraph triggers canStitchNext', () {
+  test('P0-5g Case B / V2.7.1: Bottom centered page number 12 is marked isPageFurniture and selecting final body paragraph stays purely single-page without cross-page stitch', () {
     final raw = <RawPdfWord>[
       ..._buildStandardTwoColumnWords(),
       ..._makeLine(startX: 0.48, y: 0.94, tokens: const <String>['12']),
@@ -92,23 +92,11 @@ void main() {
     final pageNumWord = layout.words.firstWhere((w) => w.surface == '12');
     expect(pageNumWord.isPageFurniture, isTrue);
 
-    // Left column bottom continues into right column on the SAME page -> should NOT show next-page stitch!
-    final alphaIdx = layout.words.indexWhere((w) => w.surface == 'alpha');
-    final leftSel = layout.extractParagraphForWord(alphaIdx);
-    final leftState = PdfPageSelectionState()..selectParagraph(leftSel);
-    expect(
-      leftState.canStitchNext(layout: layout, pageIndex: 0, totalPages: 3),
-      isFalse,
-    );
-
-    // Right column bottom is the actual end of the page's body (before furniture '12') -> MUST trigger canStitchNext!
     final sixIdx = layout.words.indexWhere((w) => w.surface == 'six');
     final rightSel = layout.extractParagraphForWord(sixIdx);
     final rightState = PdfPageSelectionState()..selectParagraph(rightSel);
-    expect(
-      rightState.canStitchNext(layout: layout, pageIndex: 0, totalPages: 3),
-      isTrue,
-    );
+    expect(rightState.currentSelectedText(layout), contains('six seven eight nine ten.'));
+    expect(rightState.currentSelectedText(layout), isNot(contains('12')));
   });
 
   test('P0-5g Case C: Top centered short running header (x 0.36..0.56) does NOT collapse two-column detection', () {

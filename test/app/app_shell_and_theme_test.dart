@@ -400,8 +400,6 @@ void main() {
                         tappedLocalPos = pos;
                       },
                       onPassageSelected: (_, {required openGuideTab}) {},
-                      onFetchPrevPageTail: () async => null,
-                      onFetchNextPageHead: () async => null,
                     ),
                   ),
                 ),
@@ -430,6 +428,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(SelectionFloatingCapsule), findsOneWidget);
+      expect(find.textContaining('已接第'), findsNothing);
       final capsuleRect = tester.getRect(find.byType(SelectionFloatingCapsule));
       expect(capsuleRect.left, greaterThanOrEqualTo(0.0));
       expect(capsuleRect.right, lessThanOrEqualTo(400.0));

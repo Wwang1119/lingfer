@@ -22,10 +22,6 @@ class SelectionFloatingCapsule extends StatelessWidget {
     this.onEnterBoxSelect,
     this.isBoxSelectMode = false,
     this.isRecognizing = false,
-    this.onStitchNextPage,
-    this.isStitchingNextPage = false,
-    this.autoStitchedNotice,
-    this.onUndoAutoStitch,
     this.onDismiss,
     super.key,
   });
@@ -38,10 +34,6 @@ class SelectionFloatingCapsule extends StatelessWidget {
   final VoidCallback? onEnterBoxSelect;
   final bool isBoxSelectMode;
   final bool isRecognizing;
-  final VoidCallback? onStitchNextPage;
-  final bool isStitchingNextPage;
-  final String? autoStitchedNotice;
-  final VoidCallback? onUndoAutoStitch;
   final VoidCallback? onDismiss;
 
   Future<void> _handleCopy(BuildContext context) async {
@@ -70,21 +62,7 @@ class SelectionFloatingCapsule extends StatelessWidget {
     final bg = isDark
         ? LingferTokens.navSurfaceDarkFallback
         : LingferTokens.navSurfaceLightFallback;
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        _buildPrimaryCapsule(context, palette, isDark, bg),
-        if (onStitchNextPage != null) ...<Widget>[
-          const SizedBox(height: 6),
-          _buildStitchButton(palette, bg),
-        ],
-        if (autoStitchedNotice != null) ...<Widget>[
-          const SizedBox(height: 6),
-          _buildAutoStitchNotice(palette, bg),
-        ],
-      ],
-    );
+    return _buildPrimaryCapsule(context, palette, isDark, bg);
   }
 
   Widget _buildPrimaryCapsule(
@@ -202,82 +180,6 @@ class SelectionFloatingCapsule extends StatelessWidget {
         ),
       ],
     ];
-  }
-
-  Widget _buildAutoStitchNotice(LingferPalette palette, Color bg) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onUndoAutoStitch,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 310),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: palette.brand.withValues(alpha: 0.28)),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Flexible(
-                child: Text(
-                  '✓ ${autoStitchedNotice!}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: palette.brand,
-                    fontSize: LingferTokens.fontSizeGloss,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                '×',
-                style: TextStyle(
-                  color: palette.inkSecondary,
-                  fontSize: LingferTokens.fontSizeCaption,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStitchButton(LingferPalette palette, Color bg) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: isStitchingNextPage ? null : onStitchNextPage,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: palette.brand.withValues(alpha: 0.3)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            if (isStitchingNextPage) ...<Widget>[
-              const CupertinoActivityIndicator(radius: 6),
-              const SizedBox(width: 6),
-            ],
-            Text(
-              '＋ ${LingferStrings.stitchNextPageFirstPara}',
-              style: TextStyle(
-                color: palette.brand,
-                fontSize: LingferTokens.fontSizeCaption,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }
 

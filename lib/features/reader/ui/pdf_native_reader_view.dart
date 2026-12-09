@@ -355,8 +355,6 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
         onTapLocal: (pos, sz) => _handlePageTap(ctrl, pageIdx, layout, pos, sz),
         onPassageSelected: (txt, {required openGuideTab}) =>
             widget.onPassageSelected(txt, pageIdx, openGuideTab: openGuideTab),
-        onFetchPrevPageTail: () => ctrl.paragraphTailOfPage(pageIdx - 1),
-        onFetchNextPageHead: () => ctrl.paragraphHeadOfPage(pageIdx + 1),
       ),
     );
   }

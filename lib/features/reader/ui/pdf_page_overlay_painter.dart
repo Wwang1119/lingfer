@@ -2,10 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart' show ScaffoldMessenger, SnackBar, SnackBarBehavior;
 import 'package:flutter/services.dart';
 
-import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../importer/domain/pdf_page_layout.dart';
 import '../domain/pdf_page_gloss_controller.dart';
@@ -33,8 +31,6 @@ class PdfInteractivePageSurface extends StatefulWidget {
     required this.onDoubleTapLocal,
     required this.onTapLocal,
     required this.onPassageSelected,
-    required this.onFetchPrevPageTail,
-    required this.onFetchNextPageHead,
     super.key,
   });
 
@@ -55,8 +51,6 @@ class PdfInteractivePageSurface extends StatefulWidget {
   final void Function(Offset localPos, Size renderedSize) onTapLocal;
   final void Function(String selectedText, {required bool openGuideTab})
       onPassageSelected;
-  final Future<PdfParagraphSelection?> Function() onFetchPrevPageTail;
-  final Future<PdfParagraphSelection?> Function() onFetchNextPageHead;
 
   @override
   State<PdfInteractivePageSurface> createState() =>
@@ -176,29 +170,11 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
     final paraSel = layout.extractParagraphForWord(hitIdx);
     setState(() => _sel.selectParagraph(paraSel));
     _syncHostSelectionLocks();
-    unawaited(
-      _sel
-          .tryAutoStitchAdjacentPages(
-            paraSel: paraSel,
-            pageIndex: widget.pageIndex,
-            totalPages: widget.totalPages,
-            onFetchPrevPageTail: widget.onFetchPrevPageTail,
-            onFetchNextPageHead: widget.onFetchNextPageHead,
-          )
-          .then((mutated) {
-        if (mutated && mounted) setState(() {});
-      }),
-    );
   }
 
   @override
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
-    final canStitchNext = _sel.canStitchNext(
-      layout: widget.layout,
-      pageIndex: widget.pageIndex,
-      totalPages: widget.totalPages,
-    );
     final clampedLeft = widget.visibleLeftInPage
         .clamp(0.0, math.max(0.0, widget.pageSize.width - 80.0));
     final availW = math.max(
@@ -264,42 +240,11 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
             visibleWidth: widget.visibleWidth,
             layout: widget.layout,
             selection: _sel,
-            canStitchNext: canStitchNext,
             onPassageSelected: widget.onPassageSelected,
             onEnterBoxSelect: _enterMarqueeArmed,
-            onStitchNextPage: _stitchNextPage,
-            onUndoAutoStitch: () => setState(_sel.undoAutoStitch),
             onDismiss: _clearSelection,
           ),
       ],
     );
-  }
-
-  Future<void> _stitchNextPage() async {
-    setState(() => _sel.isStitchingNext = true);
-    final head = await widget.onFetchNextPageHead();
-    if (!mounted) return;
-    final headText = head?.text.trim() ?? '';
-    if (headText.isNotEmpty) {
-      HapticFeedback.mediumImpact();
-      setState(() {
-        _sel.isStitchingNext = false;
-        _sel.applyNextPageStitch(
-          nextPageNumber: widget.pageIndex + 2,
-          nextHeadText: headText,
-        );
-      });
-      return;
-    }
-    setState(() => _sel.isStitchingNext = false);
-    ScaffoldMessenger.maybeOf(context)
-      ?..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text(LingferStrings.stitchNextPageEmptyToast),
-          behavior: SnackBarBehavior.floating,
-          duration: Duration(milliseconds: 1600),
-        ),
-      );
   }
 }

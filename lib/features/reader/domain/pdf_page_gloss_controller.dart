@@ -93,36 +93,6 @@ class PdfPageGlossController {
 
   PdfPageLayoutData? cachedPageLayout(int pageIndex) => _layoutCache[pageIndex];
 
-  /// First body paragraph on [pageIndex], skipping `isPageFurniture` & spanning headers (`V2.6 P0-5c` / `R18`).
-  Future<PdfParagraphSelection?> paragraphHeadOfPage(int pageIndex) async {
-    if (_disposed || pageIndex < 0 || pageIndex >= pageSizes.length) {
-      return null;
-    }
-    final layout = _layoutCache[pageIndex] ??
-        await _pdfImporter.extractPageLayout(
-          path: pdfPath,
-          pageIndex: pageIndex,
-          languageCode: languageCode,
-        );
-    _layoutCache[pageIndex] = layout;
-    return layout.extractFirstBodyParagraph();
-  }
-
-  /// Last body paragraph on [pageIndex], skipping `isPageFurniture` (`V2.6 P0-5c`).
-  Future<PdfParagraphSelection?> paragraphTailOfPage(int pageIndex) async {
-    if (_disposed || pageIndex < 0 || pageIndex >= pageSizes.length) {
-      return null;
-    }
-    final layout = _layoutCache[pageIndex] ??
-        await _pdfImporter.extractPageLayout(
-          path: pdfPath,
-          pageIndex: pageIndex,
-          languageCode: languageCode,
-        );
-    _layoutCache[pageIndex] = layout;
-    return layout.extractLastBodyParagraph();
-  }
-
   String? prefetchedSenseForPage(int pageIndex, String lemma) {
     return _contextualPageSenses[pageIndex]?[lemma.toLowerCase()];
   }

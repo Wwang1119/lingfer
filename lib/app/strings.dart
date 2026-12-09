@@ -125,10 +125,6 @@ abstract final class LingferStrings {
   static const String boxSelectRecognizing = '识别中…';
   static const String switchToOcrResult = '用 OCR 结果';
   static const String wholeParagraphAction = '整段';
-  static const String stitchNextPageFirstPara = '接上下一页首段';
-  static const String stitchNextPageEmptyToast = '下一页未检测到可拼接正文';
-  static String stitchedNextPagePreview(int pageNum, String snippet) =>
-      snippet.isEmpty ? '已接上第 $pageNum 页首段' : '已接第 $pageNum 页：「$snippet」';
   static const String guideStyleAcademic = '学术';
   static const String guideStyleLiterary = '文学';
   static const String guideSectionCore = '核心意思';
@@ -151,8 +147,6 @@ abstract final class LingferStrings {
   static const String pdfDebugOverlayToggle = 'PDF 分栏调试框（Debug）';
   static const String nextReviewTomorrow = '下次复习：明天';
   static String nextReviewInDays(int days) => '下次复习：$days 天后';
-  static String autoStitchedNextPage(int pageNum) => '已自动接上第 $pageNum 页开头';
-  static String autoStitchedPrevPage(int pageNum) => '已自动接上第 $pageNum 页末尾';
   static String suspectMergedSaveConfirm(String word) =>
       '「$word」在词典里查不到，可能是 PDF 识别把几个词粘在一起了。仍要保存吗？';
   static const String appendScanPages = '追加拍照页面';

@@ -58,11 +58,8 @@ class PdfUnscaledCapsuleLayer extends StatelessWidget {
     required this.visibleWidth,
     required this.layout,
     required this.selection,
-    required this.canStitchNext,
     required this.onPassageSelected,
     required this.onEnterBoxSelect,
-    required this.onStitchNextPage,
-    required this.onUndoAutoStitch,
     required this.onDismiss,
     super.key,
   });
@@ -73,12 +70,9 @@ class PdfUnscaledCapsuleLayer extends StatelessWidget {
   final double visibleWidth;
   final PdfPageLayoutData? layout;
   final PdfPageSelectionState selection;
-  final bool canStitchNext;
   final void Function(String selectedText, {required bool openGuideTab})
       onPassageSelected;
   final VoidCallback onEnterBoxSelect;
-  final VoidCallback onStitchNextPage;
-  final VoidCallback onUndoAutoStitch;
   final VoidCallback onDismiss;
 
   @override
@@ -95,7 +89,7 @@ class PdfUnscaledCapsuleLayer extends StatelessWidget {
       rangeStart: selection.rangeStart,
       marqueeNorm: selection.marqueeNorm,
     );
-    final maxTop = math.max(8.0, pageSize.height - 92.0);
+    final maxTop = math.max(8.0, pageSize.height - 60.0);
     final pageLocalTop = (baseTop + visibleTopInPage).clamp(8.0, maxTop);
     return Positioned(
       left: clampedLeft + 8,
@@ -115,10 +109,6 @@ class PdfUnscaledCapsuleLayer extends StatelessWidget {
             openGuideTab: true,
           ),
           onEnterBoxSelect: selection.isBoxSelectMode ? null : onEnterBoxSelect,
-          onStitchNextPage: canStitchNext ? onStitchNextPage : null,
-          isStitchingNextPage: selection.isStitchingNext,
-          autoStitchedNotice: selection.autoStitchedNoticeText,
-          onUndoAutoStitch: onUndoAutoStitch,
           onDismiss: onDismiss,
         ),
       ),

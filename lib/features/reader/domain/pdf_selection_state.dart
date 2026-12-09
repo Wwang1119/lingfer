@@ -2,9 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui';
 
-import '../../../app/strings.dart';
 import '../../importer/domain/pdf_page_layout.dart';
-import '../../importer/domain/pdf_paragraph_extractor.dart';
 import 'pdf_crop_ocr_helper.dart';
 import 'pdf_handle_geometry.dart';
 
@@ -27,18 +25,12 @@ class PdfPageSelectionState {
   int? rangeStart;
   int? rangeEnd;
   int lockedColumn = 0;
-  String? stitchedHead;
-  int? autoStitchedPrevPage;
-  String? stitchedTail;
-  int? autoStitchedNextPage;
-  String? stitchedPreviewSnippet;
 
   Rect? marqueeNorm;
   Offset? marqueeAnchorNorm;
   String boxExtractedText = '';
   bool boxUsedOcr = false;
   bool isEvaluatingBox = false;
-  bool isStitchingNext = false;
 
   bool get hasActiveState => mode != PdfSelectMode.idle;
 
@@ -68,14 +60,7 @@ class PdfPageSelectionState {
       return boxExtractedText;
     }
     if (layout == null || rangeStart == null || rangeEnd == null) return '';
-    var text = layout.extractTextForRange(rangeStart!, rangeEnd!);
-    if (stitchedHead != null && stitchedHead!.isNotEmpty) {
-      text = '${stitchedHead!} $text'.trim();
-    }
-    if (stitchedTail != null && stitchedTail!.isNotEmpty) {
-      text = '$text ${stitchedTail!}'.trim();
-    }
-    return text;
+    return layout.extractTextForRange(rangeStart!, rangeEnd!);
   }
 
   void clear() {
@@ -83,17 +68,11 @@ class PdfPageSelectionState {
     dragKind = PdfActiveDragKind.none;
     activeCorner = null;
     rangeStart = rangeEnd = null;
-    stitchedHead = null;
-    autoStitchedPrevPage = null;
-    stitchedTail = null;
-    autoStitchedNextPage = null;
-    stitchedPreviewSnippet = null;
     marqueeNorm = null;
     marqueeAnchorNorm = null;
     boxExtractedText = '';
     boxUsedOcr = false;
     isEvaluatingBox = false;
-    isStitchingNext = false;
   }
 
   void enterMarqueeArmed() {
@@ -107,18 +86,6 @@ class PdfPageSelectionState {
     rangeStart = paraSel.startWordIndex;
     rangeEnd = paraSel.endWordIndex;
     lockedColumn = paraSel.columnIndex;
-  }
-
-  void applyNextPageStitch({
-    required int nextPageNumber,
-    required String nextHeadText,
-  }) {
-    final clean = nextHeadText.replaceAll(RegExp(r'\s+'), ' ').trim();
-    if (clean.isEmpty) return;
-    stitchedTail = clean;
-    autoStitchedNextPage = nextPageNumber;
-    stitchedPreviewSnippet =
-        clean.length <= 24 ? clean : '${clean.substring(0, 24)}…';
   }
 
   /// Returns `true` ONLY when pointer-down actually grabbed a teardrop handle,
@@ -208,7 +175,6 @@ class PdfPageSelectionState {
       isStartHandle: isStart,
     );
     if (snapped == null) return false;
-    undoAutoStitch();
     if (isStart) {
       rangeStart = math.min(snapped, rangeEnd ?? snapped);
     } else if (dragKind == PdfActiveDragKind.endHandle) {
@@ -253,84 +219,5 @@ class PdfPageSelectionState {
     );
     boxExtractedText = res.text;
     boxUsedOcr = res.usedOcr;
-  }
-
-  /// Shows `＋ 接上下一页首段` strictly when selection reaches the end of the
-  /// ENTIRE page's non-furniture body reading order (e.g. bottom of right column
-  /// on a 2-column paper, NEVER bottom of left column or mid-page sub-columns).
-  bool canStitchNext({
-    required PdfPageLayoutData? layout,
-    required int pageIndex,
-    required int totalPages,
-  }) {
-    if (layout == null ||
-        mode != PdfSelectMode.wordRange ||
-        rangeEnd == null ||
-        rangeEnd! >= layout.words.length ||
-        pageIndex + 1 >= totalPages ||
-        stitchedTail != null) {
-      return false;
-    }
-    final lastBodyIdx = layout.words.lastIndexWhere((w) => !w.isPageFurniture);
-    if (lastBodyIdx < 0) return false;
-    return rangeEnd! >= math.max(0, lastBodyIdx - 1);
-  }
-
-  String? get autoStitchedNoticeText {
-    if (autoStitchedNextPage != null) {
-      return LingferStrings.stitchedNextPagePreview(
-        autoStitchedNextPage!,
-        stitchedPreviewSnippet ?? '',
-      );
-    }
-    if (autoStitchedPrevPage != null) {
-      return LingferStrings.autoStitchedPrevPage(autoStitchedPrevPage!);
-    }
-    return null;
-  }
-
-  void undoAutoStitch() {
-    stitchedHead = stitchedTail = null;
-    autoStitchedPrevPage = autoStitchedNextPage = null;
-    stitchedPreviewSnippet = null;
-  }
-
-  Future<bool> tryAutoStitchAdjacentPages({
-    required PdfParagraphSelection paraSel,
-    required int pageIndex,
-    required int totalPages,
-    required Future<PdfParagraphSelection?> Function() onFetchPrevPageTail,
-    required Future<PdfParagraphSelection?> Function() onFetchNextPageHead,
-  }) async {
-    var mutated = false;
-    if (paraSel.touchesPageEnd && pageIndex + 1 < totalPages) {
-      final nextHead = await onFetchNextPageHead();
-      if (mode == PdfSelectMode.wordRange &&
-          nextHead != null &&
-          PdfParagraphExtractor.shouldAutoAppendNextHead(
-            currentParagraphText: paraSel.text,
-            nextHeadText: nextHead.text,
-          )) {
-        applyNextPageStitch(
-          nextPageNumber: pageIndex + 2,
-          nextHeadText: nextHead.text,
-        );
-        mutated = true;
-      }
-    }
-    if (paraSel.reachedColumnTop && pageIndex > 0) {
-      final prevTail = await onFetchPrevPageTail();
-      if (mode == PdfSelectMode.wordRange &&
-          prevTail != null &&
-          PdfParagraphExtractor.shouldAutoAppendNextHead(
-            currentParagraphText: prevTail.text,
-            nextHeadText: paraSel.text,
-          )) {
-        stitchedHead = prevTail.text;
-        autoStitchedPrevPage = pageIndex;
-        mutated = true;
-      }
-    }
-    return mutated;
   }
 }
