@@ -37,19 +37,19 @@ class PdfPagePaperCanvas extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         color: LingferTokens.pdfPaperCanvas,
-        borderRadius: BorderRadius.circular(LingferTokens.space8),
-        boxShadow: const <BoxShadow>[
+        borderRadius: BorderRadius.all(Radius.circular(2)),
+        boxShadow: <BoxShadow>[
           BoxShadow(
             color: LingferTokens.lightCardShadowAmbient,
-            blurRadius: 20,
-            offset: Offset(0, 6),
+            blurRadius: 6,
+            offset: Offset(0, 1),
           ),
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(LingferTokens.space8),
+        borderRadius: const BorderRadius.all(Radius.circular(2)),
         child: pngBytes == null
             ? const Center(child: CupertinoActivityIndicator())
             : (kDebugMode

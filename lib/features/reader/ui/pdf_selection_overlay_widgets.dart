@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/cupertino.dart';
 
 import '../../../app/strings.dart';
@@ -46,11 +48,14 @@ class PdfArmedMarqueeBanner extends StatelessWidget {
   }
 }
 
-/// Unscaled floating selection capsule positioned via `_zoomCtrl` matrix (`P1-1`).
+/// Unscaled 1x floating selection capsule centered within the visible horizontal viewport window
+/// of a document-zoomed PDF page (`V2.7.0` continuous document zoom).
 class PdfUnscaledCapsuleLayer extends StatelessWidget {
   const PdfUnscaledCapsuleLayer({
-    required this.zoomCtrl,
     required this.pageSize,
+    required this.visibleLeftInPage,
+    required this.visibleTopInPage,
+    required this.visibleWidth,
     required this.layout,
     required this.selection,
     required this.canStitchNext,
@@ -62,8 +67,10 @@ class PdfUnscaledCapsuleLayer extends StatelessWidget {
     super.key,
   });
 
-  final TransformationController zoomCtrl;
   final Size pageSize;
+  final double visibleLeftInPage;
+  final double visibleTopInPage;
+  final double visibleWidth;
   final PdfPageLayoutData? layout;
   final PdfPageSelectionState selection;
   final bool canStitchNext;
@@ -76,38 +83,130 @@ class PdfUnscaledCapsuleLayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<Matrix4>(
-      valueListenable: zoomCtrl,
-      builder: (_, matrix, _) => Positioned(
-        left: 8,
-        right: 8,
-        top: PdfCropOcrHelper.computeZoomedCapsuleTopOffset(
-          pageSize: pageSize,
-          zoomScale: matrix.getMaxScaleOnAxis(),
-          zoomTranslateY: matrix.getTranslation().y,
-          layout: layout,
-          rangeStart: selection.rangeStart,
-          marqueeNorm: selection.marqueeNorm,
+    final clampedLeft =
+        visibleLeftInPage.clamp(0.0, math.max(0.0, pageSize.width - 80.0));
+    final availW =
+        math.max(120.0, math.min(visibleWidth, pageSize.width - clampedLeft));
+    final baseTop = PdfCropOcrHelper.computeZoomedCapsuleTopOffset(
+      pageSize: pageSize,
+      zoomScale: 1.0,
+      zoomTranslateY: -visibleTopInPage,
+      layout: layout,
+      rangeStart: selection.rangeStart,
+      marqueeNorm: selection.marqueeNorm,
+    );
+    final maxTop = math.max(8.0, pageSize.height - 92.0);
+    final pageLocalTop = (baseTop + visibleTopInPage).clamp(8.0, maxTop);
+    return Positioned(
+      left: clampedLeft + 8,
+      width: math.max(104.0, availW - 16),
+      top: pageLocalTop,
+      child: Center(
+        child: SelectionFloatingCapsule(
+          selectedText: selection.currentSelectedText(layout),
+          isBoxSelectMode: selection.isBoxSelectMode,
+          isRecognizing: selection.isEvaluatingBox,
+          onTranslate: () => onPassageSelected(
+            selection.currentSelectedText(layout),
+            openGuideTab: false,
+          ),
+          onExplain: () => onPassageSelected(
+            selection.currentSelectedText(layout),
+            openGuideTab: true,
+          ),
+          onEnterBoxSelect: selection.isBoxSelectMode ? null : onEnterBoxSelect,
+          onStitchNextPage: canStitchNext ? onStitchNextPage : null,
+          isStitchingNextPage: selection.isStitchingNext,
+          autoStitchedNotice: selection.autoStitchedNoticeText,
+          onUndoAutoStitch: onUndoAutoStitch,
+          onDismiss: onDismiss,
         ),
-        child: Center(
-          child: SelectionFloatingCapsule(
-            selectedText: selection.currentSelectedText(layout),
-            isBoxSelectMode: selection.isBoxSelectMode,
-            isRecognizing: selection.isEvaluatingBox,
-            onTranslate: () => onPassageSelected(
-              selection.currentSelectedText(layout),
-              openGuideTab: false,
+      ),
+    );
+  }
+}
+
+/// Subtle floating corner page indicator (`1 / 5`) for continuous PDF stream (`V2.7.0`).
+class PdfCornerPageIndicator extends StatelessWidget {
+  const PdfCornerPageIndicator({
+    required this.currentPage,
+    required this.totalPages,
+    required this.palette,
+    super.key,
+  });
+
+  final int currentPage;
+  final int totalPages;
+  final LingferPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned(
+      right: 14,
+      bottom: 16,
+      child: IgnorePointer(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+          decoration: BoxDecoration(
+            color: palette.surface.withValues(alpha: 0.86),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: palette.divider),
+          ),
+          child: Text(
+            '${currentPage + 1} / $totalPages',
+            style: TextStyle(
+              color: palette.inkSecondary,
+              fontSize: LingferTokens.fontSizeGloss,
+              fontWeight: FontWeight.w600,
             ),
-            onExplain: () => onPassageSelected(
-              selection.currentSelectedText(layout),
-              openGuideTab: true,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Virtualized single-page slot inside the document-wide continuous zoom `ListView` (`V2.7.0`).
+class PdfZoomedPageSlot extends StatelessWidget {
+  const PdfZoomedPageSlot({
+    required this.viewportWidth,
+    required this.scaledWidth,
+    required this.scaledHeight,
+    required this.effectivePanX,
+    required this.bottomGap,
+    required this.child,
+    super.key,
+  });
+
+  final double viewportWidth;
+  final double scaledWidth;
+  final double scaledHeight;
+  final double effectivePanX;
+  final double bottomGap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomGap),
+      child: SizedBox(
+        width: viewportWidth,
+        height: scaledHeight,
+        child: ClipRect(
+          child: OverflowBox(
+            alignment: Alignment.topLeft,
+            minWidth: scaledWidth,
+            maxWidth: scaledWidth,
+            minHeight: scaledHeight,
+            maxHeight: scaledHeight,
+            child: Transform.translate(
+              offset: Offset(effectivePanX, 0),
+              child: SizedBox(
+                width: scaledWidth,
+                height: scaledHeight,
+                child: child,
+              ),
             ),
-            onEnterBoxSelect: selection.isBoxSelectMode ? null : onEnterBoxSelect,
-            onStitchNextPage: canStitchNext ? onStitchNextPage : null,
-            isStitchingNextPage: selection.isStitchingNext,
-            autoStitchedNotice: selection.autoStitchedNoticeText,
-            onUndoAutoStitch: onUndoAutoStitch,
-            onDismiss: onDismiss,
           ),
         ),
       ),

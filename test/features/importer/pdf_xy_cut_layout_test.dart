@@ -3,6 +3,7 @@ import 'dart:ui' show Offset, Rect, Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lingfer/features/importer/domain/pdf_page_layout.dart';
 import 'package:lingfer/features/importer/domain/pdf_xy_cut.dart';
+import 'package:lingfer/features/reader/domain/pdf_continuous_zoom_controller.dart';
 import 'package:lingfer/features/reader/domain/pdf_crop_ocr_helper.dart';
 import 'package:lingfer/features/reader/domain/pdf_selection_state.dart';
 
@@ -319,5 +320,77 @@ void main() {
     expect(paraSel.text, startsWith('Recent advances in GANs'));
     expect(paraSel.text, endsWith('manipulation.'));
     expect(paraSel.text, isNot(contains('attackers')));
+  });
+
+  test('V2.7.0: PdfContinuousZoomController scales all pages uniformly, shares horizontal column pan, and anchors focal point', () {
+    final zoom = PdfContinuousZoomController();
+    const dims = <PdfPageDimension>[
+      PdfPageDimension(width: 600, height: 800),
+      PdfPageDimension(width: 600, height: 800),
+      PdfPageDimension(width: 600, height: 800),
+    ];
+    expect(zoom.ensureBaseGeometry(viewW: 416, viewH: 800, dims: dims), isTrue);
+    expect(zoom.basePageWidth, 400.0);
+    expect(zoom.baseHeights.length, 3);
+
+    final h0 = zoom.baseHeights[0];
+    expect(zoom.pageTopOffset(1, 1.0), closeTo(PdfContinuousZoomController.topPad + h0 + 6.0, 1e-6));
+
+    // Double-tap right column (x = 320 in 400px page, y = 200) on Page 1 while scrolled to Page 1 top:
+    final scroll0 = zoom.pageTopOffset(1, 1.0);
+    final viewportFocalYBefore = (zoom.pageTopOffset(1, 1.0) + 200.0) - scroll0;
+    final nextScroll = zoom.applyDoubleTap(
+      pageIdx: 1,
+      localInScaledPage: const Offset(320, 200),
+      currentScrollOffset: scroll0,
+    );
+
+    // 1. Scale applies document-wide across Pages 0, 1, 2; inter-page seam remains crisp 6px!
+    expect(zoom.scale, 2.0);
+    expect(zoom.itemExtent(0), closeTo(h0 * 2.0 + 6.0, 1e-6));
+    expect(zoom.itemExtent(1), closeTo(h0 * 2.0 + 6.0, 1e-6));
+    expect(zoom.itemExtent(2), closeTo(h0 * 2.0, 1e-6));
+    expect(
+      zoom.pageTopOffset(2),
+      closeTo(PdfContinuousZoomController.topPad + zoom.itemExtent(0)! + zoom.itemExtent(1)!, 1e-6),
+    );
+
+    // 2. Shared horizontal pan keeps right column visible and clamped within [viewW - scaledW, 0] = [-384, 0]
+    expect(zoom.canPanHorizontally, isTrue);
+    expect(zoom.panX, closeTo(-384.0, 1e-6));
+
+    // 3. Vertical focal point on Page 1 stays anchored at the exact same screen Y!
+    final viewportFocalYAfter = (zoom.pageTopOffset(1, 2.0) + 200.0 * 2.0) - nextScroll;
+    expect(viewportFocalYAfter, closeTo(viewportFocalYBefore, 1e-6));
+
+    // 4. Pinching further from 2.0x -> 2.6x keeps focal document coordinate anchored
+    zoom.pinchBaseScale = zoom.scale;
+    const pinchFocal = Offset(208, 320);
+    final absDocYBefore = nextScroll + pinchFocal.dy;
+    final pIdx = zoom.binarySearchPage(absDocYBefore);
+    final unscaledY = (absDocYBefore - zoom.pageTopOffset(pIdx)) / zoom.scale;
+    final unscaledX = (pinchFocal.dx - zoom.effectivePanX) / zoom.scale;
+
+    final pinchScroll = zoom.applyPinchUpdate(
+      gestureScale: 1.3,
+      focal: pinchFocal,
+      focalDelta: Offset.zero,
+      currentScrollOffset: nextScroll,
+    );
+    expect(zoom.scale, closeTo(2.6, 1e-6));
+    final screenYAfterPinch = zoom.pageTopOffset(pIdx) + unscaledY * zoom.scale - pinchScroll;
+    final screenXAfterPinch = zoom.effectivePanX + unscaledX * zoom.scale;
+    expect(screenYAfterPinch, closeTo(pinchFocal.dy, 1e-4));
+    expect(screenXAfterPinch, closeTo(pinchFocal.dx, 1e-4));
+
+    // 5. Double-tapping again resets whole document cleanly to 1.0x centered
+    zoom.applyDoubleTap(
+      pageIdx: 1,
+      localInScaledPage: const Offset(400, 300),
+      currentScrollOffset: pinchScroll,
+    );
+    expect(zoom.scale, 1.0);
+    expect(zoom.panX, 0.0);
+    expect(zoom.canPanHorizontally, isFalse);
   });
 }

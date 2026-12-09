@@ -15,8 +15,12 @@ import 'package:lingfer/core/db/app_database.dart';
 import 'package:lingfer/core/db/providers.dart';
 import 'package:lingfer/features/importer/data/v1_migration_service.dart';
 import 'package:lingfer/features/library/data/booklist_repository.dart';
+import 'package:lingfer/features/importer/domain/pdf_xy_cut.dart';
+import 'package:lingfer/features/reader/domain/pdf_page_gloss_controller.dart';
 import 'package:lingfer/features/reader/domain/reading_mode.dart';
 import 'package:lingfer/features/reader/ui/passage_comprehension_sheet.dart';
+import 'package:lingfer/features/reader/ui/pdf_page_overlay_painter.dart';
+import 'package:lingfer/features/reader/ui/pdf_selection_overlay_widgets.dart';
 import 'package:lingfer/features/reader/ui/reader_toolbar.dart';
 import 'package:lingfer/features/reader/ui/selection_floating_capsule.dart';
 
@@ -338,4 +342,97 @@ void main() {
     expect(find.text(LingferStrings.switchToPaperLens), findsOneWidget);
     expect(guideCalls, 2);
   });
+
+  testWidgets(
+    'V2.7.0 continuous 2x zoomed & right-column panned PDF stream hit-tests right-column words and centers capsule in viewport',
+    (tester) async {
+      final layout = PdfXyCutAnalyzer.analyze(
+        pageIndex: 0,
+        rawWords: const <RawPdfWord>[
+          RawPdfWord(surface: 'leftWord', x: 0.10, y: 0.18, w: 0.12, h: 0.04),
+          RawPdfWord(surface: 'rightAlpha', x: 0.70, y: 0.18, w: 0.10, h: 0.04),
+          RawPdfWord(surface: 'rightBeta', x: 0.82, y: 0.18, w: 0.10, h: 0.04, trailingPunct: '.'),
+        ],
+      );
+
+      int? tappedPage;
+      Offset? tappedLocalPos;
+      final onePxPng = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
+      );
+
+      // 400px wide viewport viewing two continuous 2.0x zoomed pages (scaledWidth = 800, scaledHeight = 320)
+      // panned horizontally to the right column (effectivePanX = -400 -> visible x in page is [400..800])!
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: LingferAppTheme.buildMaterialTheme(LingferThemeKind.light),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: 400,
+                height: 600,
+                child: ListView.builder(
+                  itemCount: 2,
+                  itemExtentBuilder: (i, _) => 320.0 + (i == 0 ? 6.0 : 0.0),
+                  itemBuilder: (_, pageIdx) => PdfZoomedPageSlot(
+                    viewportWidth: 400,
+                    scaledWidth: 800,
+                    scaledHeight: 320,
+                    effectivePanX: -400,
+                    bottomGap: pageIdx == 0 ? 6.0 : 0.0,
+                    child: PdfInteractivePageSurface(
+                      pageIndex: pageIdx,
+                      totalPages: 2,
+                      pageSize: const Size(800, 320),
+                      visibleLeftInPage: 400,
+                      visibleTopInPage: 0,
+                      visibleWidth: 400,
+                      pngBytes: onePxPng,
+                      layout: layout,
+                      overlays: const <PdfWordOverlayItem>[],
+                      selectedWordIndex: null,
+                      onSelectionDragChanged: (_) {},
+                      onActiveSelectionChanged: (_, _) {},
+                      onDoubleTapLocal: (_) {},
+                      onTapLocal: (pos, _) {
+                        tappedPage = pageIdx;
+                        tappedLocalPos = pos;
+                      },
+                      onPassageSelected: (_, {required openGuideTab}) {},
+                      onFetchPrevPageTail: () async => null,
+                      onFetchNextPageHead: () async => null,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Right-column word `rightAlpha` has normalized center (0.75, 0.20) -> page local (600, 64).
+      // With effectivePanX = -400, Page 1 (2nd page, top = 326) renders `rightAlpha` at screen (200, 326 + 64 = 390)!
+      const page1RightWordScreenPos = Offset(200, 390);
+      await tester.tapAt(page1RightWordScreenPos);
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(tappedPage, 1);
+      expect(tappedLocalPos, isNotNull);
+      expect(tappedLocalPos!.dx, closeTo(600.0, 1.0));
+      expect(tappedLocalPos!.dy, closeTo(64.0, 1.0));
+
+      // Long-press `rightAlpha` on Page 1 -> selects right-column paragraph and centers capsule within [0..400] screen viewport!
+      final gesture = await tester.startGesture(page1RightWordScreenPos);
+      await tester.pump(const Duration(milliseconds: 380));
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SelectionFloatingCapsule), findsOneWidget);
+      final capsuleRect = tester.getRect(find.byType(SelectionFloatingCapsule));
+      expect(capsuleRect.left, greaterThanOrEqualTo(0.0));
+      expect(capsuleRect.right, lessThanOrEqualTo(400.0));
+    },
+  );
 }
