@@ -1,6 +1,6 @@
 # 语渡后端部署与邮箱验证码计划
 
-更新于 2026-12-09。`lingfer.cn` 实名已通过，先按短信等满三天，再用北京 ECS 以开发者本人为主体办理语渡 App 备案。等待期间可以开发账号服务并在本地、北京 ECS 私测。正式账号 API 拟使用 `api.lingfer.cn`，验证码由语渡后端生成，由阿里云邮件推送投递。
+更新于 2026-12-12。语渡的个人 App 备案已通过基础校验，当前在填写主办者联系资料，订单尚未提交。北京 ECS 的私测账号服务已完成真实验证码登录。正式账号 API 拟使用 `api.lingfer.cn`，由语渡后台生成验证码，通过阿里云 DirectMail 投递。
 
 旧版、v2 和计划中的账号后台的数据流见 [架构图](system_architecture.md)。相关文档和历史验收见 [文档索引](README.md)。
 
@@ -8,24 +8,25 @@
 
 | 项目 | 状态 | 下一次核对 |
 | --- | --- | --- |
-| 阿里云北京 ECS | 学生券抵扣后首年实付 ¥0。控制台列为可备案实例，免费名额已用 0/5，同账号办理可直接选实例 | 填单时复核实例资格。首次部署时核对系统镜像、运行状态、到期日和续费价 |
+| 阿里云北京 ECS | 学生券抵扣后首年实付 ¥0。控制台再次确认该实例符合备案条件，免费名额已用 0/5 | 在 App 接入信息步骤选择该实例，上线前复核到期日和续费价 |
 | 公网流量 | 已为 ECS 启用 CDT。符合条件的中国内地 BGP 公网出流量按账号共用 20 GB/月免费额度，超出按量计费 | 上线后查看 CDT 用量和账单。参见 [CDT 公网计费](https://help.aliyun.com/zh/cdt/internet-data-transfers/) |
-| `lingfer.cn` | 2026-12-08 购买一年，实付 ¥30，2027-12-08 到期。个人模板已通过，域名实名审核也已通过，控制台显示「正常」 | 等待实名信息同步后办理备案，续费时以 [阿里云域名控制台](https://dc.console.aliyun.com/) 显示的价格为准 |
+| `lingfer.cn` | 2026-12-08 购买一年，实付 ¥30，2027-12-08 到期。域名实名已通过，后缀和注册服务商也已通过阿里云初步检查 | 在备案表中核对域名持有者与个人备案主体一致，续费以 [阿里云域名控制台](https://dc.console.aliyun.com/) 为准 |
 | iOS 商店 | [语渡 Lingfer 的中国大陆商品页](https://apps.apple.com/cn/app/%E8%AF%AD%E6%B8%A1/id6760685092) 已核实，沿用现有 App 记录 | 到「App 合规」核对备案和提审材料 |
 | 旧 App 备案 | App Store Connect → 语渡 →「App 合规」的中国大陆 ICP 备案号字段为空。工信部按「语渡」精确查询共 1 条，属于另一备案主体，尚无证据匹配当前 App。腾讯云此前查看的账号没有显示备案记录或订单 | 以工信部对应 App 的记录或接入商核实为准 |
 | 腾讯云 AI 代理 | 北京地域的 `yudu-proxy` 云函数在列且状态正常。12 月 1–7 日该账号的「云函数 SCF」费用为 ¥0.00 | 复核正式安装包的代理地址和实际调用，后续账单以出账为准 |
-| 账号与发信 | 邮箱验证码登录和会话待实现。DirectMail 已按量开通。杭州 `mail.lingfer.cn` 验证通过，触发发件人是 `verify@mail.lingfer.cn`。已向一个获授权的 163 测试邮箱发送真实测试邮件。阿里云发信接口返回 HTTP 200，投递详情显示 SendOk，163 收信服务器返回 250，用户已确认在 163 邮箱中看到该邮件。发信验收通过 | 在北京 ECS 私测环境接入真实发信，从 App 发码并完成验码登录 |
+| 账号与发信 | DirectMail 发件域名 `mail.lingfer.cn` 已验证。语渡在北京 ECS 私测通过 App 发码、163 真实收件、验码和登录会话 | 真机复测、生产 HTTPS 和上线验收待完成 |
 
 ## 备案与 App Store
 
 - [x] 域名实名已通过。2026-12-08 收到阿里云短信，提示使用域名备案前至少等待三天完成信息同步。
-- [ ] 从短信收到的时刻起等满 72 小时，再进入阿里云备案流程。如果短信于 12 月 8 日收到，最早是 12 月 11 日同一时刻。届时先做域名校验，仍提示未同步时等待校验通过。
-- [ ] 使用已购北京 ECS，以开发者本人为主办者。域名实名与个人备案主体保持一致，管局按主办者材料及适用的地区规则判断。现有记录和申报类型由阿里云系统校验。
-- [ ] 准备语渡的实际服务说明、应用图标、iOS Bundle ID `com.wang.yudu`、发布证书公钥与 SHA‑1 指纹，以及 App 实际使用的后台域名。开发者本人按官方提示完成人脸核验及证件现场拍摄，留意初审电话。收到之后的工信部核验短信，按提示在 24 小时内完成验证。 [个人 App 备案指南](https://help.aliyun.com/zh/icp-filing/basic-icp-service/getting-started/quick-sta-rt-for-icp-filing-for-personal-app) · [iOS 特征信息](https://help.aliyun.com/zh/icp-filing/basic-icp-service/user-guide/fill-in-app-feature-information) · [工信部短信核验](https://help.aliyun.com/zh/icp-filing/basic-icp-service/user-guide/sms-check)
+- [x] 域名实名短信提示的三天等待期已满。阿里云域名工具确认后缀及注册服务商符合条件，域名持有者一致性以申请中的校验为准。
+- [x] 2026-12-12，确认北京 ECS 可备案。阿里云已通过语渡 App 的个人主体基础校验，判定为首次备案。
+- [ ] 完成主办者联系资料与手机号核验，再填报 App 的实际服务说明、图标、iOS Bundle ID `com.wang.yudu`、发布证书公钥与 SHA‑1 指纹及实际后台域名，并选择已核验的北京 ECS。订单提交前需由开发者本人按官方提示拍摄证件并完成人脸核验。 [个人 App 备案指南](https://help.aliyun.com/zh/icp-filing/basic-icp-service/getting-started/quick-sta-rt-for-icp-filing-for-personal-app) · [iOS 特征信息](https://help.aliyun.com/zh/icp-filing/basic-icp-service/user-guide/fill-in-app-feature-information)
+- [ ] 提交订单后留意阿里云初审电话，收到工信部核验短信后按提示在 24 小时内验证。 [工信部短信核验](https://help.aliyun.com/zh/icp-filing/basic-icp-service/user-guide/sms-check)
 
 1. 在 [工信部 APP 备案查询](https://beian.miit.gov.cn/#/Integrated/recordQuery) 选「APP」，按安装显示名「语渡」精确查。必要时再按「语渡 Lingfer」、已知历史名称或备案号查询。不同主体可以使用相同 App 名称。按主体及可见的包名核对结果，必要时通过拟用接入商核对主体旧记录。 [App 同名备案问答](https://cloud.tencent.cn/document/product/243/97691)
 2. 若查到语渡有效 App 备案，沿用该记录。已由其他服务商接入、准备迁入阿里云时，按阿里云流程办理新增接入，并通过 App 变更将新域名纳入备案。普通接入单本身不支持添加新域名，具体办理顺序由接入商核定。若只有已备案主体，新增 App；主体也没有记录则走首次备案。 [备案类型](https://help.aliyun.com/zh/icp-filing/basic-icp-service/product-overview/the-icp-record-type) · [接入备案问答](https://help.aliyun.com/zh/icp-filing/basic-icp-service/support/access-for-the-record-the-faq/) · [App 域名变更](https://help.aliyun.com/zh/icp-filing/basic-icp-service/support/for-the-record-domain-faq)
-3. 等满短信要求的三天且域名校验通过后，在 [阿里云备案系统](https://beian.aliyun.com/) 选择已购北京 ECS。若 `api.lingfer.cn` 只供语渡调用，把它作为 App 的实际后台域名填报。若另用本域名提供公开网页，再核对网站备案。 [域名核验](https://help.aliyun.com/zh/icp-filing/basic-icp-service/user-guide/prepare-and-check-the-domain-name) · [App 后台域名填写](https://help.aliyun.com/zh/icp-filing/basic-icp-service/user-guide/fill-in-app-information)
+3. 在 [阿里云备案系统](https://beian.aliyun.com/) 填写 App 接入信息时，选择已核验的北京 ECS，按实际部署和 App 构建配置填报后台域名。账号 API 计划使用 `api.lingfer.cn`。 [域名核验](https://help.aliyun.com/zh/icp-filing/basic-icp-service/user-guide/prepare-and-check-the-domain-name) · [App 后台域名填写](https://help.aliyun.com/zh/icp-filing/basic-icp-service/user-guide/fill-in-app-information)
 4. 发布新版前确认 Apple「App 合规」里的人工智能生成或合成内容声明及安全评估是否适用于语渡的实际功能。控制台提醒适用的现有 App 在 2027-01-31 前补齐所需材料。正式提供账号注册时，一并准备 App 内发起账号删除的入口、隐私政策和审核说明。 [Apple 合规说明](https://developer.apple.com/cn/help/app-store-connect/reference/app-information/app-and-compliance-information) · [App 内账号删除](https://developer.apple.com/help/app-review/guideline-reference/5-1-1-account-deletion)
 
 ## 仓库中的后端现状
@@ -34,7 +35,7 @@
 | --- | --- |
 | 默认分支 `main` · [`cloudbase/deepseek_proxy/`](https://github.com/Wwang1119/lingfer/tree/main/cloudbase/deepseek_proxy) | 腾讯云的 DeepSeek 转发云函数，另有本地开发用 HTTP 适配器。目录沿用 CloudBase 名称，实际资源在腾讯云 SCF 控制台。学习数据可以本地备份和恢复。 |
 | 开发分支 `v2` · [`server/proxy/`](https://github.com/Wwang1119/lingfer/tree/v2/server/proxy) | 任务式 AI 代理，包含上下文翻译和段落解读的流式响应，支持进程内限流。Flutter 使用本地 SQLite。 |
-| 北京 ECS 与账号系统 | 邮箱验证码、会话、跨设备同步及 DirectMail 仍处于计划阶段。当前正式安装包的实际代理地址和代理代码版本待进一步核对。 |
+| 北京 ECS 与账号系统 | 私测账号 API 已部署于北京 ECS，使用 SQLite 与 DirectMail。iPhone 模拟器完成真码登录。公开接口、正式包接入和跨设备学习数据同步仍待落实。 |
 
 两条分支的 `lib/` 是 Flutter 客户端，`ios/` 和 `android/` 是原生工程，`assets/` 是资源，`test/` 是测试。`main` 的 `docs/` 包含发布说明、历史计划和 UI 验收截图，当前后台与备案状态以本文为入口。实现工作以 `v2` 为基础。
 
@@ -48,6 +49,8 @@
 - 本地验收涵盖首次登录、再次登录、错误码、过期、重放、并发校验只有一次成功、发码和验码限流、发送失败、刷新和退出撤销、账号隔离与账号删除。日志记录请求标识和错误类别，邮箱用脱敏值。
 
 ## 第二阶段 · 北京 ECS 私测和真实发信
+
+2026-12-09 已通过 iPhone 模拟器经临时通道发码、真实收件和登录。数据库保留在 ECS，账号接口仅监听本机，验收用临时通道已撤销。真机、服务重启及备份恢复验收仍待完成。
 
 1. 使用独立服务账户运行开发环境，应用与数据库先监听本机或私网。SSH 使用密钥并限制管理来源。通过 SSH 隧道访问测试 API，核对服务重启、健康检查、日志和数据库备份恢复。开发与生产各用独立的数据库、配置和会话密钥。
 2. 复用已开通的 [阿里云邮件推送 DirectMail](https://www.aliyun.com/product/directmail) 杭州区域和实际账户额度，北京 ECS 通过杭州公网 HTTPS 接入点 `dm.aliyuncs.com` 调用 `SingleSendMail`。由语渡后端生成、校验验证码并处理重发，DirectMail 负责邮件投递。 [开通流程](https://help.aliyun.com/zh/direct-mail/purchase-procedure) · [地域接入点](https://help.aliyun.com/zh/direct-mail/api-endpoints/) · [单封发信 API](https://help.aliyun.com/zh/direct-mail/api-dm-2015-11-23-singlesendmail/)
