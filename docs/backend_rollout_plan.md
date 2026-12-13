@@ -1,6 +1,6 @@
 # 语渡后端部署与邮箱验证码计划
 
-更新于 2026-12-14。语渡已按北京个人主体重开 App 备案并通过基础校验。主办者联系资料已填入新草稿，手机核验待完成，订单尚未提交。北京 ECS 的私测账号服务已完成真实验证码登录。正式账号 API 拟使用 `api.lingfer.cn`，由语渡后台生成验证码，通过阿里云 DirectMail 投递。
+更新于 2026-12-14。语渡已按北京个人主体重开 App 备案，完成基础校验、联系人手机号核验及 App 信息填写，已进入证件与人脸核验。订单尚未提交。北京 ECS 的私测账号服务已完成真实验证码登录。正式账号 API 拟使用 `api.lingfer.cn`，由语渡后台生成验证码，通过阿里云 DirectMail 投递。
 
 旧版、v2 和计划中的账号后台的数据流见 [架构图](system_architecture.md)。相关文档和历史验收见 [文档索引](README.md)。
 
@@ -22,7 +22,8 @@
 - [x] 域名实名短信提示的三天等待期已满。阿里云域名工具确认后缀及注册服务商符合条件，域名持有者一致性以申请中的校验为准。
 - [x] 2026-12-12，确认北京 ECS 可备案。阿里云已通过语渡 App 的个人主体基础校验，判定为首次备案。
 - [x] 2026-12-14，原未提交的备案草稿已放弃，同一 App 按北京个人主体重做基础校验并通过。
-- [ ] 完成主办者手机号核验，再填报 App 的实际服务说明、图标、iOS Bundle ID `com.wang.yudu`、发布证书公钥与 SHA‑1 指纹及实际后台域名，并选择已核验的北京 ECS。订单提交前需由开发者本人按官方提示拍摄证件并完成人脸核验。 [个人 App 备案指南](https://help.aliyun.com/zh/icp-filing/basic-icp-service/getting-started/quick-sta-rt-for-icp-filing-for-personal-app) · [iOS 特征信息](https://help.aliyun.com/zh/icp-filing/basic-icp-service/user-guide/fill-in-app-feature-information)
+- [x] 已完成主办者手机号核验。App 图标、分类、iOS 特征及后台域名已录入，已选择北京 ECS 实例和账号域名 `api.lingfer.cn`。
+- [ ] 开发者在阿里云官方页面按提示拍摄有效身份证，并完成人脸核验。材料准备完成后核对订单再提交。 [个人 App 备案指南](https://help.aliyun.com/zh/icp-filing/basic-icp-service/getting-started/quick-sta-rt-for-icp-filing-for-personal-app)
 - [ ] 提交订单后留意阿里云初审电话，收到工信部核验短信后按提示在 24 小时内验证。 [工信部短信核验](https://help.aliyun.com/zh/icp-filing/basic-icp-service/user-guide/sms-check)
 
 1. 在 [工信部 APP 备案查询](https://beian.miit.gov.cn/#/Integrated/recordQuery) 选「APP」，按安装显示名「语渡」精确查。必要时再按「语渡 Lingfer」、已知历史名称或备案号查询。不同主体可以使用相同 App 名称。按主体及可见的包名核对结果，必要时通过拟用接入商核对主体旧记录。 [App 同名备案问答](https://cloud.tencent.cn/document/product/243/97691)
