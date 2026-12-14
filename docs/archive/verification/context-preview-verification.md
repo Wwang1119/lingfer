@@ -34,11 +34,11 @@ iOS 的画中画只能在自身窗口内展示内容，无法在微信、其他 
 
 ## 最新 UI 真机截图
 
-[首页](context-preview-screenshots/refined-ios-home.png)、[读屏准备页](context-preview-screenshots/refined-ios-live-ready.png)、[阅读选项](context-preview-screenshots/refined-ios-live-options.png)、[试读](context-preview-screenshots/refined-ios-reading.png)。这些是真机截图，与上一轮的模拟器截图分别保留。
+[首页](media/context-preview-screenshots/refined-ios-home.png)、[读屏准备页](media/context-preview-screenshots/refined-ios-live-ready.png)、[阅读选项](media/context-preview-screenshots/refined-ios-live-options.png)、[试读](media/context-preview-screenshots/refined-ios-reading.png)。这些是真机截图，与上一轮的模拟器截图分别保留。
 
 ## 最终上下文浮窗真机截图
 
-[初次显示](context-preview-screenshots/ios-context-floating-original.png)、[原句及高亮](context-preview-screenshots/ios-context-floating-after-moving.png)、[暂停保持](context-preview-screenshots/ios-context-paused-original.png)、[继续并自动换词](context-preview-screenshots/ios-context-next-highlight.png)。所有图片来自最终通过的真机测试，未重绘内容。
+[初次显示](media/context-preview-screenshots/ios-context-floating-original.png)、[原句及高亮](media/context-preview-screenshots/ios-context-floating-after-moving.png)、[暂停保持](media/context-preview-screenshots/ios-context-paused-original.png)、[继续并自动换词](media/context-preview-screenshots/ios-context-next-highlight.png)。所有图片来自最终通过的真机测试，未重绘内容。
 
 测试结束已停止 iPhone 屏幕共享，并关闭只提供公开样例的临时网页服务；没有清空用户数据、操作私密应用或创建付费云资源。
 
@@ -46,4 +46,4 @@ iOS 的画中画只能在自身窗口内展示内容，无法在微信、其他 
 
 主 App、分享扩展和实时活动扩展均为 `2.1.1（9）`，已严格验证苹果发布签名；主 App 与分享扩展的 `group.com.wang.yudu` 权限同时存在于签名和发布配置中。后台读屏、实时活动声明保留。最终归档 `build/ios/archive/Runner-2.1.1-9-stable.xcarchive`；发布包 `artifacts/Lingfer-2.1.1-9-TestFlight.ipa`，SHA-256 `c85fba5cdcb6e2e252f191c7960bb5d81f482ac3813e38aa425f39524f7bfaf7`。163 个生产源码／资源的归档前后哈希一致，未混入后续修改。
 
-最终下载凭证：[原两人测试组已开放（9）](release-screenshots/testflight-2.1.1-9-ready.jpg)、[已保存的测试说明](release-screenshots/testflight-2.1.1-9-notes.jpg)。状态记录 `artifacts/testflight-2.1.1-9-status.json`。本轮没有提交或推送代码，也没有发布正式商店更新。
+最终下载凭证：[原两人测试组已开放（9）](../../release-screenshots/testflight-2.1.1-9-ready.jpg)、[已保存的测试说明](../../release-screenshots/testflight-2.1.1-9-notes.jpg)。状态记录 `artifacts/testflight-2.1.1-9-status.json`。本轮没有提交或推送代码，也没有发布正式商店更新。

@@ -53,22 +53,22 @@ iOS 的真实服务成功、加载和重试已操作；原生分享扩展未做�
 
 | 场景 | 截图 |
 | --- | --- |
-| Android 展开屏词卡、完整释义与原句重点词 | [android-fold-card.png](native-ui-screenshots/android-fold-card.png) |
-| Android 现有服务返回的语境讲解 | [android-explanation.png](native-ui-screenshots/android-explanation.png) |
-| Android 横屏面板与固定停止入口 | [android-landscape.png](native-ui-screenshots/android-landscape.png) |
-| Android 320dp 窄组件加载（受控） | [android-narrow-loading.png](native-ui-screenshots/android-narrow-loading.png) |
-| Android 320dp 窄组件失败（受控，已滚动到错误） | [android-narrow-error.png](native-ui-screenshots/android-narrow-error.png) |
-| Android 1.8 倍字号失败（受控，已滚动到错误） | [android-large-error.png](native-ui-screenshots/android-large-error.png) |
-| iOS 系统分享词卡 | [ios-share-words.png](native-ui-screenshots/ios-share-words.png) |
-| iOS 学习范围摘要展开七档列表 | [ios-learning-range.png](native-ui-screenshots/ios-learning-range.png) |
-| iOS 分享原文 | [ios-original.png](native-ui-screenshots/ios-original.png) |
-| iOS 现有服务返回的语境讲解 | [ios-share-explanation.png](native-ui-screenshots/ios-share-explanation.png) |
-| iOS 完成后主 App 显示收藏 | [ios-share-synced.png](native-ui-screenshots/ios-share-synced.png) |
-| iOS 普通字号横屏 | [ios-landscape.png](native-ui-screenshots/ios-landscape.png) |
-| iOS 当前范围无匹配词 | [ios-empty.png](native-ui-screenshots/ios-empty.png) |
-| iOS 最大辅助字号竖屏 | [ios-portrait-large.png](native-ui-screenshots/ios-portrait-large.png) |
-| iOS 最大辅助字号横屏 | [ios-landscape-large.png](native-ui-screenshots/ios-landscape-large.png) |
-| iOS 最大辅助字号无匹配词 | [ios-empty-large.png](native-ui-screenshots/ios-empty-large.png) |
+| Android 展开屏词卡、完整释义与原句重点词 | [android-fold-card.png](media/native-ui-screenshots/android-fold-card.png) |
+| Android 现有服务返回的语境讲解 | [android-explanation.png](media/native-ui-screenshots/android-explanation.png) |
+| Android 横屏面板与固定停止入口 | [android-landscape.png](media/native-ui-screenshots/android-landscape.png) |
+| Android 320dp 窄组件加载（受控） | [android-narrow-loading.png](media/native-ui-screenshots/android-narrow-loading.png) |
+| Android 320dp 窄组件失败（受控，已滚动到错误） | [android-narrow-error.png](media/native-ui-screenshots/android-narrow-error.png) |
+| Android 1.8 倍字号失败（受控，已滚动到错误） | [android-large-error.png](media/native-ui-screenshots/android-large-error.png) |
+| iOS 系统分享词卡 | [ios-share-words.png](media/native-ui-screenshots/ios-share-words.png) |
+| iOS 学习范围摘要展开七档列表 | [ios-learning-range.png](media/native-ui-screenshots/ios-learning-range.png) |
+| iOS 分享原文 | [ios-original.png](media/native-ui-screenshots/ios-original.png) |
+| iOS 现有服务返回的语境讲解 | [ios-share-explanation.png](media/native-ui-screenshots/ios-share-explanation.png) |
+| iOS 完成后主 App 显示收藏 | [ios-share-synced.png](media/native-ui-screenshots/ios-share-synced.png) |
+| iOS 普通字号横屏 | [ios-landscape.png](media/native-ui-screenshots/ios-landscape.png) |
+| iOS 当前范围无匹配词 | [ios-empty.png](media/native-ui-screenshots/ios-empty.png) |
+| iOS 最大辅助字号竖屏 | [ios-portrait-large.png](media/native-ui-screenshots/ios-portrait-large.png) |
+| iOS 最大辅助字号横屏 | [ios-landscape-large.png](media/native-ui-screenshots/ios-landscape-large.png) |
+| iOS 最大辅助字号无匹配词 | [ios-empty-large.png](media/native-ui-screenshots/ios-empty-large.png) |
 
 Android 完整的 3 组加载／失败／重试收藏截图位于 `artifacts/native-ui-qa/`。所有图均保留设备原始尺寸，没有裁切、重绘或调色。
 
@@ -89,8 +89,8 @@ Android 完整的 3 组加载／失败／重试收藏截图位于 `artifacts/nat
 | `android/app/src/androidTest/kotlin/com/wang/lingfer/screen/NativePanelUiInstrumentation.kt` | 实际原生组件的受控显示状态与回调测试 |
 | `android/app/build.gradle.kts` | 仅增加上述测试运行器配置，未增加生产依赖或修改应用标识 |
 | `ios/RunnerUITests/ReadingUITests.swift` | 更新原生分享入口、收藏、重试、熟词和同步断言，增加布局／空状态测试 |
-| `docs/ui-handoff.md`、`docs/ui-verification.md`、本文 | 更新本轮接入结果与验证边界 |
-| `docs/native-ui-screenshots/` | 本轮真实运行及明确标注的受控组件截图 |
+| `docs/archive/ui-handoff.md`、`docs/archive/verification/ui-verification.md`、本文 | 更新本轮接入结果与验证边界 |
+| `docs/archive/verification/media/native-ui-screenshots/` | 本轮真实运行及明确标注的受控组件截图 |
 
 ## 尚需业务窗口决定
 

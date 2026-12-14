@@ -1,6 +1,6 @@
 # 给实现 AI 的任务 · 语渡邮箱登录和账号后台
 
-请从 [语渡 GitHub 的 v2 分支](https://github.com/Wwang1119/lingfer/tree/v2) 开始，交付 Flutter 邮箱登录页面、账号 API 和北京 ECS 上的真实发信私测。本任务以**真实邮箱收到验证码、在 App 输入该邮件里的码并成功登录**为验收。进度背景见 [后端部署计划](backend_rollout_plan.md)。
+请从 [语渡 GitHub 的 v2 分支](https://github.com/Wwang1119/lingfer/tree/v2) 开始，交付 Flutter 邮箱登录页面、账号 API 和北京 ECS 上的真实发信私测。本任务以**真实邮箱收到验证码、在 App 输入该邮件里的码并成功登录**为验收。进度背景见 [后端部署计划](../operations/backend_rollout_plan.md)。
 
 ## 备案等待期间的实施范围
 

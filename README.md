@@ -4,22 +4,19 @@
 
 国区 App Store 公开版目前为 **1.2.9**。重构后的客户端在 [v2 开发分支](https://github.com/Wwang1119/lingfer/tree/v2)，发版顺序、备案进度、商店与运维清单见[发布与维护](docs/release/README.md)。
 
-## 开发入口
+## 从这里开始
 
 从[文档索引](docs/README.md)查发布、架构、开发和历史验收。
 
-| 要做的事 | 文档 |
+| 要找什么 | 从哪里开始 |
 | --- | --- |
-| 理解旧版、v2 与账号后台 | [架构图与数据流](docs/system_architecture.md) |
-| 查看备案与部署进度 | [语渡后端部署计划](docs/backend_rollout_plan.md) |
-| 首次运行与日常开发 | 本页及[开发说明](docs/DEVELOPMENT.md) |
-| 查看默认分支的历史阶段状态 | [项目状态与待办](docs/PROJECT_STATUS.md) |
-| 阅读产品方向提案 | [语渡 v2 重建计划](docs/PLAN.md) · [提案讨论（PR #5）](https://github.com/Wwang1119/lingfer/pull/5) |
-| 查找移动端阅读实验 | [Android 折叠屏随屏阅读（PR #1）](https://github.com/Wwang1119/lingfer/pull/1) · [PDF 定位实验（PR #2）](https://github.com/Wwang1119/lingfer/pull/2) · [PDF 阅读界面（PR #3）](https://github.com/Wwang1119/lingfer/pull/3) |
-| 配置翻译代理 | [CloudBase 代理说明](cloudbase/deepseek_proxy/README.md) |
-| 修改依赖、版本或资源 | [pubspec.yaml](pubspec.yaml) |
-| 查阅隐私政策 | [privacy_policy.html](privacy_policy.html)，下载后可用浏览器打开 |
-| 打包与上传 iOS 版本 | [开发说明中的发布流程](docs/DEVELOPMENT.md#ios-发布) |
+| 安装现有公开版 | [中国大陆 App Store](https://apps.apple.com/cn/app/%E8%AF%AD%E6%B8%A1/id6760685092) |
+| 下一版做到哪一步 | [发布与维护清单](docs/release/README.md) |
+| 服务器、邮件和备案进度 | [后台部署与备案](docs/operations/README.md) |
+| 在本机运行或继续开发 | [开发指南](docs/development/README.md) · [v2 开发分支](https://github.com/Wwang1119/lingfer/tree/v2) |
+| 理解数据流和各组件 | [项目架构](docs/architecture/README.md) |
+| 查以前的测试、截图或方案 | [历史资料](docs/archive/README.md) |
+| 查阅隐私政策 | [仓库中的隐私政策](privacy_policy.html) |
 
 ## 当前功能
 
@@ -128,23 +125,27 @@ assets/
 
 ## 目录结构
 
-```text
-lib/
-  app/         全局状态与应用壳
-  models/      数据模型
-  screens/     页面层（书架、探索、阅读、扫描）
-  services/    导入、缓存、AI、清理等服务
-  widgets/     复用组件
-```
+| 目录或文件 | 内容 |
+| --- | --- |
+| [lib/](lib/) | Flutter 客户端，`lib/main.dart` 是入口，`lib/features/` 按功能组织 |
+| [ios/](ios/) · [android/](android/) | iPhone、iPad 和 Android 的原生工程、权限、签名与平台能力 |
+| `macos/` · `windows/` · `linux/` · `web/` | Flutter 的其他平台工程，公开渠道见发版清单 |
+| [assets/](assets/) | 内置阅读素材、词表、字体和图标，随应用打包 |
+| [cloudbase/](cloudbase/) | 默认分支的腾讯云 AI 代理代码，v2 代理在对应分支的 `server/proxy/` |
+| [config/](config/) | 开发配置示例，运行环境配置按部署说明准备 |
+| [test/](test/) | 测试用例及测试夹具 |
+| [scripts/](scripts/) · [tool/](tool/) | 素材加工、原生检查脚本与打包发布工具 |
+| [docs/](docs/README.md) | 发版、运维、架构、开发和历史材料 |
+| [pubspec.yaml](pubspec.yaml) | Flutter 依赖、版本和资源登记 |
 
 <details>
 <summary>旧版内测与交接记录</summary>
 
 Android 完整内测应用以 `lib/main.dart` 启动，包名为 `com.wang.lingfer`，桌面名称为「语渡」。2.1.6（27）首次随屏阅读默认自动识别原文并译成中文，已有语言偏好会保留。使用「对照阅读」共享微信 PDF 时，首次读到正文便打开当前屏的对照卡；在「阅读方式」里点「对照阅读」也可打开。每段先显示译文，原文紧随其后，长段也能直接开始读。点悬浮球即可看到「翻译语言」和「阅读方式」。要把中文译成英语，在「翻译语言」里点「译文」选「英语」。译卡打开时可以拖动悬浮球，把译卡移到另一侧。在允许截屏的预览页可用悬浮菜单读当前段落。点系统「用其他应用打开」或「分享」并选择语渡，可把 PDF 存进本地资料。在文字版 PDF 右上点「本页对照」可读当前页的逐段译文，点「原版」回到同一页。长按英文后点「看中文」可单独打开译卡，滑动原页时仍可对照；「复制」只复制所选原文。首页「试读 PDF」可用《The Small Repair》体验。
 
-Fold5 合屏触发系统锁屏时，Android 会结束共享。回到语渡可从「上次阅读」查看已有译文，点「继续随屏阅读」重新授权。微信打开方式、实际滚动与折叠记录见 [Fold5 阅读验证](docs/LIVE_READING_2_1.md)。
+Fold5 合屏触发系统锁屏时，Android 会结束共享。回到语渡可从「上次阅读」查看已有译文，点「继续随屏阅读」重新授权。微信打开方式、实际滚动与折叠记录见 [Fold5 阅读验证](docs/archive/verification/LIVE_READING_2_1.md)。
 
-iPhone 的首次画中画排查基线为 TestFlight **2.1.1（15）**。复现步骤、诊断入口和验收条件见 [iOS 首次浮窗交接](docs/ios-pip-handoff.md)。
+iPhone 的首次画中画排查基线为 TestFlight **2.1.1（15）**。复现步骤、诊断入口和验收条件见 [iOS 首次浮窗交接](docs/archive/verification/ios-pip-handoff.md)。
 
 </details>
 

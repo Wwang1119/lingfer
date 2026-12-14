@@ -6,7 +6,7 @@
 
 ## 完整阅读器内测
 
-Android 已有微信 PDF 预览内随屏对照、系统文件导入和应用内 PDF 本页对照。Fold5 不同构建的逐项结果见[真机记录](LIVE_READING_2_1.md)。iPhone 首次启动画中画仍需单独验收，见[首次浮窗交接](ios-pip-handoff.md)。
+Android 已有微信 PDF 预览内随屏对照、系统文件导入和应用内 PDF 本页对照。Fold5 不同构建的逐项结果见[真机记录](verification/LIVE_READING_2_1.md)。iPhone 首次启动画中画仍需单独验收，见[首次浮窗交接](verification/ios-pip-handoff.md)。
 
 ## main 状态记录（2026-11-08）
 
@@ -27,6 +27,6 @@ Android 已有微信 PDF 预览内随屏对照、系统文件导入和应用内 
 
 ## 文档维护
 
-功能概况与启动方式放在[根 README](../README.md)，日常流程放在[开发说明](DEVELOPMENT.md)，代理配置放在[云函数说明](../cloudbase/deepseek_proxy/README.md)。新增任务写清触发条件、预期行为和完成验证，不用未执行的结果标记完成。
+功能概况与启动方式放在[根 README](../../README.md)，日常流程放在[开发说明](../development/DEVELOPMENT.md)，代理配置放在[云函数说明](../../cloudbase/deepseek_proxy/README.md)。新增任务写清触发条件、预期行为和完成验证，不用未执行的结果标记完成。
 
 2026-11-08 的整理补充了以上文档入口及限制说明。仓库尚未选择开源许可证；依赖和内容素材需分别核对使用条件。

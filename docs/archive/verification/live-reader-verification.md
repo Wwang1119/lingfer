@@ -33,12 +33,12 @@
 
 以下截图来自本轮基础流程验证的真实 iPhone 与 Fold5，未做设计稿替换。截取后还同步了原生主题角色色、增加了画中画说明，并修复了未开启读屏时的分享记录显示；最终（5）外观与补充流程截图因手机断连／锁屏尚待补齐。
 
-- [iPhone 后台画中画](live-reader-screenshots/ios-live-preview-verified.png)
-- [iPhone 读到的原文](live-reader-screenshots/ios-live-original-verified.png)
-- [iPhone 停止读屏](live-reader-screenshots/ios-live-stopped-verified.png)
-- [Fold5 阅读菜单](live-reader-screenshots/android-reading-menu-verified.png)
-- [Fold5 原词词卡与实际 AI 讲解](live-reader-screenshots/android-word-card-verified.png)
-- [Fold5 点外收起并保留标注](live-reader-screenshots/android-word-dismissed-verified.png)
+- [iPhone 后台画中画](media/live-reader-screenshots/ios-live-preview-verified.png)
+- [iPhone 读到的原文](media/live-reader-screenshots/ios-live-original-verified.png)
+- [iPhone 停止读屏](media/live-reader-screenshots/ios-live-stopped-verified.png)
+- [Fold5 阅读菜单](media/live-reader-screenshots/android-reading-menu-verified.png)
+- [Fold5 原词词卡与实际 AI 讲解](media/live-reader-screenshots/android-word-card-verified.png)
+- [Fold5 点外收起并保留标注](media/live-reader-screenshots/android-word-dismissed-verified.png)
 
 ## 腾讯云核对
 
@@ -58,7 +58,7 @@
 ## 发布状态与待办
 
 - TestFlight：2.1.1（5）于 14:58 上传成功，苹果处理完成；原“王业翔内部测试”组显示“正在测试”，保留原 2 位测试员。测试内容显示“已保存”。两人现在可在 TestFlight 更新至（5）。2.1.1（4）是过渡构建，最终交付以（5）为准。没有提交正式 App Store 更新。
-- [TestFlight 开放测试凭证](release-screenshots/testflight-2.1.1-5.jpg)；[构建详情](https://appstoreconnect.apple.com/teams/7c6bdc98-9222-4f8e-b45d-f4bca56946d9/apps/6760685092/testflight/ios/5d3d68bd-16e9-4dc8-8a72-ad93c11d6f75)。
+- [TestFlight 开放测试凭证](../../release-screenshots/testflight-2.1.1-5.jpg)；[构建详情](https://appstoreconnect.apple.com/teams/7c6bdc98-9222-4f8e-b45d-f4bca56946d9/apps/6760685092/testflight/ios/5d3d68bd-16e9-4dc8-8a72-ad93c11d6f75)。
 - 已校验导出 IPA 主 App 与扩展的版本、签名、分发描述文件和 App Group。安装包、SHA-256、测试说明、签名记录和分发状态保存在本机 `artifacts/`；未加入源码提交。
 - 待补：最终自动翻页／收藏与 Safari 分享后冷启动恢复的真机结果、两端最终画面截图。iPhone 后续连接不可用；Android 最终安装后仍锁屏。没有绕过手机锁屏。签名校验已经完成，不能代替这些交互验证。
 - 整页翻译需独立于学习辅助，不应把段落译文混进生词 JSON；显示方式已向用户确认，尚未作为本次版本的已完成功能。

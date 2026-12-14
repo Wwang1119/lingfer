@@ -20,6 +20,6 @@
 
 `ShareViewController.swift` 当前两处 `onAppear` 已去掉自动设置 `aiConsentOpen`，只刷新许可状态；点击“联网 AI”仍可主动进入说明，未许可时默认禁止联网并未改变。这项调整旨在避免系统授权回来又被另一张 sheet 覆盖。最终真机测试构建 `/private/tmp/lingfer-toolchain/release14-return-consent-final-build-nov16.log` 已通过，但手机当前离线，**授权之后是否不再出现覆盖 sheet、首次跨 App PiP、灵动岛及恢复／停止均未据此完成真机回归**。
 
-本组截图只作原生准备页 UI 证据，不作为 PiP、灵动岛或后台系统捕获已经正常的证据。用户授权先推内部 Beta、下次再做真机测试后，**TestFlight 2.1.1（14）已上传并处理完成，原“王业翔内部测试”两人组“正在测试”，可下载**；测试说明已保存并重开核对一致。凭证：[上传成功](../../../artifacts/testflight-2.1.1-14/xcode-uploaded.png)、[内部组可下载](../../../artifacts/testflight-2.1.1-14/available-internal-group.png)、[最终状态](../../../artifacts/testflight-2.1.1-14/status.json)。最终归档及严格签名已通过，见 [最终源摘要与归档记录](../../../artifacts/testflight-2.1.1-14/source-manifest.json)；最新 first PiP／灵动岛真机回归仍待补，未提交正式 App Store 审核或发布。
+本组截图只作原生准备页 UI 证据，不作为 PiP、灵动岛或后台系统捕获已经正常的证据。用户授权先推内部 Beta、下次再做真机测试后，**TestFlight 2.1.1（14）已上传并处理完成，原“王业翔内部测试”两人组“正在测试”，可下载**；测试说明已保存并重开核对一致。凭证：[上传成功](../../../../../../artifacts/testflight-2.1.1-14/xcode-uploaded.png)、[内部组可下载](../../../../../../artifacts/testflight-2.1.1-14/available-internal-group.png)、[最终状态](../../../../../../artifacts/testflight-2.1.1-14/status.json)。最终归档及严格签名已通过，见 [最终源摘要与归档记录](../../../../../../artifacts/testflight-2.1.1-14/source-manifest.json)；最新 first PiP／灵动岛真机回归仍待补，未提交正式 App Store 审核或发布。
 
 海报 01 已批准采用本组最新真实首页，文案“随屏与资料，从这里开始”；02 采用本组正确独立准备页，01 不再等待 PiP 图。六图由主任务并行制作，本记录不宣称已经上传商店素材；本次文档更新没有重绘原始截图。

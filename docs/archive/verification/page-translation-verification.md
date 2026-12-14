@@ -59,9 +59,9 @@
 
 ## 发布状态与待办
 
-- 2.1.1（7）：已完成签名归档和导出，核对主 App 与扩展的 App Group 权限；19:17 上传成功，19:49 核对仍在苹果处理队列。[（7）处理状态凭证](release-screenshots/testflight-2.1.1-7-processing.jpg)。两台真机已原位安装（7），但 TestFlight（7）尚未开放下载，测试说明已备妥，处理中的编辑框暂不可用。
-- TestFlight 2.1.1（6）已向原“王业翔内部测试”组 2 人开放，组内显示“正在测试”，测试说明已保存。它包含独立整页对照、原生段落缓存、Fold5 启动与 iOS 停止画中画修复；（7）补充最终快速切换语言的缓存保护。当前手机已装（7），无需退回（6）。[可下载版本凭证](release-screenshots/testflight-2.1.1-6.jpg)。正式 App Store 仍为 1.2.9，未提交正式审核、Git 提交或推送。
-- iOS 完整流程截图已替换为最终构建（7）真机画面；Android 原生面板在同轮构建（6）验证，最终首页来自（7）。真机截图：[iOS 整页对照](page-translation-screenshots/ios-page-translation.png)、[iOS 后台画中画](page-translation-screenshots/ios-background-preview.png)、[iOS 收藏回主 App](page-translation-screenshots/ios-saved-in-app.png)、[iOS 分享后恢复](page-translation-screenshots/ios-share-restored.png)、[Fold5 最终小屏首页](page-translation-screenshots/android-final-home.png)、[Android 阅读菜单](page-translation-screenshots/android-reading-menu.png)、[Android 整页对照](page-translation-screenshots/android-page-translation.png)。
+- 2.1.1（7）：已完成签名归档和导出，核对主 App 与扩展的 App Group 权限；19:17 上传成功，19:49 核对仍在苹果处理队列。[（7）处理状态凭证](../../release-screenshots/testflight-2.1.1-7-processing.jpg)。两台真机已原位安装（7），但 TestFlight（7）尚未开放下载，测试说明已备妥，处理中的编辑框暂不可用。
+- TestFlight 2.1.1（6）已向原“王业翔内部测试”组 2 人开放，组内显示“正在测试”，测试说明已保存。它包含独立整页对照、原生段落缓存、Fold5 启动与 iOS 停止画中画修复；（7）补充最终快速切换语言的缓存保护。当前手机已装（7），无需退回（6）。[可下载版本凭证](../../release-screenshots/testflight-2.1.1-6.jpg)。正式 App Store 仍为 1.2.9，未提交正式审核、Git 提交或推送。
+- iOS 完整流程截图已替换为最终构建（7）真机画面；Android 原生面板在同轮构建（6）验证，最终首页来自（7）。真机截图：[iOS 整页对照](media/page-translation-screenshots/ios-page-translation.png)、[iOS 后台画中画](media/page-translation-screenshots/ios-background-preview.png)、[iOS 收藏回主 App](media/page-translation-screenshots/ios-saved-in-app.png)、[iOS 分享后恢复](media/page-translation-screenshots/ios-share-restored.png)、[Fold5 最终小屏首页](media/page-translation-screenshots/android-final-home.png)、[Android 阅读菜单](media/page-translation-screenshots/android-reading-menu.png)、[Android 整页对照](media/page-translation-screenshots/android-page-translation.png)。
 - Android 实屏当前将 OCR 行作为对照片段，跨行长句的段落合并与浏览器工具栏过滤还需优化。它翻译读取到的文字，不保证还原被遮挡／受保护内容。iOS Safari 分享可利用已有预处理取得自然段。
 - 账号与跨设备同步仍待低成本资源方案；本机收藏、复习与学习备份可继续使用。主 App 及系统扩展旧入口保留。
 
@@ -75,4 +75,4 @@
 
 ## 后续发布状态核对
 
-2026-11-08 20:34：（7）已完成苹果处理，原内部组 2 人的构建版本页显示“正在测试”，测试说明已保存。[开放测试凭证](release-screenshots/testflight-2.1.1-7-ready.jpg)。上方 19:49 的处理状态保留为时间记录。自动翻译浮窗与灵动岛属于后续（8）改进，未包含在（7）中。
+2026-11-08 20:34：（7）已完成苹果处理，原内部组 2 人的构建版本页显示“正在测试”，测试说明已保存。[开放测试凭证](../../release-screenshots/testflight-2.1.1-7-ready.jpg)。上方 19:49 的处理状态保留为时间记录。自动翻译浮窗与灵动岛属于后续（8）改进，未包含在（7）中。

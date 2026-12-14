@@ -1,6 +1,6 @@
 # 灵动岛与浮窗 · 2.1.1（11）内部测试
 
-日期：2026-11-10。本轮修改现有语渡 iOS 原生实现，保留 Flutter 页面、Android、服务端、密钥、读屏授权方式及 App Group 收藏格式。Beta（11）已上传并核实向原两人内部测试组开放，组内状态为「正在测试」，说明已保存。用户最新试用反馈暴露浮窗缺少可操作翻页、首段覆盖不明确和真实文章重复等待，**当前不适合正式发布**。回归通过只说明下列覆盖路径通过，不代替产品验收；重做方向见 [iOS 阅读重做分析](ios-reading-redesign.md)。
+日期：2026-11-10。本轮修改现有语渡 iOS 原生实现，保留 Flutter 页面、Android、服务端、密钥、读屏授权方式及 App Group 收藏格式。Beta（11）已上传并核实向原两人内部测试组开放，组内状态为「正在测试」，说明已保存。用户最新试用反馈暴露浮窗缺少可操作翻页、首段覆盖不明确和真实文章重复等待，**当前不适合正式发布**。回归通过只说明下列覆盖路径通过，不代替产品验收；重做方向见 [iOS 阅读重做分析](../ios-reading-redesign.md)。
 
 ## 目前实现
 
@@ -51,13 +51,13 @@
 
 以下是正式 `ReadingActivityWidget` 内容与按钮组件的模拟器渲染。测试工具只调整 Swift 访问级别以调用组件，使用测试文字，不开启捕获或调用翻译服务。**不是系统灵动岛的真机截图**，不能代替系统优先级、还原回调和活动链接验证。
 
-- [普通词卡](island-presentation-layout-screenshots/word-normal.png)
-- [长英文词](island-presentation-layout-screenshots/long-word-normal.png)
-- [长中文词组](island-presentation-layout-screenshots/long-source-normal.png)
-- [多句译文](island-presentation-layout-screenshots/translation-normal.png)
-- [大字词卡](island-presentation-layout-screenshots/word-large-type.png)
-- [大字译文](island-presentation-layout-screenshots/translation-large-type.png)
-- [高度与字号测量](island-presentation-layout-screenshots/measurements.json)
+- [普通词卡](media/island-presentation-layout-screenshots/word-normal.png)
+- [长英文词](media/island-presentation-layout-screenshots/long-word-normal.png)
+- [长中文词组](media/island-presentation-layout-screenshots/long-source-normal.png)
+- [多句译文](media/island-presentation-layout-screenshots/translation-normal.png)
+- [大字词卡](media/island-presentation-layout-screenshots/word-large-type.png)
+- [大字译文](media/island-presentation-layout-screenshots/translation-large-type.png)
+- [高度与字号测量](media/island-presentation-layout-screenshots/measurements.json)
 
 ## 修改与后续
 
@@ -76,11 +76,11 @@
 
 | 检查 | 截图 |
 | --- | --- |
-| 翻词前、下一词、上一词恢复 | [前](island-presentation-device-screenshots/word-before-next.png)、[后](island-presentation-device-screenshots/word-after-next.png)、[恢复](island-presentation-device-screenshots/word-after-previous.png) |
-| 最新顶部留白与按钮 | [实际系统卡片裁图](island-presentation-device-screenshots/activity-cropped.png) |
-| 浮窗返回 App 后再次恢复 | [恢复后的浮窗](island-presentation-device-screenshots/floating-restored.png) |
-| 从灵动岛切回浮窗 | [切换后的浮窗](island-presentation-device-screenshots/floating-after-switch.png) |
-| 自动识别中文 → 英语词卡 | [实际结果](island-presentation-device-screenshots/auto-english-words.png) |
+| 翻词前、下一词、上一词恢复 | [前](media/island-presentation-device-screenshots/word-before-next.png)、[后](media/island-presentation-device-screenshots/word-after-next.png)、[恢复](media/island-presentation-device-screenshots/word-after-previous.png) |
+| 最新顶部留白与按钮 | [实际系统卡片裁图](media/island-presentation-device-screenshots/activity-cropped.png) |
+| 浮窗返回 App 后再次恢复 | [恢复后的浮窗](media/island-presentation-device-screenshots/floating-restored.png) |
+| 从灵动岛切回浮窗 | [切换后的浮窗](media/island-presentation-device-screenshots/floating-after-switch.png) |
+| 自动识别中文 → 英语词卡 | [实际结果](media/island-presentation-device-screenshots/auto-english-words.png) |
 
 测试器早期有连接／解锁／系统动画等待、按错缩小图标的可访问性坐标及诊断文字挤动控制区的问题。动画等待绕行只编译进 UITest runner；诊断行仅 `--lingfer-live-qa` 显示且高度固定，Beta 正常启动不显示。失败轮次没有记为通过；测试始终以最终真实动作验证为准。
 
@@ -96,6 +96,6 @@
 - TestFlight 构建标识 `abd75070-7619-44e0-844f-dac928db2be5`，原组「王业翔内部测试」2 人，已保存中文验收说明。凭证 `../artifacts/testflight-2.1.1-11-available.png`；当前机器状态 `../artifacts/testflight-2.1.1-11-status.json`。未提交正式审核。
 - 最新 iPad 自动化重跑未能开始执行，模拟器进程返回 IPC server died；停止挂起任务。既有真实 iPad 首页／准备页素材仍在 `artifacts/app-store-2.1.1/raw/`，本轮未上传新版 iPad 宣传图。
 
-新增真实证据：[共存词卡](island-presentation-device-screenshots/coexist-vocabulary-card.png)、[下一词](island-presentation-device-screenshots/coexist-vocabulary-next-word.png)、[展开收起后保留的浮窗](island-presentation-device-screenshots/coexist-floating-after-collapse.png)、[最终准备页](island-presentation-device-screenshots/coexist-ready-final.png)。通知中心只保留本 App 卡片裁图，未对外展示其他通知。
+新增真实证据：[共存词卡](media/island-presentation-device-screenshots/coexist-vocabulary-card.png)、[下一词](media/island-presentation-device-screenshots/coexist-vocabulary-next-word.png)、[展开收起后保留的浮窗](media/island-presentation-device-screenshots/coexist-floating-after-collapse.png)、[最终准备页](media/island-presentation-device-screenshots/coexist-ready-final.png)。通知中心只保留本 App 卡片裁图，未对外展示其他通知。
 
 本轮早期失败包括诊断参数未传入、系统动画等待和停止按钮的控制中心查找；均保留失败日志，没有计入最终通过。测试已把真实界面断言与可选诊断指标分开；最后一轮指标实际可用且请求计数保持断言通过。**尚未验证 PiP 的可操作前后按钮**，这正是用户最新反馈的主要缺口。

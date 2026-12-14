@@ -1,6 +1,6 @@
 # 阅读控件与运行流程后续修订
 
-建立于 2026-11-14，状态更新于 **2026-11-16（Asia/Macau）**。**TestFlight 2.1.1（14）已上传并处理完成，原“王业翔内部测试”两人组“正在测试”，可下载；测试说明已保存并重开核对一致**。最终归档及严格签名检查通过，见 [最终源摘要与归档记录](../artifacts/testflight-2.1.1-14/source-manifest.json)；[上传成功](../artifacts/testflight-2.1.1-14/xcode-uploaded.png)、[内部组可下载](../artifacts/testflight-2.1.1-14/available-internal-group.png)、[最终状态](../artifacts/testflight-2.1.1-14/status.json)已留档。同编号较早快照已装入物理 iPhone 做局部验证，本次恢复面板修订仍待最新真机回归；用户明确要求先推 Beta、下次再测真机。未提交正式 App Store 审核或发布。用户对运行流程的新要求优先，不能用同编号旧截图或局部测试代替当前真机验收；其他窗口未提交改动保留，未提交或推送代码。
+建立于 2026-11-14，状态更新于 **2026-11-16（Asia/Macau）**。**TestFlight 2.1.1（14）已上传并处理完成，原“王业翔内部测试”两人组“正在测试”，可下载；测试说明已保存并重开核对一致**。最终归档及严格签名检查通过，见 [最终源摘要与归档记录](../../../artifacts/testflight-2.1.1-14/source-manifest.json)；[上传成功](../../../artifacts/testflight-2.1.1-14/xcode-uploaded.png)、[内部组可下载](../../../artifacts/testflight-2.1.1-14/available-internal-group.png)、[最终状态](../../../artifacts/testflight-2.1.1-14/status.json)已留档。同编号较早快照已装入物理 iPhone 做局部验证，本次恢复面板修订仍待最新真机回归；用户明确要求先推 Beta、下次再测真机。未提交正式 App Store 审核或发布。用户对运行流程的新要求优先，不能用同编号旧截图或局部测试代替当前真机验收；其他窗口未提交改动保留，未提交或推送代码。
 
 ## 当前流程与保留实现
 
@@ -32,7 +32,7 @@
 
 ### 11 月 16 日准备页 UI 与 AI 说明入口
 
-新模拟器用例 **2/2 通过**：`testIndependentReadingSetupControls` 57.760 秒，`testReadingPreparationReturnAndOptionalConsent` 27.693 秒。后者确认打开准备页没有擅自出现 AI 说明、开始按钮和唯一返回可点，用户可主动打开联网 AI 说明、选择仅本机阅读并返回首页。四张 [真实模拟器原图及来源](ui-screenshots/native-startup-return-nov16/README.md)已保存，单层返回玻璃已目视确认；没有开始系统读屏，不将其记成 PiP 或灵动岛通过。
+新模拟器用例 **2/2 通过**：`testIndependentReadingSetupControls` 57.760 秒，`testReadingPreparationReturnAndOptionalConsent` 27.693 秒。后者确认打开准备页没有擅自出现 AI 说明、开始按钮和唯一返回可点，用户可主动打开联网 AI 说明、选择仅本机阅读并返回首页。四张 [真实模拟器原图及来源](media/ui-screenshots/native-startup-return-nov16/README.md)已保存，单层返回玻璃已目视确认；没有开始系统读屏，不将其记成 PiP 或灵动岛通过。
 
 当前 `ShareViewController.swift` 两处 `onAppear` 只刷新许可状态，去掉自动设置 `aiConsentOpen`，防止授权回来再弹另一张 sheet 覆盖阅读。未许可默认禁用网络的行为保留，点击“联网 AI”仍可主动进入说明。最终真机测试构建已通过，但物理 iPhone 离线、重连询问未获确认，**授权后覆盖 sheet、first PiP 与灵动岛的真机结果仍待补**。
 
@@ -48,8 +48,8 @@
 | --- | --- |
 | Flutter 当前全套 | **102 项通过，0 失败**；`/private/tmp/lingfer-toolchain/release14-consent-full-tests.log`。包含方向缓存、晚返回、显式注释、数据保护及许可相关用例；不再与早先 90 项重复相加。 |
 | 原生稳定性检查 | **75 项通过**，主任务本轮执行记录；对应 `scripts/check_live_reading_stability.swift`。纯逻辑／稳定性检查，不是 75 项 iPhone 系统读屏用例。 |
-| 最终归档／严格签名 | **通过**；`build/ios/archive/Runner-2.1.1-14-nov16.xcarchive`，`codesign --verify --deep --strict` exit 0，见 [最终源摘要与归档记录](../artifacts/testflight-2.1.1-14/source-manifest.json)。 |
-| TestFlight 内部下载 | **2.1.1（14）可下载**，原两人组“正在测试”；[状态凭证](../artifacts/testflight-2.1.1-14/status.json)。[测试说明](../artifacts/testflight-2.1.1-14/what-to-test-zh-Hans.txt)已保存并重开核对一致。 |
+| 最终归档／严格签名 | **通过**；`build/ios/archive/Runner-2.1.1-14-nov16.xcarchive`，`codesign --verify --deep --strict` exit 0，见 [最终源摘要与归档记录](../../../artifacts/testflight-2.1.1-14/source-manifest.json)。 |
+| TestFlight 内部下载 | **2.1.1（14）可下载**，原两人组“正在测试”；[状态凭证](../../../artifacts/testflight-2.1.1-14/status.json)。[测试说明](../../../artifacts/testflight-2.1.1-14/what-to-test-zh-Hans.txt)已保存并重开核对一致。 |
 | 11 月 16 日原生准备／返回模拟器 UI | **2/2 通过、0 失败**：独立准备控件 57.760 秒，返回与可选许可 27.693 秒；`/private/tmp/lingfer-toolchain/return-glass-nov16.xcresult`。不开始系统读屏。 |
 | 最新真机测试构建／连接 | **TEST BUILD SUCCEEDED**；`/private/tmp/lingfer-toolchain/release14-return-consent-final-build-nov16.log`。手机当前离线，尚未完成新真机回归。 |
 | 11 月 15 日恢复面板测试构建 | **TEST BUILD SUCCEEDED**；`/private/tmp/lingfer-toolchain/release14-restored-panel-build-nov15.log`。构建成功不等于首次 PiP、灵动岛或完整真机流程已通过。 |
@@ -59,13 +59,13 @@
 | 此前真机存储清理 | `testStorageCleanupAuthorizedNov14` **10.060 秒通过**；实际缓存 7.8 KB → 0 B，未执行旧 mock 归档。 |
 | 未关闭的真机失败 | 首次自动 PiP **67.597 秒失败**；段落 PiP 导航 **66.908 秒失败**。同期六项合计 **4 过、2 败**，结果包 `/private/tmp/lingfer-toolchain/release14-consent-device.xcresult`，日志同前缀 `.log`。 |
 | 恢复面板后的最新回归 | **仍待主任务确认，不记录为通过**。11 月 15 日的 `/private/tmp/lingfer-toolchain/release14-restored-panel-device-nov15.log` 曾因找不到 iPhone 目标未启动用例，这不是功能通过或功能失败；应以之后实际运行结果为准。历史用例名 `testOneTapPresentationAndAutomaticDock` 不代表当前产品仍有 Dock。 |
-| 当前真实图像与商店素材 | 较早 [八张模拟器图](ui-screenshots/reader-controls-followup-nov14/README.md)只对应当时书内／准备页。01 已批准采用最新真实 iOS 首页，文案“随屏与资料，从这里开始”；02 使用最新正确独立准备页，不再等待 PiP 图。[03–06 核心画面](../artifacts/app-store-2.1.1-14/README.md)保留真实 iOS 来源。六张中屏／大屏图均已上传商店草稿，刷新核实两档 **6/10**、顺序正确；[状态与凭证](../artifacts/app-store-2.1.1-14/store-upload-status.json)。构建（14）已选择保存，保留手动发布，未添加以供审核。 |
+| 当前真实图像与商店素材 | 较早 [八张模拟器图](media/ui-screenshots/reader-controls-followup-nov14/README.md)只对应当时书内／准备页。01 已批准采用最新真实 iOS 首页，文案“随屏与资料，从这里开始”；02 使用最新正确独立准备页，不再等待 PiP 图。[03–06 核心画面](../../../artifacts/app-store-2.1.1-14/README.md)保留真实 iOS 来源。六张中屏／大屏图均已上传商店草稿，刷新核实两档 **6/10**、顺序正确；[状态与凭证](../../../artifacts/app-store-2.1.1-14/store-upload-status.json)。构建（14）已选择保存，保留手动发布，未添加以供审核。 |
 
 上述四项物理 iPhone 通过均发生在撤回 Dock 的最新修订之前。它们保留为已得证据，不作废，也不能覆盖新流程的首开、显示方式切换或停止／恢复回归。Flutter 与原生检查分别记录，不能合并成“完整真机验收通过”。
 
 ## 较早快照：保留历史，不当作当前最终封包
 
-11 月 14 日较早快照的全套 90 项、两项独立模拟器 2/2（书内 24.935 秒、原生准备 31.677 秒）、单独 Runner Release 及 `codesign --verify --deep --strict` 当时均通过。相关 [验证清单](../artifacts/reader-controls-nov14-followup/verification.json)、[16 项源摘要](../artifacts/reader-controls-nov14-followup/source-manifest.json)及 `/private/tmp/lingfer-toolchain/reader-followup-final-release.log` 保留原始事实，**不是本次最后修改后的最终归档、签名或完整源摘要**。
+11 月 14 日较早快照的全套 90 项、两项独立模拟器 2/2（书内 24.935 秒、原生准备 31.677 秒）、单独 Runner Release 及 `codesign --verify --deep --strict` 当时均通过。相关 [验证清单](../../../artifacts/reader-controls-nov14-followup/verification.json)、[16 项源摘要](../../../artifacts/reader-controls-nov14-followup/source-manifest.json)及 `/private/tmp/lingfer-toolchain/reader-followup-final-release.log` 保留原始事实，**不是本次最后修改后的最终归档、签名或完整源摘要**。
 
 旧八图可核对当时的系统标题、紧凑控件、墨蓝中文释义及无长说明范围列表；该组 Alice 样例没有原著英文括号，括号样式由专项测试覆盖。旧准备图中的“授权后会收起此面板”已被用户撤回，不能用作当前流程或正式宣传素材。原生返回单层玻璃现由 11 月 16 日新模拟器原图核对；它仍不是物理 iPhone 或系统 PiP 的证据。
 
@@ -90,4 +90,4 @@
 3. 旧 mock 归档／撤销若设备确有对应记录再做真机验收；不能为了补测试制造或删除用户资料。已完成的缓存清理不要再误记为“未执行”。
 4. 正式审核仍待用户验收：最终归档、严格签名、TestFlight 下载以及新版六张宣传图两档上传均已完成。已选构建（14）并保存、保留手动发布，未添加以供审核；干净的 PiP／灵动岛宣传实拍以后补充，不用不合格图替代。
 
-**本轮最新真机验收尚未完成；用户已明确授权“目前连不上，你直接推送吧，下次再做真机测试”。** 主任务已据此完成（14）内部 Beta 上传，苹果处理完成，原两位测试员可下载。已知 first PiP／段落导航失败与待测项目继续保留，不据下载状态宣布修复；正式 App Store 审核／发布未提交。六张海报中屏（1206×2622）／大屏（1320×2868）均已上传并刷新核实，每档 6/10；[上传状态](../artifacts/app-store-2.1.1-14/store-upload-status.json)与[刷新后页面](../artifacts/app-store-2.1.1-14/store-media-after-reload.png)已留档。旧大屏仅移出草稿、素材库保留，构建（14）已选择保存，手动发布，未添加以供审核。
+**本轮最新真机验收尚未完成；用户已明确授权“目前连不上，你直接推送吧，下次再做真机测试”。** 主任务已据此完成（14）内部 Beta 上传，苹果处理完成，原两位测试员可下载。已知 first PiP／段落导航失败与待测项目继续保留，不据下载状态宣布修复；正式 App Store 审核／发布未提交。六张海报中屏（1206×2622）／大屏（1320×2868）均已上传并刷新核实，每档 6/10；[上传状态](../../../artifacts/app-store-2.1.1-14/store-upload-status.json)与[刷新后页面](../../../artifacts/app-store-2.1.1-14/store-media-after-reload.png)已留档。旧大屏仅移出草稿、素材库保留，构建（14）已选择保存，手动发布，未添加以供审核。

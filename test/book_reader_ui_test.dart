@@ -49,7 +49,9 @@ Future<void> capture(WidgetTester tester, String name) async {
   await tester.runAsync(() async {
     final image = await boundary.toImage(pixelRatio: 2);
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    final directory = Directory('docs/book-reader-ui-renderings');
+    final directory = Directory(
+      'docs/archive/verification/media/book-reader-ui-renderings',
+    );
     await directory.create(recursive: true);
     await File(
       '${directory.path}/$name.png',

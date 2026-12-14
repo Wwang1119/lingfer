@@ -37,12 +37,12 @@
 
 以下为真实 Flutter Widget 测试渲染，**不是手机截图**。可选渲染使用本机现有中文系统字体供测试字体别名解析，没有把系统字体复制到应用。
 
-- [普通字号紧凑范围列表](book-reader-ui-renderings/ranges-compact-normal-type.png)
-- [窄屏两倍字号范围列表](book-reader-ui-renderings/ranges-large-type.png)
-- [两倍字号单行范围摘要](book-reader-ui-renderings/shared-range-summary-large-type.png)
-- [横屏大字号](book-reader-ui-renderings/layout-landscape-large-type.png)
+- [普通字号紧凑范围列表](media/book-reader-ui-renderings/ranges-compact-normal-type.png)
+- [窄屏两倍字号范围列表](media/book-reader-ui-renderings/ranges-large-type.png)
+- [两倍字号单行范围摘要](media/book-reader-ui-renderings/shared-range-summary-large-type.png)
+- [横屏大字号](media/book-reader-ui-renderings/layout-landscape-large-type.png)
 
-`docs/ui-screenshots/nov14-library-reader/` 是前一轮已通过的模拟器记录，不能当成本次字体与控件修订后的设备截图。本轮未构建模拟器／真机包，也未操作设备、提交、推送或发布；最终设备截图和版本整理由主任务统一进行。
+`docs/archive/verification/media/ui-screenshots/nov14-library-reader/` 是前一轮已通过的模拟器记录，不能当成本次字体与控件修订后的设备截图。本轮未构建模拟器／真机包，也未操作设备、提交、推送或发布；最终设备截图和版本整理由主任务统一进行。
 
 直接修改文件：`lib/widgets/book_reader_presentation.dart`、`lib/widgets/apple_glass_sheet.dart`、`lib/features/companion/lingfer_theme.dart`、`lib/features/companion/companion_shell.dart`（仅公版书标题区）、`test/book_reader_ui_test.dart`（仅原有用例等待与可选渲染）、本文及上述 Widget 渲染图。
 

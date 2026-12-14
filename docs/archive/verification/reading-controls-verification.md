@@ -11,7 +11,7 @@
 - 更多：重新识别当前页、回到语渡。每个子页均可返回上一级，不必关闭再打开。
 - 原有回调、捕获会话、缓存、词卡及收藏复用。相同语言时保留原文，菜单明确提示并提供修改目标语言入口；不擅自切换目标语言，不再只显示叹号。
 
-Fold5 原位安装（8），数据保留。原生回归通过：菜单分类与返回、语言／范围／停止回调，相同语言不请求服务且保留原文，完整翻译部分失败／重试与缓存，既有词卡三种尺寸／字体验证。真实截图：[主菜单](reading-controls-screenshots/android-menu-root.png)、[阅读设置](reading-controls-screenshots/android-menu-settings.png)。最终测试捕获已通过主 App 正常停止。
+Fold5 原位安装（8），数据保留。原生回归通过：菜单分类与返回、语言／范围／停止回调，相同语言不请求服务且保留原文，完整翻译部分失败／重试与缓存，既有词卡三种尺寸／字体验证。真实截图：[主菜单](media/reading-controls-screenshots/android-menu-root.png)、[阅读设置](media/reading-controls-screenshots/android-menu-settings.png)。最终测试捕获已通过主 App 正常停止。
 
 ## iPhone
 
@@ -27,7 +27,7 @@ Fold5 原位安装（8），数据保留。原生回归通过：菜单分类与�
 - Android 原生测试通过，真实菜单截图见上方。
 - iPhone 新增扩展已通过构建及安装；自动浮窗已实拍并通过对应断言，实时活动卡片及暂停已实测。授权后暂停／继续／停止、释放读屏与画中画的完整测试已通过；原有自动变化与收藏回主 App 也已完成补验。
 - TestFlight（7）后续已完成苹果处理，原内部测试组 2 人可下载，说明已保存。（7）没有本轮自动浮窗、灵动岛和新版安卓菜单，不将这些能力写入旧包说明。
-- （8）已完成签名归档和导出，核对主 App／分享扩展的 App Group、新实时活动扩展的独立签名及一致版本号；已于 20:52 上传成功并完成苹果处理，原内部组 2 人当前可下载（8），测试说明已保存。[TestFlight 开放凭证](release-screenshots/testflight-2.1.1-8-ready.jpg)。正式 App Store 未提交审核。没有 Git 提交或推送，没有新购云资源或启用账号同步。
+- （8）已完成签名归档和导出，核对主 App／分享扩展的 App Group、新实时活动扩展的独立签名及一致版本号；已于 20:52 上传成功并完成苹果处理，原内部组 2 人当前可下载（8），测试说明已保存。[TestFlight 开放凭证](../../release-screenshots/testflight-2.1.1-8-ready.jpg)。正式 App Store 未提交审核。没有 Git 提交或推送，没有新购云资源或启用账号同步。
 
 ## 本轮直接修改文件
 
@@ -44,7 +44,7 @@ Fold5 原位安装（8），数据保留。原生回归通过：菜单分类与�
 
 `testAutomaticPreviewAndIsland` 在真实 iPhone 通过（63.888 秒）：不点画中画按钮即可出现浮窗；实时活动点“始终允许”；暂停后主 App 显示继续识别；原文未被自身活动卡片替换；继续后可更新；实时活动的停止结束捕获、浮窗和活动，主 App 恢复开启入口。第一次和第二次系统提示分别可能为“允许”和“始终允许”。灵动岛是否占据当前可见位置由系统决定，测试保留通知中心操作路径，不把系统共享标识当作语渡自定义图标。
 
-截图：[自动翻译浮窗](reading-controls-screenshots/ios-auto-floating.png)、[共享期间的系统位置与浮窗](reading-controls-screenshots/ios-island-compact.png)、[停止后恢复开启入口](reading-controls-screenshots/ios-stopped.png)。通知中心截图可能包含私人通知，仅保留在本机临时测试结果，不作为交付图片。
+截图：[自动翻译浮窗](media/reading-controls-screenshots/ios-auto-floating.png)、[共享期间的系统位置与浮窗](media/reading-controls-screenshots/ios-island-compact.png)、[停止后恢复开启入口](media/reading-controls-screenshots/ios-stopped.png)。通知中心截图可能包含私人通知，仅保留在本机临时测试结果，不作为交付图片。
 
 另一个界面窗口随后继续修改 Android `ScreenReaderService.kt` 的悬浮按钮外观与面板定位，本窗口的分类回调仍保留；本次已安装的 Android 功能包与截图来自这些后续外观改动之前。iOS 已上传包的生产源码校验保持一致，后续测试辅助改动单独记录在 `artifacts/testflight-2.1.1-8-validation-source.json`。
 

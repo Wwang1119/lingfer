@@ -2,26 +2,26 @@
 
 > **当前优先：2026-11-17，TestFlight 2.1.1（15）可下载，商店草稿已选（15）**
 >
-> 原“王业翔内部测试”两人组（15）“正在测试”，[状态与凭证](../artifacts/testflight-2.1.1-15/status.json)已保存。相较（14）仅构建号／旧示例退出打包和两类隐私清单声明变化，UI／功能未改；[包内核验](../artifacts/testflight-2.1.1-15/package-verification.json)。所有本轮真实界面来源仍为（14），不将旧图来源改成（15）或声称新真机已运行通过。
+> 原“王业翔内部测试”两人组（15）“正在测试”，[状态与凭证](../../artifacts/testflight-2.1.1-15/status.json)已保存。相较（14）仅构建号／旧示例退出打包和两类隐私清单声明变化，UI／功能未改；[包内核验](../../artifacts/testflight-2.1.1-15/package-verification.json)。所有本轮真实界面来源仍为（14），不将旧图来源改成（15）或声称新真机已运行通过。
 >
-> iPhone 中屏／大屏各 6 张、iPad 13 寸 6 张均已上传重载确认，每组 6/10，共 18 张；[素材与后台状态](../artifacts/app-store-2.1.1-14/store-upload-status.json)、[真实 iPad 来源与 QA](../artifacts/app-store-2.1.1-14/IPAD-README.md)。Other User Content 与 Browsing History 隐私标签已发布重载，两类均 App Functionality＋Other Purposes、身份关联 Yes、跟踪 No；[发布凭证](../artifacts/app-store-2.1.1-14/privacy-labels-after-reload.png)。
+> iPhone 中屏／大屏各 6 张、iPad 13 寸 6 张均已上传重载确认，每组 6/10，共 18 张；[素材与后台状态](../../artifacts/app-store-2.1.1-14/store-upload-status.json)、[真实 iPad 来源与 QA](../../artifacts/app-store-2.1.1-14/IPAD-README.md)。Other User Content 与 Browsing History 隐私标签已发布重载，两类均 App Functionality＋Other Purposes、身份关联 Yes、跟踪 No；[发布凭证](../../artifacts/app-store-2.1.1-14/privacy-labels-after-reload.png)。
 >
 > 草稿（15）已保存、保留手动发布，未添加以供审核或正式发布，等用户试 Beta。首次 PiP 等真机测试按用户同意下次补；腾讯实际日志留存待登录核实，第三方内容版权声明仍待主任务完成，148 可供应／27 不可供应地区未变。**资料与素材完成部分不等同于全部上架就绪**；最新总记录见 [商店更新准备](app-store-release-preparation.md)。
 
 
 > **11 月 16 日（14）UI 实现与验证记录：保留来源，不替代下方所述待补真机**
 >
-> 当前要求、实现及验收边界以 [阅读控件与运行流程后续修订](reader-controls-followup-nov14.md) 为准。用户已明确撤回阅读 Dock 和授权后自动关闭原生面板的方案：授权后保留原来的 native 阅读面板，由用户自行切换到想读的 App；不要恢复“现在可切换／管理阅读”新浮条或主页预览卡来替代原流程。准备文案为“授权后可切换到想读的App。停稳页面，即可查看阅读结果。”。toolbar 返回箭头使用 plain 样式；11 月 16 日模拟器新图已确认单层系统玻璃、无重叠，44pt 物理点击几何仍待真机核对。
+> 当前要求、实现及验收边界以 [阅读控件与运行流程后续修订](verification/reader-controls-followup-nov14.md) 为准。用户已明确撤回阅读 Dock 和授权后自动关闭原生面板的方案：授权后保留原来的 native 阅读面板，由用户自行切换到想读的 App；不要恢复“现在可切换／管理阅读”新浮条或主页预览卡来替代原流程。准备文案为“授权后可切换到想读的App。停稳页面，即可查看阅读结果。”。toolbar 返回箭头使用 plain 样式；11 月 16 日模拟器新图已确认单层系统玻璃、无重叠，44pt 物理点击几何仍待真机核对。
 >
 > 系统界面标题、独立“语渡”品牌字体、紧凑玻璃控件、书内方向缓存／代次隔离、显式注释区间、原文锚点及失败重试保留；原著英文括号仍是普通正文。限定阅读缓存清理、旧 mock 归档／撤销和可选联网 AI 许可也保留。UI 文案不得将系统读屏许可等同于允许发送文字到 AI。
 >
-> **11 月 16 日新 UI 回归：2/2 通过**（独立准备控件 57.760 秒、返回与可选许可 27.693 秒），[四张模拟器原图与来源](ui-screenshots/native-startup-return-nov16/README.md)已留档。准备页不自动弹 AI 说明，可主动打开并选择仅本机阅读；两处 `onAppear` 已移除自动打开许可 sheet，默认未许可不得联网仍保持。最终真机测试构建 `release14-return-consent-final-build-nov16.log` 通过，但手机离线、未得重连确认，这些结果不证明授权后的覆盖 sheet 或 first PiP 已修复。
+> **11 月 16 日新 UI 回归：2/2 通过**（独立准备控件 57.760 秒、返回与可选许可 27.693 秒），[四张模拟器原图与来源](verification/media/ui-screenshots/native-startup-return-nov16/README.md)已留档。准备页不自动弹 AI 说明，可主动打开并选择仅本机阅读；两处 `onAppear` 已移除自动打开许可 sheet，默认未许可不得联网仍保持。最终真机测试构建 `release14-return-consent-final-build-nov16.log` 通过，但手机离线、未得重连确认，这些结果不证明授权后的覆盖 sheet 或 first PiP 已修复。
 >
-> 当前已得 **102 项 Flutter 测试、75 项原生稳定性检查通过**。同编号较早快照已装入物理 iPhone 做局部验证；此前真机全页／本地会话、词卡 PiP 导航、用户状态恢复和缓存清理通过，实际缓存由 **7.8 KB 清为 0 B**，设备上没有旧 mock 可归档。同期 **首次跨 App 自动 PiP 与段落 PiP 导航仍失败**，恢复原生面板后的最新回归尚无通过结论，不能据 Beta 可下载宣布真机体验稳定。详见 [当前验证表](ui-verification.md)。
+> 当前已得 **102 项 Flutter 测试、75 项原生稳定性检查通过**。同编号较早快照已装入物理 iPhone 做局部验证；此前真机全页／本地会话、词卡 PiP 导航、用户状态恢复和缓存清理通过，实际缓存由 **7.8 KB 清为 0 B**，设备上没有旧 mock 可归档。同期 **首次跨 App 自动 PiP 与段落 PiP 导航仍失败**，恢复原生面板后的最新回归尚无通过结论，不能据 Beta 可下载宣布真机体验稳定。详见 [当前验证表](verification/ui-verification.md)。
 >
-> 用户明确授权“目前连不上，你直接推送吧，下次再做真机测试”。**2.1.1（14）已上传并处理完成，原“王业翔内部测试”两人组状态为“正在测试”，可在 TestFlight 下载**；测试说明已保存并重开核对一致。凭证：[Xcode 上传成功](../artifacts/testflight-2.1.1-14/xcode-uploaded.png)、[内部组可下载](../artifacts/testflight-2.1.1-14/available-internal-group.png)、[最终状态](../artifacts/testflight-2.1.1-14/status.json)。最终归档及严格签名检查已通过，见 [最终源摘要与归档记录](../artifacts/testflight-2.1.1-14/source-manifest.json)；未提交正式 App Store 审核或发布。
+> 用户明确授权“目前连不上，你直接推送吧，下次再做真机测试”。**2.1.1（14）已上传并处理完成，原“王业翔内部测试”两人组状态为“正在测试”，可在 TestFlight 下载**；测试说明已保存并重开核对一致。凭证：[Xcode 上传成功](../../artifacts/testflight-2.1.1-14/xcode-uploaded.png)、[内部组可下载](../../artifacts/testflight-2.1.1-14/available-internal-group.png)、[最终状态](../../artifacts/testflight-2.1.1-14/status.json)。最终归档及严格签名检查已通过，见 [最终源摘要与归档记录](../../artifacts/testflight-2.1.1-14/source-manifest.json)；未提交正式 App Store 审核或发布。
 >
-> 较早的 90 项测试、16 项源摘要、Release 签名和八张模拟器图只对应 11 月 14 日当时快照，不能替代最新真机证据。海报 01 已批准采用最新真实 iOS 首页，文案“随屏与资料，从这里开始”；02 采用最新正确的独立准备页，01 不再等待 PiP 图。03–06 保留真实核心画面。**两档六图已上传商店草稿并刷新核对，中屏与大屏均为 6/10、顺序正确**，见 [上传状态与凭证](../artifacts/app-store-2.1.1-14/store-upload-status.json)。已选择构建（14）并保存、保留手动发布，未添加以供审核；旧大屏仅移出草稿，素材库保留。含“授权后会收起此面板”的旧准备页及不合格 PiP 图源均未作为最终素材。
+> 较早的 90 项测试、16 项源摘要、Release 签名和八张模拟器图只对应 11 月 14 日当时快照，不能替代最新真机证据。海报 01 已批准采用最新真实 iOS 首页，文案“随屏与资料，从这里开始”；02 采用最新正确的独立准备页，01 不再等待 PiP 图。03–06 保留真实核心画面。**两档六图已上传商店草稿并刷新核对，中屏与大屏均为 6/10、顺序正确**，见 [上传状态与凭证](../../artifacts/app-store-2.1.1-14/store-upload-status.json)。已选择构建（14）并保存、保留手动发布，未添加以供审核；旧大屏仅移出草稿，素材库保留。含“授权后会收起此面板”的旧准备页及不合格 PiP 图源均未作为最终素材。
 
 > **上一轮历史：11 月 14 日阅读细化（不作为候选 14 的验收依据）**
 >
@@ -33,7 +33,7 @@
 >
 > 上次结果已新增本次会话的本地累计，最近最多 60 个页面记录（另有 12 万字、2 MB 限制），停止／重启后可恢复，历史词不混入当前浮窗，不自动加入生词本。主页“本地资料”只显示用户主动加入的资料，三本完整英文公版书单独列出；空文件／缺失文件提供重新选择，保留记录和进度。
 >
-> 已确认 Flutter 全套 56 项、Swift 阅读稳定性 58 项和 Swift 历史／覆盖 44 项通过；三本 TXT 空行／占位清理后资料专项 6 项通过，没有据资产整理重复宣称全套重新运行。全新模拟器资料／书内流程通过（91.358 秒（最终修复后）），真实应用截图位于 `docs/ui-screenshots/nov14-library-reader/`，与 Widget 渲染图区分。首轮 iOS 真机三项失败已由 stable 四项复验关闭：全页＋历史、对照导航、词卡导航、状态恢复均通过；两种 PiP 导航均实收三次系统回调，切换未增加请求。最终资产构建及过滤微调后的两项真机复验也通过（FullPage 62.839 秒，RestoreUser 5.219 秒）；公开 fixture [截图来源](ui-screenshots/nov14-live-reading/README.md)已更新最终原文／历史图，698 字、2 个页面记录、14 词。**仍残留短小 `1X1à` 状态栏 OCR 杂项，规则不是完美正文分类；（13）仅本机安装验证、尚未上传，最后确认可下载仍为（12），本轮没有提交 App Store 审核。** 综合实现、历史失败及验证边界见 [11 月 14 日综合验证](reading-refinements-nov14.md)，专项见 [本地会话](local-reading-history-verification.md) 和 [书内界面](book-reader-ui-verification.md)。
+> 已确认 Flutter 全套 56 项、Swift 阅读稳定性 58 项和 Swift 历史／覆盖 44 项通过；三本 TXT 空行／占位清理后资料专项 6 项通过，没有据资产整理重复宣称全套重新运行。全新模拟器资料／书内流程通过（91.358 秒（最终修复后）），真实应用截图位于 `docs/archive/verification/media/ui-screenshots/nov14-library-reader/`，与 Widget 渲染图区分。首轮 iOS 真机三项失败已由 stable 四项复验关闭：全页＋历史、对照导航、词卡导航、状态恢复均通过；两种 PiP 导航均实收三次系统回调，切换未增加请求。最终资产构建及过滤微调后的两项真机复验也通过（FullPage 62.839 秒，RestoreUser 5.219 秒）；公开 fixture [截图来源](verification/media/ui-screenshots/nov14-live-reading/README.md)已更新最终原文／历史图，698 字、2 个页面记录、14 词。**仍残留短小 `1X1à` 状态栏 OCR 杂项，规则不是完美正文分类；（13）仅本机安装验证、尚未上传，最后确认可下载仍为（12），本轮没有提交 App Store 审核。** 综合实现、历史失败及验证边界见 [11 月 14 日综合验证](verification/reading-refinements-nov14.md)，专项见 [本地会话](verification/local-reading-history-verification.md) 和 [书内界面](verification/book-reader-ui-verification.md)。
 
 > **上一轮：悬浮与读屏界面的细节重设计（2026-11-08）**
 >
@@ -45,14 +45,14 @@
 >
 > iOS 开启前使用独立、稳定居中的准备页，保留 `live-start` 与系统授权调用。阅读中保留画中画预览、暂停、显示浮窗、停止及原状态标识。阅读方式、语言、范围改为摘要与菜单，不平铺多组选择器。分享词卡保持不透明纸面，玻璃用于控件。
 >
-> 首页导入入口为固定两列，Safari 分享说明并入同一组。本地资料用格式标记、衬线标题和圆角玻璃操作浮层，保留置顶、移除及撤销；内部副本编号仅从显示标题隐藏，不能改写 Book 标题、稳定标识或进度键。当前效果以 `docs/refined-ui-screenshots/` 为准；原生回调、控制器、授权、OCR、请求、同步和存储格式未由本轮改写。
+> 首页导入入口为固定两列，Safari 分享说明并入同一组。本地资料用格式标记、衬线标题和圆角玻璃操作浮层，保留置顶、移除及撤销；内部副本编号仅从显示标题隐藏，不能改写 Book 标题、稳定标识或进度键。当前效果以 `docs/archive/verification/media/refined-ui-screenshots/` 为准；原生回调、控制器、授权、OCR、请求、同步和存储格式未由本轮改写。
 
 
 > **上一轮：阅读为主的第二轮重设计（2026-11-08）**
 >
 > 用户要求不沿用旧的三图标导航。本轮已经移除 Flutter 底部“阅读 / 生词本 / 设置”三栏，改为阅读主页面、顶部文字入口“生词本”和单独的设置页。不要在后续接入中恢复旧三栏。
 >
-> 当前视觉以 `lingfer_theme.dart`、`lingfer_glass.dart` 和本轮 `docs/apple-ui-screenshots/` 为准：背景 #F6F6F3、正文 #222828、辅助文字 #667073、操作色 #365F70、纸面白。中文标题使用开源 Noto Serif SC 的界面字形子集（`LingferDisplay`）；英文正文和词头保留衬线排版，工具文字用系统字体。
+> 当前视觉以 `lingfer_theme.dart`、`lingfer_glass.dart` 和本轮 `docs/archive/verification/media/apple-ui-screenshots/` 为准：背景 #F6F6F3、正文 #222828、辅助文字 #667073、操作色 #365F70、纸面白。中文标题使用开源 Noto Serif SC 的界面字形子集（`LingferDisplay`）；英文正文和词头保留衬线排版，工具文字用系统字体。
 >
 > 玻璃只用于范围／语言控件、关闭及设置等操作与浮层。正文和词卡保持稳定的不透明纸面。玻璃不是装饰背景，不要模糊原文。高对比、减少动效和辅助导航时退为实色。
 >
@@ -60,7 +60,7 @@
 >
 > 原生窗口的上一轮完成记录保留作历史交接；下方页面结构、视觉参数及接入要求已更新为本轮标准。此为上一轮接入要求；本轮原生展示层已同步，继续沿用现有识别、筛词、收藏、同步和 AI 调用。功能窗口同期对 iOS 实时读屏的工作继续保留，本轮不修改其授权、捕获或服务实现。
 
-2026-11-08 原生接入更新：Android 词卡／讲解面板和 iOS 系统分享面板已按本文件的纸面与墨蓝风格接入，详见 [原生接入与验证](native-ui-verification.md)。下文保留此前 Flutter 轮次的设计依据与交接要求。原词定位玻璃标注按用户已有要求保留，面板本身采用本轮指定的纸面样式。
+2026-11-08 原生接入更新：Android 词卡／讲解面板和 iOS 系统分享面板已按本文件的纸面与墨蓝风格接入，详见 [原生接入与验证](verification/native-ui-verification.md)。下文保留此前 Flutter 轮次的设计依据与交接要求。原词定位玻璃标注按用户已有要求保留，面板本身采用本轮指定的纸面样式。
 
 前一轮只改 Flutter 展示层；本次已接入 Android 与 iOS 原生展示层。应用名、应用标识、授权流程、OCR、筛词规则、控制器、存储格式和云服务沿用项目实现。以下设计规则继续有效，原生端的落实情况与验证边界见上方链接。
 
@@ -164,9 +164,9 @@
 - `test/widget_test.dart`：只更新此次变化的标题和导航标签，保留原阅读收藏测试流程。
 - `ios/RunnerUITests/ReadingUITests.swift`：更新改名的入口标签，增加真实截图阅读、AI 讲解与页面截图验收。
 - `test/companion_ui_test.dart`：小屏、键盘、展开双栏、长文本、大字、空内容、AI 加载与失败恢复验证。
-- `docs/ui-handoff.md`：本交接说明。
+- `docs/archive/ui-handoff.md`：本交接说明。
 
-运行验证、最新修改清单和真实截图见 [ui-verification.md](ui-verification.md)。本轮不提交、推送或发布。
+运行验证、最新修改清单和真实截图见 [ui-verification.md](verification/ui-verification.md)。本轮不提交、推送或发布。
 
 ## 第二轮公开设计参考与具体取舍
 
@@ -186,34 +186,34 @@
 
 字体来自 [Google Fonts / Noto Serif SC](https://github.com/google/fonts/tree/main/ofl/notoserifsc)，按 OFL 许可保留 `assets/licenses/NotoSerifSC-OFL.txt`。只打包当前界面所需字形，约 333KB；动态文本有系统衬线后备字体。没有给正文增加远程字体请求。
 
-2026-11-08 功能轮次：iOS 27 实时读屏／画中画、Android 阅读菜单与缓存修复、生词复习和学习备份的当前进度及边界，见 [随屏功能验证](live-reader-verification.md)。本轮保留上方最新 Flutter 导航与视觉设计，原生角色色同步当前主题。
+2026-11-08 功能轮次：iOS 27 实时读屏／画中画、Android 阅读菜单与缓存修复、生词复习和学习备份的当前进度及边界，见 [随屏功能验证](verification/live-reader-verification.md)。本轮保留上方最新 Flutter 导航与视觉设计，原生角色色同步当前主题。
 
-2026-11-08 Beta 交付：2.1.1（5）已向原内部测试组开放下载；安卓同版本已保留数据安装。原生主题角色色已同步当前 Flutter 风格。真机基础流程截图、最终补验边界、文件清单与发布凭证见 [随屏功能验证](live-reader-verification.md)。
+2026-11-08 Beta 交付：2.1.1（5）已向原内部测试组开放下载；安卓同版本已保留数据安装。原生主题角色色已同步当前 Flutter 风格。真机基础流程截图、最终补验边界、文件清单与发布凭证见 [随屏功能验证](verification/live-reader-verification.md)。
 
-2026-11-08 后续功能轮次：学习辅助／整页对照模式、段落缓存与恢复、Fold5 零宽启动及 iOS 停止画中画修复，进度与直接修改文件见 [整页对照验证](page-translation-verification.md)。保留当前 Flutter 导航、字体与角色色。
+2026-11-08 后续功能轮次：学习辅助／整页对照模式、段落缓存与恢复、Fold5 零宽启动及 iOS 停止画中画修复，进度与直接修改文件见 [整页对照验证](verification/page-translation-verification.md)。保留当前 Flutter 导航、字体与角色色。
 
-2026-11-08 最终真机验证：两台手机已安装 2.1.1（7）；35 项 Flutter 测试、Android 原生回归及最终（7）两项 iPhone 界面测试通过。TestFlight（6）已向原两位测试员开放，（7）已上传等待苹果处理。最新实拍、修改文件与待办见 [整页对照验证](page-translation-verification.md)。
+2026-11-08 最终真机验证：两台手机已安装 2.1.1（7）；35 项 Flutter 测试、Android 原生回归及最终（7）两项 iPhone 界面测试通过。TestFlight（6）已向原两位测试员开放，（7）已上传等待苹果处理。最新实拍、修改文件与待办见 [整页对照验证](verification/page-translation-verification.md)。
 
-2026-11-08 后续功能交接：Android 悬浮菜单已分类为本页结果、暂停／继续、阅读设置和更多，详细模式／范围／语言移入设置，每层保留返回；iPhone 增加自动画中画、实时活动和首次授权提示。保留界面窗口的启动说明与原生按钮改动。实拍、修改文件和尚待解锁的最终验收见 [阅读浮窗与菜单分类验证](reading-controls-verification.md)。
+2026-11-08 后续功能交接：Android 悬浮菜单已分类为本页结果、暂停／继续、阅读设置和更多，详细模式／范围／语言移入设置，每层保留返回；iPhone 增加自动画中画、实时活动和首次授权提示。保留界面窗口的启动说明与原生按钮改动。实拍、修改文件和尚待解锁的最终验收见 [阅读浮窗与菜单分类验证](verification/reading-controls-verification.md)。
 
-2026-11-08 最终验收更新：（8）已向原两位 TestFlight 测试员开放，说明保存。iPhone 自动浮窗／实时活动操作与自动换页／收藏回主 App 两项最终真机测试均通过，系统分享／重开恢复另项通过；35 项 Flutter 测试、Android 菜单与原生回归通过。此前等待解锁的状态已解除，最终证据见 [阅读浮窗与菜单分类验证](reading-controls-verification.md)。
+2026-11-08 最终验收更新：（8）已向原两位 TestFlight 测试员开放，说明保存。iPhone 自动浮窗／实时活动操作与自动换页／收藏回主 App 两项最终真机测试均通过，系统分享／重开恢复另项通过；35 项 Flutter 测试、Android 菜单与原生回归通过。此前等待解锁的状态已解除，最终证据见 [阅读浮窗与菜单分类验证](verification/reading-controls-verification.md)。
 
-2026-11-09 功能窗口更新：已合入本页最新 UI 快照，并完成 iPhone 原句高亮浮窗、画面位置提示、同页轮换／暂停与恢复、短时遮挡排除。36 项 Flutter 测试、23 项截取／词序断言、最新 UI 真机用例及最终上下文浮窗真机用例通过。TestFlight 2.1.1（9）已于 2026-11-09 00:20 核实向原两位内部测试员开放下载，新版说明已保存；最终状态与本轮修改清单见 [原句高亮浮窗验证](context-preview-verification.md)。
+2026-11-09 功能窗口更新：已合入本页最新 UI 快照，并完成 iPhone 原句高亮浮窗、画面位置提示、同页轮换／暂停与恢复、短时遮挡排除。36 项 Flutter 测试、23 项截取／词序断言、最新 UI 真机用例及最终上下文浮窗真机用例通过。TestFlight 2.1.1（9）已于 2026-11-09 00:20 核实向原两位内部测试员开放下载，新版说明已保存；最终状态与本轮修改清单见 [原句高亮浮窗验证](verification/context-preview-verification.md)。
 
-2026-11-09 后续功能窗口更新：2.1.1（10）已完成 iOS 后台浮窗恢复、多句译文分页、稳定滚动定位及实时活动全部结果前后导航，最终真机集成与语言恢复用例通过。保留最新 Flutter UI；`LINGFER LIVE`／`LINGFER CARD` 是防止 OCR 读回自身的标记，修改时须同步排除逻辑。实际截图、位置规则、已验证范围及 TestFlight 进度见 [iOS 阅读稳定性验证](ios-reading-stability-verification.md)。
+2026-11-09 后续功能窗口更新：2.1.1（10）已完成 iOS 后台浮窗恢复、多句译文分页、稳定滚动定位及实时活动全部结果前后导航，最终真机集成与语言恢复用例通过。保留最新 Flutter UI；`LINGFER LIVE`／`LINGFER CARD` 是防止 OCR 读回自身的标记，修改时须同步排除逻辑。实际截图、位置规则、已验证范围及 TestFlight 进度见 [iOS 阅读稳定性验证](verification/ios-reading-stability-verification.md)。
 
-2026-11-09 22:15 Beta 最终状态：2.1.1（10）已核实向原两位内部测试员开放下载，测试说明已保存并重载复核。真机截图、修改清单、运行警告与系统边界、签名及下载凭证见 [iOS 阅读稳定性验证](ios-reading-stability-verification.md)。未提交正式 App Store 更新。
+2026-11-09 22:15 Beta 最终状态：2.1.1（10）已核实向原两位内部测试员开放下载，测试说明已保存并重载复核。真机截图、修改清单、运行警告与系统边界、签名及下载凭证见 [iOS 阅读稳定性验证](verification/ios-reading-stability-verification.md)。未提交正式 App Store 更新。
 
-2026-11-10 灵动岛功能窗口：已实现明确的灵动岛／浮窗选择、系统还原时序修复、测量分页和更大字号。Flutter 页面与 Android 保留。29 项策略断言及 8 组组件排版通过；晚间 iPhone 真机实际前后翻词、顶部留白、浮窗返回 App 后恢复及灵动岛／浮窗切换均通过。补完自动识别整段翻译后重新归档候选（11），下载状态以专项文档为准。详见 [灵动岛与浮窗切换验证](island-presentation-verification.md)。
-
-
-2026-11-10 22:45 功能窗口交接：Beta 2.1.1（11）已向原两人内部测试组开放，验收说明已保存。最终 iPhone 共存回归 65.134 秒、偏好恢复 21.942 秒通过；准备页模式／语言独立，完整语段浮窗与独立词卡活动同时运行。正式归档为 `Runner-2.1.1-11-coexist-final.xcarchive`，保留 Flutter／Android 现有改动。最新用户实测发现 **PiP 内没有可用翻页入口、首段覆盖不明确、真实公众号等待与定位不佳**，当前不适合正式发布；之前活动按钮回归不能当作 PiP 按钮回归。详见 [专项验证](island-presentation-verification.md)、[重做分析与待验证方向](ios-reading-redesign.md)、[商店草稿及遗留项](app-store-release-preparation.md)。六张 iPhone 宣传图已保存后台草稿，正式上架仍等待修复和用户验收。
+2026-11-10 灵动岛功能窗口：已实现明确的灵动岛／浮窗选择、系统还原时序修复、测量分页和更大字号。Flutter 页面与 Android 保留。29 项策略断言及 8 组组件排版通过；晚间 iPhone 真机实际前后翻词、顶部留白、浮窗返回 App 后恢复及灵动岛／浮窗切换均通过。补完自动识别整段翻译后重新归档候选（11），下载状态以专项文档为准。详见 [灵动岛与浮窗切换验证](verification/island-presentation-verification.md)。
 
 
-浮窗导航开发记录（2026-11-10，最终结果见下方 11 月 12 日记录）：用户已要求执行系统 PiP 前后切换验证。已在现有实现补有限播放范围、独立时钟和帧时间戳；使用真实系统“快进／快退”切词及译文的早期候选已通过，连续操作又发现 OCR 快照提前重置游标，已补接受源文字时才重置和短暂过渡保持。当日候选构建及 40 项策略检查通过，最终真机回归当时等待 iPhone 解锁；11 月 12 日已完成补测，见下方更新。请保留本轮 `LiveScreenCapture.swift`、`LiveReadingViewport.swift` 与测试改动，不能据旧（11）包宣称已含修复。专项记录见 [浮窗导航验证](pip-navigation-verification.md)。
+2026-11-10 22:45 功能窗口交接：Beta 2.1.1（11）已向原两人内部测试组开放，验收说明已保存。最终 iPhone 共存回归 65.134 秒、偏好恢复 21.942 秒通过；准备页模式／语言独立，完整语段浮窗与独立词卡活动同时运行。正式归档为 `Runner-2.1.1-11-coexist-final.xcarchive`，保留 Flutter／Android 现有改动。最新用户实测发现 **PiP 内没有可用翻页入口、首段覆盖不明确、真实公众号等待与定位不佳**，当前不适合正式发布；之前活动按钮回归不能当作 PiP 按钮回归。详见 [专项验证](verification/island-presentation-verification.md)、[重做分析与待验证方向](ios-reading-redesign.md)、[商店草稿及遗留项](app-store-release-preparation.md)。六张 iPhone 宣传图已保存后台草稿，正式上架仍等待修复和用户验收。
 
 
-2026-11-12 浮窗导航最终真机验收：同一最终生产源码的英文词卡（57.865 秒）、中文→英语词卡（61.367 秒）、整页译文（58.981 秒）及偏好恢复（20.774 秒）通过；每种导航均在 Safari 前台实际点系统快进、快进、快退，保持期结束后游标不回退，导航不增加正文或词汇请求。返回 App 后再回文章的浮窗恢复和停止也通过，40 项策略检查通过。原始截图、结果包与限制见 [浮窗导航验证](pip-navigation-verification.md)。已停止读屏，恢复自动识别→英语、整页对照、浮窗＋灵动岛。准备（12）内部测试，未提交正式审核；保留其他窗口的 Flutter／Android UI 改动。旧（11）包不含本轮修复。
+浮窗导航开发记录（2026-11-10，最终结果见下方 11 月 12 日记录）：用户已要求执行系统 PiP 前后切换验证。已在现有实现补有限播放范围、独立时钟和帧时间戳；使用真实系统“快进／快退”切词及译文的早期候选已通过，连续操作又发现 OCR 快照提前重置游标，已补接受源文字时才重置和短暂过渡保持。当日候选构建及 40 项策略检查通过，最终真机回归当时等待 iPhone 解锁；11 月 12 日已完成补测，见下方更新。请保留本轮 `LiveScreenCapture.swift`、`LiveReadingViewport.swift` 与测试改动，不能据旧（11）包宣称已含修复。专项记录见 [浮窗导航验证](verification/pip-navigation-verification.md)。
+
+
+2026-11-12 浮窗导航最终真机验收：同一最终生产源码的英文词卡（57.865 秒）、中文→英语词卡（61.367 秒）、整页译文（58.981 秒）及偏好恢复（20.774 秒）通过；每种导航均在 Safari 前台实际点系统快进、快进、快退，保持期结束后游标不回退，导航不增加正文或词汇请求。返回 App 后再回文章的浮窗恢复和停止也通过，40 项策略检查通过。原始截图、结果包与限制见 [浮窗导航验证](verification/pip-navigation-verification.md)。已停止读屏，恢复自动识别→英语、整页对照、浮窗＋灵动岛。准备（12）内部测试，未提交正式审核；保留其他窗口的 Flutter／Android UI 改动。旧（11）包不含本轮修复。
 
 2026-11-12 打包交接：（12）已归档、签名核验通过，165 项源文件冻结一致，并已直接安装到连接的 iPhone。构建工具已迁到比赛根目录 `.toolchain/flutter-3.47.9/flutter`，插件使用 `~/.pub-cache`，锁定版本未变。TestFlight 上传被 Xcode 团队账户认证阻挡，已打开正确归档等待用户分发；网页已登录，正式审核未提交。下载状态以 `artifacts/testflight-2.1.1-12-status.json` 为准，不能将本机安装写成 TestFlight 可下载。
 

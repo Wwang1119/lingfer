@@ -38,7 +38,7 @@
 
 结果包：`pip-12-navigation-accepted-source.xcresult`（中文；后续用例在菜单准备阶段失败，分别补测），`pip-12-words-nov12-retry.xcresult`（英文），`pip-12-passages-nov12-retry.xcresult`（译文及偏好）。此前工具缓存缺失导致的构建中断、一次自动化初始化超时均保留原日志，不计为功能通过。
 
-12 张原始真机截图位于 `docs/pip-navigation-device-screenshots/`，映射与散列见 `artifacts/pip-navigation-device-proof.json`。示例：[英文下一词](pip-navigation-device-screenshots/pip-words-after-skip-1.png)、[中文下一词](pip-navigation-device-screenshots/pip-chinese-words-after-skip-1.png)、[译文下一项](pip-navigation-device-screenshots/pip-passages-after-skip-1.png)、[返回文章后恢复](pip-navigation-device-screenshots/pip-passages-restored-after-return.png)。没有拼接、补画或替换浮窗内容。
+12 张原始真机截图位于 `docs/archive/verification/media/pip-navigation-device-screenshots/`，映射与散列见 `artifacts/pip-navigation-device-proof.json`。示例：[英文下一词](media/pip-navigation-device-screenshots/pip-words-after-skip-1.png)、[中文下一词](media/pip-navigation-device-screenshots/pip-chinese-words-after-skip-1.png)、[译文下一项](media/pip-navigation-device-screenshots/pip-passages-after-skip-1.png)、[返回文章后恢复](media/pip-navigation-device-screenshots/pip-passages-restored-after-return.png)。没有拼接、补画或替换浮窗内容。
 
 纯策略／稳定性脚本 40 项通过，覆盖 0／1／多项、首末项可跳转范围、结果数量变少与反向时钟位置，以及已有滚动／语段策略。系统按钮、渲染、恢复和请求计数仍以真机用例为准。
 
@@ -49,8 +49,8 @@
 - `ios/RunnerUITests/ReadingUITests.swift`：实际系统按钮回归与测试结束停止捕获。
 - `scripts/check_live_reading_stability.swift`：边界断言。
 - `pubspec.yaml`：仅从 2.1.1+11 改为 2.1.1+12。
-- `README.md`、本文件、`docs/ios-reading-redesign.md`、`docs/ui-handoff.md`、`docs/ui-verification.md`、`docs/app-store-release-preparation.md`：能力、验收、打包与遗留事项交接。
-- `docs/pip-navigation-device-screenshots/`、`artifacts/pip-navigation-*.json`、`artifacts/testflight-2.1.1-12-*.json`／测试说明及商店准备状态：原始截图、源文件冻结和实际进度。
+- `README.md`、本文件、`docs/archive/ios-reading-redesign.md`、`docs/archive/ui-handoff.md`、`docs/archive/verification/ui-verification.md`、`docs/archive/app-store-release-preparation.md`：能力、验收、打包与遗留事项交接。
+- `docs/archive/verification/media/pip-navigation-device-screenshots/`、`artifacts/pip-navigation-*.json`、`artifacts/testflight-2.1.1-12-*.json`／测试说明及商店准备状态：原始截图、源文件冻结和实际进度。
 - Flutter 页面、Android、服务接口、密钥、数据库及收藏格式不由本轮改动。
 
 ## 保留的边界
@@ -76,4 +76,4 @@
 - 命令行导出上传返回 `Failed to Use Accounts`，后续通过系统界面自动化操作 Xcode Organizer，选择标准 App Store Connect 分发，成功完成签名准备与上传。未手动创建、撤销或导入证书；未选择 TestFlight Internal Only。
 - 2026-11-12 21:50，苹果接收（12）；随后二进制显示“已验证”，测试组构建页显示“2.1.1 (12)／正在测试”，原内部组仍为 2 位测试员。构建标识：`6bb5644e-4cf5-4fc6-bf49-b8a6dd35475a`。
 - 简体中文测试说明已显示“已保存”。正式商店草稿、宣传图和原（11）归档保留，未提交正式审核。
-- 凭证：[Xcode 上传成功](../artifacts/testflight-2.1.1-12-xcode-uploaded.png)、[测试组已开放](../artifacts/testflight-2.1.1-12-available.png)、[说明已保存](../artifacts/testflight-2.1.1-12-notes-saved.png)。上传后二进制签名信息见 `artifacts/testflight-2.1.1-12-signing-verification.json`，最终源文件 165 项散列仍一致。
+- 凭证：[Xcode 上传成功](../../../artifacts/testflight-2.1.1-12-xcode-uploaded.png)、[测试组已开放](../../../artifacts/testflight-2.1.1-12-available.png)、[说明已保存](../../../artifacts/testflight-2.1.1-12-notes-saved.png)。上传后二进制签名信息见 `artifacts/testflight-2.1.1-12-signing-verification.json`，最终源文件 165 项散列仍一致。

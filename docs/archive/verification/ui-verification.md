@@ -4,14 +4,14 @@
 
 | 项目 | 当前实得状态与边界 |
 | --- | --- |
-| 内部 TestFlight | **2.1.1（15）可下载**，原两人组“正在测试”；[状态](../artifacts/testflight-2.1.1-15/status.json)、[原组凭证](../artifacts/testflight-2.1.1-15/available-internal-group.png)。草稿已选（15）保存、手动发布，未添加以供审核。 |
-| （15）相较（14） | 仅 `pubspec.yaml` 构建号及旧两本 EPUB／占位 PDF 退出打包，加共享隐私清单两类型声明；**UI／功能源码未变**。[包内检查](../artifacts/testflight-2.1.1-15/package-verification.json)确认三本英文书保留、旧包资源不在、清单和签名通过。下方旧回归不改称为（15）新跑。 |
-| App 隐私标签 | **已发布并重载核对**；Other User Content 与 Browsing History 均 App Functionality＋Other Purposes、关联身份 Yes、跟踪 No；[凭证](../artifacts/app-store-2.1.1-14/privacy-labels-after-reload.png)。腾讯云线上实际日志／留存配置仍待登录核实。 |
-| iPhone／iPad 素材 | 中屏 6＋大屏 6＋iPad 6，共 **18 张**已上传重载，每组 6/10；[上传记录](../artifacts/app-store-2.1.1-14/store-upload-status.json)、[iPad 后台凭证](../artifacts/app-store-2.1.1-14/store-ipad-after-reload.png)。图片来源如实保持 sourceBuild14，没有把手机图拉伸充平板。 |
-| 真实 iPad UI 采集 | （14）生产快照 182/182 项构建前后匹配；首页／准备／公版书 53.400 秒、词卡／真实收藏复习 58.605 秒、双栏英中对照 56.221 秒，**3/3 通过**；[来源与独立 QA](../artifacts/app-store-2.1.1-14/IPAD-README.md)。仅证明 App 内 iPad 布局，不证明物理 iPad 首次 PiP／灵动岛。 |
+| 内部 TestFlight | **2.1.1（15）可下载**，原两人组“正在测试”；[状态](../../../artifacts/testflight-2.1.1-15/status.json)、[原组凭证](../../../artifacts/testflight-2.1.1-15/available-internal-group.png)。草稿已选（15）保存、手动发布，未添加以供审核。 |
+| （15）相较（14） | 仅 `pubspec.yaml` 构建号及旧两本 EPUB／占位 PDF 退出打包，加共享隐私清单两类型声明；**UI／功能源码未变**。[包内检查](../../../artifacts/testflight-2.1.1-15/package-verification.json)确认三本英文书保留、旧包资源不在、清单和签名通过。下方旧回归不改称为（15）新跑。 |
+| App 隐私标签 | **已发布并重载核对**；Other User Content 与 Browsing History 均 App Functionality＋Other Purposes、关联身份 Yes、跟踪 No；[凭证](../../../artifacts/app-store-2.1.1-14/privacy-labels-after-reload.png)。腾讯云线上实际日志／留存配置仍待登录核实。 |
+| iPhone／iPad 素材 | 中屏 6＋大屏 6＋iPad 6，共 **18 张**已上传重载，每组 6/10；[上传记录](../../../artifacts/app-store-2.1.1-14/store-upload-status.json)、[iPad 后台凭证](../../../artifacts/app-store-2.1.1-14/store-ipad-after-reload.png)。图片来源如实保持 sourceBuild14，没有把手机图拉伸充平板。 |
+| 真实 iPad UI 采集 | （14）生产快照 182/182 项构建前后匹配；首页／准备／公版书 53.400 秒、词卡／真实收藏复习 58.605 秒、双栏英中对照 56.221 秒，**3/3 通过**；[来源与独立 QA](../../../artifacts/app-store-2.1.1-14/IPAD-README.md)。仅证明 App 内 iPad 布局，不证明物理 iPad 首次 PiP／灵动岛。 |
 | 未完成边界 | 用户试 Beta 后再定上架；首次 PiP 等真机测试已同意下次补。第三方内容版权声明主任务仍在处理；现有 148 可供应／27 不可供应地区未改动。未正式审核／发布，不称全部就绪。 |
 
-当前发布资料以 [商店更新准备](app-store-release-preparation.md) 为准；以下保留（14）实际回归与既知失败，不能将（15）可下载、标签发布或素材上传当作这些失败已关闭。
+当前发布资料以 [商店更新准备](../app-store-release-preparation.md) 为准；以下保留（14）实际回归与既知失败，不能将（15）可下载、标签发布或素材上传当作这些失败已关闭。
 
 
 ## 11 月 16 日（14）功能与 UI 验证历史（最新分发状态以上方为准）
@@ -24,8 +24,8 @@
 | --- | --- |
 | Flutter 当前全套 | **102 项通过，0 失败**；`/private/tmp/lingfer-toolchain/release14-consent-full-tests.log`。较早 90 项已被此全套包含，不重复相加。 |
 | 原生稳定性检查 | **75 项通过**，主任务本轮执行记录；脚本 `scripts/check_live_reading_stability.swift`。纯检查不等同于 iPhone 系统 PiP 已通过。 |
-| 最终归档／严格签名 | **通过**；最终归档 `build/ios/archive/Runner-2.1.1-14-nov16.xcarchive`，`codesign --verify --deep --strict` exit 0，见 [最终源摘要与归档记录](../artifacts/testflight-2.1.1-14/source-manifest.json)。 |
-| TestFlight 内部下载 | **2.1.1（14）可下载**，原两人组“正在测试”；[上传凭证](../artifacts/testflight-2.1.1-14/xcode-uploaded.png)、[内部组凭证](../artifacts/testflight-2.1.1-14/available-internal-group.png)、[状态](../artifacts/testflight-2.1.1-14/status.json)。[测试说明](../artifacts/testflight-2.1.1-14/what-to-test-zh-Hans.txt)已保存并重开核对一致。 |
+| 最终归档／严格签名 | **通过**；最终归档 `build/ios/archive/Runner-2.1.1-14-nov16.xcarchive`，`codesign --verify --deep --strict` exit 0，见 [最终源摘要与归档记录](../../../artifacts/testflight-2.1.1-14/source-manifest.json)。 |
+| TestFlight 内部下载 | **2.1.1（14）可下载**，原两人组“正在测试”；[上传凭证](../../../artifacts/testflight-2.1.1-14/xcode-uploaded.png)、[内部组凭证](../../../artifacts/testflight-2.1.1-14/available-internal-group.png)、[状态](../../../artifacts/testflight-2.1.1-14/status.json)。[测试说明](../../../artifacts/testflight-2.1.1-14/what-to-test-zh-Hans.txt)已保存并重开核对一致。 |
 | 11 月 16 日模拟器原生 UI | **2/2 通过、0 失败**：独立准备控件 57.760 秒，返回与可选许可 27.693 秒；`/private/tmp/lingfer-toolchain/return-glass-nov16.xcresult`。只验证准备页、唯一返回及主动打开 AI 说明／选择仅本机阅读，不启动系统捕获。 |
 | 最新真机测试构建／连接 | **TEST BUILD SUCCEEDED**；`/private/tmp/lingfer-toolchain/release14-return-consent-final-build-nov16.log`。当前物理 iPhone 离线，重连询问未获确认，最新真机回归未运行。 |
 | 11 月 15 日恢复面板测试构建 | **TEST BUILD SUCCEEDED**；`/private/tmp/lingfer-toolchain/release14-restored-panel-build-nov15.log`。只是测试构建，不是当前全部真机流程通过或最终分发归档。 |
@@ -35,15 +35,15 @@
 | 此前真机存储清理 | `testStorageCleanupAuthorizedNov14` **10.060 秒通过**；实际点击清理，缓存 **7.8 KB → 0 B**。`legacyMocksRemoved=false`，设备无旧 mock，未执行归档／撤销的真机验收。 |
 | 尚未关闭的真机失败 | 同期首次自动 PiP **67.597 秒失败**，段落 PiP 导航 **66.908 秒失败**；上述六项合计 4 过、2 败，来自 `/private/tmp/lingfer-toolchain/release14-consent-device.xcresult`。恢复原生面板后的最新回归待补，不能沿用失败前或旧版结论宣布修复。 |
 | 最新重跑边界 | 11 月 15 日的 `/private/tmp/lingfer-toolchain/release14-restored-panel-device-nov15.log` 曾因找不到 iPhone 目标未启动用例，不计作功能通过或功能失败；后续真机重跑由主任务继续。历史用例名中的 `AutomaticDock` 不代表产品仍保留 Dock。 |
-| 截图／海报 | 较早 [八张模拟器原图](ui-screenshots/reader-controls-followup-nov14/README.md)仅证明当时的书内／准备控件。01 已批准采用最新真实 iOS 首页“随屏与资料，从这里开始”，02 使用最新正确独立准备页，不再等待 PiP 图；03–06 保留真实核心画面；两档六图已上传，刷新后中屏／大屏均 **6/10**、顺序正确，[上传状态与凭证](../artifacts/app-store-2.1.1-14/store-upload-status.json)。构建（14）已选并保存、手动发布，未添加以供审核。 |
+| 截图／海报 | 较早 [八张模拟器原图](media/ui-screenshots/reader-controls-followup-nov14/README.md)仅证明当时的书内／准备控件。01 已批准采用最新真实 iOS 首页“随屏与资料，从这里开始”，02 使用最新正确独立准备页，不再等待 PiP 图；03–06 保留真实核心画面；两档六图已上传，刷新后中屏／大屏均 **6/10**、顺序正确，[上传状态与凭证](../../../artifacts/app-store-2.1.1-14/store-upload-status.json)。构建（14）已选并保存、手动发布，未添加以供审核。 |
 
-11 月 16 日[四张模拟器原图](ui-screenshots/native-startup-return-nov16/README.md)已逐图核对：单层返回玻璃无重叠，准备文案及仅本机阅读状态可见。`ShareViewController` 两处 `onAppear` 当前只刷新许可状态，不自动打开 AI sheet；默认未许可仍禁止联网，点击“联网 AI”可主动查看说明。准备页模拟器通过不证明系统授权回来后没有覆盖 sheet，更不能替代 first PiP／灵动岛真机证据。
+11 月 16 日[四张模拟器原图](media/ui-screenshots/native-startup-return-nov16/README.md)已逐图核对：单层返回玻璃无重叠，准备文案及仅本机阅读状态可见。`ShareViewController` 两处 `onAppear` 当前只刷新许可状态，不自动打开 AI sheet；默认未许可仍禁止联网，点击“联网 AI”可主动查看说明。准备页模拟器通过不证明系统授权回来后没有覆盖 sheet，更不能替代 first PiP／灵动岛真机证据。
 
 用户已明确“目前连不上，你直接推送吧，下次再做真机测试”，主任务据此完成内部 Beta 上传；苹果处理结束，原两位测试员现可下载（14）。已知失败与待测项继续保留，Beta 可下载不等同于最新真机验收通过；正式 App Store 审核／发布未提交。六张新海报的中屏／大屏两档均已上传商店草稿并刷新核实；01／02 使用真实首页／独立准备页，不合格 PiP 图源排除。旧大屏仅移出草稿，素材库保留；构建（14）已选择保存，保留手动发布，尚未添加以供审核。
 
 此前真机四项通过与两项失败的原始日志为 `/private/tmp/lingfer-toolchain/release14-consent-device.log`。缓存实际清理已经执行，不再写成“用户手机清理未执行”；旧示例归档及所有用户文件的逐项对照没有据此冒称真机通过。限定清理范围和数据保护仍由相应文件系统／Flutter 测试覆盖。
 
-较早的 `/private/tmp/lingfer-toolchain/reader-followup-final-release.log`、[16 项源摘要及验证清单](../artifacts/reader-controls-nov14-followup/verification.json)记录的是恢复面板之前的快照。其当时 Release／签名有效，但不能代替本次最后修改后的归档、签名和源文件重新核对。两项旧模拟器用例 2/2 通过（24.935 秒、31.677 秒）不能证明新修正；单层返回现由 11 月 16 日新 UI 回归与原图核对，跨 App 启动仍未通过最新真机回归。
+较早的 `/private/tmp/lingfer-toolchain/reader-followup-final-release.log`、[16 项源摘要及验证清单](../../../artifacts/reader-controls-nov14-followup/verification.json)记录的是恢复面板之前的快照。其当时 Release／签名有效，但不能代替本次最后修改后的归档、签名和源文件重新核对。两项旧模拟器用例 2/2 通过（24.935 秒、31.677 秒）不能证明新修正；单层返回现由 11 月 16 日新 UI 回归与原图核对，跨 App 启动仍未通过最新真机回归。
 
 `ReadingText.annotations` 的横／竖布局、原著英文括号普通正文样式和紧凑七档列表继续保留；原著英文括号由专项测试覆盖，不能冒称旧八图含该样例。**首次 PiP 和灵动岛仍是当前真机重点，尚不宣称原生体验稳定或本轮真机验收完成；内部 Beta 按用户授权先行，正式发布另记。**
 
@@ -51,7 +51,7 @@
 
 ## 历史轮次：11 月 14 日读屏对照、本地记录与书内阅读
 
-日期：2026-11-14（Asia/Macau）。实现与完整边界见 [阅读细化综合记录](reading-refinements-nov14.md)，当前交接见 [ui-handoff.md](ui-handoff.md)。本轮候选为 `2.1.1+13`，已在本机安装验证、尚未上传；最后确认可下载的 TestFlight 仍为（12），本轮没有提交 App Store 审核。
+日期：2026-11-14（Asia/Macau）。实现与完整边界见 [阅读细化综合记录](reading-refinements-nov14.md)，当前交接见 [ui-handoff.md](../ui-handoff.md)。本轮候选为 `2.1.1+13`，已在本机安装验证、尚未上传；最后确认可下载的 TestFlight 仍为（12），本轮没有提交 App Store 审核。
 
 浮窗与灵动岛改为独立选择。浮窗取消 `LINGFER LIVE` 标题，保留功能性自识别提示；整页对照按同组原文／译文上下显示，分别按实际高度续页，保留句组和续页编号。学习词卡继续显示原句片段与目标词高亮，识别／筛词／翻译／补充内容使用真实加载状态。全帧识别、二维遮挡过滤和同页补读已接入，但只显示本机已经读到的可见正文，未滚动到、持续被遮或受保护的内容不承诺完整。
 
@@ -78,9 +78,9 @@
 
 | 证据 | 位置与性质 |
 | --- | --- |
-| iPhone 跨 App 原文／学习浮窗／原译导航／本地会话 | [真机截图清单与来源](ui-screenshots/nov14-live-reading/README.md)，2026-11-14：导航来自 stable 18:01–18:03，原文／浮窗／历史来自最终增量 18:13–18:14（698 字、2 页记录、14 词）。仅三个公开 fixture 的命名 PNG，无像素修改；[逐图时间与 SHA-256](ui-screenshots/nov14-live-reading/provenance.json)。 |
-| 全新模拟器资料／书内真实应用页面 | `docs/ui-screenshots/nov14-library-reader/`，含 [空书架与内置书](ui-screenshots/nov14-library-reader/nov14-fresh-install-public-domain-library.png)、[Alice 正文](ui-screenshots/nov14-library-reader/nov14-public-domain-reader.png)、[范围列表](ui-screenshots/nov14-library-reader/nov14-reader-level-sheet.png)。 |
-| 书内组件窄屏／大字／横屏 | [组件验证](book-reader-ui-verification.md) 与 `docs/book-reader-ui-renderings/`；属于真实 Flutter Widget 渲染，不能当作真机截图。 |
+| iPhone 跨 App 原文／学习浮窗／原译导航／本地会话 | [真机截图清单与来源](media/ui-screenshots/nov14-live-reading/README.md)，2026-11-14：导航来自 stable 18:01–18:03，原文／浮窗／历史来自最终增量 18:13–18:14（698 字、2 页记录、14 词）。仅三个公开 fixture 的命名 PNG，无像素修改；[逐图时间与 SHA-256](media/ui-screenshots/nov14-live-reading/provenance.json)。 |
+| 全新模拟器资料／书内真实应用页面 | `docs/archive/verification/media/ui-screenshots/nov14-library-reader/`，含 [空书架与内置书](media/ui-screenshots/nov14-library-reader/nov14-fresh-install-public-domain-library.png)、[Alice 正文](media/ui-screenshots/nov14-library-reader/nov14-public-domain-reader.png)、[范围列表](media/ui-screenshots/nov14-library-reader/nov14-reader-level-sheet.png)。 |
+| 书内组件窄屏／大字／横屏 | [组件验证](book-reader-ui-verification.md) 与 `docs/archive/verification/media/book-reader-ui-renderings/`；属于真实 Flutter Widget 渲染，不能当作真机截图。 |
 
 真机截图中的“微信”是仓库公开测试页的页头，未使用用户的真实公众号或私人书架。追加过滤后的最终原文／历史图已没有 `55+`，仍可见一小段 `1X1à` 状态栏误识别，作为遗留保留；保守规则不是完美正文分类，不宣称页头／页脚全部清除。PiP 图保留 AVKit 控制层的暂时遮挡；系统切换结论结合回调、游标和请求数确认。上述样例验收不扩写为所有 App、所有语言或灵动岛状态均已验证；Flutter 共用书内／资料仍需 Android 真机回归。
 
@@ -90,7 +90,7 @@
 
 ## 上一轮：悬浮球、原词标记、读屏准备页与资料操作
 
-日期：2026-11-08（Asia/Macau）。以下记录对应 `refined-ui-screenshots/`，后面的轮次保留为历史。当前规范见 [ui-handoff.md](ui-handoff.md)。
+日期：2026-11-08（Asia/Macau）。以下记录对应 `refined-ui-screenshots/`，后面的轮次保留为历史。当前规范见 [ui-handoff.md](../ui-handoff.md)。
 
 本轮直接调整 Flutter 与原生展示层：圆形悬浮球使用居中线性阅读图标，原服务的待机、加载、暂停、重试状态继续保留；菜单靠近小球展开，收紧留白，磨砂底板取样自已有本机清晰帧。修正了材质重绘后透明度下降的问题。原词取消整块着色，按已有逐字 / 词框画细线；译义只在原词紧邻的空白处出现，短线说明对应关系，密集处直接点按原词细线进入原词卡。
 
@@ -119,18 +119,18 @@ Android 实际验收只共享独立公开测试页，没有进行全屏共享。
 
 | 页面 | 截图 |
 | --- | --- |
-| iPhone 首页 / 两列工具 | [ios-home.png](refined-ui-screenshots/ios-home.png) |
-| iPhone 读屏准备页 | [ios-live-ready.png](refined-ui-screenshots/ios-live-ready.png) |
-| iPhone 阅读选项 | [ios-live-options.png](refined-ui-screenshots/ios-live-options.png) |
-| iPhone 试读 | [ios-reading.png](refined-ui-screenshots/ios-reading.png) |
-| Android 圆球 | [android-orb.png](refined-ui-screenshots/android-orb.png) |
-| Android 菜单 | [android-menu.png](refined-ui-screenshots/android-menu.png) |
-| Android 子菜单 | [android-menu-settings.png](refined-ui-screenshots/android-menu-settings.png) |
-| 原词细线 / 紧邻释义 | [android-annotations.png](refined-ui-screenshots/android-annotations.png) |
-| 文字再次重排后 | [android-annotations-reflow.png](refined-ui-screenshots/android-annotations-reflow.png) |
-| 实际词卡与原服务错误 | [android-word-card.png](refined-ui-screenshots/android-word-card.png) |
-| 本地资料与置顶 | [android-library.png](refined-ui-screenshots/android-library.png) |
-| 资料玻璃操作面板 | [android-library-actions.png](refined-ui-screenshots/android-library-actions.png) |
+| iPhone 首页 / 两列工具 | [ios-home.png](media/refined-ui-screenshots/ios-home.png) |
+| iPhone 读屏准备页 | [ios-live-ready.png](media/refined-ui-screenshots/ios-live-ready.png) |
+| iPhone 阅读选项 | [ios-live-options.png](media/refined-ui-screenshots/ios-live-options.png) |
+| iPhone 试读 | [ios-reading.png](media/refined-ui-screenshots/ios-reading.png) |
+| Android 圆球 | [android-orb.png](media/refined-ui-screenshots/android-orb.png) |
+| Android 菜单 | [android-menu.png](media/refined-ui-screenshots/android-menu.png) |
+| Android 子菜单 | [android-menu-settings.png](media/refined-ui-screenshots/android-menu-settings.png) |
+| 原词细线 / 紧邻释义 | [android-annotations.png](media/refined-ui-screenshots/android-annotations.png) |
+| 文字再次重排后 | [android-annotations-reflow.png](media/refined-ui-screenshots/android-annotations-reflow.png) |
+| 实际词卡与原服务错误 | [android-word-card.png](media/refined-ui-screenshots/android-word-card.png) |
+| 本地资料与置顶 | [android-library.png](media/refined-ui-screenshots/android-library.png) |
+| 资料玻璃操作面板 | [android-library-actions.png](media/refined-ui-screenshots/android-library-actions.png) |
 
 ### 本轮直接修改文件
 
@@ -153,7 +153,7 @@ Android 实际验收只共享独立公开测试页，没有进行全屏共享。
 - `android/app/src/androidTest/kotlin/com/wang/lingfer/screen/NativePanelUiInstrumentation.kt`：补充几何、材质重绘、圆球状态及语言回调验收。
 - `test/companion_ui_test.dart`：两列位置及资料置顶、移除、撤销验证。
 - `ios/RunnerUITests/ReadingUITests.swift`：仅追加本轮设计验收测试，保留已有测试。
-- `docs/ui-handoff.md`、`docs/ui-verification.md`、`docs/refined-ui-screenshots/`：本轮规范、记录及截图。
+- `docs/archive/ui-handoff.md`、`docs/archive/verification/ui-verification.md`、`docs/archive/verification/media/refined-ui-screenshots/`：本轮规范、记录及截图。
 
 参考 [Apple 材质规范](https://developer.apple.com/design/human-interface-guidelines/materials) 的操作层分工，以及 [AssistiveTouch](https://support.apple.com/en-us/111794) 的浮动控制与展开层级；延续前轮已列明的 Common Reader、Apple Books 等参考。图标由代码绘制，未复用第三方品牌素材。
 
@@ -168,7 +168,7 @@ Android 实际验收只共享独立公开测试页，没有进行全屏共享。
 
 本轮移除了底部三图标导航和宽屏侧栏，阅读成为唯一主工作区；生词本、设置从顶部进入独立页面。去掉首页方形“渡”标，使用衬线标题、白色正文纸面与克制的玻璃控件；重排首页入口、空资料试读、词卡与讲解层级。没有增加虚假书封、推荐列表或阅读进度。
 
-设计书和 9 组官方公开参考、具体采用与舍弃的部分，见 [当前交接说明](ui-handoff.md)。字体离线打包，保留 OFL 许可，没有远程字体依赖。
+设计书和 9 组官方公开参考、具体采用与舍弃的部分，见 [当前交接说明](../ui-handoff.md)。字体离线打包，保留 OFL 许可，没有远程字体依赖。
 
 ### 最新验证
 
@@ -193,17 +193,17 @@ iOS 最初的未签名测试包触发了系统 SplashBoard 对启动资源的校
 
 | 页面 | 最新截图 |
 | --- | --- |
-| iPhone 首页 | [ios-home.png](apple-ui-screenshots/ios-home.png) |
-| 语言与通用难度 | [ios-language.png](apple-ui-screenshots/ios-language.png) |
-| 粘贴文字 | [ios-text-input.png](apple-ui-screenshots/ios-text-input.png) |
-| 试读原文及现有原位标注 | [ios-reading.png](apple-ui-screenshots/ios-reading.png) |
-| 词卡（切换动画完成后） | [ios-word-cards.png](apple-ui-screenshots/ios-word-cards.png) |
-| 语境讲解 | [ios-explanation.png](apple-ui-screenshots/ios-explanation.png) |
-| 生词本（含功能窗口接入的复习入口） | [ios-saved-words.png](apple-ui-screenshots/ios-saved-words.png) |
-| 设置 | [ios-settings.png](apple-ui-screenshots/ios-settings.png) |
-| Fold5 展开首页 | [android-home.png](apple-ui-screenshots/android-home.png) |
-| Android 原生冷启动 | [android-cold-launch.png](apple-ui-screenshots/android-cold-launch.png) |
-| iOS 原生冷启动 | [ios-cold-launch.png](apple-ui-screenshots/ios-cold-launch.png) |
+| iPhone 首页 | [ios-home.png](media/apple-ui-screenshots/ios-home.png) |
+| 语言与通用难度 | [ios-language.png](media/apple-ui-screenshots/ios-language.png) |
+| 粘贴文字 | [ios-text-input.png](media/apple-ui-screenshots/ios-text-input.png) |
+| 试读原文及现有原位标注 | [ios-reading.png](media/apple-ui-screenshots/ios-reading.png) |
+| 词卡（切换动画完成后） | [ios-word-cards.png](media/apple-ui-screenshots/ios-word-cards.png) |
+| 语境讲解 | [ios-explanation.png](media/apple-ui-screenshots/ios-explanation.png) |
+| 生词本（含功能窗口接入的复习入口） | [ios-saved-words.png](media/apple-ui-screenshots/ios-saved-words.png) |
+| 设置 | [ios-settings.png](media/apple-ui-screenshots/ios-settings.png) |
+| Fold5 展开首页 | [android-home.png](media/apple-ui-screenshots/android-home.png) |
+| Android 原生冷启动 | [android-cold-launch.png](media/apple-ui-screenshots/android-cold-launch.png) |
+| iOS 原生冷启动 | [ios-cold-launch.png](media/apple-ui-screenshots/ios-cold-launch.png) |
 
 ### 本轮直接修改清单
 
@@ -229,11 +229,11 @@ iOS 最初的未签名测试包触发了系统 SplashBoard 对启动资源的校
 | `android/app/src/main/res/values/styles.xml`、`values-night/styles.xml`、`values-v31/styles.xml`、`values-night-v31/styles.xml` | 各系统启动 / 主窗口主题背景统一 |
 | `test/widget_test.dart`、`test/companion_ui_test.dart` | 适配新导航和标题，新增次级页面与大字 / 减少动效验证 |
 | `ios/RunnerUITests/ReadingUITests.swift` | 追加 `testAppleGlassReview` 及真实截图；保留其他窗口原生测试 |
-| `docs/ui-handoff.md`、`docs/ui-verification.md`、`docs/apple-ui-screenshots/*.png` | 本轮设计交接、验证和真实画面 |
+| `docs/archive/ui-handoff.md`、`docs/archive/verification/ui-verification.md`、`docs/archive/verification/media/apple-ui-screenshots/*.png` | 本轮设计交接、验证和真实画面 |
 
 ### 功能窗口配合
 
-- Android 悬浮词卡与 iOS 分享 / 实时阅读原生面板需同步本轮角色色、字体层级和控制层材质，按 [ui-handoff.md](ui-handoff.md) 接入。上轮纸面样式的接入不等于已完成本轮新风格。
+- Android 悬浮词卡与 iOS 分享 / 实时阅读原生面板需同步本轮角色色、字体层级和控制层材质，按 [ui-handoff.md](../ui-handoff.md) 接入。上轮纸面样式的接入不等于已完成本轮新风格。
 - 原生授权、捕获、OCR、筛词、语言请求、收藏同步、复习规则和存储由功能窗口维护。本轮保留其同期变更，没有重置、提交、推送或发布。
 - 原本地 TXT / EPUB / PDF 的入口和阅读进度保留；旧阅读器深层弹窗的全面统一仍需后续分批处理。搜索、熟词管理等新增功能仅作建议。
 
@@ -265,20 +265,20 @@ iOS 最初的未签名测试包触发了系统 SplashBoard 对启动资源的校
 
 | 平台 / 页面 | 截图 |
 | --- | --- |
-| iPhone 首页 | [ios-home.png](ui-screenshots/ios-home.png) |
-| iPhone 学习范围 | [ios-levels.png](ui-screenshots/ios-levels.png) |
-| iPhone 截图识别后的原文 | [ios-original.png](ui-screenshots/ios-original.png) |
-| iPhone 词卡 | [ios-word-cards.png](ui-screenshots/ios-word-cards.png) |
-| iPhone AI 讲解结果 | [ios-explanation.png](ui-screenshots/ios-explanation.png) |
-| iPhone 生词本 | [ios-saved-words.png](ui-screenshots/ios-saved-words.png) |
-| iPhone 设置 | [ios-settings.png](ui-screenshots/ios-settings.png) |
-| Fold5 首页 | [android-fold-home.png](ui-screenshots/android-fold-home.png) |
-| Fold5 学习范围 | [android-levels.png](ui-screenshots/android-levels.png) |
-| Fold5 原文 / 词卡并排 | [android-fold-reading.png](ui-screenshots/android-fold-reading.png) |
-| Fold5 AI 加载状态 | [android-ai-loading.png](ui-screenshots/android-ai-loading.png) |
-| Fold5 AI 讲解结果 | [android-explanation.png](ui-screenshots/android-explanation.png) |
-| Fold5 生词本 | [android-saved-words.png](ui-screenshots/android-saved-words.png) |
-| Fold5 设置 | [android-settings.png](ui-screenshots/android-settings.png) |
+| iPhone 首页 | [ios-home.png](media/ui-screenshots/ios-home.png) |
+| iPhone 学习范围 | [ios-levels.png](media/ui-screenshots/ios-levels.png) |
+| iPhone 截图识别后的原文 | [ios-original.png](media/ui-screenshots/ios-original.png) |
+| iPhone 词卡 | [ios-word-cards.png](media/ui-screenshots/ios-word-cards.png) |
+| iPhone AI 讲解结果 | [ios-explanation.png](media/ui-screenshots/ios-explanation.png) |
+| iPhone 生词本 | [ios-saved-words.png](media/ui-screenshots/ios-saved-words.png) |
+| iPhone 设置 | [ios-settings.png](media/ui-screenshots/ios-settings.png) |
+| Fold5 首页 | [android-fold-home.png](media/ui-screenshots/android-fold-home.png) |
+| Fold5 学习范围 | [android-levels.png](media/ui-screenshots/android-levels.png) |
+| Fold5 原文 / 词卡并排 | [android-fold-reading.png](media/ui-screenshots/android-fold-reading.png) |
+| Fold5 AI 加载状态 | [android-ai-loading.png](media/ui-screenshots/android-ai-loading.png) |
+| Fold5 AI 讲解结果 | [android-explanation.png](media/ui-screenshots/android-explanation.png) |
+| Fold5 生词本 | [android-saved-words.png](media/ui-screenshots/android-saved-words.png) |
+| Fold5 设置 | [android-settings.png](media/ui-screenshots/android-settings.png) |
 
 ## 修改文件清单
 
@@ -294,14 +294,14 @@ iOS 最初的未签名测试包触发了系统 SplashBoard 对启动资源的校
 | `test/widget_test.dart` | 更新改名的页面标题、导航标签，保留原阅读收藏流程 |
 | `test/companion_ui_test.dart` | 新增 5 项界面与状态测试 |
 | `ios/RunnerUITests/ReadingUITests.swift` | 更新入口标签，增加 1 项真实设备流程及截图测试 |
-| `docs/ui-handoff.md` | 设计说明、原生面板接入、状态矩阵和后续建议 |
-| `docs/ui-verification.md` | 本验证记录与修改清单 |
-| `docs/ui-screenshots/*.png` | 上表 14 张真实截图 |
+| `docs/archive/ui-handoff.md` | 设计说明、原生面板接入、状态矩阵和后续建议 |
+| `docs/archive/verification/ui-verification.md` | 本验证记录与修改清单 |
+| `docs/archive/verification/media/ui-screenshots/*.png` | 上表 14 张真实截图 |
 
 ## 验证边界与功能窗口事项
 
 - iOS 验证使用 iPhone 18 Pro / iOS 27.2 模拟器，未代替 iPhone 真机签名、分享扩展同步与审核验证。
-- Android 悬浮面板及 iOS 分享面板的原生样式未改；完整接入要求在 [ui-handoff.md](ui-handoff.md)。本轮没有重新申请读屏授权或修改 OCR / 筛词算法。
+- Android 悬浮面板及 iOS 分享面板的原生样式未改；完整接入要求在 [ui-handoff.md](../ui-handoff.md)。本轮没有重新申请读屏授权或修改 OCR / 筛词算法。
 - 旧本地资料阅读页仍由原页面打开，原进度与缓存机制保留。本轮没有声称已重做旧阅读器所有弹层。
 - 本次图片 OCR 原文仍可见硬换行和局部粘连。展示层保留原文；后续归一化由功能窗口处理。
 - 工作区同时有功能窗口在增加多语言和坐标标注，相关源文件未由本轮重置或覆盖。新能力的界面接入需与该窗口继续合并。
@@ -328,7 +328,7 @@ iOS 最初的未签名测试包触发了系统 SplashBoard 对启动资源的校
 2026-11-10 灵动岛功能窗口：已实现明确的灵动岛／浮窗选择、系统还原时序修复、测量分页和更大字号。Flutter 页面与 Android 保留。29 项策略断言及 8 组组件排版通过；晚间 iPhone 真机实际前后翻词、顶部留白、浮窗返回 App 后恢复及灵动岛／浮窗切换均通过。补完自动识别整段翻译后重新归档候选（11），下载状态以专项文档为准。详见 [灵动岛与浮窗切换验证](island-presentation-verification.md)。
 
 
-2026-11-10 22:45 功能窗口交接：Beta 2.1.1（11）已向原两人内部测试组开放，验收说明已保存。最终 iPhone 共存回归 65.134 秒、偏好恢复 21.942 秒通过；准备页模式／语言独立，完整语段浮窗与独立词卡活动同时运行。正式归档为 `Runner-2.1.1-11-coexist-final.xcarchive`，保留 Flutter／Android 现有改动。最新用户实测发现 **PiP 内没有可用翻页入口、首段覆盖不明确、真实公众号等待与定位不佳**，当前不适合正式发布；之前活动按钮回归不能当作 PiP 按钮回归。详见 [专项验证](island-presentation-verification.md)、[重做分析与待验证方向](ios-reading-redesign.md)、[商店草稿及遗留项](app-store-release-preparation.md)。六张 iPhone 宣传图已保存后台草稿，正式上架仍等待修复和用户验收。
+2026-11-10 22:45 功能窗口交接：Beta 2.1.1（11）已向原两人内部测试组开放，验收说明已保存。最终 iPhone 共存回归 65.134 秒、偏好恢复 21.942 秒通过；准备页模式／语言独立，完整语段浮窗与独立词卡活动同时运行。正式归档为 `Runner-2.1.1-11-coexist-final.xcarchive`，保留 Flutter／Android 现有改动。最新用户实测发现 **PiP 内没有可用翻页入口、首段覆盖不明确、真实公众号等待与定位不佳**，当前不适合正式发布；之前活动按钮回归不能当作 PiP 按钮回归。详见 [专项验证](island-presentation-verification.md)、[重做分析与待验证方向](../ios-reading-redesign.md)、[商店草稿及遗留项](../app-store-release-preparation.md)。六张 iPhone 宣传图已保存后台草稿，正式上架仍等待修复和用户验收。
 
 
 浮窗导航开发记录（2026-11-10，最终结果见下方 11 月 12 日记录）：用户已要求执行系统 PiP 前后切换验证。已在现有实现补有限播放范围、独立时钟和帧时间戳；使用真实系统“快进／快退”切词及译文的早期候选已通过，连续操作又发现 OCR 快照提前重置游标，已补接受源文字时才重置和短暂过渡保持。当日候选构建及 40 项策略检查通过，最终真机回归当时等待 iPhone 解锁；11 月 12 日已完成补测，见下方更新。请保留本轮 `LiveScreenCapture.swift`、`LiveReadingViewport.swift` 与测试改动，不能据旧（11）包宣称已含修复。专项记录见 [浮窗导航验证](pip-navigation-verification.md)。

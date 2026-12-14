@@ -53,7 +53,7 @@
 
 首次使用时，“本地资料”只显示用户主动导入、保存或已加入阅读的资料；没有导入记录时为空，并提供一段英文试读和下方三本独立的内置书入口。枚举应用资产清单只涉及随包资源，不会搜索手机其他目录，也不会看到其他用户的书架或测试文件。
 
-三部新增书籍为完整英文原著正文，来源目录页、原始下载和资产散列记在 [来源清单](../assets/licenses/public-domain-books.json)。目录来源将这些英文原著标为美国公版；本轮没有使用现代中文译本或现代封面。
+三部新增书籍为完整英文原著正文，来源目录页、原始下载和资产散列记在 [来源清单](../../../assets/licenses/public-domain-books.json)。目录来源将这些英文原著标为美国公版；本轮没有使用现代中文译本或现代封面。
 
 | 内置书 | 作者／初版 | 原著词数（约） | 来源 |
 | --- | --- | --- | --- |
@@ -69,7 +69,7 @@
 - iOS 容器路径变动时，仅按应用自身 `Lingfer/ImportedBooks` 的原相对位置寻找已托管副本；不全盘搜索、不随意替换原书身份。
 - EPUB 3 没有 NCX 目录时先按 OPF spine 顺序取正文，略过导航文档；旧章节解析仍作兼容回退。解析为空或损坏时给可恢复提示。
 
-资料专项结果见 [本地资料验证 JSON](../artifacts/library-improvements-nov14-verification.json)。特定旧书若仍打不开，需要以设备中那一条记录的来源与文件可读性继续核对。
+资料专项结果见 [本地资料验证 JSON](../../../artifacts/library-improvements-nov14-verification.json)。特定旧书若仍打不开，需要以设备中那一条记录的来源与文件可读性继续核对。
 
 ## 书内阅读风格
 
@@ -88,19 +88,19 @@
 | 本地历史／源文覆盖纯 Swift | 44 项通过 | `scripts/check_live_history.swift`；跨页、去重、容量、损坏状态、Unicode、120 行尾部及偏移。 |
 | 真机测试包构建 | `TEST BUILD SUCCEEDED` | `/private/tmp/lingfer-toolchain/reading-nov14-verified-build.log`、`reading-nov14-device-build-final.log`；这是构建通过。 |
 | 模拟器测试包构建 | `TEST BUILD SUCCEEDED` | `/private/tmp/lingfer-toolchain/reading-nov14-simulator-build.log`；不能代替跨 App 真机读屏。 |
-| 全新模拟器资料／书内真实页面 | `testFirstLaunchLibraryAndReaderNov14` 通过，91.358 秒（最终修复后） | 全新状态“本地资料 0 份”，下方三本独立内置书；打开 Alice 和新版七档范围。截图目录 `docs/ui-screenshots/nov14-library-reader/`。 |
+| 全新模拟器资料／书内真实页面 | `testFirstLaunchLibraryAndReaderNov14` 通过，91.358 秒（最终修复后） | 全新状态“本地资料 0 份”，下方三本独立内置书；打开 Alice 和新版七档范围。截图目录 `docs/archive/verification/media/ui-screenshots/nov14-library-reader/`。 |
 | 公版 TXT 清理后资料专项 | 6 项通过 | 原著全文、占位清理、空行与来源清单散列已复验；为既有 Flutter 全套中资料用例的后续定向复验，不与全套相加。 |
 
 书内 UI 的 7 项、历史＋段落翻译的 14 项和资料相关的子集检查已包含或交叉在 Flutter 回归中，不能再简单相加成更多互不重叠的用例。
 
 以下为该全新 iOS 模拟器的真实应用页面，区别于前述 Widget 组件渲染；同样不当作 iPhone 跨 App 读屏的证据：
 
-- [首次首页](ui-screenshots/nov14-library-reader/nov14-fresh-install-home.png)
-- [本地空书架与内置书](ui-screenshots/nov14-library-reader/nov14-fresh-install-public-domain-library.png)
-- [Alice 开篇](ui-screenshots/nov14-library-reader/nov14-public-domain-reader.png)
-- [Alice 正文与墨蓝释义](ui-screenshots/nov14-library-reader/nov14-public-domain-prose.png)
-- [书内操作](ui-screenshots/nov14-library-reader/nov14-public-domain-reader-controls.png)
-- [七档范围列表](ui-screenshots/nov14-library-reader/nov14-reader-level-sheet.png)
+- [首次首页](media/ui-screenshots/nov14-library-reader/nov14-fresh-install-home.png)
+- [本地空书架与内置书](media/ui-screenshots/nov14-library-reader/nov14-fresh-install-public-domain-library.png)
+- [Alice 开篇](media/ui-screenshots/nov14-library-reader/nov14-public-domain-reader.png)
+- [Alice 正文与墨蓝释义](media/ui-screenshots/nov14-library-reader/nov14-public-domain-prose.png)
+- [书内操作](media/ui-screenshots/nov14-library-reader/nov14-public-domain-reader-controls.png)
+- [七档范围列表](media/ui-screenshots/nov14-library-reader/nov14-reader-level-sheet.png)
 
 ## 真机首轮失败与已完成复验
 
@@ -115,7 +115,7 @@
 
 复验前已调整：开始读屏／切换浮窗时先在 App 前台激活画中画音频会话，视频仍等待两次稳定正文；系统按钮测试观察按钮位置连续三次稳定后再触碰，避免系统控制层入场／退场动画干扰点击。
 
-stable 结果包：`/private/tmp/lingfer-toolchain/reading-nov14-device-stable.xcresult`；日志同前缀 `.log`。公开页面导航截图来自 2026-11-14 18:01–18:03（Asia/Macau），原文／浮窗／历史截图已替换为 18:13–18:14 的最终增量结果，见 [真机截图与来源](ui-screenshots/nov14-live-reading/README.md)。stable 四项均通过：
+stable 结果包：`/private/tmp/lingfer-toolchain/reading-nov14-device-stable.xcresult`；日志同前缀 `.log`。公开页面导航截图来自 2026-11-14 18:01–18:03（Asia/Macau），原文／浮窗／历史截图已替换为 18:13–18:14 的最终增量结果，见 [真机截图与来源](media/ui-screenshots/nov14-live-reading/README.md)。stable 四项均通过：
 
 | stable 真机用例 | 结果 | 已核对内容 |
 | --- | --- | --- |
@@ -146,4 +146,4 @@ stable 结果包：`/private/tmp/lingfer-toolchain/reading-nov14-device-stable.x
 
 ## 最后展示修正与安装
 
-书内操作栏展开时隐藏底部 AI 加载角标，避免压住“字号与外观”；原解析任务继续运行。既有书内 UI 专项 7/7、独立全新模拟器实际流程 1/1 通过（91.358 秒），六张截图已换成此轮原始 PNG。最后 Release 构建和完整代码签名验证通过，已保留数据覆盖安装到连接的 iPhone；原用户阅读结果、设置已在样例测试结束后恢复。包中三本 TXT 与当前资产逐字节一致。[本机包核验](../artifacts/reading-refinement-nov14/final-package-verification.json)记录构建、资产、展示源文件散列及安装状态；本轮仍未上传 TestFlight 或提交审核。
+书内操作栏展开时隐藏底部 AI 加载角标，避免压住“字号与外观”；原解析任务继续运行。既有书内 UI 专项 7/7、独立全新模拟器实际流程 1/1 通过（91.358 秒），六张截图已换成此轮原始 PNG。最后 Release 构建和完整代码签名验证通过，已保留数据覆盖安装到连接的 iPhone；原用户阅读结果、设置已在样例测试结束后恢复。包中三本 TXT 与当前资产逐字节一致。[本机包核验](../../../artifacts/reading-refinement-nov14/final-package-verification.json)记录构建、资产、展示源文件散列及安装状态；本轮仍未上传 TestFlight 或提交审核。

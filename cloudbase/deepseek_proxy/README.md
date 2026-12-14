@@ -11,7 +11,7 @@
 
 函数入口为 `index.main_handler`，代码使用 Node.js 内置 `https` 模块，不依赖第三方 npm 包。按 CloudBase 当前控制台支持的 Node.js 运行时部署 `index.js` 并启用 HTTP 访问，使用实际生成的 HTTPS 地址；仓库未包含一键部署配置。
 
-客户端用编译参数 `DEEPSEEK_PROXY_URL` 和 `APP_SECRET` 接入，见[开发说明](../../docs/DEVELOPMENT.md)。
+客户端用编译参数 `DEEPSEEK_PROXY_URL` 和 `APP_SECRET` 接入，见[开发说明](../../docs/development/DEVELOPMENT.md)。
 
 ## 请求约定
 

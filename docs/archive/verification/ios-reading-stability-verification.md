@@ -33,14 +33,14 @@
 
 ## 真机截图
 
-- [后台恢复后的浮窗与原词高亮](ios-reading-stability-screenshots/stable-ios-background-recovered.png)
-- [原句与位置提示](ios-reading-stability-screenshots/stable-ios-highlight-and-location.png)
-- [小幅滚动保持位置](ios-reading-stability-screenshots/stable-ios-small-scroll-keeps-anchor.png)
-- [滚动离开原位置后切换目标](ios-reading-stability-screenshots/stable-ios-scroll-moves-anchor.png)
-- [多句完整译文浮窗](ios-reading-stability-screenshots/stable-ios-multiline-page-translation.png)
-- [主 App 中的完整段落结果](ios-reading-stability-screenshots/stable-ios-complete-passage-in-app.png)
-- [实时活动分页与全部结果计数](ios-reading-stability-screenshots/stable-ios-activity-paging.png)
-- [已恢复自动识别 → 英语](ios-reading-stability-screenshots/stable-ios-restored-automatic-english.png)
+- [后台恢复后的浮窗与原词高亮](media/ios-reading-stability-screenshots/stable-ios-background-recovered.png)
+- [原句与位置提示](media/ios-reading-stability-screenshots/stable-ios-highlight-and-location.png)
+- [小幅滚动保持位置](media/ios-reading-stability-screenshots/stable-ios-small-scroll-keeps-anchor.png)
+- [滚动离开原位置后切换目标](media/ios-reading-stability-screenshots/stable-ios-scroll-moves-anchor.png)
+- [多句完整译文浮窗](media/ios-reading-stability-screenshots/stable-ios-multiline-page-translation.png)
+- [主 App 中的完整段落结果](media/ios-reading-stability-screenshots/stable-ios-complete-passage-in-app.png)
+- [实时活动分页与全部结果计数](media/ios-reading-stability-screenshots/stable-ios-activity-paging.png)
+- [已恢复自动识别 → 英语](media/ios-reading-stability-screenshots/stable-ios-restored-automatic-english.png)
 
 全部来自最终通过的真机测试。实时活动截图只保留语渡自身卡片；主 App 的部分测试截图包含 `--lingfer-live-qa` 专用诊断入口，正常 Beta 不展示这些入口。
 
@@ -71,8 +71,8 @@
 
 2.1.1（10）已于 2026-11-09 22:01 上传成功，22:15 核实原“王业翔内部测试”组（2 位测试员）中状态为“正在测试”，可以通过 TestFlight 下载。测试说明保存后重新进入页面复核，内容保留且保存按钮禁用。
 
-- [原测试组可下载凭证](release-screenshots/testflight-2.1.1-10-ready.jpg)
-- [已保存的测试说明](release-screenshots/testflight-2.1.1-10-notes.jpg)
+- [原测试组可下载凭证](../../release-screenshots/testflight-2.1.1-10-ready.jpg)
+- [已保存的测试说明](../../release-screenshots/testflight-2.1.1-10-notes.jpg)
 - 构建 ID：`f9ecb943-8007-4da2-b727-ca444dbdf4bf`；群组 ID：`ac061d25-1fd2-4dea-9da1-fe826a661834`。
 - 主 App、分享扩展、实时活动扩展均通过分发签名与版本核验；上传日志、导出包及三组件签名凭证已保留。165 个生产源／资源文件与归档前冻结清单一致。
 - 发布状态见 `artifacts/testflight-2.1.1-10-status.json`，本机留存包为 `artifacts/Lingfer-2.1.1-10-TestFlight.ipa`；导出包 SHA-256 为 `27f819cf2427410618db491ec5b8734d43b0ffd3e5723b3faf7b22536fb746c3`。上传使用同一归档重新导出签名，未宣称上传 ZIP 与本机 ZIP 的逐字节哈希相同。

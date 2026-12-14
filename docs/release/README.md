@@ -7,11 +7,11 @@
 | 项目 | 已确认 | 下一项验收 |
 | --- | --- | --- |
 | iOS 已上架 | 国区公开版本为 **1.2.9**，App ID 为 `6760685092` | 沿用现有商品页及 `com.wang.yudu`，从实际可追溯的候选包提交更新。 [国区商品页](https://apps.apple.com/cn/app/%E8%AF%AD%E6%B8%A1/id6760685092) |
-| App 备案 | 个人主体的 iOS App 备案已提交，最后核实为 **阿里云初审 · 审核中** | 以[阿里云备案订单](https://beian.aliyun.com/pcContainer/myorder)最新状态为准。通过后按通知完成短信核验，在收到工信部核验短信后 24 小时内操作，再等属地管局审核。 [阿里云短信核验](https://help.aliyun.com/zh/icp-filing/basic-icp-service/user-guide/sms-check) |
-| 邮箱账号 | 北京 ECS 回环私测中，iPhone 模拟器已通过 App 发码、163 真实收件、填码登录。私测通道已撤 | 确立候选代码基线，接入正式域名后做真机全流程、重启和备份恢复验证。 [后台部署记录](../backend_rollout_plan.md) |
-| AI 翻译与详解 | 已部署的入口为腾讯云 SCF，代码中仍有 DeepSeek 旧模型别名 | 核对线上部署配置和已上架包依赖，从候选包实测翻译、详解和流式输出。 [代理与数据流](../system_architecture.md) · [DeepSeek 停用公告](https://api-docs.deepseek.com/zh-cn/news/news260424/) |
+| App 备案 | 个人主体的 iOS App 备案已通过阿里云初审和工信部短信核验，现处于 **管局审核** | [阿里云备案订单](https://beian.aliyun.com/pcContainer/myorder)页面预估 8 个工作日。收到通过通知后核对备案号和平台范围。 [阿里云管局审核](https://help.aliyun.com/zh/icp-filing/basic-icp-service/user-guide/administration-review) |
+| 邮箱账号 | 北京 ECS 回环私测中，iPhone 模拟器已通过 App 发码、163 真实收件、填码登录。私测通道已撤 | 确立候选代码基线，接入正式域名后做真机全流程、重启和备份恢复验证。 [后台部署记录](../operations/backend_rollout_plan.md) |
+| AI 翻译与详解 | 已部署的入口为腾讯云 SCF，代码中仍有 DeepSeek 旧模型别名 | 核对线上部署配置和已上架包依赖，从候选包实测翻译、详解和流式输出。 [代理与数据流](../architecture/system_architecture.md) · [DeepSeek 停用公告](https://api-docs.deepseek.com/zh-cn/news/news260424/) |
 | GitHub 开发基线 | 默认分支 `main` 维护跨版本资料，`v2` 维护重构版技术资料和客户端。邮箱账号实现和相关测试在本机工作目录 | 备份本机改动，在独立检出中审查远端差异，提交审过的账号代码及测试。以 Git 提交和制品共同标识候选版本。 [v2 开发索引](https://github.com/Wwang1119/lingfer/blob/v2/docs/README.md) |
-| Android 公开分发 | 仓库已有内测与折叠屏验收记录 | iOS 候选稳定后安排 Android 正式签名、真机验收、备案平台变更与首个商店。 [Android 分发记录](../android-distribution.md) |
+| Android 公开分发 | 仓库已有内测与折叠屏验收记录 | iOS 候选稳定后安排 Android 正式签名、真机验收、备案平台变更与首个商店。 [Android 分发记录](android-distribution.md) |
 
 ## 发版顺序和验收
 
@@ -28,9 +28,11 @@
 
 ### 2. 备案完成与后台正式接入
 
+- [x] 提交 iOS App 首次备案，完成阿里云初审、提交管局和工信部短信核验。
+- [ ] 等待北京通信管理局审核结果。此阶段按订单、短信或邮件通知跟进。 [备案执行清单](../operations/backend_rollout_plan.md#备案与-app-store)
 - [ ] **核对备案号和范围。** 查 App 名称、主体、iOS 平台和实际业务域名。按 Apple 和接入商要求把 App 备案号填入现有国区记录，并在 App 的关于页展示及链接工信部查询。按实际服务核对公安联网备案要求。如 AI 代理的实际域名或服务架构改变，先问接入商是否需变更。 [Apple App 信息](https://developer.apple.com/cn/help/app-store-connect/reference/app-information/app-and-compliance-information) · [阿里云个人 App 备案](https://help.aliyun.com/zh/icp-filing/basic-icp-service/getting-started/quick-sta-rt-for-icp-filing-for-personal-app)
 - [ ] **上线账号 HTTPS。** 按备案范围将 `api.lingfer.cn` 指向北京 ECS，配置有效 TLS、证书自动续期和反向代理。应用服务继续监听回环，管理端口限于授权入口。由代理覆盖来源头，并验证公网流量下 IP 限流仍正确。部署采用受限服务身份，为 DirectMail 保留实例角色的最小发信权限。将测试和生产的数据、密钥及配置隔离。
-- [ ] **验收真实邮箱流程。** 用真机候选包验证申请验证码、真实收件、填码、重启 App 恢复登录、刷新会话、退出、登录过期和 App 内删号。使用测试账号检查单次消费、重复请求、限流、错码、过期、网络中断和邮件服务失败。覆盖常用邮箱，并核对发件域名 DNS 认证、投递失败和退信。分别检查进程存活与实际业务可用性。 [后端部署记录](../backend_rollout_plan.md)
+- [ ] **验收真实邮箱流程。** 用真机候选包验证申请验证码、真实收件、填码、重启 App 恢复登录、刷新会话、退出、登录过期和 App 内删号。使用测试账号检查单次消费、重复请求、限流、错码、过期、网络中断和邮件服务失败。覆盖常用邮箱，并核对发件域名 DNS 认证、投递失败和退信。分别检查进程存活与实际业务可用性。 [后端部署记录](../operations/backend_rollout_plan.md)
 - [ ] **跑备份与恢复。** 切换前备份账号 SQLite，在隔离环境还原，校验库完整、会话失效及删号不因恢复旧快照而反向恢复。保留最近可用制品及兼容的迁移或回退操作。定期加密异地备份，并记录最近一次恢复日期。若邀请小范围私测者使用持久账号，先讲明测试数据的留存规则，使用正式账号库前安排可验证的数据迁移方案。
 
 ### 3. 更新 iOS 现有 App
@@ -59,7 +61,7 @@
 | 频率 | 检查与保留的资料 |
 | --- | --- |
 | 日常自动 | 账号进程可用性、HTTPS 到期、磁盘和备份是否成功。监看异常登录和发信量、AI 错误率与消耗；告警保留脱敏信息。账号数据库每天加密备份到独立位置，备份保留周期与删号规则一致。 |
-| 每周 | 看商店崩溃和用户反馈、邮件退信与验证码成功率、翻译延时及 AI 异常；复核北京 ECS、CDT、DirectMail、腾讯 SCF 和上游模型账单。服务器续费、流量、函数执行和模型调用各自计费。 [后台资源记录](../backend_rollout_plan.md) · [DirectMail 计费](https://help.aliyun.com/zh/direct-mail/billing-methods) · [腾讯 SCF 计费](https://cloud.tencent.com/document/product/583/17299) |
+| 每周 | 看商店崩溃和用户反馈、邮件退信与验证码成功率、翻译延时及 AI 异常；复核北京 ECS、CDT、DirectMail、腾讯 SCF 和上游模型账单。服务器续费、流量、函数执行和模型调用各自计费。 [后台资源记录](../operations/backend_rollout_plan.md) · [DirectMail 计费](https://help.aliyun.com/zh/direct-mail/billing-methods) · [腾讯 SCF 计费](https://cloud.tencent.com/document/product/583/17299) |
 | 每月 | 用测试账号和真机走发布后的收件与登录；做一次异地恢复抽查，检查系统和依赖更新。耗时的功能升级可单独排期，用小版本修复高影响缺陷。 |
 | 每次发版 | 维护 Git 提交、版本号、签名制品、依赖和迁移记录；更新截图、权限、隐私披露、审核说明、验收结果及回退入口。 |
 | 续费和平台变更 | 提前核对域名、ECS、Apple 开发者会员、签名和 TLS 证书、Android 签名备份以及政策截止日期。私有运维记录保留续费入口、负责人和恢复步骤，公库记录产品版本和公开资料。 |
@@ -68,6 +70,6 @@
 ## 仓库导航和公开项目资料
 
 - [项目首页](../../README.md)介绍产品、公开版与分支状态。项目介绍和公开截图优先采用当前可安装版本。
-- [文档索引](../README.md)按发布、架构、开发和历史验收组织。`docs/release/` 维护当前发版清单和后续上线记录；早期测试和截图按原版本及原路径保留。
+- [文档索引](../README.md)按发布、架构、开发和历史验收组织。`docs/release/` 维护当前发版清单和后续上线记录；早期方案、验收报告和截图见[历史资料](../archive/README.md)。
 - [v2 分支](https://github.com/Wwang1119/lingfer/tree/v2)的 `lib/` 是 Flutter 代码，`ios/` 和 `android/` 是平台工程，`assets/` 放内置素材及来源，`server/` 放服务器代码，`test/` 和 `tool/` 放测试及开发工具。账号代码完成审查后进入相应目录。
 - [公开文档](../README.md)保留架构图、安装或开发方式、隐私与支持入口。发布前选几张版本对应的截图，准备简短变更记录，注明词表、书籍和其他素材的授权来源。个人证件、生产密钥、签名文件和用户日志只存于受控位置。

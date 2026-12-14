@@ -65,7 +65,7 @@ Samsung Galaxy Z Fold5 / Android 16 真机：通过首次说明取消、系统�
 - 归档：`build/ios/archive/Runner-TestFlight.xcarchive`。已验证安装包：`artifacts/Lingfer-2.1.0-3-TestFlight.ipa`，同目录保留 SHA-256、测试内容和 `testflight-release-status.json`。这些构建产物不纳入版本管理；未提交或推送源码。
 - iPhone 使用原测试账号打开 TestFlight → 语渡 → 安装／更新。安装后先打开一次语渡，再用 Safari 或截图的系统分享入口测试收藏同步与 AI 讲解。真机试用结果仍待用户反馈。
 
-[TestFlight 内部组凭证](release-screenshots/testflight-2.1.0-3.png)；[构建版本后台](https://appstoreconnect.apple.com/teams/7c6bdc98-9222-4f8e-b45d-f4bca56946d9/apps/6760685092/testflight/ios/cb258fcf-e859-48d3-8c0a-e07756aad6d4)。
+[TestFlight 内部组凭证](../release-screenshots/testflight-2.1.0-3.png)；[构建版本后台](https://appstoreconnect.apple.com/teams/7c6bdc98-9222-4f8e-b45d-f4bca56946d9/apps/6760685092/testflight/ios/cb258fcf-e859-48d3-8c0a-e07756aad6d4)。
 
 ## 2026-11-08 随屏阅读 Beta 2.1.1（5）
 
@@ -75,27 +75,27 @@ iOS 27+ 的系统屏幕共享、后台 OCR 和视频画中画已在 iPhone 15 Pr
 
 Android 增加阅读菜单、点外收起和按原文缓存；中文自动识别保留所选英语考试范围；蓝色线改为低对比原词提示。生词本新增本机间隔复习与导入／导出学习备份，未开通账号云同步。最终 Android 2.1.1（5）已保留数据安装到 Fold5。
 
-Flutter 24 项测试、相关静态检查及 Android 真机原生回归通过。iPhone 后续连接中断，最终自动变化页面／主 App 收藏和分享后冷启动恢复的补充回归尚待真机确认；不能用无 App Group 的模拟器代替验证。具体截图、直接修改文件与遗留事项见 [随屏功能验证](live-reader-verification.md)。
+Flutter 24 项测试、相关静态检查及 Android 真机原生回归通过。iPhone 后续连接中断，最终自动变化页面／主 App 收藏和分享后冷启动恢复的补充回归尚待真机确认；不能用无 App Group 的模拟器代替验证。具体截图、直接修改文件与遗留事项见 [随屏功能验证](verification/live-reader-verification.md)。
 
 - 已验证归档：`build/ios/archive/Runner-2.1.1-5-final.xcarchive`。
 - 已上传包：`artifacts/Lingfer-2.1.1-5-TestFlight.ipa`，SHA-256：`312902ae302b9d9ae5b21a4a79a14a4acf60790a5297bd636ac1614df0c2503c`。
 - 主 App 与扩展均为 2.1.1（5），最终签名与分发描述文件都含 `group.com.wang.yudu`；状态和校验记录在 `artifacts/testflight-2.1.1-5-*.json`。
-- [原内部组开放测试凭证](release-screenshots/testflight-2.1.1-5.jpg)。未提交／推送 Git，未发布正式版。
+- [原内部组开放测试凭证](../release-screenshots/testflight-2.1.1-5.jpg)。未提交／推送 Git，未发布正式版。
 
 ## 2026-11-08 整页对照与重新连接回归 2.1.1（7）
 
 最终代码为 2.1.1（7），已保留数据安装到 Fold5 与 iPhone。新增独立“整页对照”，与按范围筛词的“学习辅助”分开，复用现有文字服务、本机缓存与 App Group；失败保留原文，重试只请求缺失段落。修复快速更改语言时旧响应污染新方向缓存、Fold5 窄屏启动空白、少量中文浏览器提示干扰主语言，以及停止 iOS 画中画后面板再次打开。保留当前 Flutter 导航、字体和角色色。
 
-35 项 Flutter 测试、Android 原生回归通过；最终（7）在 iPhone 15 Pro Max / iOS 27.2 的实时变化／收藏和 Safari 分享／完整翻译／重新打开两项界面测试均通过。截图、直接修改文件与边界见 [整页对照验证](page-translation-verification.md)。Android OCR 跨行段落和工具栏过滤仍待优化，账号云同步尚未开通。
+35 项 Flutter 测试、Android 原生回归通过；最终（7）在 iPhone 15 Pro Max / iOS 27.2 的实时变化／收藏和 Safari 分享／完整翻译／重新打开两项界面测试均通过。截图、直接修改文件与边界见 [整页对照验证](verification/page-translation-verification.md)。Android OCR 跨行段落和工具栏过滤仍待优化，账号云同步尚未开通。
 
-（7）于 19:17 上传苹果成功，19:48 仍在处理，尚不能宣称 TestFlight（7）可下载。原内部组 2 人当前可下载（6），包含本轮完整对照模式，说明已保存；手机已安装（7），不必退回（6）。[（6）组内凭证](release-screenshots/testflight-2.1.1-6.jpg)。正式 App Store 仍为 1.2.9，未提交正式审核或推送源码。最终归档、IPA、签名与源码校验记录见 `artifacts/testflight-2.1.1-7-*.json`。
+（7）于 19:17 上传苹果成功，19:48 仍在处理，尚不能宣称 TestFlight（7）可下载。原内部组 2 人当前可下载（6），包含本轮完整对照模式，说明已保存；手机已安装（7），不必退回（6）。[（6）组内凭证](../release-screenshots/testflight-2.1.1-6.jpg)。正式 App Store 仍为 1.2.9，未提交正式审核或推送源码。最终归档、IPA、签名与源码校验记录见 `artifacts/testflight-2.1.1-7-*.json`。
 
 ## 2026-11-08 自动翻译浮窗与菜单分类 Beta 2.1.1（8）
 
 （8）已完成苹果处理，原“王业翔内部测试”组 2 人可在 TestFlight 下载，测试说明已保存。包含授权后自动开启的翻译画中画、独立的实时活动扩展及首次“允许／始终允许”说明；Android 菜单分类为本页结果、暂停／继续、阅读设置和更多，每层可返回。安卓（8）已保留数据安装，后续外观更新由界面窗口继续。
 
-新自动浮窗／实时活动暂停、继续、停止和捕获释放的 iPhone 真机流程已通过；系统分享与重开恢复也通过。重复回归受到个人手机通知横幅遮挡时未算通过，具体补验与截图见 [阅读浮窗与菜单分类验证](reading-controls-verification.md)。35 项 Flutter 测试及 Android 原生回归通过。签名校验覆盖主 App、原分享扩展、新实时活动扩展，两个原包的 App Group 保留。没有提交正式 App Store 审核、Git 提交或推送。
+新自动浮窗／实时活动暂停、继续、停止和捕获释放的 iPhone 真机流程已通过；系统分享与重开恢复也通过。重复回归受到个人手机通知横幅遮挡时未算通过，具体补验与截图见 [阅读浮窗与菜单分类验证](verification/reading-controls-verification.md)。35 项 Flutter 测试及 Android 原生回归通过。签名校验覆盖主 App、原分享扩展、新实时活动扩展，两个原包的 App Group 保留。没有提交正式 App Store 审核、Git 提交或推送。
 
-[（8）原测试组开放凭证](release-screenshots/testflight-2.1.1-8-ready.jpg)。归档为 `build/ios/archive/Runner-2.1.1-8.xcarchive`；已上传包和签名／源码校验记录在 `artifacts/*2.1.1-8*`。iOS 仍通过系统画中画和实时活动展示，不能把任意可点击词卡覆盖到别的 App 原词；读屏时系统可能优先显示共享标识，操作可从下拉通知中心进入。
+[（8）原测试组开放凭证](../release-screenshots/testflight-2.1.1-8-ready.jpg)。归档为 `build/ios/archive/Runner-2.1.1-8.xcarchive`；已上传包和签名／源码校验记录在 `artifacts/*2.1.1-8*`。iOS 仍通过系统画中画和实时活动展示，不能把任意可点击词卡覆盖到别的 App 原词；读屏时系统可能优先显示共享标识，操作可从下拉通知中心进入。
 
-（8）最终补验已完成：新自动浮窗／实时活动操作与自动换页／收藏返回两项真实 iPhone 测试通过（2 项、0 失败），Safari 分享／重开恢复另项通过。临时样例服务与测试捕获已停止，详细结果以 `docs/reading-controls-verification.md` 的最终验收段落为准。
+（8）最终补验已完成：新自动浮窗／实时活动操作与自动换页／收藏返回两项真实 iPhone 测试通过（2 项、0 失败），Safari 分享／重开恢复另项通过。临时样例服务与测试捕获已停止，详细结果以 `docs/archive/verification/reading-controls-verification.md` 的最终验收段落为准。
