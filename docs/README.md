@@ -2,6 +2,10 @@
 
 本分支维护重构后的 Flutter 客户端、本地阅读数据和 AI 代理。跨版本的架构图与部署计划集中在默认分支。
 
+## 发布与维护
+
+- [iOS 更新、Android 最终验收、备案和维护清单](https://github.com/Wwang1119/lingfer/blob/main/docs/release/README.md)
+
 ## 架构与开发
 
 - [v2 分层、导入和词注架构](ARCHITECTURE.md) · [开发指南](DEVELOPMENT.md)
