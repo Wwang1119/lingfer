@@ -9,8 +9,8 @@
 ## 架构与开发
 
 - [v2 分层、导入和词注架构](ARCHITECTURE.md) · [开发指南](DEVELOPMENT.md)
-- [AI 代理部署与验证](../server/proxy/README.md) · [旧版、v2 与账号后台架构图](https://github.com/Wwang1119/lingfer/blob/main/docs/system_architecture.md)
-- [北京 ECS、备案与邮箱验证码计划](https://github.com/Wwang1119/lingfer/blob/main/docs/backend_rollout_plan.md)
+- [AI 代理部署与验证](../server/proxy/README.md) · [旧版、v2 与账号后台架构图](https://github.com/Wwang1119/lingfer/blob/main/docs/architecture/system_architecture.md)
+- [北京 ECS、备案与邮箱验证码计划](https://github.com/Wwang1119/lingfer/blob/main/docs/operations/backend_rollout_plan.md)
 
 ## 版本计划与交接
 
