@@ -21,10 +21,12 @@ class LingferBottomSheetShell extends StatelessWidget {
   static Future<T?> show<T>({
     required BuildContext context,
     required WidgetBuilder builder,
+    bool useRootNavigator = false,
   }) {
     return showModalBottomSheet<T>(
       context: context,
       isScrollControlled: true,
+      useRootNavigator: useRootNavigator,
       backgroundColor: Colors.transparent,
       barrierColor: LingferTokens.scrim,
       builder: builder,

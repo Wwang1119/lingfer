@@ -12,6 +12,10 @@
 - [AI 代理部署与验证](../server/proxy/README.md) · [旧版、v2 与账号后台架构图](https://github.com/Wwang1119/lingfer/blob/main/docs/architecture/system_architecture.md)
 - [北京 ECS、备案与邮箱验证码计划](https://github.com/Wwang1119/lingfer/blob/main/docs/operations/backend_rollout_plan.md)
 
+## 邮箱账号
+
+- [账号 API、SQLite 与发信配置](../server/auth/README.md) · [客户端代码](../lib/features/auth/) · [邮箱登录测试](../test/features/auth/email_auth_flow_test.dart)
+
 ## 版本计划与交接
 
 | 阶段 | 文档 |

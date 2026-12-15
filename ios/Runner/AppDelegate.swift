@@ -1,5 +1,96 @@
 import Flutter
+import Security
 import UIKit
+
+/// Generic-password Keychain helper scoped to a single service name.
+struct KeychainStore {
+  let service: String
+
+  func read(_ account: String) -> String {
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: service,
+      kSecAttrAccount as String: account,
+      kSecReturnData as String: true,
+      kSecMatchLimit as String: kSecMatchLimitOne,
+    ]
+    var item: CFTypeRef?
+    let status = SecItemCopyMatching(query as CFDictionary, &item)
+    guard status == errSecSuccess, let data = item as? Data else { return "" }
+    return String(data: data, encoding: .utf8) ?? ""
+  }
+
+  func write(_ account: String, value: String) {
+    delete(account)
+    guard !value.isEmpty, let data = value.data(using: .utf8) else { return }
+    let attrs: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: service,
+      kSecAttrAccount as String: account,
+      kSecValueData as String: data,
+      kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+    ]
+    SecItemAdd(attrs as CFDictionary, nil)
+  }
+
+  func delete(_ account: String) {
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: service,
+      kSecAttrAccount as String: account,
+    ]
+    SecItemDelete(query as CFDictionary)
+  }
+
+  func clearAll() {
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: service,
+    ]
+    SecItemDelete(query as CFDictionary)
+  }
+}
+
+/// `lingfer/secure_auth_store` — mirrors Android `SecureAuthStore` (AndroidKeyStore).
+///
+/// iOS Keychain items survive app deletion while Android KeyStore keys do not.
+/// To keep both platforms consistent (a reinstall always starts signed out), the
+/// Keychain is purged on the first launch after install, detected via a
+/// UserDefaults marker (UserDefaults *is* wiped on uninstall).
+enum SecureAuthStoreBridge {
+  static let store = KeychainStore(service: "com.wang.yudu.auth")
+  static let installMarkerKey = "lingfer.auth.keychainInstallMarker.v1"
+
+  static func purgeKeychainIfFreshInstall(defaults: UserDefaults = .standard) {
+    guard !defaults.bool(forKey: installMarkerKey) else { return }
+    store.clearAll()
+    defaults.set(true, forKey: installMarkerKey)
+  }
+
+  static func register(with registrar: FlutterPluginRegistrar) {
+    purgeKeychainIfFreshInstall()
+    let ch = FlutterMethodChannel(name: "lingfer/secure_auth_store", binaryMessenger: registrar.messenger())
+    ch.setMethodCallHandler { call, result in
+      let args = call.arguments as? [String: Any]
+      let key = (args?["key"] as? String) ?? ""
+      switch call.method {
+      case "readSecret":
+        result(key.isEmpty ? "" : store.read(key))
+      case "writeSecret":
+        if !key.isEmpty { store.write(key, value: (args?["value"] as? String) ?? "") }
+        result(nil)
+      case "deleteSecret":
+        if !key.isEmpty { store.delete(key) }
+        result(nil)
+      case "clearAll":
+        store.clearAll()
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+}
 
 enum IncomingFileBridge {
   private static var pendingEvents: [[String: Any]] = []
@@ -112,6 +203,9 @@ enum IncomingFileBridge {
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "IncomingFileBridge") {
       IncomingFileBridge.register(with: registrar)
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "SecureAuthStoreBridge") {
+      SecureAuthStoreBridge.register(with: registrar)
     }
   }
 }

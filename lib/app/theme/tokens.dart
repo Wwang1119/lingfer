@@ -199,6 +199,7 @@ abstract final class LingferTokens {
   static const Color brandPillDark = Color(0x2E8FA8C8);
   static const Color successTint = Color(0x1F2E7D4F);
   static const Color amberTint = Color(0x24C98A1B);
+  static const Color dangerTint = Color(0x1AC53929);
   static const Color grabberColor = Color(0x61808088);
 
   // Phase F native PDF word tint & selected word highlight

@@ -10,6 +10,8 @@ import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../core/ai/ai_dev_channel.dart';
 import '../../../shared/widgets/widgets.dart';
+import '../../auth/data/auth_api_client.dart';
+import '../../auth/ui/settings_account_card.dart';
 import '../../lexicon/domain/lexicon_models.dart';
 import '../../reader/ui/pdf_pure_marks_painter.dart';
 import '../data/reading_prefs.dart';
@@ -46,6 +48,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final palette = LingferAppTheme.paletteOf(context);
     final currentKind = ref.watch(themeKindProvider);
     final prefs = ref.watch(readingPrefsProvider);
+    final accountEnabled = ref.watch(authApiClientProvider).isConfigured;
 
     return Scaffold(
       backgroundColor: palette.background,
@@ -68,6 +71,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
             ),
             const SizedBox(height: LingferTokens.space24),
+            if (accountEnabled) ...<Widget>[
+              const SettingsAccountCard(),
+              const SizedBox(height: LingferTokens.space16),
+            ],
             _ReadingLevelCard(prefs: prefs),
             const SizedBox(height: LingferTokens.space16),
             SettingsAppearanceCard(currentKind: currentKind, prefs: prefs),

@@ -3,16 +3,23 @@ set -eu
 
 PROXY_URL="${DEEPSEEK_PROXY_URL:?请先设置环境变量 DEEPSEEK_PROXY_URL}"
 APP_SECRET_VALUE="${APP_SECRET:?请先设置环境变量 APP_SECRET}"
+AUTH_URL="${AUTH_BASE_URL:-}"
 TEAM_ID="${APPLE_TEAM_ID:?请先设置环境变量 APPLE_TEAM_ID}"
 ARCHIVE_PATH="${ARCHIVE_PATH:-build/ios/archive/Runner.xcarchive}"
 EXPORT_PATH="${EXPORT_PATH:-build/ios/ipa}"
 EXPORT_OPTIONS_PATH="${EXPORT_OPTIONS_PATH:-/tmp/lingfer_export_options.plist}"
 
+case "$AUTH_URL" in
+  ""|https://*) ;;
+  *) echo "AUTH_BASE_URL 必须使用 HTTPS。" >&2; exit 1 ;;
+esac
+
 mkdir -p "$(dirname "$ARCHIVE_PATH")" "$EXPORT_PATH"
 
 flutter build ios --release --config-only \
   --dart-define=DEEPSEEK_PROXY_URL="$PROXY_URL" \
-  --dart-define=APP_SECRET="$APP_SECRET_VALUE"
+  --dart-define=APP_SECRET="$APP_SECRET_VALUE" \
+  --dart-define=AUTH_BASE_URL="$AUTH_URL"
 
 xcodebuild \
   -workspace ios/Runner.xcworkspace \

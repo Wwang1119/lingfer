@@ -77,6 +77,33 @@ class MainActivity : FlutterActivity() {
                 }
         }
 
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lingfer/secure_auth_store")
+            .setMethodCallHandler { call, result ->
+                val k = call.argument<String>("key") ?: ""
+                when (call.method) {
+                    "writeSecret" -> {
+                        SecureAuthStore.write(
+                            applicationContext,
+                            k,
+                            call.argument<String>("value") ?: "",
+                        )
+                        result.success(null)
+                    }
+                    "readSecret" -> result.success(SecureAuthStore.read(applicationContext, k))
+                    "deleteSecret" -> {
+                        if (k.isNotEmpty()) {
+                            SecureAuthStore.delete(applicationContext, k)
+                        }
+                        result.success(null)
+                    }
+                    "clearAll" -> {
+                        SecureAuthStore.clearAll(applicationContext)
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lingfer/incoming_files")
             .also { incomingChannel = it }
             .setMethodCallHandler { call, result ->

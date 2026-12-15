@@ -228,8 +228,56 @@ abstract final class LingferStrings {
   static const String exportUsageStats = '导出本机使用统计（JSON）';
   static const String privacyAndAbout = '关于与隐私说明';
   static const String privacySummary =
-      '语渡无需注册账号，书籍、生词与复习记录均保存在本机。仅在你点词获取 AI 语境释义、长按翻译段落或清洗拍照文字时，所选文本片段会通过加密连接发送至服务端处理。';
+      '不登录也可完整使用语渡：书籍、生词、批注与复习记录默认保存在本机。选择邮箱登录时，服务端仅处理你的邮箱验证与登录会话；仅在你点词获取 AI 语境释义、翻译导读或清洗拍照文字时，所选文本片段会通过加密连接发送至服务端处理。';
   static const String debugComponentGallery = '基础组件预览（Debug）';
+
+  // Account & Email Verification Auth
+  static const String emailLoginEntryTitle = '邮箱登录';
+  static const String emailLoginEntrySubtitle =
+      '登录语渡账号 · 不登录也可完整使用本机阅读与生词复习';
+  static const String emailLoginAction = '登录';
+  static const String accountStatusActive = '已登录';
+  static const String accountStatusRestoring = '正在校验会话…';
+  static const String accountSignedInSubtitle =
+      '本机书籍与生词独立保存 · 轻触管理账号';
+  static const String emailLoginSheetTitle = '邮箱验证码登录';
+  static const String emailLoginSheetIntro =
+      '首次验证通过将自动创建语渡账号，再次验证同一邮箱即可登录原账号。';
+  static const String emailInputPlaceholder = '输入常用邮箱（支持 QQ、163 等）';
+  static const String emailLocalDataReassurance =
+      '登录不会覆盖或清空当前设备已有的书籍、阅读进度与生词记录。';
+  static const String sendSixDigitCode = '获取 6 位验证码';
+  static const String verifyCodeSheetTitle = '输入 6 位验证码';
+  static const String changeEmailAction = '‹ 更换邮箱';
+  static const String verifyAndSignIn = '验证并登录';
+  static const String resendVerificationCode = '重新发送验证码';
+  static const String codeValidityTenMinutes = '验证码 10 分钟内有效';
+  static const String codeExpiredInlineHint = '验证码已超过 10 分钟有效期，请重新发送';
+  static String codeSentToMaskedEmail(String maskedEmail) =>
+      '验证码已发送至 $maskedEmail，请查收邮件并输入 6 位数字。';
+  static String resendCountdownLabel(int seconds) => '$seconds 秒后可重新发送';
+  static const String accountSheetTitle = '语渡账号';
+  static const String accountDataBoundaryTitle = '云端账号与本机数据边界';
+  static const String accountCloudDataTitle = '云端账号数据';
+  static const String accountCloudDataDesc =
+      '仅保存你的脱敏邮箱绑定与登录会话凭据，用于识别你的语渡账号身份。';
+  static const String accountDeviceDataTitle = '设备上的书籍与学习数据';
+  static const String accountDeviceDataDesc =
+      '导入的 PDF/EPUB/TXT 文档、阅读进度、生词本、复习状态与批注均保存在本机。';
+  static const String signOutAction = '退出登录';
+  static const String signOutHint = '退出仅清除本机登录会话，不影响书架上的书籍与生词。';
+  static const String deleteAccountAction = '删除账号';
+  static const String deleteAccountSheetTitle = '确认删除语渡账号？';
+  static const String deleteAccountWarningIntro =
+      '请确认你要关闭的范围。删除云端账号与本机阅读数据相互独立：';
+  static const String deleteAccountCloudImpactTitle = '将被永久删除（云端账号）';
+  static const String deleteAccountCloudImpactDesc =
+      '服务端将立即注销你的语渡账号、清除邮箱绑定并撤销全部会话，不可恢复。';
+  static const String deleteAccountLocalKeptTitle = '继续保留在本机（书籍数据）';
+  static const String deleteAccountLocalKeptDesc =
+      '当前设备上的导入书籍、阅读进度、生词本与批注不会丢失，你仍可离线继续阅读。';
+  static const String confirmPermanentDeleteAccount = '确认永久删除账号';
+  static const String backToAccountDetail = '返回账号详情';
 
   static String dueReviewBadge(int count) => '今天待复习 $count 个词';
   static String dueReviewHeader(int count) => '今天待复习 $count 个';
