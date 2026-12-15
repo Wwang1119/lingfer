@@ -2,15 +2,15 @@
 
 按 iOS 优化与更新、Android 最终验收与分发的顺序推进。每次发版记录源代码提交、构建号、后端版本、验收结果和发布渠道。跨版本架构和历史截图见[语渡文档索引](../README.md)。
 
-## 2026 年 12 月 14 日可核实的状态
+## 当前状态（2026 年 12 月 15 日更新）
 
 | 项目 | 已确认 | 下一项验收 |
 | --- | --- | --- |
 | iOS 已上架 | 国区公开版本为 **1.2.9**，App ID 为 `6760685092` | 沿用现有商品页及 `com.wang.yudu`，从实际可追溯的候选包提交更新。 [国区商品页](https://apps.apple.com/cn/app/%E8%AF%AD%E6%B8%A1/id6760685092) |
-| App 备案 | 个人主体的 iOS App 备案已通过阿里云初审和工信部短信核验，现处于 **管局审核** | [阿里云备案订单](https://beian.aliyun.com/pcContainer/myorder)页面预估 8 个工作日。收到通过通知后核对备案号和平台范围。 [阿里云管局审核](https://help.aliyun.com/zh/icp-filing/basic-icp-service/user-guide/administration-review) |
-| 邮箱账号 | 北京 ECS 回环私测中，iPhone 模拟器已通过 App 发码、163 真实收件、填码登录。私测通道已撤 | 确立候选代码基线，接入正式域名后做真机全流程、重启和备份恢复验证。 [后台部署记录](../operations/backend_rollout_plan.md) |
+| App 备案 | 个人主体的 iOS App 备案已通过阿里云初审和工信部短信核验，12 月 14 日复核时处于 **管局审核** | [阿里云备案订单](https://beian.aliyun.com/pcContainer/myorder)页面预估 8 个工作日。收到通过通知后核对备案号和平台范围。 [阿里云管局审核](https://help.aliyun.com/zh/icp-filing/basic-icp-service/user-guide/administration-review) |
+| 邮箱账号 | 北京 ECS 回环私测中，iPhone 模拟器已通过 App 发码、163 真实收件、填码登录。私测通道已撤 | 接入正式域名后按候选包做真机全流程、服务器重启和备份恢复验证。 [后台部署记录](../operations/backend_rollout_plan.md) |
 | AI 翻译与详解 | 已部署的入口为腾讯云 SCF，代码中仍有 DeepSeek 旧模型别名 | 核对线上部署配置和已上架包依赖，从候选包实测翻译、详解和流式输出。 [代理与数据流](../architecture/system_architecture.md) · [DeepSeek 停用公告](https://api-docs.deepseek.com/zh-cn/news/news260424/) |
-| GitHub 开发基线 | 默认分支 `main` 维护跨版本资料，`v2` 维护重构版技术资料和客户端。邮箱账号实现和相关测试在本机工作目录 | 备份本机改动，在独立检出中审查远端差异，提交审过的账号代码及测试。以 Git 提交和制品共同标识候选版本。 [v2 开发索引](https://github.com/Wwang1119/lingfer/blob/v2/docs/README.md) |
+| GitHub 开发基线 | 邮箱登录、原生安全存储、账号 API、SQLite 迁移和邮件适配已纳入 `v2`，账号专项 3 项 Flutter 测试和 5 项 Python 测试通过。 | 签名候选包生成后，将 Git 提交、构建号和验收结果一起登记。 [v2 开发索引](https://github.com/Wwang1119/lingfer/blob/v2/docs/README.md) |
 | Android 公开分发 | 仓库已有内测与折叠屏验收记录 | iOS 候选稳定后安排 Android 正式签名、真机验收、备案平台变更与首个商店。 [Android 分发记录](android-distribution.md) |
 
 ## 发版顺序和验收
@@ -19,18 +19,21 @@
 
 - [ ] **核对 Apple 国区合规。** 在 App Store Connect 的现有 App 记录中查看「App 信息」和「App 合规」。按实际发布的翻译、详解等 AI 功能核对生成合成、安全评估、模型名称、算法或模型备案编号及第三方使用授权。Apple 要求既有国区 App 在 **2027 年 1 月 31 日前**完成声明验证；若语渡的功能属于应登记的生成式 AI 应用，另核对属地网信部门的应用登记要求。安排与 App 备案并行。 [Apple 中国大陆合规](https://developer.apple.com/help/app-store-connect/manage-compliance-information/view-china-mainland-compliance-information) · [国家网信办登记说明](https://www.cac.gov.cn/2026-11/20/c_1796918603542950.htm)
 - [ ] **确定这版交付范围。** 以本地导入和阅读、翻译、生词复习、邮箱账号为核心。按正式包实际表现决定画中画、随屏阅读和扫描功能的介绍与截图。跨设备同步、多应用商店和迁移 AI 云服务安排在后续版本。
-- [ ] **建立可重现的发版基线。** 保护本机工作树和暂存文件，再将本机和 GitHub 的 `v2` 在独立检出中逐项比较。逐文件纳入 Flutter 账号界面、原生安全存储、Python 账号服务、迁移和测试。公开仓库只保留去标识的示例配置和测试数据。GitHub Issues 可记录后续缺陷和功能，修复后关联提交。
-- [ ] **完善 iOS 布局和可用性。** 修复底部栏遮挡验证码抽屉操作区的现象。在 iPhone 窄屏、较大字号和 iPad 上查看浅色、米黄、深色主题，覆盖键盘、VoiceOver、验证码自动填充和粘贴。核对离线、超时、重发、过期、填错的反馈。
+- [x] **将邮箱账号代码和测试提交到 `v2`。** 账号地址留空的构建隐藏登录入口。 [账号代码提交](https://github.com/Wwang1119/lingfer/commit/cef3598992331d5e33aab0ec9c71386b39268a0c)
+- [ ] **登记签名候选包。** 固定 Git 提交、版本、构建号、后端地址和验收结果。
+- [ ] **完善 iOS 布局和可用性。** 已修复底部栏遮挡验证码抽屉，Flutter 测试通过。在真实 iPhone 窄屏、较大字号和 iPad 上查看浅色、米黄、深色主题，覆盖键盘、VoiceOver、验证码自动填充和粘贴。核对离线、超时、重发、过期、填错的反馈。
 - [ ] **保护老用户数据。** 在真实 iPhone 上用 App Store 现有版准备测试书籍和学习记录，保留 App 原地升级到候选版。验证导入文件可打开，进度、书签、高亮和生词可读取，并实测导出及恢复支持的范围。覆盖升级打断后重开和后续重启。若路径或本地库结构变化，修复迁移后再发布。账号库保存邮箱标识及会话，书籍和学习数据目前在设备；在界面与隐私政策写明退出、删号和卸载各自的影响。
 - [ ] **做 iOS 主流程回归。** 用自有或已获许可的素材测试宣称支持的文件类型、扫描或分享入口、没有文本层的 PDF、大文件与损坏文件。验证阅读进度、字号、字典、翻译、生词和收藏。用支持的最低系统和当前系统测试启动、后台恢复、断网和权限拒绝，按实际功能检查相机、相册、分享、画中画及所需权限提示。
 - [ ] **修妥 AI 代理和隐私路径。** 核实腾讯 SCF 实际部署版本及上游模型配置，停止依赖已停用的 `deepseek-chat`。从候选包实测翻译、详解、流式中断后重试和旧 App 兼容。检查上传给 AI 的文本范围，向用户说明联网用途和第三方处理，按适用规则获取同意。服务端保管模型密钥，设置滥用拦截、用量告警和预算；现有客户端共享凭据按可被读取处理。 [Apple 审核指南](https://developer.apple.com/cn/app-store/review/guidelines/) · [DeepSeek 模型与计费](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)
 - [ ] **制作 iOS 审核素材。** 准备实际版本截图、简明介绍、版本说明、支持入口、隐私政策 URL、商店隐私标签和审核说明。核对 App 语言、设备支持、权限说明、年龄评级以及必要的隐私清单和 SDK 声明。如果审核要登录，提前验证审查员可实际使用的测试方式，且本地阅读仍可由访客检查。 [Apple 创建新版本](https://developer.apple.com/help/app-store-connect/update-your-app/create-a-new-version)
 
+- [ ] **准备 TestFlight 内测构建。** 在现有 App 记录创建新版本、上传构建并走团队内测。外部测试首个构建需 Beta 审核。国区正式发版等备案通过并经 Apple 核验，正式送审界面的具体要求以该 App 记录为准。 [Apple TestFlight](https://developer.apple.com/cn/help/app-store-connect/test-a-beta-version/testflight-overview/) · [Apple 上架状态](https://developer.apple.com/cn/help/app-store-connect/reference/app-information/app-and-submission-statuses/)
+
 ### 2. 备案完成与后台正式接入
 
 - [x] 提交 iOS App 首次备案，完成阿里云初审、提交管局和工信部短信核验。
 - [ ] 等待北京通信管理局审核结果。此阶段按订单、短信或邮件通知跟进。 [备案执行清单](../operations/backend_rollout_plan.md#备案与-app-store)
-- [ ] **核对备案号和范围。** 查 App 名称、主体、iOS 平台和实际业务域名。按 Apple 和接入商要求把 App 备案号填入现有国区记录，并在 App 的关于页展示及链接工信部查询。按实际服务核对公安联网备案要求。如 AI 代理的实际域名或服务架构改变，先问接入商是否需变更。 [Apple App 信息](https://developer.apple.com/cn/help/app-store-connect/reference/app-information/app-and-compliance-information) · [阿里云个人 App 备案](https://help.aliyun.com/zh/icp-filing/basic-icp-service/getting-started/quick-sta-rt-for-icp-filing-for-personal-app)
+- [ ] **核对备案号和范围。** 查 App 名称、主体、iOS 平台和实际业务域名。按 Apple 和接入商要求把 App 备案号填入现有国区记录的「App 合规」，并在 App 的关于页展示及链接工信部查询。按实际服务核对公安联网备案要求。如 AI 代理的实际域名或服务架构改变，先问接入商是否需变更。 [App 合规入口变更](https://developer.apple.com/cn/help/app-store-connect/release-notes/) · [阿里云个人 App 备案](https://help.aliyun.com/zh/icp-filing/basic-icp-service/getting-started/quick-sta-rt-for-icp-filing-for-personal-app)
 - [ ] **上线账号 HTTPS。** 按备案范围将 `api.lingfer.cn` 指向北京 ECS，配置有效 TLS、证书自动续期和反向代理。应用服务继续监听回环，管理端口限于授权入口。由代理覆盖来源头，并验证公网流量下 IP 限流仍正确。部署采用受限服务身份，为 DirectMail 保留实例角色的最小发信权限。将测试和生产的数据、密钥及配置隔离。
 - [ ] **验收真实邮箱流程。** 用真机候选包验证申请验证码、真实收件、填码、重启 App 恢复登录、刷新会话、退出、登录过期和 App 内删号。使用测试账号检查单次消费、重复请求、限流、错码、过期、网络中断和邮件服务失败。覆盖常用邮箱，并核对发件域名 DNS 认证、投递失败和退信。分别检查进程存活与实际业务可用性。 [后端部署记录](../operations/backend_rollout_plan.md)
 - [ ] **跑备份与恢复。** 切换前备份账号 SQLite，在隔离环境还原，校验库完整、会话失效及删号不因恢复旧快照而反向恢复。保留最近可用制品及兼容的迁移或回退操作。定期加密异地备份，并记录最近一次恢复日期。若邀请小范围私测者使用持久账号，先讲明测试数据的留存规则，使用正式账号库前安排可验证的数据迁移方案。
