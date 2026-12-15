@@ -11,6 +11,7 @@
 | 要找什么 | 从哪里开始 |
 | --- | --- |
 | 安装现有公开版 | [中国大陆 App Store](https://apps.apple.com/cn/app/%E8%AF%AD%E6%B8%A1/id6760685092) |
+| 给下一轮开发选任务 | [产品与开发路线图](docs/roadmap/README.md) |
 | 下一版做到哪一步 | [发布与维护清单](docs/release/README.md) |
 | 服务器、邮件和备案进度 | [后台部署与备案](docs/operations/README.md) |
 | 在本机运行或继续开发 | [开发指南](docs/development/README.md) · [v2 开发分支](https://github.com/Wwang1119/lingfer/tree/v2) |

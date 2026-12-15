@@ -4,6 +4,7 @@
 
 | 我想做什么 | 目录 |
 | --- | --- |
+| 规划阅读体验、个人词汇档案、同步与全文导读 | [roadmap/ · 产品与开发路线图](roadmap/README.md) |
 | 查看下一版清单、iOS 与 Android 发布 | [release/ · 发布与维护](release/README.md) |
 | 核对备案、云资源、邮件和账号后台 | [operations/ · 部署与运维](operations/README.md) |
 | 理解客户端、AI、数据库与数据流 | [architecture/ · 项目架构](architecture/README.md) |
