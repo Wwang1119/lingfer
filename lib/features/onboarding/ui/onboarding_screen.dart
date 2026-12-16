@@ -75,24 +75,31 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     return Scaffold(
       backgroundColor: palette.background,
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(LingferTokens.space24),
-          child: switch (_step) {
-            0 => _Step0LanguageSelection(onSelect: _selectLanguage),
-            1 => _Step1GoalSelection(
-                onBack: () => setState(() => _step = 0),
-                onSelect: _selectGoal,
-              ),
-            2 => OnboardingDensityStep(
-                onBack: () => setState(() => _step = 1),
-                onNext: () => setState(() => _step = 3),
-              ),
-            _ => _Step3StarterBooks(
-                isOpening: _isOpeningBook,
-                onBack: () => setState(() => _step = 2),
-                onSelectBook: _pickStarterBook,
-              ),
-          },
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: LingferTokens.tabletPageMaxWidth,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(LingferTokens.space24),
+              child: switch (_step) {
+                0 => _Step0LanguageSelection(onSelect: _selectLanguage),
+                1 => _Step1GoalSelection(
+                    onBack: () => setState(() => _step = 0),
+                    onSelect: _selectGoal,
+                  ),
+                2 => OnboardingDensityStep(
+                    onBack: () => setState(() => _step = 1),
+                    onNext: () => setState(() => _step = 3),
+                  ),
+                _ => _Step3StarterBooks(
+                    isOpening: _isOpeningBook,
+                    onBack: () => setState(() => _step = 2),
+                    onSelectBook: _pickStarterBook,
+                  ),
+              },
+            ),
+          ),
         ),
       ),
     );

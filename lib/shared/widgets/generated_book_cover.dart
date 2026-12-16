@@ -5,6 +5,7 @@ import 'package:flutter/cupertino.dart';
 import '../../app/strings.dart';
 import '../../app/theme/app_theme.dart';
 import '../../app/theme/tokens.dart';
+import '../../core/storage/book_storage_paths.dart';
 
 /// 3-tier book cover (`Phase D`):
 /// 1. Extracted EPUB cover or rendered PDF page-1 thumbnail (`coverPath`)
@@ -39,9 +40,9 @@ class GeneratedBookCover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
-    final hasLocalCover = coverPath != null &&
-        coverPath!.isNotEmpty &&
-        File(coverPath!).existsSync();
+    final resolvedCoverPath = BookStoragePaths.resolvePath(coverPath);
+    final hasLocalCover = resolvedCoverPath != null &&
+        File(resolvedCoverPath).existsSync();
     final clothColor = resolveClothColor(title);
     final isPdf = sourceType == 'pdf';
 
@@ -59,7 +60,7 @@ class GeneratedBookCover extends StatelessWidget {
           children: <Widget>[
             if (hasLocalCover)
               Image.file(
-                File(coverPath!),
+                File(resolvedCoverPath),
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) => _ClothboundTypographicCover(
                   title: title,

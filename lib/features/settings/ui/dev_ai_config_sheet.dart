@@ -79,12 +79,14 @@ class _DevAiConfigSheetState extends State<DevAiConfigSheet> {
             placeholder: 'sk-...',
             obscureText: true,
             padding: const EdgeInsets.all(LingferTokens.space12),
+            style: TextStyle(color: palette.ink),
           ),
           const SizedBox(height: LingferTokens.space12),
           CupertinoTextField(
             controller: _gatewayController,
             placeholder: '可选自定义网关 URL（留空默认直连 DeepSeek）',
             padding: const EdgeInsets.all(LingferTokens.space12),
+            style: TextStyle(color: palette.ink),
           ),
           const SizedBox(height: LingferTokens.space16),
           LingferPrimaryButton(

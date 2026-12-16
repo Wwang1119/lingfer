@@ -33,11 +33,14 @@ class IncomingFileService {
   IncomingFileService({
     required ImportService importService,
     MethodChannel? channel,
+    bool forceChannelForTesting = false,
   })  : _importService = importService,
-        _channel = channel ?? const MethodChannel('lingfer/incoming_files');
+        _channel = channel ?? const MethodChannel('lingfer/incoming_files'),
+        _forceChannelForTesting = forceChannelForTesting;
 
   final ImportService _importService;
   final MethodChannel _channel;
+  final bool _forceChannelForTesting;
   final StreamController<IncomingFileOutcome> _outcomes =
       StreamController<IncomingFileOutcome>.broadcast();
   bool _initialized = false;
@@ -57,7 +60,7 @@ class IncomingFileService {
       }
     });
 
-    if (Platform.isAndroid || Platform.isIOS) {
+    if (_forceChannelForTesting || Platform.isAndroid || Platform.isIOS) {
       try {
         final pending =
             await _channel.invokeListMethod<dynamic>('consumePendingEvents');
@@ -79,13 +82,19 @@ class IncomingFileService {
   Future<void> handleRawEvent(Map<String, dynamic> event) async {
     final errorCode = event['error'] as String?;
     if (errorCode != null && errorCode.isNotEmpty) {
-      final isUnsupported = errorCode == 'unsupported_format';
+      final String message;
+      switch (errorCode) {
+        case 'unsupported_format':
+          message = LingferStrings.unsupportedIncomingMessage;
+        case 'file_too_large':
+          message = LingferStrings.incomingTooLargeMessage;
+        default:
+          message = LingferStrings.incomingReadFailedMessage;
+      }
       _outcomes.add(
         IncomingFileRejected(
           title: LingferStrings.unsupportedIncomingTitle,
-          message: isUnsupported
-              ? LingferStrings.unsupportedIncomingMessage
-              : LingferStrings.incomingReadFailedMessage,
+          message: message,
         ),
       );
       return;

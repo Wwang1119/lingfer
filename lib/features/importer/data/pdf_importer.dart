@@ -13,12 +13,17 @@ import '../domain/pdf_xy_cut.dart';
 /// Bridges native `lingfer/pdf_kit` (Apple `PDFKit` on iOS, `PdfRenderer` on Android)
 /// with a pure-Dart PDF stream text extractor (supporting `/FlateDecode` zlib streams) (`T4.1`).
 class PdfImporter {
-  const PdfImporter({MethodChannel? channel})
-      : _channel = channel ?? const MethodChannel('lingfer/pdf_kit');
+  const PdfImporter({
+    MethodChannel? channel,
+    bool forceNativeChannelForTesting = false,
+  })  : _channel = channel ?? const MethodChannel('lingfer/pdf_kit'),
+        _forceNativeChannelForTesting = forceNativeChannelForTesting;
 
   final MethodChannel _channel;
+  final bool _forceNativeChannelForTesting;
 
-  bool get _supportsNativeChannel => Platform.isIOS || Platform.isAndroid;
+  bool get _supportsNativeChannel =>
+      _forceNativeChannelForTesting || Platform.isIOS || Platform.isAndroid;
 
   Future<ParsedDocument> parseFile(
     File pdfFile, {

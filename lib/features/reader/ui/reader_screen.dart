@@ -10,6 +10,7 @@ import '../../../app/theme/app_theme.dart';
 import '../../../core/ai/ai_client.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/db/providers.dart';
+import '../../../core/storage/book_storage_paths.dart';
 import '../../lexicon/data/lexicon_repository.dart';
 import '../../settings/data/reading_prefs.dart';
 import '../domain/parallel_translation_queue.dart';
@@ -84,10 +85,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       _window = data;
       _liveProgress = data?.book.progressPercent ?? 0;
       _isLoading = false;
-      if (data != null &&
-          ReadingMode.resolveForBook(data.book) == ReadingMode.parallel) {
-        _pdfOriginalMode = false;
-      }
       if (widget.initialParagraphId != null) {
         _flashingParagraphId = widget.initialParagraphId;
         _flashTimer = Timer(const Duration(milliseconds: 1400), () {
@@ -264,16 +261,18 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final showWordMarks = isEnglish && activeMode.showWordMarks;
     final showInlineZh =
         isEnglish && activeMode.resolveShowInlineZh(window.book.showInlineZh);
+    final resolvedPdfPath = BookStoragePaths.resolvePath(window.book.filePath);
     final isPdfBook = window.book.sourceType == 'pdf' &&
         (Platform.isAndroid || Platform.isIOS) &&
-        File(window.book.filePath).existsSync();
+        resolvedPdfPath != null &&
+        File(resolvedPdfPath).existsSync();
     final showNativePdf = isPdfBook && _pdfOriginalMode;
 
     return Stack(
       children: <Widget>[
         if (showNativePdf)
           PdfNativeReaderView(
-            pdfPath: window.book.filePath,
+            pdfPath: resolvedPdfPath,
             languageCode: prefs.readingLanguage.code,
             initialProgressPercent: _liveProgress,
             jumpToPageRequest: _pdfJumpPage,

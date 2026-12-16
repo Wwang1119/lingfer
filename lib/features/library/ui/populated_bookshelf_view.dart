@@ -118,7 +118,9 @@ class PopulatedBookshelfView extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
     final screenW = MediaQuery.sizeOf(context).width;
-    final columns = screenW < 380 ? 2 : (screenW >= 600 ? 4 : 3);
+    final columns = screenW < 380
+        ? 2
+        : (screenW >= 860 ? 5 : (screenW >= 600 ? 4 : 3));
     final aspect = screenW < 380 ? 0.62 : 0.56;
     final visible = filterAndSortBooks(
       books: allBooks,

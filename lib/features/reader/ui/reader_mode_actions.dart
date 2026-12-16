@@ -8,7 +8,9 @@ import '../../../app/strings.dart';
 import '../../../core/ai/ai_client.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/db/providers.dart';
+import '../../../core/db/reader_dao.dart';
 import '../../../core/errors/app_error.dart';
+import '../../../core/storage/book_storage_paths.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../importer/data/pdf_importer.dart';
 import '../../lexicon/domain/lexicon_models.dart';
@@ -278,9 +280,32 @@ Future<int?> resolvePdfFigureOrTablePage({
   required ReaderWindowData window,
   required String kind,
   required int number,
+}) {
+  return resolvePdfFigureOrTablePageForBook(
+    pdf: ref.read(pdfImporterProvider),
+    readerDao: ref.read(readerDaoProvider),
+    book: window.book,
+    kind: kind,
+    number: number,
+  );
+}
+
+/// Testable implementation resolving relative [Book.filePath] via [BookStoragePaths].
+Future<int?> resolvePdfFigureOrTablePageForBook({
+  required PdfImporter pdf,
+  required ReaderDao readerDao,
+  required Book book,
+  required String kind,
+  required int number,
+  String? booksRoot,
 }) async {
-  final pdf = ref.read(pdfImporterProvider);
-  final pageCount = await pdf.getPageCount(window.book.filePath);
+  final resolvedPdfPath = BookStoragePaths.resolvePath(
+    book.filePath,
+    booksRoot: booksRoot,
+  );
+  if (resolvedPdfPath == null || resolvedPdfPath.isEmpty) return null;
+
+  final pageCount = await pdf.getPageCount(resolvedPdfPath);
   if (pageCount <= 0) return null;
 
   final captionRe = RegExp(
@@ -292,9 +317,11 @@ Future<int?> resolvePdfFigureOrTablePage({
   );
 
   // Check SQLite paragraphs first to estimate target page without scanning every PDF page
-  final allParas = await ref
-      .read(readerDaoProvider)
-      .getParagraphsForBookPaginated(bookId: window.book.id, offset: 0, limit: 5000);
+  final allParas = await readerDao.getParagraphsForBookPaginated(
+    bookId: book.id,
+    offset: 0,
+    limit: 5000,
+  );
   if (allParas.isNotEmpty) {
     final idx = allParas.indexWhere((p) => captionRe.hasMatch(p.content));
     if (idx >= 0) {
@@ -303,7 +330,7 @@ Future<int?> resolvePdfFigureOrTablePage({
       for (final p in <int>[est, est - 1, est + 1]) {
         if (p < 0 || p >= pageCount) continue;
         final layout = await pdf.extractPageLayout(
-          path: window.book.filePath,
+          path: resolvedPdfPath,
           pageIndex: p,
         );
         if (captionRe.hasMatch(layout.pageText)) return p;

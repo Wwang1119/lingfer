@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -62,10 +63,18 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   Future<void> _pickAndImportFile() async {
     setState(() => _errorBanner = null);
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: const <String>['epub', 'txt', 'pdf'],
-    );
+    final FilePickerResult? result;
+    try {
+      result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const <String>['epub', 'txt', 'pdf'],
+      );
+    } on PlatformException {
+      if (mounted) {
+        setState(() => _errorBanner = '无法打开系统文件选择器，请稍后重试。');
+      }
+      return;
+    }
     final pickedPath = result?.files.singleOrNull?.path;
     if (pickedPath == null || !mounted) {
       return;
@@ -91,12 +100,29 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   Future<void> _importFromImages({required bool fromCamera}) async {
     setState(() => _errorBanner = null);
     final List<XFile> files;
-    if (fromCamera) {
-      final XFile? one =
-          await _imagePicker.pickImage(source: ImageSource.camera);
-      files = one != null ? <XFile>[one] : const <XFile>[];
-    } else {
-      files = await _imagePicker.pickMultiImage();
+    try {
+      if (fromCamera) {
+        final XFile? one =
+            await _imagePicker.pickImage(source: ImageSource.camera);
+        files = one != null ? <XFile>[one] : const <XFile>[];
+      } else {
+        files = await _imagePicker.pickMultiImage();
+      }
+    } on PlatformException catch (err) {
+      if (!mounted) return;
+      final String msg;
+      switch (err.code) {
+        case 'camera_access_denied':
+          msg = '请在系统设置中允许语渡访问相机后再试。';
+        case 'photo_access_denied':
+          msg = '请在系统设置中允许语渡访问相册后再试。';
+        case 'no_available_camera':
+          msg = '当前设备未检测到可用相机，可改用“从相册选图”。';
+        default:
+          msg = fromCamera ? '无法打开相机，请改用“从相册选图”重试。' : '无法打开相册，请稍后重试。';
+      }
+      setState(() => _errorBanner = msg);
+      return;
     }
     if (files.isEmpty || !mounted) {
       return;
@@ -223,8 +249,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       backgroundColor: palette.background,
       body: SafeArea(
         bottom: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: LingferTokens.space24),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: LingferTokens.tabletShelfMaxWidth,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: LingferTokens.space24,
+              ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
@@ -322,6 +355,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 ),
               ),
             ],
+          ),
+            ),
           ),
         ),
       ),

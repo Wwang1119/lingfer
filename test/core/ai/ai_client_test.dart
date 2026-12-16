@@ -120,10 +120,16 @@ void main() {
   });
 
   test('T3.2 only ai_client.dart performs HTTP POST requests across lib/', () {
+    final iCloudDuplicateRe = RegExp(r' \d+\.dart$');
     final dartFiles = Directory('lib')
         .listSync(recursive: true)
         .whereType<File>()
-        .where((f) => f.path.endsWith('.dart') && !f.path.endsWith('.g.dart'));
+        .where(
+          (f) =>
+              f.path.endsWith('.dart') &&
+              !f.path.endsWith('.g.dart') &&
+              !iCloudDuplicateRe.hasMatch(f.path),
+        );
     for (final file in dartFiles) {
       if (file.path.endsWith('ai_client.dart')) {
         continue;

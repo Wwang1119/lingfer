@@ -92,9 +92,43 @@ enum SecureAuthStoreBridge {
   }
 }
 
+/// `lingfer/secure_dev_store` — debug-only developer credential store, mirroring
+/// Android `SecureDevStore`. Never registered in Release builds.
+enum SecureDevStoreBridge {
+  static func register(with registrar: FlutterPluginRegistrar) {
+    #if DEBUG
+      let store = KeychainStore(service: "com.wang.yudu.devstore")
+      let ch = FlutterMethodChannel(name: "lingfer/secure_dev_store", binaryMessenger: registrar.messenger())
+      ch.setMethodCallHandler { call, result in
+        let args = call.arguments as? [String: Any]
+        let key = (args?["key"] as? String) ?? ""
+        switch call.method {
+        case "readSecret":
+          result(key.isEmpty ? "" : store.read(key))
+        case "writeSecret":
+          if !key.isEmpty { store.write(key, value: (args?["value"] as? String) ?? "") }
+          result(nil)
+        default:
+          result(FlutterMethodNotImplemented)
+        }
+      }
+    #endif
+  }
+}
+
+/// `lingfer/incoming_files` — mirrors Android `IncomingFileInbox` + `MainActivity`.
+///
+/// Files are staged on a background queue (150 MB cap, content sniffing for
+/// PDF / EPUB / TXT). Events are queued natively until Dart has drained
+/// `consumePendingEvents` at least once, so multiple files shared during cold
+/// start are never dropped by the 1-slot platform channel buffer.
 enum IncomingFileBridge {
+  static let maxBytes: Int64 = 150 * 1024 * 1024
+
   private static var pendingEvents: [[String: Any]] = []
   private static var channel: FlutterMethodChannel?
+  private static var dartReady = false
+  private static let ioQueue = DispatchQueue(label: "com.wang.yudu.incoming", qos: .userInitiated)
 
   static func register(with registrar: FlutterPluginRegistrar) {
     let ch = FlutterMethodChannel(name: "lingfer/incoming_files", binaryMessenger: registrar.messenger())
@@ -103,6 +137,7 @@ enum IncomingFileBridge {
       if call.method == "consumePendingEvents" {
         let snapshot = pendingEvents
         pendingEvents.removeAll()
+        dartReady = true
         result(snapshot)
       } else {
         result(FlutterMethodNotImplemented)
@@ -112,41 +147,100 @@ enum IncomingFileBridge {
 
   static func handleOpenURL(_ url: URL) {
     guard url.isFileURL else { return }
+    ioQueue.async {
+      let event = stage(url)
+      DispatchQueue.main.async { emit(event) }
+    }
+  }
+
+  /// Copies [url] into `tmp/incoming_imports` and validates it. Returns a channel event.
+  static func stage(_ url: URL) -> [String: Any] {
     let accessed = url.startAccessingSecurityScopedResource()
     defer {
       if accessed { url.stopAccessingSecurityScopedResource() }
+      cleanupInboxFileIfNeeded(url)
     }
 
     let rawName = url.lastPathComponent
-    let baseTitle = url.deletingPathExtension().lastPathComponent
+    let baseTitle = stripKnownExtension(rawName)
     let fm = FileManager.default
+
+    let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) }
+      ?? ((try? fm.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value ?? 0)
+    if size > maxBytes {
+      return ["error": "file_too_large", "displayName": rawName]
+    }
+
     let inboxDir = fm.temporaryDirectory.appendingPathComponent("incoming_imports", isDirectory: true)
     try? fm.createDirectory(at: inboxDir, withIntermediateDirectories: true)
-
-    let extLower = "." + url.pathExtension.lowercased()
-    let supported = [".pdf", ".epub", ".txt"].contains(extLower)
-    if !supported {
-      cleanupInboxFileIfNeeded(url)
-      emit(["error": "unsupported_format", "displayName": rawName])
-      return
-    }
-
-    let dest = inboxDir.appendingPathComponent("\(UUID().uuidString)_\(baseTitle)\(extLower)")
+    let staged = inboxDir.appendingPathComponent(UUID().uuidString)
     do {
-      if fm.fileExists(atPath: dest.path) {
-        try fm.removeItem(at: dest)
-      }
-      try fm.copyItem(at: url, to: dest)
-      cleanupInboxFileIfNeeded(url)
-      emit([
-        "path": dest.path,
-        "displayName": baseTitle,
-        "extension": extLower,
-      ])
+      try fm.copyItem(at: url, to: staged)
     } catch {
-      cleanupInboxFileIfNeeded(url)
-      emit(["error": "read_failed", "displayName": rawName])
+      return ["error": "read_failed", "displayName": rawName]
     }
+
+    guard let ext = detectSupportedExtension(fileURL: staged, displayName: rawName) else {
+      try? fm.removeItem(at: staged)
+      return ["error": "unsupported_format", "displayName": rawName]
+    }
+    let finalURL = inboxDir.appendingPathComponent("\(UUID().uuidString)_\(sanitize(baseTitle))\(ext)")
+    do {
+      try fm.moveItem(at: staged, to: finalURL)
+    } catch {
+      try? fm.removeItem(at: staged)
+      return ["error": "read_failed", "displayName": rawName]
+    }
+    return ["path": finalURL.path, "displayName": baseTitle, "extension": ext]
+  }
+
+  /// Content sniffing identical to Android `IncomingFileInbox.detectSupportedExtension`.
+  static func detectSupportedExtension(fileURL: URL, displayName: String) -> String? {
+    guard let handle = try? FileHandle(forReadingFrom: fileURL) else { return nil }
+    defer { try? handle.close() }
+    let prefix = handle.readData(ofLength: 8192)
+    let lowerName = displayName.lowercased()
+
+    // 1. PDF magic `%PDF-` (may be preceded by whitespace/BOM within the first 1 KB)
+    let head1k = prefix.prefix(1024)
+    if String(decoding: head1k, as: UTF8.self).contains("%PDF-")
+      || String(data: head1k, encoding: .isoLatin1)?.contains("%PDF-") == true {
+      return ".pdf"
+    }
+
+    // 2. ZIP: accept only valid EPUB (reject .docx/.pptx/.xlsx/.zip)
+    if prefix.count >= 4, prefix[0] == 0x50, prefix[1] == 0x4B, prefix[2] == 0x03, prefix[3] == 0x04 {
+      let headLatin = String(data: prefix, encoding: .isoLatin1) ?? ""
+      if headLatin.contains("mimetypeapplication/epub+zip") { return ".epub" }
+      let fileSize = (try? handle.seekToEnd()) ?? 0
+      let tailLen: UInt64 = min(fileSize, 256 * 1024)
+      try? handle.seek(toOffset: fileSize - tailLen)
+      let tail = handle.readData(ofLength: Int(tailLen))
+      let tailLatin = String(data: tail, encoding: .isoLatin1) ?? ""
+      if tailLatin.contains("META-INF/container.xml") && !tailLatin.contains("word/document.xml") {
+        return ".epub"
+      }
+      return nil
+    }
+
+    // 3. Plain text: `.txt` name without binary NUL bytes
+    if lowerName.hasSuffix(".txt") && !prefix.contains(0x00) {
+      return ".txt"
+    }
+    return nil
+  }
+
+  static func stripKnownExtension(_ name: String) -> String {
+    let lower = name.lowercased()
+    for ext in [".pdf", ".epub", ".txt"] where lower.hasSuffix(ext) {
+      return String(name.dropLast(ext.count))
+    }
+    return name
+  }
+
+  private static func sanitize(_ title: String) -> String {
+    let cleaned = title.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: ":", with: "_")
+    return String(cleaned.prefix(80))
   }
 
   private static func cleanupInboxFileIfNeeded(_ url: URL) {
@@ -156,12 +250,10 @@ enum IncomingFileBridge {
   }
 
   private static func emit(_ event: [String: Any]) {
-    DispatchQueue.main.async {
-      if let ch = channel {
-        ch.invokeMethod("onIncomingEvent", arguments: event)
-      } else {
-        pendingEvents.append(event)
-      }
+    if dartReady, let ch = channel {
+      ch.invokeMethod("onIncomingEvent", arguments: event)
+    } else {
+      pendingEvents.append(event)
     }
   }
 }
@@ -172,22 +264,7 @@ enum IncomingFileBridge {
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
-    if let url = launchOptions?[.url] as? URL, url.isFileURL {
-      IncomingFileBridge.handleOpenURL(url)
-    }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
-  }
-
-  override func application(
-    _ app: UIApplication,
-    open url: URL,
-    options: [UIApplication.OpenURLOptionsKey: Any] = [:]
-  ) -> Bool {
-    if url.isFileURL {
-      IncomingFileBridge.handleOpenURL(url)
-      return true
-    }
-    return super.application(app, open: url, options: options)
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
@@ -198,14 +275,14 @@ enum IncomingFileBridge {
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "PdfKitPlugin") {
       PdfKitPlugin.register(with: registrar)
     }
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "ShareStatePlugin") {
-      ShareStatePlugin.register(with: registrar)
-    }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "IncomingFileBridge") {
       IncomingFileBridge.register(with: registrar)
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "SecureAuthStoreBridge") {
       SecureAuthStoreBridge.register(with: registrar)
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "SecureDevStoreBridge") {
+      SecureDevStoreBridge.register(with: registrar)
     }
   }
 }

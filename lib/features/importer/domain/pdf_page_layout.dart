@@ -172,6 +172,7 @@ class PdfPageLayoutData {
     final ny = localOffset.dy / renderedSize.height;
     int? bestIdx;
     var bestDistSq = double.infinity;
+    var bestArea = double.infinity;
 
     for (var i = 0; i < words.length; i++) {
       final box = words[i];
@@ -181,12 +182,21 @@ class PdfPageLayoutData {
           nx <= box.x + box.w + padX &&
           ny >= box.y - padY &&
           ny <= box.y + box.h + padY) {
+        final area = math.max(0.00001, box.w * box.h);
         final dx = nx - (box.x + box.w * 0.5);
         final dy = ny - (box.y + box.h * 0.5);
         final distSq = dx * dx + dy * dy;
-        if (distSq < bestDistSq) {
-          bestDistSq = distSq;
+        if (bestIdx == null || area * 3.0 < bestArea) {
           bestIdx = i;
+          bestDistSq = distSq;
+          bestArea = area;
+        } else if (bestArea * 3.0 < area) {
+          // Prefer the tight word box over an oversized overlapping box.
+          continue;
+        } else if (distSq < bestDistSq) {
+          bestIdx = i;
+          bestDistSq = distSq;
+          bestArea = area;
         }
       }
     }

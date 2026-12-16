@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -75,12 +76,18 @@ class _LingferAppState extends ConsumerState<LingferApp> {
   Widget build(BuildContext context) {
     final themeKind = ref.watch(themeKindProvider);
     final router = ref.watch(routerProvider);
+    final overlayStyle = LingferAppTheme.systemOverlayStyleFor(themeKind);
+    SystemChrome.setSystemUIOverlayStyle(overlayStyle);
 
     return MaterialApp.router(
       title: LingferStrings.appFullTitle,
       debugShowCheckedModeBanner: false,
       theme: LingferAppTheme.buildMaterialTheme(themeKind),
       routerConfig: router,
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: overlayStyle,
+        child: child ?? const SizedBox.shrink(),
+      ),
       localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,

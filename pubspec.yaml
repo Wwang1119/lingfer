@@ -60,10 +60,18 @@ flutter:
           weight: 600
 
   assets:
-    - assets/books/
-    - assets/branding/
+    - assets/books/SOURCES.md
+    - assets/books/alice_in_wonderland.epub
+    - assets/books/booklist.json
+    - assets/books/gift_of_the_magi.epub
+    - assets/books/sherlock_holmes_selected.epub
+    - assets/branding/app_icon.png
+    - assets/branding/splash.jpg
+    - assets/branding/splash.png
     - assets/fonts/literata/OFL.txt
     - assets/lexicon/lexicon.db
     - assets/lexicon/LICENSE-ECDICT
     - assets/lexicon/stopwords.txt
-    - assets/licenses/
+    - assets/licenses/ECDICT-LICENSE.txt
+    - assets/licenses/NotoSerifSC-OFL.txt
+    - assets/licenses/public-domain-books.json

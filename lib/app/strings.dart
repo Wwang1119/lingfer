@@ -78,6 +78,8 @@ abstract final class LingferStrings {
       '语渡目前仅支持打开 PDF、EPUB 与 TXT 文档。';
   static const String incomingReadFailedMessage =
       '未能读取该文件，请从文件来源重新选择“用其他应用打开”。';
+  static const String incomingTooLargeMessage =
+      '文件超过 150 MB，暂时无法导入。可以先拆分或压缩后再试。';
   static const String deleteBookTitle = '删除这本书？';
   static const String deleteBookMessage = '书籍正文与章节缓存将被移除；你在书中收藏过的生词会继续保留在生词本中。';
   static const String deletedBookPlaceholder = '已删除的书';

@@ -6,6 +6,7 @@ import 'package:archive/archive.dart';
 import 'package:fast_gbk/fast_gbk.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lingfer/core/db/app_database.dart';
+import 'package:lingfer/core/storage/book_storage_paths.dart';
 import 'package:lingfer/features/importer/data/epub_importer.dart';
 import 'package:lingfer/features/importer/data/import_service.dart';
 import 'package:lingfer/features/importer/data/incoming_file_service.dart';
@@ -330,5 +331,52 @@ BT (Attention Is All You Need introduces transformer self-attention architecture
       'On Liberty',
     ].map(GeneratedBookCover.resolveClothColor).toSet();
     expect(colors.length, greaterThanOrEqualTo(3));
+  });
+
+  test('Relative book & cover paths are persisted in SQLite and survive container directory relocation', () async {
+    final containerA = Directory(p.join(tempDir.path, 'container_uuid_a', 'LingferV2', 'Books'));
+    final containerB = Directory(p.join(tempDir.path, 'container_uuid_b', 'LingferV2', 'Books'));
+    var activeDir = containerA;
+
+    final relImportSvc = ImportService(
+      booksDao: db.booksDao,
+      storageDirProvider: () async => activeDir,
+    );
+
+    final txtSource = File(p.join(tempDir.path, 'notes.txt'));
+    await txtSource.writeAsString('Chapter 1\n\nRelative path persistence verification.');
+    final bookId = await relImportSvc.importFromFile(txtSource);
+
+    final stored = await db.booksDao.getBookById(bookId);
+    expect(stored, isNotNull);
+    // Stored SQLite path must be strictly relative (no leading '/' or container UUID)
+    expect(p.isAbsolute(stored!.filePath), isFalse);
+    expect(stored.filePath, '$bookId.txt');
+    expect(BookStoragePaths.resolveFile(stored.filePath)?.existsSync(), isTrue);
+
+    // Simulate iOS app update rotating sandbox container UUID from containerA -> containerB
+    await containerB.parent.create(recursive: true);
+    await containerA.rename(containerB.path);
+    activeDir = containerB;
+    BookStoragePaths.setBooksRootPath(containerB.path);
+
+    final resolvedAfterRotation = BookStoragePaths.resolveFile(stored.filePath);
+    expect(resolvedAfterRotation, isNotNull);
+    expect(resolvedAfterRotation!.existsSync(), isTrue);
+    expect(resolvedAfterRotation.path, p.join(containerB.path, '$bookId.txt'));
+
+    // Also verify legacy absolute path normalization in generateMissingCoversInBackground
+    await db.booksDao.updateBookStoragePaths(
+      bookId: bookId,
+      filePath:
+          '/var/mobile/Containers/Data/Application/OLD-UUID/Library/Application Support/LingferV2/Books/$bookId.txt',
+    );
+    await relImportSvc.generateMissingCoversInBackground();
+    final migrated = await db.booksDao.getBookById(bookId);
+    expect(migrated!.filePath, '$bookId.txt');
+
+    // Deleting book removes physical file from relocated containerB
+    await relImportSvc.deleteBookAndFiles(migrated);
+    expect(resolvedAfterRotation.existsSync(), isFalse);
   });
 }

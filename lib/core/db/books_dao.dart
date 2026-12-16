@@ -63,6 +63,21 @@ class BooksDao extends DatabaseAccessor<AppDatabase> with _$BooksDaoMixin {
     );
   }
 
+  Future<void> updateBookStoragePaths({
+    required String bookId,
+    required String filePath,
+    String? coverPath,
+    bool updateCover = false,
+  }) {
+    return (update(books)..where((t) => t.id.equals(bookId))).write(
+      BooksCompanion(
+        filePath: Value<String>(filePath),
+        coverPath:
+            updateCover ? Value<String?>(coverPath) : const Value<String?>.absent(),
+      ),
+    );
+  }
+
   Future<void> updateBookReadingMode({
     required String bookId,
     required String readingMode,

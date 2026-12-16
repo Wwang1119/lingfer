@@ -172,17 +172,24 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
         ),
       ),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(LingferTokens.space24),
-          child: _isLoading
-              ? const Center(child: CupertinoActivityIndicator())
-              : isDone
-                  ? _ReviewSummaryView(
-                      total: queue?.totalUnique ?? 0,
-                      remembered: queue?.firstAttemptRememberedCount ?? 0,
-                      onDone: () => context.pop(),
-                    )
-                  : _buildActiveQuizBody(context, queue!.current),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: LingferTokens.tabletPageMaxWidth,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(LingferTokens.space24),
+              child: _isLoading
+                  ? const Center(child: CupertinoActivityIndicator())
+                  : isDone
+                      ? _ReviewSummaryView(
+                          total: queue?.totalUnique ?? 0,
+                          remembered: queue?.firstAttemptRememberedCount ?? 0,
+                          onDone: () => context.pop(),
+                        )
+                      : _buildActiveQuizBody(context, queue!.current),
+            ),
+          ),
         ),
       ),
     );

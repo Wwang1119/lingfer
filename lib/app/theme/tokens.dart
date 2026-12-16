@@ -115,9 +115,11 @@ abstract final class LingferTokens {
   static const double space24 = 24;
   static const double space32 = 32;
 
-  // Reader layout
+  // Reader & iPad editorial max-width tokens
   static const double readerHorizontalPadding = 24;
   static const double readerMaxContentWidth = 640;
+  static const double tabletPageMaxWidth = 720;
+  static const double tabletShelfMaxWidth = 960;
 
   // Corner radii & touch targets (Phase E)
   static const double cardRadius = 16;

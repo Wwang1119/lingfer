@@ -9,7 +9,6 @@ import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/db/app_database.dart';
@@ -17,6 +16,7 @@ import '../../../core/db/books_dao.dart';
 import '../../../core/db/providers.dart';
 import '../../../core/db/tables.dart';
 import '../../../core/errors/app_error.dart';
+import '../../../core/storage/book_storage_paths.dart';
 import '../domain/parsed_document.dart';
 import 'epub_importer.dart';
 import 'pdf_importer.dart';
@@ -86,11 +86,15 @@ class ImportService {
   final Future<Directory> Function() _storageDirProvider;
   static const Uuid _uuid = Uuid();
 
-  static Future<Directory> _defaultBooksDir() async {
-    final support = await getApplicationSupportDirectory();
-    final dir = Directory(p.join(support.path, 'LingferV2', 'Books'));
-    await dir.create(recursive: true);
-    return dir;
+  static Future<Directory> _defaultBooksDir() {
+    return BookStoragePaths.initialize();
+  }
+
+  Future<Directory> _prepareStorageDir() async {
+    final storageDir = await _storageDirProvider();
+    await storageDir.create(recursive: true);
+    BookStoragePaths.setBooksRootPath(storageDir.path);
+    return storageDir;
   }
 
   Future<String> importFromFile(
@@ -150,16 +154,17 @@ class ImportService {
     }
 
     final bookId = _uuid.v4();
-    final storageDir = await _storageDirProvider();
-    await storageDir.create(recursive: true);
+    final storageDir = await _prepareStorageDir();
 
-    final destPath = p.join(storageDir.path, '$bookId$detectedExt');
+    final relativeFileName = '$bookId$detectedExt';
+    final destPath = p.join(storageDir.path, relativeFileName);
     await File(destPath).writeAsBytes(bytes, flush: true);
 
-    String? coverPath;
+    String? relativeCoverName;
     if (parsed.coverBytes != null && parsed.coverBytes!.isNotEmpty) {
-      coverPath = p.join(storageDir.path, '${bookId}_cover.img');
-      await File(coverPath).writeAsBytes(parsed.coverBytes!, flush: true);
+      relativeCoverName = '${bookId}_cover.img';
+      await File(p.join(storageDir.path, relativeCoverName))
+          .writeAsBytes(parsed.coverBytes!, flush: true);
     }
 
     final resolvedTitle = preferFilenameAsTitle && baseTitle.isNotEmpty
@@ -174,12 +179,12 @@ class ImportService {
         chapters: parsed.chapters,
       ),
       sourceType: sourceType,
-      filePath: destPath,
-      coverPath: coverPath,
+      filePath: relativeFileName,
+      coverPath: relativeCoverName,
       contentHash: contentHash,
     );
 
-    if (sourceType == 'pdf' && coverPath == null) {
+    if (sourceType == 'pdf' && relativeCoverName == null) {
       unawaited(_generatePdfThumbnailCover(bookId, destPath, storageDir));
     }
     return savedId;
@@ -205,16 +210,17 @@ class ImportService {
       ),
     );
     final bookId = _uuid.v4();
-    final storageDir = await _storageDirProvider();
-    await storageDir.create(recursive: true);
+    final storageDir = await _prepareStorageDir();
 
-    final destPath = p.join(storageDir.path, '$bookId.epub');
+    final relativeFileName = '$bookId.epub';
+    final destPath = p.join(storageDir.path, relativeFileName);
     await File(destPath).writeAsBytes(bytes, flush: true);
 
-    String? coverPath;
+    String? relativeCoverName;
     if (parsed.coverBytes != null && parsed.coverBytes!.isNotEmpty) {
-      coverPath = p.join(storageDir.path, '${bookId}_cover.img');
-      await File(coverPath).writeAsBytes(parsed.coverBytes!, flush: true);
+      relativeCoverName = '${bookId}_cover.img';
+      await File(p.join(storageDir.path, relativeCoverName))
+          .writeAsBytes(parsed.coverBytes!, flush: true);
     }
 
     return persistParsedDocument(
@@ -225,8 +231,8 @@ class ImportService {
         chapters: parsed.chapters,
       ),
       sourceType: sourceType,
-      filePath: destPath,
-      coverPath: coverPath,
+      filePath: relativeFileName,
+      coverPath: relativeCoverName,
       contentHash: contentHash,
     );
   }
@@ -280,14 +286,19 @@ class ImportService {
         ? paragraphCompanions.first.id.value
         : null;
 
+    final storedFilePath = BookStoragePaths.toStoredRelativePath(filePath);
+    final storedCoverPath = coverPath == null
+        ? null
+        : BookStoragePaths.toStoredRelativePath(coverPath);
+
     await _booksDao.insertBookWithContent(
       book: BooksCompanion.insert(
         id: bookId,
         title: parsed.title,
         author: parsed.author,
         sourceType: sourceType,
-        filePath: filePath,
-        coverPath: Value<String?>(coverPath),
+        filePath: storedFilePath,
+        coverPath: Value<String?>(storedCoverPath),
         addedAt: timestamp,
         progressParagraphId: Value<String?>(firstParaId),
         contentHash: Value<String?>(contentHash),
@@ -311,11 +322,12 @@ class ImportService {
         width: 540,
       );
       if (png != null && png.isNotEmpty) {
-        final coverFile = File(p.join(storageDir.path, '${bookId}_cover.png'));
+        final relativeCoverName = '${bookId}_cover.png';
+        final coverFile = File(p.join(storageDir.path, relativeCoverName));
         await coverFile.writeAsBytes(png, flush: true);
         await _booksDao.updateBookCoverPath(
           bookId: bookId,
-          coverPath: coverFile.path,
+          coverPath: relativeCoverName,
         );
       }
     } catch (_) {
@@ -323,20 +335,46 @@ class ImportService {
     }
   }
 
-  /// Backfills missing covers for existing PDF/EPUB books in background (`Phase D`).
+  /// Backfills missing covers for existing PDF/EPUB books and normalizes any
+  /// legacy absolute paths in SQLite to relative filenames (`Phase D`).
   Future<void> generateMissingCoversInBackground() async {
     try {
+      final storageDir = await _prepareStorageDir();
       final books = await _booksDao.getAllBooks();
-      final storageDir = await _storageDirProvider();
-      await storageDir.create(recursive: true);
 
       for (final b in books) {
-        final hasCover = b.coverPath != null &&
-            b.coverPath!.isNotEmpty &&
-            File(b.coverPath!).existsSync();
+        final normalizedFile = BookStoragePaths.toStoredRelativePath(
+          b.filePath,
+          booksRoot: storageDir.path,
+        );
+        final normalizedCover = b.coverPath == null
+            ? null
+            : BookStoragePaths.toStoredRelativePath(
+                b.coverPath!,
+                booksRoot: storageDir.path,
+              );
+        if (normalizedFile != b.filePath || normalizedCover != b.coverPath) {
+          await _booksDao.updateBookStoragePaths(
+            bookId: b.id,
+            filePath: normalizedFile,
+            coverPath: normalizedCover,
+            updateCover: true,
+          );
+        }
+
+        final resolvedCoverFile = BookStoragePaths.resolveFile(
+          normalizedCover,
+          booksRoot: storageDir.path,
+        );
+        final hasCover =
+            resolvedCoverFile != null && resolvedCoverFile.existsSync();
         if (hasCover) continue;
-        final srcFile = File(b.filePath);
-        if (!srcFile.existsSync()) continue;
+
+        final srcFile = BookStoragePaths.resolveFile(
+          normalizedFile,
+          booksRoot: storageDir.path,
+        );
+        if (srcFile == null || !srcFile.existsSync()) continue;
 
         if (b.sourceType == 'pdf') {
           await _generatePdfThumbnailCover(b.id, srcFile.path, storageDir);
@@ -347,11 +385,12 @@ class ImportService {
               () => EpubImporter.parseBytes(bytes, fallbackTitle: b.title),
             );
             if (parsed.coverBytes != null && parsed.coverBytes!.isNotEmpty) {
-              final cf = File(p.join(storageDir.path, '${b.id}_cover.img'));
+              final relativeCoverName = '${b.id}_cover.img';
+              final cf = File(p.join(storageDir.path, relativeCoverName));
               await cf.writeAsBytes(parsed.coverBytes!, flush: true);
               await _booksDao.updateBookCoverPath(
                 bookId: b.id,
-                coverPath: cf.path,
+                coverPath: relativeCoverName,
               );
             }
           } catch (_) {
@@ -365,17 +404,22 @@ class ImportService {
   }
 
   Future<void> deleteBookAndFiles(Book book) async {
+    final storageDir = await _prepareStorageDir();
     await _booksDao.deleteBookCascade(book.id);
     try {
-      final f = File(book.filePath);
-      if (f.existsSync()) {
+      final f = BookStoragePaths.resolveFile(
+        book.filePath,
+        booksRoot: storageDir.path,
+      );
+      if (f != null && f.existsSync()) {
         await f.delete();
       }
-      if (book.coverPath != null && book.coverPath!.isNotEmpty) {
-        final cf = File(book.coverPath!);
-        if (cf.existsSync()) {
-          await cf.delete();
-        }
+      final cf = BookStoragePaths.resolveFile(
+        book.coverPath,
+        booksRoot: storageDir.path,
+      );
+      if (cf != null && cf.existsSync()) {
+        await cf.delete();
       }
     } catch (_) {
       // Ignore file-system cleanup errors after DB cascade succeeds.

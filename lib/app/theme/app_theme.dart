@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -66,11 +67,28 @@ class LingferThemeExtension extends ThemeExtension<LingferThemeExtension> {
 
 /// Builds cohesive Material + Cupertino theme data from [LingferPalette].
 abstract final class LingferAppTheme {
+  /// Returns a [SystemUiOverlayStyle] whose status-bar text/icons contrast
+  /// cleanly against [kind] on both iOS (Dynamic Island / notch) and Android.
+  static SystemUiOverlayStyle systemOverlayStyleFor(LingferThemeKind kind) {
+    final p = LingferPalette.of(kind);
+    final isDark = p.brightness == Brightness.dark;
+    final base = isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark;
+    return base.copyWith(
+      statusBarColor: Colors.transparent,
+      statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+      statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+      systemNavigationBarColor: p.background,
+      systemNavigationBarIconBrightness:
+          isDark ? Brightness.light : Brightness.dark,
+    );
+  }
+
   static ThemeData buildMaterialTheme(LingferThemeKind kind) {
     final p = LingferPalette.of(kind);
     final isDark = p.brightness == Brightness.dark;
     final baseScheme =
         isDark ? const ColorScheme.dark() : const ColorScheme.light();
+    final overlayStyle = systemOverlayStyleFor(kind);
 
     return ThemeData(
       useMaterial3: true,
@@ -78,6 +96,13 @@ abstract final class LingferAppTheme {
       scaffoldBackgroundColor: p.background,
       canvasColor: p.surface,
       dividerColor: p.divider,
+      appBarTheme: AppBarTheme(
+        backgroundColor: p.background,
+        foregroundColor: p.ink,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        systemOverlayStyle: overlayStyle,
+      ),
       colorScheme: baseScheme.copyWith(
         primary: p.brand,
         onPrimary: p.onBrand,

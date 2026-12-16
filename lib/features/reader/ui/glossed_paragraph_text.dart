@@ -84,7 +84,11 @@ class GlossedParagraphText extends StatelessWidget {
     );
     final glossStyle = TextStyle(
       fontFamily: LingferTokens.glossFontFamily,
-      fontFamilyFallback: const <String>['Noto Sans CJK SC', 'sans-serif'],
+      fontFamilyFallback: const <String>[
+        'PingFang SC',
+        'Noto Sans CJK SC',
+        'sans-serif',
+      ],
       fontSize: LingferTokens.fontSizeGloss,
       height: 1.1,
       letterSpacing: 0.0,

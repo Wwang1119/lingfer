@@ -215,6 +215,20 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
     }
   }
 
+  void _handleBackgroundTap() {
+    if (_activeSelectionClearer != null) {
+      _activeSelectionClearer!.call();
+      return;
+    }
+    if (_selectedPage != null || _selectedWordIdx != null) {
+      setState(() {
+        _selectedPage = null;
+        _selectedWordIdx = null;
+      });
+    }
+    widget.onCenterTap();
+  }
+
   void _handlePageDoubleTap(int pageIdx, Offset localInScaledPage) {
     if (_zoom.baseHeights.isEmpty) return;
     final nextScroll = _zoom.applyDoubleTap(
@@ -259,50 +273,56 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _activeSelectionClearer?.call();
       },
-      child: SafeArea(
-        bottom: false,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final updated = _zoom.ensureBaseGeometry(
-              viewW: constraints.maxWidth,
-              viewH: constraints.maxHeight,
-              dims: ctrl.pageSizes,
-            );
-            if (updated && _pendingInitialJump) {
-              _pendingInitialJump = false;
-              final target = _currentPage;
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                _jumpToPageIndex(target);
-              });
-            }
-            return Stack(
-              children: <Widget>[
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onScaleStart: _onDocScaleStart,
-                  onScaleUpdate: _onDocScaleUpdate,
-                  onScaleEnd: _onDocScaleEnd,
-                  child: ListView.builder(
-                    controller: _scrollCtrl,
-                    physics: const NeverScrollableScrollPhysics(),
-                    cacheExtent: 1400,
-                    padding: const EdgeInsets.only(
-                      top: PdfContinuousZoomController.topPad,
-                      bottom: PdfContinuousZoomController.bottomPad,
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: _handleBackgroundTap,
+        child: SafeArea(
+          bottom: false,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final updated = _zoom.ensureBaseGeometry(
+                viewW: constraints.maxWidth,
+                viewH: constraints.maxHeight,
+                dims: ctrl.pageSizes,
+              );
+              if (updated && _pendingInitialJump) {
+                _pendingInitialJump = false;
+                final target = _currentPage;
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  _jumpToPageIndex(target);
+                });
+              }
+              return Stack(
+                children: <Widget>[
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _handleBackgroundTap,
+                    onScaleStart: _onDocScaleStart,
+                    onScaleUpdate: _onDocScaleUpdate,
+                    onScaleEnd: _onDocScaleEnd,
+                    child: ListView.builder(
+                      controller: _scrollCtrl,
+                      physics: const NeverScrollableScrollPhysics(),
+                      cacheExtent: 1400,
+                      padding: const EdgeInsets.only(
+                        top: PdfContinuousZoomController.topPad,
+                        bottom: PdfContinuousZoomController.bottomPad,
+                      ),
+                      itemCount: totalPages,
+                      itemExtentBuilder: (i, _) => _zoom.itemExtent(i),
+                      itemBuilder: (_, i) =>
+                          _buildPageSlot(ctrl, i, totalPages),
                     ),
-                    itemCount: totalPages,
-                    itemExtentBuilder: (i, _) => _zoom.itemExtent(i),
-                    itemBuilder: (_, i) => _buildPageSlot(ctrl, i, totalPages),
                   ),
-                ),
-                PdfCornerPageIndicator(
-                  currentPage: _currentPage,
-                  totalPages: totalPages,
-                  palette: palette,
-                ),
-              ],
-            );
-          },
+                  PdfCornerPageIndicator(
+                    currentPage: _currentPage,
+                    totalPages: totalPages,
+                    palette: palette,
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );

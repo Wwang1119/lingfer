@@ -51,6 +51,7 @@ class PassageComprehensionSheet extends ConsumerStatefulWidget {
     if (selectedText.trim().isEmpty) return Future<void>.value();
     return showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       barrierColor: LingferTokens.scrim,

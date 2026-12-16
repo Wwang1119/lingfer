@@ -9,6 +9,7 @@ import '../../../core/db/providers.dart';
 import '../../../core/db/reader_dao.dart';
 import '../../../core/db/tables.dart';
 import '../../../core/errors/app_error.dart';
+import '../../../core/storage/book_storage_paths.dart';
 import '../domain/parsed_document.dart';
 import 'import_service.dart';
 import 'txt_importer.dart';
@@ -92,7 +93,7 @@ class ScanImportService {
         chapters: chapters,
       ),
       sourceType: 'scan',
-      filePath: imagePaths.first,
+      filePath: '${BookStoragePaths.scanLogicalScheme}$bookId',
     );
   }
 

@@ -116,14 +116,18 @@ Widget? _buildReaderSourceAction(
     return CupertinoButton(
       padding: const EdgeInsets.symmetric(horizontal: LingferTokens.space8),
       onPressed: () async {
-        final picked = await ImagePicker().pickMultiImage();
-        if (picked.isEmpty) {
-          return;
+        try {
+          final picked = await ImagePicker().pickMultiImage();
+          if (picked.isEmpty) {
+            return;
+          }
+          await ref.read(scanImportServiceProvider).appendImagesToScanBook(
+                bookId: book.id,
+                imagePaths: picked.map((f) => f.path).toList(),
+              );
+        } catch (_) {
+          // Ignore picker cancellation or denied photo library access.
         }
-        await ref.read(scanImportServiceProvider).appendImagesToScanBook(
-              bookId: book.id,
-              imagePaths: picked.map((f) => f.path).toList(),
-            );
       },
       child: Icon(CupertinoIcons.camera_on_rectangle, color: palette.brand),
     );

@@ -57,8 +57,15 @@ class _VocabScreenState extends ConsumerState<VocabScreen> {
       backgroundColor: palette.background,
       body: SafeArea(
         bottom: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: LingferTokens.space24),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: LingferTokens.tabletPageMaxWidth,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: LingferTokens.space24,
+              ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
@@ -112,6 +119,8 @@ class _VocabScreenState extends ConsumerState<VocabScreen> {
                         : _GroupedVocabList(items: visibleItems),
               ),
             ],
+          ),
+            ),
           ),
         ),
       ),

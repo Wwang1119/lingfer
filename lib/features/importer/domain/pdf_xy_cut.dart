@@ -64,7 +64,8 @@ abstract final class PdfXyCutAnalyzer {
       );
     }
 
-    final allSegments = _clusterIntoLineSegments(rawWords);
+    final cleanedWords = _filterOverlappingWatermarks(rawWords);
+    final allSegments = _clusterIntoLineSegments(cleanedWords);
     _markPageFurniture(allSegments);
 
     final topFurniture = <_LineSegment>[],
@@ -274,13 +275,60 @@ abstract final class PdfXyCutAnalyzer {
     return out;
   }
 
+  /// Filters oversized background/diagonal watermark boxes that spatially overlap
+  /// normal body words, while preserving non-overlapping titles and drop caps.
+  static List<RawPdfWord> _filterOverlappingWatermarks(List<RawPdfWord> raw) {
+    if (raw.length < 6) return raw;
+    final heights = raw.map((w) => w.h).toList()..sort();
+    final medianH = heights[heights.length ~/ 2];
+    final normalWords =
+        raw.where((w) => w.h <= medianH * 1.75).toList(growable: false);
+    if (normalWords.length < 4) return raw;
+
+    bool overlapsBody(RawPdfWord wm) {
+      final ix = wm.w * 0.10;
+      final iy = wm.h * 0.10;
+      final wx0 = wm.x + ix;
+      final wy0 = wm.y + iy;
+      final wx1 = wm.x + wm.w - ix;
+      final wy1 = wm.y + wm.h - iy;
+      if (wx1 <= wx0 || wy1 <= wy0) return false;
+      for (final o in normalWords) {
+        if (identical(o, wm)) continue;
+        final ox = math.min(wx1, o.x + o.w) - math.max(wx0, o.x);
+        final oy = math.min(wy1, o.y + o.h) - math.max(wy0, o.y);
+        if (ox > 0 &&
+            oy > 0 &&
+            (ox * oy) >= math.max(0.00001, o.w * o.h) * 0.28) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    final kept = <RawPdfWord>[
+      for (final w in raw)
+        if (!(w.h > medianH * 2.1 && overlapsBody(w))) w,
+    ];
+    return kept.isEmpty ? raw : kept;
+  }
+
+  static bool _hasCompatibleLineHeight(double h1, double h2) {
+    final lo = math.max(0.001, math.min(h1, h2));
+    final hi = math.max(h1, h2);
+    return hi <= lo * 2.2;
+  }
+
   static List<_LineSegment> _clusterIntoLineSegments(List<RawPdfWord> raw) {
     final sorted = List<RawPdfWord>.of(raw)
       ..sort((a, b) {
         final ay = a.y + a.h * 0.5;
         final by = b.y + b.h * 0.5;
         final tol = math.max(a.h, b.h) * 0.55;
-        return (ay - by).abs() <= tol ? a.x.compareTo(b.x) : ay.compareTo(by);
+        if (_hasCompatibleLineHeight(a.h, b.h) && (ay - by).abs() <= tol) {
+          return a.x.compareTo(b.x);
+        }
+        return ay.compareTo(by);
       });
 
     final rows = <List<RawPdfWord>>[];
@@ -290,7 +338,8 @@ abstract final class PdfXyCutAnalyzer {
       for (var i = rows.length - 1; i >= 0 && i >= rows.length - 4; i--) {
         final row = rows[i];
         final ry = row.first.y + row.first.h * 0.5;
-        if ((wy - ry).abs() <= math.max(w.h, row.first.h) * 0.55) {
+        if (_hasCompatibleLineHeight(w.h, row.first.h) &&
+            (wy - ry).abs() <= math.max(w.h, row.first.h) * 0.55) {
           row.add(w);
           placed = true;
           break;

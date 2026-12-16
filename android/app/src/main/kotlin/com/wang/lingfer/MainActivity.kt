@@ -28,6 +28,11 @@ class MainActivity : FlutterActivity() {
         Collections.synchronizedList(mutableListOf<Map<String, Any?>>())
     private var incomingChannel: MethodChannel? = null
 
+    // Events are queued natively until Dart drains `consumePendingEvents` once, so
+    // files arriving before the Dart handler is attached are never dropped by the
+    // 1-slot platform channel buffer (parity with iOS `IncomingFileBridge`).
+    @Volatile private var incomingDartReady = false
+
     private val isDevChannelEnabled: Boolean
         get() = ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) ||
             resources.getBoolean(R.bool.lingfer_dev_channel)
@@ -112,6 +117,7 @@ class MainActivity : FlutterActivity() {
                     synchronized(pendingIncomingEvents) {
                         snapshot.addAll(pendingIncomingEvents)
                         pendingIncomingEvents.clear()
+                        incomingDartReady = true
                     }
                     result.success(snapshot)
                 } else {
@@ -186,7 +192,7 @@ class MainActivity : FlutterActivity() {
             val event = IncomingFileInbox.stageAndValidate(applicationContext, uri, mimeHint)
             runOnUiThread {
                 val ch = incomingChannel
-                if (ch != null) {
+                if (ch != null && incomingDartReady) {
                     ch.invokeMethod("onIncomingEvent", event)
                 } else {
                     pendingIncomingEvents.add(event)
