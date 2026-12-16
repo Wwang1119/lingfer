@@ -5,12 +5,25 @@ import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../shared/widgets/widgets.dart';
+import '../data/auth_api_client.dart';
 import '../domain/auth_controller.dart';
+import '../domain/auth_models.dart';
 import 'account_management_sheet.dart';
 import 'email_auth_sheet.dart';
 
-/// Top-of-Settings account card matching Lingfer's tactile card aesthetic across
-/// Light, Sepia, and Dark themes.
+/// Returns true when the Settings account entry should be displayed (`R3`).
+/// Hidden when no account service (`AUTH_BASE_URL`) is configured and no local
+/// session or status banner exists.
+bool isSettingsAccountEntryVisible(WidgetRef ref) {
+  final api = ref.watch(authApiClientProvider);
+  final auth = ref.watch(authControllerProvider);
+  return api.isConfigured || auth.isSignedIn || auth.statusBanner != null;
+}
+
+/// Top-of-Settings account row (`R3`):
+/// - Unconfigured & signed out -> hidden (`SizedBox.shrink()`)
+/// - Signed out -> whole tappable row `邮箱登录 ›`, subtitle `不登录也能阅读和复习`
+/// - Signed in -> masked email + `已登录` badge + `›`
 class SettingsAccountCard extends ConsumerWidget {
   const SettingsAccountCard({super.key});
 
@@ -34,198 +47,240 @@ class SettingsAccountCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (!isSettingsAccountEntryVisible(ref)) {
+      return const SizedBox.shrink();
+    }
     final palette = LingferAppTheme.paletteOf(context);
     final authState = ref.watch(authControllerProvider);
-    final isDark = palette.brightness == Brightness.dark;
-    final brandTint =
-        isDark ? LingferTokens.brandTintDark : LingferTokens.brandTintLight;
-    final brandPill =
-        isDark ? LingferTokens.brandPillDark : LingferTokens.brandPillLight;
-
     final user = authState.user;
     final isSignedIn = authState.isSignedIn && user != null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        LingferSurfaceCard(
+        _AccountEntrySurface(
+          palette: palette,
+          user: isSignedIn ? user : null,
           onTap: () => isSignedIn
               ? _openAccountSheet(context, ref)
               : _openLoginSheet(context, ref),
-          child: Row(
-            children: <Widget>[
-              Container(
-                width: 44,
-                height: 44,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: brandTint,
-                  borderRadius: BorderRadius.circular(LingferTokens.space12),
-                ),
-                child: isSignedIn
-                    ? Text(
-                        user.monogram,
-                        style: TextStyle(
-                          fontFamily: LingferTokens.bodySerifFamily,
-                          color: palette.brand,
-                          fontSize: LingferTokens.fontSizePageTitle - 2,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      )
-                    : Icon(
-                        CupertinoIcons.envelope,
-                        color: palette.brand,
-                        size: 21,
-                      ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        Flexible(
-                          child: Text(
-                            isSignedIn
-                                ? user.maskedEmail
-                                : LingferStrings.emailLoginEntryTitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: palette.ink,
-                              fontSize: LingferTokens.fontSizeCardTitle,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        if (isSignedIn) ...<Widget>[
-                          const SizedBox(width: LingferTokens.space8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: LingferTokens.successTint,
-                              borderRadius: BorderRadius.circular(9),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                Container(
-                                  width: 5.5,
-                                  height: 5.5,
-                                  decoration: BoxDecoration(
-                                    color: palette.success,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  LingferStrings.accountStatusActive,
-                                  style: TextStyle(
-                                    color: palette.success,
-                                    fontSize: LingferTokens.fontSizeCaption - 2,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      isSignedIn
-                          ? LingferStrings.accountSignedInSubtitle
-                          : LingferStrings.emailLoginEntrySubtitle,
-                      style: TextStyle(
-                        color: palette.inkSecondary,
-                        fontSize: LingferTokens.fontSizeCaption,
-                        height: 1.38,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: LingferTokens.space8),
-              if (!isSignedIn)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: LingferTokens.space12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: brandPill,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Text(
-                    LingferStrings.emailLoginAction,
-                    style: TextStyle(
-                      color: palette.brand,
-                      fontSize: LingferTokens.fontSizeCaption,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                )
-              else
-                Icon(
-                  CupertinoIcons.chevron_right,
-                  size: 16,
-                  color: palette.inkSecondary,
-                ),
-            ],
-          ),
         ),
         if (authState.statusBanner != null) ...<Widget>[
           const SizedBox(height: LingferTokens.space8),
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: LingferTokens.space12,
-              vertical: LingferTokens.space8,
-            ),
-            decoration: BoxDecoration(
-              color: palette.surface,
-              borderRadius: BorderRadius.circular(LingferTokens.space12),
-              border: Border.all(color: palette.divider),
-            ),
-            child: Row(
-              children: <Widget>[
-                Icon(
-                  CupertinoIcons.info_circle,
-                  size: 15,
-                  color: palette.inkSecondary,
-                ),
-                const SizedBox(width: LingferTokens.space8),
-                Expanded(
-                  child: Text(
-                    authState.statusBanner!,
-                    style: TextStyle(
-                      color: palette.inkSecondary,
-                      fontSize: LingferTokens.fontSizeCaption,
-                    ),
-                  ),
-                ),
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () =>
-                      ref.read(authControllerProvider.notifier).clearBanner(),
-                  child: Padding(
-                    padding: const EdgeInsets.all(LingferTokens.space4),
-                    child: Icon(
-                      CupertinoIcons.xmark,
-                      size: 13,
-                      color: palette.inkSecondary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+          _AccountStatusBanner(
+            message: authState.statusBanner!,
+            palette: palette,
+            onDismiss: () =>
+                ref.read(authControllerProvider.notifier).clearBanner(),
           ),
         ],
       ],
+    );
+  }
+}
+
+class _AccountEntrySurface extends StatelessWidget {
+  const _AccountEntrySurface({
+    required this.palette,
+    required this.user,
+    required this.onTap,
+  });
+
+  final LingferPalette palette;
+  final AuthUser? user;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = palette.brightness == Brightness.dark;
+    final brandTint =
+        isDark ? LingferTokens.brandTintDark : LingferTokens.brandTintLight;
+    final isSignedIn = user != null;
+
+    return GestureDetector(
+      key: const Key('settings_account_entry_row'),
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: LingferTokens.space16,
+          vertical: 14,
+        ),
+        decoration: BoxDecoration(
+          color: palette.surface,
+          borderRadius: BorderRadius.circular(LingferTokens.cardRadius),
+          border: Border.all(color: palette.divider),
+        ),
+        child: Row(
+          children: <Widget>[
+            Container(
+              width: 38,
+              height: 38,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: brandTint,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: isSignedIn
+                  ? Text(
+                      user!.monogram,
+                      style: TextStyle(
+                        fontFamily: LingferTokens.bodySerifFamily,
+                        color: palette.brand,
+                        fontSize: LingferTokens.fontSizeBody + 1,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    )
+                  : Icon(
+                      CupertinoIcons.envelope,
+                      color: palette.brand,
+                      size: 19,
+                    ),
+            ),
+            const SizedBox(width: LingferTokens.space12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Wrap(
+                    spacing: LingferTokens.space8,
+                    runSpacing: LingferTokens.space4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: <Widget>[
+                      Text(
+                        isSignedIn
+                            ? user!.maskedEmail
+                            : LingferStrings.emailLoginEntryTitle,
+                        style: TextStyle(
+                          color: palette.ink,
+                          fontSize: LingferTokens.fontSizeCardTitle,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (isSignedIn) _SignedInPill(palette: palette),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    isSignedIn
+                        ? LingferStrings.accountSignedInSubtitle
+                        : LingferStrings.emailLoginEntrySubtitle,
+                    style: TextStyle(
+                      color: palette.inkSecondary,
+                      fontSize: LingferTokens.fontSizeCaption,
+                      height: 1.38,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: LingferTokens.space8),
+            Icon(
+              CupertinoIcons.chevron_right,
+              key: const Key('settings_account_chevron'),
+              size: 16,
+              color: palette.inkSecondary,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SignedInPill extends StatelessWidget {
+  const _SignedInPill({required this.palette});
+
+  final LingferPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+      decoration: BoxDecoration(
+        color: LingferTokens.successTint,
+        borderRadius: BorderRadius.circular(9),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Container(
+            width: 5.5,
+            height: 5.5,
+            decoration: BoxDecoration(
+              color: palette.success,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 4),
+          Text(
+            LingferStrings.accountStatusActive,
+            style: TextStyle(
+              color: palette.success,
+              fontSize: LingferTokens.fontSizeCaption - 2,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AccountStatusBanner extends StatelessWidget {
+  const _AccountStatusBanner({
+    required this.message,
+    required this.palette,
+    required this.onDismiss,
+  });
+
+  final String message;
+  final LingferPalette palette;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: LingferTokens.space12,
+        vertical: LingferTokens.space8,
+      ),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(LingferTokens.space12),
+        border: Border.all(color: palette.divider),
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(
+            CupertinoIcons.info_circle,
+            size: 15,
+            color: palette.inkSecondary,
+          ),
+          const SizedBox(width: LingferTokens.space8),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(
+                color: palette.inkSecondary,
+                fontSize: LingferTokens.fontSizeCaption,
+              ),
+            ),
+          ),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onDismiss,
+            child: Padding(
+              padding: const EdgeInsets.all(LingferTokens.space4),
+              child: Icon(
+                CupertinoIcons.xmark,
+                size: 13,
+                color: palette.inkSecondary,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -11,16 +11,18 @@ import '../../../app/theme/tokens.dart';
 import '../../../core/ai/ai_dev_channel.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../auth/ui/settings_account_card.dart';
-import '../../lexicon/domain/lexicon_models.dart';
 import '../../reader/ui/gloss_foreground_painter.dart';
 import '../../reader/ui/pdf_pure_marks_painter.dart';
 import '../data/reading_prefs.dart';
 import 'dev_ai_config_sheet.dart';
 import 'settings_cards.dart';
+import 'settings_language_sheet.dart';
+import 'settings_privacy_sheet.dart';
 
-/// Complete Settings screen (`Section 5` + `T5.1` + `Phase E` + `V2.6.2`):
-/// reading source language, vocabulary level (with clear threshold caption),
-/// gloss density, theme, font size, onboarding replay, privacy summary, and 7-tap developer entry.
+/// Settings screen (`R3 · 设置只解释选择的后果`):
+/// consequence-focused copy, hidden unconfigured account entry, platform-adaptive
+/// source language picker, unified interactive sample, refined editorial contrast,
+/// and accurate near-action + inspectable privacy scope.
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
@@ -31,16 +33,33 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   int _versionTapCount = 0;
 
-  void _handleAboutTap(BuildContext context) {
+  void _handleVersionBadgeTap(BuildContext context) {
     if (!kEnableDevAiChannel) return;
     _versionTapCount += 1;
     if (_versionTapCount >= 7) {
       _versionTapCount = 0;
       LingferBottomSheetShell.show<void>(
         context: context,
+        useRootNavigator: true,
         builder: (_) => const DevAiConfigSheet(),
       );
     }
+  }
+
+  void _openLanguagePicker(BuildContext context) {
+    LingferBottomSheetShell.show<void>(
+      context: context,
+      useRootNavigator: true,
+      builder: (_) => const SettingsLanguagePickerSheet(),
+    );
+  }
+
+  void _openPrivacyDetail(BuildContext context) {
+    LingferBottomSheetShell.show<void>(
+      context: context,
+      useRootNavigator: true,
+      builder: (_) => const SettingsPrivacySheet(),
+    );
   }
 
   @override
@@ -48,6 +67,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final palette = LingferAppTheme.paletteOf(context);
     final currentKind = ref.watch(themeKindProvider);
     final prefs = ref.watch(readingPrefsProvider);
+    final showAccount = isSettingsAccountEntryVisible(ref);
 
     return Scaffold(
       backgroundColor: palette.background,
@@ -59,42 +79,122 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               maxWidth: LingferTokens.tabletPageMaxWidth,
             ),
             child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            LingferTokens.space24,
-            LingferTokens.space24,
-            LingferTokens.space24,
-            LingferTokens.floatingNavClearance(context),
+              padding: EdgeInsets.fromLTRB(
+                LingferTokens.space24,
+                LingferTokens.space24,
+                LingferTokens.space24,
+                LingferTokens.floatingNavClearance(context),
+              ),
+              children: <Widget>[
+                Text(
+                  LingferStrings.tabSettings,
+                  style: TextStyle(
+                    color: palette.ink,
+                    fontSize: LingferTokens.fontSizeLargeTitle,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: LingferTokens.space24),
+                if (showAccount) ...<Widget>[
+                  const SettingsAccountCard(),
+                  const SizedBox(height: LingferTokens.space16),
+                ],
+                SettingsReadingPreferencesSection(
+                  prefs: prefs,
+                  onOpenLanguagePicker: () => _openLanguagePicker(context),
+                ),
+                const SizedBox(height: LingferTokens.space16),
+                SettingsThemeSection(currentKind: currentKind),
+                const SizedBox(height: LingferTokens.space16),
+                _SettingsFooterGroup(
+                  palette: palette,
+                  onReplayOnboarding: () =>
+                      context.push(LingferRoutes.onboarding),
+                  onOpenPrivacyDetail: () => _openPrivacyDetail(context),
+                  onVersionTap: kEnableDevAiChannel
+                      ? () => _handleVersionBadgeTap(context)
+                      : null,
+                ),
+                if (kDebugMode) ...<Widget>[
+                  const SizedBox(height: LingferTokens.space16),
+                  const _SettingsDebugToolsSection(),
+                ],
+              ],
+            ),
           ),
-          children: <Widget>[
-            Text(
-              LingferStrings.tabSettings,
-              style: TextStyle(
-                color: palette.ink,
-                fontSize: LingferTokens.fontSizeLargeTitle,
-                fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+}
+
+class _SettingsFooterGroup extends StatelessWidget {
+  const _SettingsFooterGroup({
+    required this.palette,
+    required this.onReplayOnboarding,
+    required this.onOpenPrivacyDetail,
+    this.onVersionTap,
+  });
+
+  final LingferPalette palette;
+  final VoidCallback onReplayOnboarding;
+  final VoidCallback onOpenPrivacyDetail;
+  final VoidCallback? onVersionTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingsSectionSurface(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          GestureDetector(
+            key: const Key('settings_replay_onboarding_row'),
+            behavior: HitTestBehavior.opaque,
+            onTap: onReplayOnboarding,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: LingferTokens.space16,
+                vertical: 14,
+              ),
+              child: Row(
+                children: <Widget>[
+                  Icon(CupertinoIcons.sparkles, size: 17, color: palette.brand),
+                  const SizedBox(width: LingferTokens.space12),
+                  Expanded(
+                    child: Text(
+                      LingferStrings.replayOnboarding,
+                      style: TextStyle(
+                        color: palette.ink,
+                        fontSize: LingferTokens.fontSizeBody - 1,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    CupertinoIcons.chevron_right,
+                    size: 16,
+                    color: palette.inkSecondary,
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: LingferTokens.space24),
-            const SettingsAccountCard(),
-            const SizedBox(height: LingferTokens.space16),
-            _ReadingLevelCard(prefs: prefs),
-            const SizedBox(height: LingferTokens.space16),
-            SettingsAppearanceCard(currentKind: currentKind, prefs: prefs),
-            const SizedBox(height: LingferTokens.space16),
-            LingferSecondaryButton(
-              label: LingferStrings.replayOnboarding,
-              icon: CupertinoIcons.sparkles,
-              onPressed: () => context.push(LingferRoutes.onboarding),
-            ),
-            const SizedBox(height: LingferTokens.space16),
-            LingferSurfaceCard(
-              onTap:
-                  kEnableDevAiChannel ? () => _handleAboutTap(context) : null,
+          ),
+          Container(height: 1, color: palette.divider),
+          GestureDetector(
+            key: const Key('settings_privacy_about_row'),
+            behavior: HitTestBehavior.opaque,
+            onTap: onOpenPrivacyDetail,
+            child: Padding(
+              padding: const EdgeInsets.all(LingferTokens.space16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: LingferTokens.space8,
+                    runSpacing: LingferTokens.space4,
                     children: <Widget>[
                       Text(
                         LingferStrings.privacyAndAbout,
@@ -104,11 +204,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      Text(
-                        'v2.7.1',
-                        style: TextStyle(
-                          color: palette.inkSecondary,
-                          fontSize: LingferTokens.fontSizeCaption,
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: onVersionTap,
+                        child: Text(
+                          'v2.7.1',
+                          style: TextStyle(
+                            color: palette.inkSecondary,
+                            fontSize: LingferTokens.fontSizeCaption,
+                          ),
                         ),
                       ),
                     ],
@@ -119,233 +223,91 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     style: TextStyle(
                       color: palette.inkSecondary,
                       fontSize: LingferTokens.fontSizeCaption,
-                      height: 1.5,
+                      height: 1.48,
                     ),
+                  ),
+                  const SizedBox(height: LingferTokens.space8),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Flexible(
+                        child: Text(
+                          LingferStrings.privacyViewDetailsAction,
+                          style: TextStyle(
+                            color: palette.brand,
+                            fontSize: LingferTokens.fontSizeCaption,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: LingferTokens.space4),
+                      Icon(
+                        CupertinoIcons.chevron_right,
+                        size: 14,
+                        color: palette.brand,
+                      ),
+                    ],
                   ),
                 ],
               ),
             ),
-            if (kDebugMode) ...<Widget>[
-              const SizedBox(height: LingferTokens.space16),
-              LingferSecondaryButton(
-                label: LingferStrings.debugComponentGallery,
-                icon: CupertinoIcons.paintbrush,
-                onPressed: () => context.push(LingferRoutes.debugComponents),
-              ),
-              const SizedBox(height: LingferTokens.space12),
-              ValueListenableBuilder<bool>(
-                valueListenable: debugPdfLayoutOverlayNotifier,
-                builder: (_, enabled, _) => LingferSecondaryButton(
-                  label: enabled
-                      ? '${LingferStrings.pdfDebugOverlayToggle}：开'
-                      : '${LingferStrings.pdfDebugOverlayToggle}：关',
-                  icon: CupertinoIcons.rectangle_split_3x1,
-                  onPressed: () {
-                    debugPdfLayoutOverlayNotifier.value = !enabled;
-                  },
-                ),
-              ),
-              const SizedBox(height: LingferTokens.space12),
-              ValueListenableBuilder<bool>(
-                valueListenable: debugGlossMetricsOverlayNotifier,
-                builder: (_, enabled, _) => LingferSecondaryButton(
-                  label: enabled
-                      ? '${LingferStrings.glossDebugOverlayToggle}：开'
-                      : '${LingferStrings.glossDebugOverlayToggle}：关',
-                  icon: CupertinoIcons.textformat_abc_dottedunderline,
-                  onPressed: () {
-                    debugGlossMetricsOverlayNotifier.value = !enabled;
-                  },
-                ),
-              ),
-              const SizedBox(height: LingferTokens.space12),
-              LingferSecondaryButton(
-                label: '配置 DeepSeek 调试密钥（Debug）',
-                icon: CupertinoIcons.lock_shield,
-                onPressed: () => LingferBottomSheetShell.show<void>(
-                  context: context,
-                  builder: (_) => const DevAiConfigSheet(),
-                ),
-              ),
-            ],
-          ],
-        ),
           ),
-        ),
+        ],
       ),
     );
   }
 }
 
-class _ReadingLevelCard extends ConsumerWidget {
-  const _ReadingLevelCard({required this.prefs});
-
-  final ReadingPrefs prefs;
-
-  static const List<(ReadingLanguage, String)> _langOptions =
-      <(ReadingLanguage, String)>[
-    (ReadingLanguage.english, LingferStrings.langEnglish),
-    (ReadingLanguage.japanese, LingferStrings.langJapanese),
-    (ReadingLanguage.european, LingferStrings.langEuropean),
-    (ReadingLanguage.chinese, LingferStrings.langChinese),
-    (ReadingLanguage.other, LingferStrings.langOther),
-  ];
+class _SettingsDebugToolsSection extends StatelessWidget {
+  const _SettingsDebugToolsSection();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final palette = LingferAppTheme.paletteOf(context);
-    return LingferSurfaceCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Text(
-            LingferStrings.readingLanguageSetting,
-            style: TextStyle(
-              color: palette.ink,
-              fontSize: LingferTokens.fontSizeCardTitle,
-              fontWeight: FontWeight.w600,
-            ),
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        LingferSecondaryButton(
+          label: LingferStrings.debugComponentGallery,
+          icon: CupertinoIcons.paintbrush,
+          onPressed: () => context.push(LingferRoutes.debugComponents),
+        ),
+        const SizedBox(height: LingferTokens.space12),
+        ValueListenableBuilder<bool>(
+          valueListenable: debugPdfLayoutOverlayNotifier,
+          builder: (_, enabled, _) => LingferSecondaryButton(
+            label: enabled
+                ? '${LingferStrings.pdfDebugOverlayToggle}：开'
+                : '${LingferStrings.pdfDebugOverlayToggle}：关',
+            icon: CupertinoIcons.rectangle_split_3x1,
+            onPressed: () {
+              debugPdfLayoutOverlayNotifier.value = !enabled;
+            },
           ),
-          const SizedBox(height: LingferTokens.space12),
-          Wrap(
-            spacing: LingferTokens.space8,
-            runSpacing: LingferTokens.space8,
-            children: <Widget>[
-              for (final (lang, label) in _langOptions)
-                LanguageChoicePill(
-                  label: label,
-                  selected: prefs.readingLanguage == lang,
-                  palette: palette,
-                  onTap: () => ref
-                      .read(readingPrefsProvider.notifier)
-                      .setReadingLanguage(lang),
-                ),
-            ],
+        ),
+        const SizedBox(height: LingferTokens.space12),
+        ValueListenableBuilder<bool>(
+          valueListenable: debugGlossMetricsOverlayNotifier,
+          builder: (_, enabled, _) => LingferSecondaryButton(
+            label: enabled
+                ? '${LingferStrings.glossDebugOverlayToggle}：开'
+                : '${LingferStrings.glossDebugOverlayToggle}：关',
+            icon: CupertinoIcons.textformat_abc_dottedunderline,
+            onPressed: () {
+              debugGlossMetricsOverlayNotifier.value = !enabled;
+            },
           ),
-          if (prefs.readingLanguage.isEnglish) ...<Widget>[
-            const SizedBox(height: LingferTokens.space16),
-            Container(height: 1, color: palette.divider),
-            const SizedBox(height: LingferTokens.space16),
-            Text(
-              LingferStrings.myLevelSetting,
-              style: TextStyle(
-                color: palette.ink,
-                fontSize: LingferTokens.fontSizeCardTitle,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: LingferTokens.space4),
-            Text(
-              LingferStrings.myLevelSettingHint,
-              style: TextStyle(
-                color: palette.inkSecondary,
-                fontSize: LingferTokens.fontSizeCaption,
-                height: 1.45,
-              ),
-            ),
-            const SizedBox(height: LingferTokens.space12),
-            CupertinoSlidingSegmentedControl<int>(
-              groupValue: prefs.userLevel.clamp(2, 6),
-              children: const <int, Widget>{
-                2: Text(LingferStrings.levelGk),
-                3: Text(LingferStrings.levelCet4),
-                4: Text(LingferStrings.levelCet6),
-                5: Text(LingferStrings.levelKy),
-                6: Text(LingferStrings.levelToefl),
-              },
-              onValueChanged: (lvl) {
-                if (lvl != null) {
-                  ref.read(readingPrefsProvider.notifier).setUserLevel(lvl);
-                }
-              },
-            ),
-            const SizedBox(height: LingferTokens.space16),
-            Text(
-              LingferStrings.glossDensitySetting,
-              style: TextStyle(
-                color: palette.ink,
-                fontSize: LingferTokens.fontSizeCardTitle,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: LingferTokens.space12),
-            CupertinoSlidingSegmentedControl<GlossDensity>(
-              groupValue: prefs.glossDensity,
-              children: const <GlossDensity, Widget>{
-                GlossDensity.low: Text(LingferStrings.densityLow),
-                GlossDensity.medium: Text(LingferStrings.densityMedium),
-                GlossDensity.high: Text(LingferStrings.densityHigh),
-              },
-              onValueChanged: (d) {
-                if (d != null) {
-                  ref.read(readingPrefsProvider.notifier).setGlossDensity(d);
-                }
-              },
-            ),
-            const SizedBox(height: LingferTokens.space8),
-            AnimatedSettingFootnote(
-              text: LingferStrings.glossDensityHint(prefs.glossDensity.name),
-              palette: palette,
-            ),
-            const SizedBox(height: LingferTokens.space12),
-            Text(
-              LingferStrings.newBookDefaultModeLabel,
-              style: TextStyle(
-                color: palette.ink,
-                fontSize: LingferTokens.fontSizeCardTitle,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: LingferTokens.space12),
-            CupertinoSlidingSegmentedControl<String>(
-              groupValue: prefs.newBookDefaultMode ?? 'auto',
-              children: const <String, Widget>{
-                'auto': Text(LingferStrings.modeAuto),
-                'study': Text(LingferStrings.modeStudy),
-                'reading': Text(LingferStrings.modeReading),
-                'parallel': Text(LingferStrings.modeParallel),
-              },
-              onValueChanged: (val) {
-                if (val != null) {
-                  ref
-                      .read(readingPrefsProvider.notifier)
-                      .setNewBookDefaultMode(val == 'auto' ? null : val);
-                }
-              },
-            ),
-            const SizedBox(height: LingferTokens.space8),
-            AnimatedSettingFootnote(
-              text: LingferStrings.readingModeHint(
-                prefs.newBookDefaultMode ?? 'auto',
-              ),
-              palette: palette,
-            ),
-          ] else ...<Widget>[
-            const SizedBox(height: LingferTokens.space12),
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: LingferTokens.space12,
-                vertical: LingferTokens.space8,
-              ),
-              decoration: BoxDecoration(
-                color: palette.background,
-                borderRadius: BorderRadius.circular(LingferTokens.space8),
-                border: Border.all(color: palette.divider),
-              ),
-              child: Text(
-                prefs.readingLanguage.isChinese
-                    ? LingferStrings.chineseSettingHint
-                    : LingferStrings.nonEnglishSettingHint,
-                style: TextStyle(
-                  color: palette.inkSecondary,
-                  fontSize: LingferTokens.fontSizeCaption,
-                  height: 1.45,
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
+        ),
+        const SizedBox(height: LingferTokens.space12),
+        LingferSecondaryButton(
+          label: '配置 DeepSeek 调试密钥（Debug）',
+          icon: CupertinoIcons.lock_shield,
+          onPressed: () => LingferBottomSheetShell.show<void>(
+            context: context,
+            useRootNavigator: true,
+            builder: (_) => const DevAiConfigSheet(),
+          ),
+        ),
+      ],
     );
   }
 }

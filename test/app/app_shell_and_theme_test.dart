@@ -59,17 +59,21 @@ void main() {
     expect(find.text(LingferStrings.myLevelSettingHint), findsOneWidget);
     expect(find.text(LingferStrings.exportUsageStats), findsNothing);
 
-    // Switching reading language to 日语 collapses English-only exam rows cleanly
+    // Switching reading language via the R3 source-language picker to 日语 collapses English-only rows cleanly
+    await tester.tap(find.byKey(const Key('settings_source_language_row')));
+    await tester.pumpAndSettle();
     await tester.tap(find.text(LingferStrings.langJapanese));
     await tester.pumpAndSettle();
     expect(find.text(LingferStrings.myLevelSetting), findsNothing);
     expect(find.text(LingferStrings.nonEnglishSettingHint), findsOneWidget);
 
-    // Switch back to 英语 restores exam level rows intact + dynamic density/mode footnotes
+    // Switch back to 英语 restores level/density/mode rows + concise 自动 rule + shared sample
+    await tester.tap(find.byKey(const Key('settings_source_language_row')));
+    await tester.pumpAndSettle();
     await tester.tap(find.text(LingferStrings.langEnglish));
     await tester.pumpAndSettle();
     expect(find.text(LingferStrings.myLevelSetting), findsOneWidget);
-    expect(find.text(LingferStrings.densityMediumHint), findsOneWidget);
+    expect(find.text(LingferStrings.settingsDensityMedium), findsOneWidget);
     expect(find.text(LingferStrings.modeAutoHint), findsOneWidget);
 
     await tester.scrollUntilVisible(
@@ -80,7 +84,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text(LingferStrings.modeStudy));
     await tester.pumpAndSettle();
-    expect(find.text(LingferStrings.modeStudyHint), findsOneWidget);
+    expect(find.text(LingferStrings.modeAutoHint), findsNothing);
+    expect(
+      find.byKey(const Key('settings_interactive_sample_paragraph')),
+      findsOneWidget,
+    );
 
     // Switch theme to Sepia and Dark
     await tester.scrollUntilVisible(

@@ -30,6 +30,9 @@ abstract final class LingferStrings {
   static const String densityLow = '低';
   static const String densityMedium = '中';
   static const String densityHigh = '高';
+  static const String settingsDensityLow = '少';
+  static const String settingsDensityMedium = '适中';
+  static const String settingsDensityHigh = '多';
   static const String densityLowHint = '平均每 40 词标 1 处最难超纲词，版面最克制';
   static const String densityMediumHint = '平均每 20 词标 1 处超纲词，兼顾流畅阅读与提示';
   static const String densityHighHint = '平均每 10 词标 1 处且重复出现也标注，适合密集精读';
@@ -106,10 +109,21 @@ abstract final class LingferStrings {
   static const String zoomInPageSemantics = '放大页面';
   static const String settingsFontPreviewBody =
       'The difference was statistically significant across repeated trials.';
+  static const String settingsSharedSampleBody =
+      'Repeated trials show a significant difference behind subtle daily '
+      'habit: calm patience preserves clarity through quiet accumulation, '
+      'even while ubiquitous noise fills every ordinary winter evening '
+      'across busy modern city streets.';
+  static const String settingsSharedSampleTranslation =
+      '多次试验表明，细微日常习惯背后存在显著差异：即使喧嚣噪音充满繁忙现代街巷的寻常冬夜，沉静耐心仍能借点滴积累保持明晰。';
+  static const String settingsSampleTapHint =
+      '轻触英文单词可预览词卡并直接调字号（离线预览，不联网、不计入生词）';
   static const String settingsFontPreviewSense = '在这句话里的意思：adj. 统计显著的';
   static const String settingsFontPreviewExample =
       'She made a significant contribution.';
   static const String themeLabel = '阅读主题';
+  static const String appearanceSectionTitle = '外观';
+  static const String readingPreferencesSectionTitle = '阅读偏好';
   static const String glossToggleLabel = '超纲词轻注释';
   static const String glossDensityLabel = '注释密度';
   static const String viewOriginalPdf = '看原版 PDF';
@@ -119,9 +133,8 @@ abstract final class LingferStrings {
   static const String modeReading = '阅读';
   static const String modeParallel = '对照';
   static const String modeAuto = '自动';
-  static const String newBookDefaultModeLabel = '新书默认阅读模式';
-  static const String modeAutoHint =
-      '精选原著默认开启「学习」，外部导入的论文与文档默认开启「阅读」';
+  static const String newBookDefaultModeLabel = '默认阅读模式';
+  static const String modeAutoHint = '精选原著用学习模式，导入文件用阅读模式';
   static const String modeStudyHint = '在超纲难词上方浮出中文小字，适合精读与积累词汇';
   static const String modeReadingHint =
       '隐藏行内中文，仅保留淡蓝难词标记，需要时点词查看语境释义';
@@ -236,37 +249,49 @@ abstract final class LingferStrings {
   static const String startReadingNow = '开始阅读';
 
   // Settings & Diagnostics
-  static const String readingLanguageSetting = '阅读原文语言';
-  static const String myLevelSetting = '我的词汇等级';
-  static const String myLevelSettingHint =
-      '默认你已掌握该等级词汇，阅读时仅标蓝超出此等级的难词';
+  static const String readingLanguageSetting = '原文语言';
+  static const String myLevelSetting = '词汇等级';
+  static const String myLevelSettingHint = '优先标注高于此等级的词';
   static const String nonEnglishSettingHint =
-      '当前语言采用纯净阅读模式，长按或框选段落即可获取中文译文与导读。';
+      '已收起英语分级注释设置（原英语偏好已保留）；阅读时可长按或框选段落获取中文译文与导读。';
   static const String chineseSettingHint =
-      '当前采用纯净阅读模式，长按或框选段落即可获取白话释读与脉络导读。';
-  static const String glossDensitySetting = '默认注释密度';
+      '已收起英语分级注释设置（原英语偏好已保留）；阅读时可长按或框选段落获取白话释读与脉络导读。';
+  static const String glossDensitySetting = '注释密度';
   static const String replayOnboarding = '重新打开新手引导';
   static const String exportUsageStats = '导出本机使用统计（JSON）';
+  static const String readingNetworkInlineNote =
+      '启用在线释义时，阅读停留预取语境释义、对照模式自动译文，以及点词、选段导读和识字清洗会发送相应文本片段；离线时自动使用本地词典。';
   static const String privacyAndAbout = '关于与隐私说明';
   static const String privacySummary =
-      '不登录也可完整使用语渡：书籍、生词、批注与复习记录默认保存在本机。选择邮箱登录时，服务端仅处理你的邮箱验证与登录会话；仅在你点词获取 AI 语境释义、翻译导读或清洗拍照文字时，所选文本片段会通过加密连接发送至服务端处理。';
+      '书籍、阅读进度、生词与复习记录保存在本机。联网仅用于邮箱登录会话，以及在线释义开启时的停留预取、对照翻译和主动查词导读、识字清洗。';
+  static const String privacyViewDetailsAction = '处理范围与删除说明';
+  static const String privacyDetailSheetTitle = '隐私处理范围与删除说明';
+  static const String privacyScopeLocalTitle = '保存在本机的内容';
+  static const String privacyScopeLocalDesc =
+      '导入的 PDF、EPUB、TXT 全文，书架封面与阅读进度，生词本、已掌握词表、复习记录与高亮默认保存在设备本地，离线也可阅读和复习。';
+  static const String privacyScopeAutoAiTitle = '停留预取与对照翻译（自动联网）';
+  static const String privacyScopeAutoAiDesc =
+      '配置在线释义服务后，阅读英文停留时会自动预取当前及相邻段落难词的语境释义；切换到「对照」模式时会自动请求可见段落译文。未配置或离线时不发送请求。';
+  static const String privacyScopeManualAiTitle = '主动查词、导读与识字清洗';
+  static const String privacyScopeManualAiDesc =
+      '点词获取句中释义、长按或框选段落查看译文与导读、拍照或框选 OCR 文字清洗时，会通过加密连接发送对应文本片段，并在本机缓存结果避免重复请求。';
+  static const String privacyScopeDeleteTitle = '账号与本机数据删除方式';
+  static const String privacyScopeDeleteDesc =
+      '已登录用户可在设置顶部账号入口随时「退出登录」或「删除账号」（立即注销云端账号并撤销会话）。本机书籍可在书架长按删除，卸载应用可彻底清除全部本机数据。';
   static const String debugComponentGallery = '基础组件预览（Debug）';
 
   // Account & Email Verification Auth
   static const String emailLoginEntryTitle = '邮箱登录';
-  static const String emailLoginEntrySubtitle =
-      '登录语渡账号 · 不登录也可完整使用本机阅读与生词复习';
+  static const String emailLoginEntrySubtitle = '不登录也能阅读和复习';
   static const String emailLoginAction = '登录';
   static const String accountStatusActive = '已登录';
   static const String accountStatusRestoring = '正在校验会话…';
   static const String accountSignedInSubtitle =
-      '本机书籍与生词独立保存 · 轻触管理账号';
+      '书籍和学习记录仍在本机 · 轻触管理账号';
   static const String emailLoginSheetTitle = '邮箱验证码登录';
-  static const String emailLoginSheetIntro =
-      '首次验证通过将自动创建语渡账号，再次验证同一邮箱即可登录原账号。';
+  static const String emailLoginSheetIntro = '首次验证后自动创建账号';
   static const String emailInputPlaceholder = '输入常用邮箱（支持 QQ、163 等）';
-  static const String emailLocalDataReassurance =
-      '登录不会覆盖或清空当前设备已有的书籍、阅读进度与生词记录。';
+  static const String emailLocalDataReassurance = '书籍和学习记录仍在本机';
   static const String sendSixDigitCode = '获取 6 位验证码';
   static const String verifyCodeSheetTitle = '输入 6 位验证码';
   static const String changeEmailAction = '‹ 更换邮箱';

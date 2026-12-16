@@ -9,10 +9,9 @@ import '../../../app/theme/tokens.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../domain/auth_controller.dart';
 import '../domain/auth_models.dart';
-import 'six_digit_otp_field.dart';
+import 'email_auth_steps.dart';
 
-const Key kEmailAuthAddressInputKey =
-    ValueKey<String>('lingfer_email_address_input');
+export 'email_auth_steps.dart' show kEmailAuthAddressInputKey;
 
 /// Editorial two-step email verification login bottom sheet (`Email -> 6-digit OTP`).
 class EmailAuthSheet extends ConsumerStatefulWidget {
@@ -41,15 +40,15 @@ class _EmailAuthSheetState extends ConsumerState<EmailAuthSheet> {
   @override
   void initState() {
     super.initState();
-    _emailFocus.addListener(_onEmailFocusChanged);
-    _emailController.addListener(_onEmailTextChanged);
+    _emailFocus.addListener(_onFieldUpdated);
+    _emailController.addListener(_onFieldUpdated);
   }
 
   @override
   void dispose() {
     _countdownTimer?.cancel();
-    _emailFocus.removeListener(_onEmailFocusChanged);
-    _emailController.removeListener(_onEmailTextChanged);
+    _emailFocus.removeListener(_onFieldUpdated);
+    _emailController.removeListener(_onFieldUpdated);
     _emailController.dispose();
     _otpController.dispose();
     _emailFocus.dispose();
@@ -57,11 +56,7 @@ class _EmailAuthSheetState extends ConsumerState<EmailAuthSheet> {
     super.dispose();
   }
 
-  void _onEmailFocusChanged() {
-    if (mounted) setState(() {});
-  }
-
-  void _onEmailTextChanged() {
+  void _onFieldUpdated() {
     if (mounted) setState(() {});
   }
 
@@ -99,9 +94,7 @@ class _EmailAuthSheetState extends ConsumerState<EmailAuthSheet> {
         ? _ticket!.email
         : _emailController.text.trim();
     if (!isPlausibleEmail(email)) {
-      setState(() {
-        _errorMessage = '请输入格式正确的邮箱地址';
-      });
+      setState(() => _errorMessage = '请输入格式正确的邮箱地址');
       return;
     }
 
@@ -113,8 +106,9 @@ class _EmailAuthSheetState extends ConsumerState<EmailAuthSheet> {
     });
 
     try {
-      final ticket =
-          await ref.read(authControllerProvider.notifier).requestChallenge(email);
+      final ticket = await ref
+          .read(authControllerProvider.notifier)
+          .requestChallenge(email);
       if (!mounted) return;
       _otpController.clear();
       setState(() {
@@ -128,9 +122,7 @@ class _EmailAuthSheetState extends ConsumerState<EmailAuthSheet> {
         validitySeconds: ticket.expiresInSeconds,
       );
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          _otpFocus.requestFocus();
-        }
+        if (mounted) _otpFocus.requestFocus();
       });
     } on AuthException catch (err) {
       if (!mounted) return;
@@ -172,7 +164,6 @@ class _EmailAuthSheetState extends ConsumerState<EmailAuthSheet> {
       return;
     }
 
-    FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _isSubmitting = true;
       _errorMessage = null;
@@ -218,9 +209,7 @@ class _EmailAuthSheetState extends ConsumerState<EmailAuthSheet> {
       _validityRemainingSeconds = 0;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        _emailFocus.requestFocus();
-      }
+      if (mounted) _emailFocus.requestFocus();
     });
   }
 
@@ -232,7 +221,7 @@ class _EmailAuthSheetState extends ConsumerState<EmailAuthSheet> {
       title: _isVerifyStep
           ? LingferStrings.verifyCodeSheetTitle
           : LingferStrings.emailLoginSheetTitle,
-      maxHeightFactor: 0.86,
+      maxHeightFactor: 0.88,
       trailing: _isVerifyStep
           ? CupertinoButton(
               padding: EdgeInsets.zero,
@@ -254,306 +243,42 @@ class _EmailAuthSheetState extends ConsumerState<EmailAuthSheet> {
           duration: LingferTokens.animationDuration,
           switchInCurve: LingferTokens.animationCurve,
           child: _isVerifyStep
-              ? _buildVerifyStep(palette)
-              : _buildEmailStep(palette),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildEmailStep(LingferPalette palette) {
-    final hasText = _emailController.text.trim().isNotEmpty;
-    final canSubmit = isPlausibleEmail(_emailController.text) && !_isSubmitting;
-
-    return Column(
-      key: const ValueKey<String>('auth_step_email'),
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        Text(
-          LingferStrings.emailLoginSheetIntro,
-          style: TextStyle(
-            color: palette.inkSecondary,
-            fontSize: LingferTokens.fontSizeCaption,
-            height: 1.5,
-          ),
-        ),
-        const SizedBox(height: LingferTokens.space16),
-        AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          curve: LingferTokens.animationCurve,
-          padding: const EdgeInsets.symmetric(
-            horizontal: LingferTokens.space12,
-            vertical: LingferTokens.space4,
-          ),
-          decoration: BoxDecoration(
-            color: palette.surface,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: _emailFocus.hasFocus ? palette.brand : palette.divider,
-              width: _emailFocus.hasFocus ? 1.4 : 1.0,
-            ),
-          ),
-          child: Row(
-            children: <Widget>[
-              Icon(
-                CupertinoIcons.mail,
-                size: 18,
-                color:
-                    _emailFocus.hasFocus ? palette.brand : palette.inkSecondary,
-              ),
-              const SizedBox(width: LingferTokens.space8),
-              Expanded(
-                child: CupertinoTextField.borderless(
-                  key: kEmailAuthAddressInputKey,
+              ? EmailAuthVerifyStep(
+                  ticket: _ticket!,
+                  controller: _otpController,
+                  focusNode: _otpFocus,
+                  palette: palette,
+                  isSubmitting: _isSubmitting,
+                  otpHasError: _otpHasError,
+                  resendRemainingSeconds: _resendRemainingSeconds,
+                  validityRemainingSeconds: _validityRemainingSeconds,
+                  errorMessage: _errorMessage,
+                  onOtpChanged: () {
+                    if (_errorMessage != null || _otpHasError) {
+                      setState(() {
+                        _errorMessage = null;
+                        _otpHasError = false;
+                      });
+                    }
+                  },
+                  onCompleted: (code) => _handleVerify(code),
+                  onResend: () => _handleSendCode(isResend: true),
+                  onVerifyTap: _handleVerify,
+                )
+              : EmailAuthEntryStep(
                   controller: _emailController,
                   focusNode: _emailFocus,
-                  enabled: !_isSubmitting,
-                  placeholder: LingferStrings.emailInputPlaceholder,
-                  placeholderStyle: TextStyle(
-                    color: palette.inkSecondary.withValues(alpha: 0.7),
-                    fontSize: LingferTokens.fontSizeBody - 1,
-                  ),
-                  style: TextStyle(
-                    color: palette.ink,
-                    fontSize: LingferTokens.fontSizeBody - 1,
-                  ),
-                  keyboardType: TextInputType.emailAddress,
-                  textInputAction: TextInputAction.send,
-                  autofillHints: const <String>[AutofillHints.email],
-                  autocorrect: false,
-                  padding: const EdgeInsets.symmetric(
-                    vertical: LingferTokens.space12,
-                  ),
-                  onChanged: (_) {
+                  palette: palette,
+                  isSubmitting: _isSubmitting,
+                  errorMessage: _errorMessage,
+                  onClearError: () {
                     if (_errorMessage != null) {
                       setState(() => _errorMessage = null);
                     }
                   },
-                  onSubmitted: (_) {
-                    if (canSubmit) _handleSendCode();
-                  },
+                  onSubmit: _handleSendCode,
                 ),
-              ),
-              if (hasText && !_isSubmitting)
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    _emailController.clear();
-                    setState(() => _errorMessage = null);
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.all(LingferTokens.space4),
-                    child: Icon(
-                      CupertinoIcons.clear_circled_solid,
-                      size: 17,
-                      color: palette.inkSecondary.withValues(alpha: 0.6),
-                    ),
-                  ),
-                ),
-            ],
-          ),
         ),
-        const SizedBox(height: LingferTokens.space12),
-        Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: LingferTokens.space12,
-            vertical: 10,
-          ),
-          decoration: BoxDecoration(
-            color: palette.surface.withValues(alpha: 0.65),
-            borderRadius: BorderRadius.circular(LingferTokens.space12),
-            border: Border.all(color: palette.divider),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.only(top: 1),
-                child: Icon(
-                  CupertinoIcons.device_phone_portrait,
-                  size: 15,
-                  color: palette.inkSecondary,
-                ),
-              ),
-              const SizedBox(width: LingferTokens.space8),
-              Expanded(
-                child: Text(
-                  LingferStrings.emailLocalDataReassurance,
-                  style: TextStyle(
-                    color: palette.inkSecondary,
-                    fontSize: LingferTokens.fontSizeCaption,
-                    height: 1.45,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        if (_errorMessage != null) ...<Widget>[
-          const SizedBox(height: LingferTokens.space12),
-          _InlineFeedbackBanner(
-            message: _errorMessage!,
-            palette: palette,
-          ),
-        ],
-        const SizedBox(height: LingferTokens.space24),
-        LingferPrimaryButton(
-          label: LingferStrings.sendSixDigitCode,
-          isLoading: _isSubmitting,
-          onPressed: canSubmit ? () => _handleSendCode() : null,
-        ),
-      ],
-    );
-  }
-
-  Widget _buildVerifyStep(LingferPalette palette) {
-    final ticket = _ticket!;
-    final isExpired = _validityRemainingSeconds <= 0;
-    final canVerify =
-        _otpController.text.trim().length == 6 && !_isSubmitting && !isExpired;
-    final canResend = _resendRemainingSeconds == 0 && !_isSubmitting;
-
-    return Column(
-      key: const ValueKey<String>('auth_step_verify'),
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        Text(
-          LingferStrings.codeSentToMaskedEmail(ticket.maskedEmail),
-          style: TextStyle(
-            color: palette.inkSecondary,
-            fontSize: LingferTokens.fontSizeCaption,
-            height: 1.5,
-          ),
-        ),
-        const SizedBox(height: LingferTokens.space16),
-        SixDigitOtpField(
-          controller: _otpController,
-          focusNode: _otpFocus,
-          enabled: !_isSubmitting,
-          hasError: _otpHasError || isExpired,
-          onChanged: (_) {
-            if (_errorMessage != null || _otpHasError) {
-              setState(() {
-                _errorMessage = null;
-                _otpHasError = false;
-              });
-            }
-          },
-          onCompleted: (code) => _handleVerify(code),
-        ),
-        const SizedBox(height: LingferTokens.space12),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: <Widget>[
-            Flexible(
-              child: Text(
-                isExpired
-                    ? LingferStrings.codeExpiredInlineHint
-                    : LingferStrings.codeValidityTenMinutes,
-                style: TextStyle(
-                  color: isExpired ? palette.danger : palette.inkSecondary,
-                  fontSize: LingferTokens.fontSizeCaption,
-                ),
-              ),
-            ),
-            const SizedBox(width: LingferTokens.space8),
-            if (!canResend)
-              Text(
-                LingferStrings.resendCountdownLabel(_resendRemainingSeconds),
-                style: TextStyle(
-                  color: palette.inkSecondary,
-                  fontSize: LingferTokens.fontSizeCaption,
-                  fontFeatures: const <FontFeature>[
-                    FontFeature.tabularFigures(),
-                  ],
-                ),
-              )
-            else
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => _handleSendCode(isResend: true),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: LingferTokens.space4,
-                  ),
-                  child: Text(
-                    LingferStrings.resendVerificationCode,
-                    style: TextStyle(
-                      color: palette.brand,
-                      fontSize: LingferTokens.fontSizeCaption,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-        if (_errorMessage != null) ...<Widget>[
-          const SizedBox(height: LingferTokens.space12),
-          _InlineFeedbackBanner(
-            message: _errorMessage!,
-            palette: palette,
-          ),
-        ],
-        const SizedBox(height: LingferTokens.space24),
-        LingferPrimaryButton(
-          label: LingferStrings.verifyAndSignIn,
-          isLoading: _isSubmitting,
-          onPressed: canVerify ? () => _handleVerify() : null,
-        ),
-      ],
-    );
-  }
-}
-
-class _InlineFeedbackBanner extends StatelessWidget {
-  const _InlineFeedbackBanner({
-    required this.message,
-    required this.palette,
-  });
-
-  final String message;
-  final LingferPalette palette;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: LingferTokens.space12,
-        vertical: 10,
-      ),
-      decoration: BoxDecoration(
-        color: LingferTokens.dangerTint,
-        borderRadius: BorderRadius.circular(LingferTokens.space12),
-        border: Border.all(
-          color: palette.danger.withValues(alpha: 0.28),
-        ),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.only(top: 1),
-            child: Icon(
-              CupertinoIcons.exclamationmark_circle,
-              size: 16,
-              color: palette.danger,
-            ),
-          ),
-          const SizedBox(width: LingferTokens.space8),
-          Expanded(
-            child: Text(
-              message,
-              style: TextStyle(
-                color: palette.danger,
-                fontSize: LingferTokens.fontSizeCaption,
-                height: 1.4,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }
