@@ -24,13 +24,14 @@ class LingferBottomSheetShell extends StatelessWidget {
     required BuildContext context,
     required WidgetBuilder builder,
     bool useRootNavigator = true,
+    Color? barrierColor,
   }) {
     return showModalBottomSheet<T>(
       context: context,
       useRootNavigator: useRootNavigator,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      barrierColor: LingferTokens.scrim,
+      barrierColor: barrierColor ?? LingferTokens.scrim,
       builder: builder,
     );
   }

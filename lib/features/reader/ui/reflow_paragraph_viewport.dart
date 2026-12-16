@@ -215,6 +215,7 @@ class _ReflowParagraphViewportState extends State<ReflowParagraphViewport> {
                 isLoading: tx.isLoading,
                 translationText: tx.text,
                 errorText: tx.error,
+                typography: widget.prefs.typographyScale,
                 onCollapse: () => widget.onCollapseTranslation(para.id),
                 onRetry: () => widget.onTranslateParagraph(para),
               ),

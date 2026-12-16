@@ -3,8 +3,9 @@ import 'package:flutter/cupertino.dart';
 import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
+import '../../settings/data/reading_prefs.dart';
 
-/// Inline collapsible paragraph translation block with non-modal retry (`T3.6`).
+/// Inline collapsible paragraph translation block with non-modal retry (`T3.6` & `R1`).
 class ParagraphTranslationBlock extends StatelessWidget {
   const ParagraphTranslationBlock({
     required this.isLoading,
@@ -12,6 +13,7 @@ class ParagraphTranslationBlock extends StatelessWidget {
     required this.onRetry,
     this.translationText,
     this.errorText,
+    this.typography,
     super.key,
   });
 
@@ -20,10 +22,13 @@ class ParagraphTranslationBlock extends StatelessWidget {
   final String? errorText;
   final VoidCallback onCollapse;
   final VoidCallback onRetry;
+  final ReaderTypographyScale? typography;
 
   @override
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
+    final scale = typography ??
+        ReaderTypographyScale.fromFontSize(LingferTokens.defaultReaderFontSize);
 
     return Container(
       margin: const EdgeInsets.only(top: LingferTokens.space8),
@@ -46,7 +51,7 @@ class ParagraphTranslationBlock extends StatelessWidget {
                         errorText!,
                         style: TextStyle(
                           color: palette.inkSecondary,
-                          fontSize: LingferTokens.fontSizeCaption,
+                          fontSize: scale.secondarySenseFontSize,
                         ),
                       ),
                     ),
@@ -66,7 +71,7 @@ class ParagraphTranslationBlock extends StatelessWidget {
                       translationText ?? '',
                       style: TextStyle(
                         color: palette.inkSecondary,
-                        fontSize: LingferTokens.fontSizeBody,
+                        fontSize: scale.translationFontSize,
                         height: 1.5,
                       ),
                     ),

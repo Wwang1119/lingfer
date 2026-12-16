@@ -13,6 +13,56 @@ const String _kOnboardingDoneKey = 'lingfer.v2.onboarding_done';
 const String _kMigrationDoneKey = 'lingfer.v2.v1_migrated';
 const String _kNewBookModeKey = 'lingfer.v2.new_book_mode';
 const String _kReadingLanguageKey = 'lingfer.v2.reading_language';
+const String _kTypographyHintShownKey = 'lingfer.v2.typography_hint_shown';
+
+/// Derived typography scale rooted solely in [ReadingPrefs.readerFontSize] (`R1`).
+/// - Body text & primary word-card sense use `s` (`16 / 18 / 20 / 22`).
+/// - Paragraph translation uses `s - 1` (`15 / 17 / 19 / 21`).
+/// - Contextual explanation notes & example sentences use `s - 2` (`14 / 16 / 18 / 20`).
+/// - Inline ruby glosses stay separately measured at [LingferTokens.fontSizeGloss].
+@immutable
+class ReaderTypographyScale {
+  const ReaderTypographyScale._({
+    required this.stepIndex,
+    required this.bodyFontSize,
+  });
+
+  factory ReaderTypographyScale.fromFontSize(double rawSize) {
+    final idx = LingferTokens.readerFontSizes.indexOf(rawSize);
+    if (idx >= 0) {
+      return ReaderTypographyScale._(
+        stepIndex: idx,
+        bodyFontSize: LingferTokens.readerFontSizes[idx],
+      );
+    }
+    final defaultIdx = LingferTokens.readerFontSizes.indexOf(
+      LingferTokens.defaultReaderFontSize,
+    );
+    return ReaderTypographyScale._(
+      stepIndex: defaultIdx >= 0 ? defaultIdx : 1,
+      bodyFontSize: LingferTokens.defaultReaderFontSize,
+    );
+  }
+
+  final int stepIndex;
+  final double bodyFontSize;
+
+  double get primarySenseFontSize => bodyFontSize;
+  double get translationFontSize => bodyFontSize - 1;
+  double get secondarySenseFontSize => bodyFontSize - 2;
+  double get phoneticFontSize => bodyFontSize - 2;
+  double get lemmaTitleFontSize =>
+      (bodyFontSize + 4).clamp(LingferTokens.fontSizePageTitle, 26.0);
+  double get inlineGlossFontSize => LingferTokens.fontSizeGloss;
+
+  bool get canDecrease => stepIndex > 0;
+  bool get canIncrease => stepIndex < LingferTokens.readerFontSizes.length - 1;
+
+  double? get previousSize =>
+      canDecrease ? LingferTokens.readerFontSizes[stepIndex - 1] : null;
+  double? get nextSize =>
+      canIncrease ? LingferTokens.readerFontSizes[stepIndex + 1] : null;
+}
 
 enum ReadingLanguage {
   english('en'),
@@ -48,6 +98,7 @@ class ReadingPrefs {
     this.readerFontSize = LingferTokens.defaultReaderFontSize,
     this.onboardingCompleted = false,
     this.newBookDefaultMode,
+    this.typographyHintShown = false,
   });
 
   final ReadingLanguage readingLanguage;
@@ -58,6 +109,10 @@ class ReadingPrefs {
   final bool onboardingCompleted;
   /// `null` = auto-derive by `sourceType` (`catalog` -> `study`, else `reading`).
   final String? newBookDefaultMode;
+  final bool typographyHintShown;
+
+  ReaderTypographyScale get typographyScale =>
+      ReaderTypographyScale.fromFontSize(readerFontSize);
 
   ReadingPrefs copyWith({
     ReadingLanguage? readingLanguage,
@@ -67,6 +122,7 @@ class ReadingPrefs {
     double? readerFontSize,
     bool? onboardingCompleted,
     String? Function()? newBookDefaultMode,
+    bool? typographyHintShown,
   }) {
     return ReadingPrefs(
       readingLanguage: readingLanguage ?? this.readingLanguage,
@@ -78,6 +134,7 @@ class ReadingPrefs {
       newBookDefaultMode: newBookDefaultMode != null
           ? newBookDefaultMode()
           : this.newBookDefaultMode,
+      typographyHintShown: typographyHintShown ?? this.typographyHintShown,
     );
   }
 }
@@ -106,6 +163,7 @@ class ReadingPrefsNotifier extends Notifier<ReadingPrefs> {
     final lang = ReadingLanguage.fromCode(
       prefs.getString(_kReadingLanguageKey),
     );
+    final hintShown = prefs.getBool(_kTypographyHintShownKey) ?? false;
 
     return ReadingPrefs(
       readingLanguage: lang,
@@ -116,6 +174,7 @@ class ReadingPrefsNotifier extends Notifier<ReadingPrefs> {
       onboardingCompleted: onboardingDone,
       newBookDefaultMode:
           (rawNewMode != null && rawNewMode.isNotEmpty) ? rawNewMode : null,
+      typographyHintShown: hintShown,
     );
   }
 
@@ -162,6 +221,23 @@ class ReadingPrefsNotifier extends Notifier<ReadingPrefs> {
     await ref
         .read(sharedPreferencesProvider)
         ?.setDouble(_kReaderFontSizeKey, fontSize);
+  }
+
+  Future<void> stepReaderFontSize(int delta) async {
+    if (delta == 0) return;
+    final scale = state.typographyScale;
+    final target = delta < 0 ? scale.previousSize : scale.nextSize;
+    if (target != null) {
+      await setReaderFontSize(target);
+    }
+  }
+
+  Future<void> markTypographyHintShown() async {
+    if (state.typographyHintShown) return;
+    state = state.copyWith(typographyHintShown: true);
+    await ref
+        .read(sharedPreferencesProvider)
+        ?.setBool(_kTypographyHintShownKey, true);
   }
 
   Future<void> setOnboardingCompleted(bool completed) async {

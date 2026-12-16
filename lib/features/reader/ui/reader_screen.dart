@@ -14,6 +14,7 @@ import '../../../core/storage/book_storage_paths.dart';
 import '../../lexicon/data/lexicon_repository.dart';
 import '../../settings/data/reading_prefs.dart';
 import '../domain/parallel_translation_queue.dart';
+import '../domain/pdf_continuous_zoom_controller.dart';
 import '../domain/reader_session_controller.dart';
 import '../domain/reading_mode.dart';
 import 'pdf_native_reader_view.dart';
@@ -43,6 +44,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   final ItemScrollController _scrollController = ItemScrollController();
   final ItemPositionsListener _positionsListener =
       ItemPositionsListener.create();
+  final PdfViewZoomBridge _pdfZoomBridge = PdfViewZoomBridge();
 
   ReaderSessionHelper? _helper;
   ParallelTranslationQueue? _parallelQueue;
@@ -78,9 +80,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       bookId: widget.bookId,
       targetParagraphId: widget.initialParagraphId,
     );
-    if (!mounted) {
-      return;
-    }
+    if (!mounted) return;
     setState(() {
       _window = data;
       _liveProgress = data?.book.progressPercent ?? 0;
@@ -88,16 +88,22 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       if (widget.initialParagraphId != null) {
         _flashingParagraphId = widget.initialParagraphId;
         _flashTimer = Timer(const Duration(milliseconds: 1400), () {
-          if (mounted) {
-            setState(() => _flashingParagraphId = null);
-          }
+          if (mounted) setState(() => _flashingParagraphId = null);
         });
       }
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => _triggerPrefetchAroundViewport());
   }
 
+  bool _isNativePdfAvailable(ReaderWindowData? w) {
+    if (w == null || w.book.sourceType != 'pdf') return false;
+    if (!(Platform.isAndroid || Platform.isIOS)) return false;
+    final p = BookStoragePaths.resolvePath(w.book.filePath);
+    return p != null && File(p).existsSync();
+  }
+
   void _triggerPrefetchAroundViewport() {
+    if (_pdfOriginalMode && _isNativePdfAvailable(_window)) return;
     dispatchViewportPrefetchAndParallel(
       ref: ref,
       window: _window,
@@ -144,19 +150,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   }
 
   Future<void> _comprehend(
-    ReaderWindowData w,
-    ReadingMode m,
-    String t, {
-    String? anchorId,
-    bool guide = false,
-  }) =>
+    ReaderWindowData w, ReadingMode m, String t, {String? anchorId, bool guide = false}
+  ) =>
       openPassageComprehensionDrawer(
-        context: context,
-        window: w,
-        activeMode: m,
-        selectedText: t,
-        anchorParagraphId: anchorId,
-        openGuideTab: guide,
+        context: context, window: w, activeMode: m, selectedText: t,
+        anchorParagraphId: anchorId, openGuideTab: guide,
       );
 
   Future<void> _jumpToFigure(ReaderWindowData w, String kind, int numVal) async {
@@ -224,6 +222,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     _flashTimer?.cancel();
     _parallelQueue?.dispose();
     _helper?.dispose();
+    _pdfZoomBridge.dispose();
     super.dispose();
   }
 
@@ -276,6 +275,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             languageCode: prefs.readingLanguage.code,
             initialProgressPercent: _liveProgress,
             jumpToPageRequest: _pdfJumpPage,
+            zoomBridge: _pdfZoomBridge,
             fallbackParagraphs: window.windowParagraphs,
             userLevel: prefs.userLevel,
             density: prefs.glossDensity,
@@ -374,8 +374,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           activeMode: activeMode,
           isPdfBook: isPdfBook,
           pdfOriginalMode: _pdfOriginalMode,
+          pdfZoomBridge: _pdfZoomBridge,
           isEnglishLanguage: isEnglish,
-          onPdfModeChanged: (v) => setState(() => _pdfOriginalMode = v),
+          onPdfModeChanged: (v) {
+            setState(() => _pdfOriginalMode = v);
+            if (!v) WidgetsBinding.instance.addPostFrameCallback((_) => _triggerPrefetchAroundViewport());
+          },
           onReadingModeChanged: _setBookReadingMode,
           onJumpChapter: (idx) {
             setState(() => _pdfOriginalMode = false);

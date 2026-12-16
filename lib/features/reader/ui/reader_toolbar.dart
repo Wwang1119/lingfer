@@ -117,16 +117,21 @@ class ReaderToolbarOverlay extends StatelessWidget {
                   ),
                   child: Row(
                     children: <Widget>[
-                      CupertinoButton(
-                        padding: EdgeInsets.zero,
-                        onPressed: onOpenTypography,
-                        child: Text(
-                          'Aa',
-                          style: TextStyle(
-                            fontFamily: LingferTokens.bodySerifFamily,
-                            color: palette.ink,
-                            fontSize: LingferTokens.fontSizeCardTitle,
-                            fontWeight: FontWeight.w600,
+                      Semantics(
+                        button: true,
+                        label: LingferStrings.typographyPanelTitle,
+                        excludeSemantics: true,
+                        child: CupertinoButton(
+                          padding: EdgeInsets.zero,
+                          onPressed: onOpenTypography,
+                          child: Text(
+                            'Aa',
+                            style: TextStyle(
+                              fontFamily: LingferTokens.bodySerifFamily,
+                              color: palette.ink,
+                              fontSize: LingferTokens.fontSizeCardTitle,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ),

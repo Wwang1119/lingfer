@@ -177,6 +177,7 @@ abstract final class LingferTokens {
   static const Color coverInk = Color(0xFFF7F5EF);
   static const Color coverInkMuted = Color(0xB3F7F5EF);
   static const Color scrim = Color(0x59000000);
+  static const Color typographySheetScrim = Color(0x1F000000);
   static const Color toolbarBackdrop = Color(0xD9FFFFFF);
   static const Color toolbarBackdropDark = Color(0xD91E2024);
 

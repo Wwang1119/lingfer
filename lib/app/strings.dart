@@ -92,7 +92,23 @@ abstract final class LingferStrings {
   // Reader & Lookup
   static const String tableOfContents = '目录';
   static const String typographyPanelTitle = '排版与注释';
-  static const String fontSizeLabel = '正文字号';
+  static const String fontSizeLabel = '阅读字号';
+  static const String lookupFontSizeLabel = '释义字号';
+  static const String lookupFontSizePdfHint = '用于词卡释义与重排阅读，不改写原版页面';
+  static const String typographyFirstTimeHint = '正文、译文与词卡共用此字号；打开词卡后也可直接缩放';
+  static const String pdfPageZoomLabel = '页面缩放';
+  static const String pdfSwitchToReflow = '切换重排';
+  static const String pdfResetZoom = '重置';
+  static const String decreaseFontSizeSemantics = '减小阅读字号';
+  static const String increaseFontSizeSemantics = '增大阅读字号';
+  static const String adjustFontSizeSemantics = '调整阅读字号';
+  static const String zoomOutPageSemantics = '缩小页面';
+  static const String zoomInPageSemantics = '放大页面';
+  static const String settingsFontPreviewBody =
+      'The difference was statistically significant across repeated trials.';
+  static const String settingsFontPreviewSense = '在这句话里的意思：adj. 统计显著的';
+  static const String settingsFontPreviewExample =
+      'She made a significant contribution.';
   static const String themeLabel = '阅读主题';
   static const String glossToggleLabel = '超纲词轻注释';
   static const String glossDensityLabel = '注释密度';

@@ -7,9 +7,9 @@ import '../../../app/theme/tokens.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/db/providers.dart';
 import '../../../shared/widgets/widgets.dart';
-import '../../lexicon/domain/lexicon_models.dart';
-import '../../settings/data/reading_prefs.dart';
 import 'selection_floating_capsule.dart';
+
+export 'reader_typography_sheet.dart';
 
 final readerKnownLemmasProvider = StreamProvider<Set<String>>(
   (ref) => ref.watch(vocabDaoProvider).watchKnownLemmas(),
@@ -159,117 +159,6 @@ class TocBottomSheet extends StatelessWidget {
             ),
           );
         },
-      ),
-    );
-  }
-}
-
-/// "Aa" Typography, Theme, and Gloss Density panel (`T2.5` & `T2.6`).
-class ReaderTypographySheet extends ConsumerWidget {
-  const ReaderTypographySheet({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final palette = LingferAppTheme.paletteOf(context);
-    final prefs = ref.watch(readingPrefsProvider);
-    final themeKind = ref.watch(themeKindProvider);
-
-    return LingferBottomSheetShell(
-      title: LingferStrings.typographyPanelTitle,
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Text(
-              LingferStrings.fontSizeLabel,
-              style: TextStyle(
-                color: palette.inkSecondary,
-                fontSize: LingferTokens.fontSizeCaption,
-              ),
-            ),
-            const SizedBox(height: LingferTokens.space8),
-            CupertinoSlidingSegmentedControl<double>(
-              groupValue: prefs.readerFontSize,
-              children: <double, Widget>{
-                for (final size in LingferTokens.readerFontSizes)
-                  size: Text('${size.toInt()}'),
-              },
-              onValueChanged: (size) {
-                if (size != null) {
-                  ref.read(readingPrefsProvider.notifier).setReaderFontSize(size);
-                }
-              },
-            ),
-            const SizedBox(height: LingferTokens.space16),
-            Text(
-              LingferStrings.themeLabel,
-              style: TextStyle(
-                color: palette.inkSecondary,
-                fontSize: LingferTokens.fontSizeCaption,
-              ),
-            ),
-            const SizedBox(height: LingferTokens.space8),
-            CupertinoSlidingSegmentedControl<LingferThemeKind>(
-              groupValue: themeKind,
-              children: const <LingferThemeKind, Widget>{
-                LingferThemeKind.light: Text(LingferStrings.themeLight),
-                LingferThemeKind.sepia: Text(LingferStrings.themeSepia),
-                LingferThemeKind.dark: Text(LingferStrings.themeDark),
-              },
-              onValueChanged: (kind) {
-                if (kind != null) {
-                  ref.read(themeKindProvider.notifier).setTheme(kind);
-                }
-              },
-            ),
-            const SizedBox(height: LingferTokens.space16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: <Widget>[
-                Text(
-                  LingferStrings.glossToggleLabel,
-                  style: TextStyle(
-                    color: palette.ink,
-                    fontSize: LingferTokens.fontSizeBody,
-                  ),
-                ),
-                CupertinoSwitch(
-                  value: prefs.glossEnabled,
-                  activeTrackColor: palette.brand,
-                  onChanged: (enabled) {
-                    ref.read(readingPrefsProvider.notifier).setGlossEnabled(enabled);
-                  },
-                ),
-              ],
-            ),
-            if (prefs.glossEnabled) ...<Widget>[
-              const SizedBox(height: LingferTokens.space12),
-              Text(
-                LingferStrings.glossDensityLabel,
-                style: TextStyle(
-                  color: palette.inkSecondary,
-                  fontSize: LingferTokens.fontSizeCaption,
-                ),
-              ),
-              const SizedBox(height: LingferTokens.space8),
-              CupertinoSlidingSegmentedControl<GlossDensity>(
-                groupValue: prefs.glossDensity,
-                children: const <GlossDensity, Widget>{
-                  GlossDensity.low: Text(LingferStrings.densityLow),
-                  GlossDensity.medium: Text(LingferStrings.densityMedium),
-                  GlossDensity.high: Text(LingferStrings.densityHigh),
-                },
-                onValueChanged: (density) {
-                  if (density != null) {
-                    ref
-                        .read(readingPrefsProvider.notifier)
-                        .setGlossDensity(density);
-                  }
-                },
-              ),
-            ],
-          ],
-        ),
       ),
     );
   }

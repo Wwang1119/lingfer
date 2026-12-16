@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
 import '../../../app/strings.dart';
+import '../../../app/theme/tokens.dart';
 import '../../../core/ai/ai_client.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/db/providers.dart';
@@ -16,6 +17,7 @@ import '../../importer/data/pdf_importer.dart';
 import '../../lexicon/domain/lexicon_models.dart';
 import '../../settings/data/reading_prefs.dart';
 import '../domain/parallel_translation_queue.dart';
+import '../domain/pdf_continuous_zoom_controller.dart';
 import '../domain/reader_session_controller.dart';
 import '../domain/reading_mode.dart';
 import 'connected_word_lookup_sheet.dart';
@@ -37,16 +39,18 @@ Widget buildConfiguredReaderToolbar({
   required ValueChanged<ReadingMode> onReadingModeChanged,
   required ValueChanged<int> onJumpChapter,
   required VoidCallback onToggleInlineZh,
+  PdfViewZoomBridge? pdfZoomBridge,
   bool isEnglishLanguage = true,
   Widget? Function(BuildContext, Book)? trailingToolbarActionBuilder,
 }) {
+  final isNativePdf = isPdfBook && pdfOriginalMode;
   return ReaderToolbarOverlay(
     visible: visible,
     bookTitle: window.book.title,
     progressPercent: progressPercent,
     glossEnabled: showInlineZh,
     readingMode: activeMode,
-    isNativePdfView: isPdfBook && pdfOriginalMode,
+    isNativePdfView: isNativePdf,
     showGlossToggle: isEnglishLanguage,
     isEnglishLanguage: isEnglishLanguage,
     onReadingModeChanged: onReadingModeChanged,
@@ -67,7 +71,12 @@ Widget buildConfiguredReaderToolbar({
     ),
     onOpenTypography: () => LingferBottomSheetShell.show<void>(
       context: context,
-      builder: (_) => const ReaderTypographySheet(),
+      barrierColor: LingferTokens.typographySheetScrim,
+      builder: (_) => ReaderTypographySheet(
+        isNativePdfView: isNativePdf,
+        pdfZoomBridge: pdfZoomBridge,
+        onSwitchToReflow: isNativePdf ? () => onPdfModeChanged(false) : null,
+      ),
     ),
     onToggleGloss: onToggleInlineZh,
   );

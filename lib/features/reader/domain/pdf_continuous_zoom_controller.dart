@@ -1,9 +1,56 @@
 import 'dart:math' as math;
 import 'dart:ui' show Offset;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/physics.dart';
 
 import '../../importer/domain/pdf_page_layout.dart';
+
+/// Bidirectional UI bridge connecting Original PDF continuous zoom with the
+/// reader `Aa` panel (`R1`: PDF page zoom stays independent of shared font size).
+class PdfViewZoomBridge extends ChangeNotifier {
+  PdfViewZoomBridge({double initialScale = 1.0})
+      : _scale = initialScale.clamp(1.0, 3.5);
+
+  double _scale;
+  ValueChanged<double>? _onSetScaleRequested;
+
+  double get scale => _scale;
+  bool get canZoomOut => _scale > 1.01;
+  bool get canZoomIn => _scale < 3.49;
+
+  void bind({
+    required double currentScale,
+    required ValueChanged<double> onRequestScale,
+  }) {
+    _scale = currentScale.clamp(1.0, 3.5);
+    _onSetScaleRequested = onRequestScale;
+  }
+
+  void unbind(ValueChanged<double> handler) {
+    if (_onSetScaleRequested == handler) {
+      _onSetScaleRequested = null;
+    }
+  }
+
+  void reportLiveScale(double nextScale) {
+    final clamped = nextScale.clamp(1.0, 3.5);
+    if ((clamped - _scale).abs() < 0.005) return;
+    _scale = clamped;
+    notifyListeners();
+  }
+
+  void setScale(double targetScale) {
+    final clamped = targetScale.clamp(1.0, 3.5);
+    _scale = clamped;
+    _onSetScaleRequested?.call(clamped);
+    notifyListeners();
+  }
+
+  void stepScale(double delta) => setScale(_scale + delta);
+
+  void resetScale() => setScale(1.0);
+}
 
 /// Pure geometry & focal-point anchoring state for continuous document-wide PDF zoom (`V2.7.0`).
 class PdfContinuousZoomController {
@@ -151,6 +198,35 @@ class PdfContinuousZoomController {
     scale = s1;
     return (pageTopOffset(pageIdx, s1) + unscaledY * s1 - viewportFocalY)
         .clamp(0.0, computedMaxScroll(s1));
+  }
+
+  /// Applies an explicit zoom level (e.g. from the `Aa` panel) anchored at the viewport center (`R1`).
+  double applyExplicitScale({
+    required double targetScale,
+    required double currentScrollOffset,
+  }) {
+    final s0 = scale;
+    final s1 = targetScale.clamp(1.0, 3.5);
+    if (baseHeights.isEmpty) {
+      scale = s1;
+      if (s1 <= 1.01) panX = 0.0;
+      return currentScrollOffset;
+    }
+    final focal = Offset(viewportWidth * 0.5, viewportHeight * 0.35);
+    final oldEffX = effectivePanXAt(s0);
+    final docX = ((focal.dx - oldEffX) / s0).clamp(0.0, basePageWidth);
+    final nextPanX = s1 <= 1.01 ? 0.0 : clampPanX(focal.dx - docX * s1, s1);
+
+    final absY0 = math.max(0.0, currentScrollOffset + focal.dy);
+    final pIdx = binarySearchPage(absY0, s0);
+    final localUnscaledY =
+        ((absY0 - pageTopOffset(pIdx, s0)) / s0).clamp(0.0, baseHeights[pIdx]);
+    final absY1 = pageTopOffset(pIdx, s1) + localUnscaledY * s1;
+    final nextScroll = (absY1 - focal.dy).clamp(0.0, computedMaxScroll(s1));
+
+    scale = s1;
+    panX = nextPanX;
+    return nextScroll;
   }
 
   ({double target, Duration duration})? computeFling({

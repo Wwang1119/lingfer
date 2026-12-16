@@ -4,6 +4,199 @@ import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../shared/widgets/widgets.dart';
+import '../../settings/data/reading_prefs.dart';
+
+/// Compact `[A− | A＋]` font-size stepper for the word lookup card header (`R1`).
+class WordLookupFontStepper extends StatelessWidget {
+  const WordLookupFontStepper({
+    required this.typography,
+    required this.onFontSizeChanged,
+    super.key,
+  });
+
+  final ReaderTypographyScale typography;
+  final ValueChanged<double> onFontSizeChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = LingferAppTheme.paletteOf(context);
+    final prev = typography.previousSize;
+    final next = typography.nextSize;
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: palette.divider),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          _FontStepButton(
+            buttonKey: const Key('word_lookup_font_decrease'),
+            label: 'A−',
+            semanticsLabel: LingferStrings.decreaseFontSizeSemantics,
+            enabled: prev != null,
+            palette: palette,
+            onTap: prev != null ? () => onFontSizeChanged(prev) : null,
+          ),
+          Container(width: 1, height: 16, color: palette.divider),
+          _FontStepButton(
+            buttonKey: const Key('word_lookup_font_increase'),
+            label: 'A＋',
+            semanticsLabel: LingferStrings.increaseFontSizeSemantics,
+            enabled: next != null,
+            palette: palette,
+            onTap: next != null ? () => onFontSizeChanged(next) : null,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FontStepButton extends StatelessWidget {
+  const _FontStepButton({
+    required this.buttonKey,
+    required this.label,
+    required this.semanticsLabel,
+    required this.enabled,
+    required this.palette,
+    required this.onTap,
+  });
+
+  final Key buttonKey;
+  final String label;
+  final String semanticsLabel;
+  final bool enabled;
+  final LingferPalette palette;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      key: buttonKey,
+      button: true,
+      enabled: enabled,
+      label: semanticsLabel,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 38, minHeight: 34),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            child: Center(
+              child: Text(
+                label,
+                textScaler: TextScaler.noScaling,
+                style: TextStyle(
+                  color: enabled
+                      ? palette.ink
+                      : palette.inkSecondary.withValues(alpha: 0.35),
+                  fontSize: LingferTokens.fontSizeCaption,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Overflow `Aa` toggle pill used when the lookup card header lacks room for inline `A− / A＋`.
+class WordLookupCompactAaButton extends StatelessWidget {
+  const WordLookupCompactAaButton({
+    required this.expanded,
+    required this.onTap,
+    super.key,
+  });
+
+  final bool expanded;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = LingferAppTheme.paletteOf(context);
+    return Semantics(
+      key: const Key('word_lookup_aa_toggle'),
+      button: true,
+      toggled: expanded,
+      label: LingferStrings.adjustFontSizeSemantics,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minWidth: 38, minHeight: 34),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: expanded
+                ? palette.brand.withValues(alpha: 0.12)
+                : palette.surface,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: expanded
+                  ? palette.brand.withValues(alpha: 0.4)
+                  : palette.divider,
+            ),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            'Aa',
+            textScaler: TextScaler.noScaling,
+            style: TextStyle(
+              fontFamily: LingferTokens.bodySerifFamily,
+              color: expanded ? palette.brand : palette.ink,
+              fontSize: LingferTokens.fontSizeCaption + 1,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Compact close button keeping dismiss reachable in large font & landscape (`R1`).
+class WordLookupCloseButton extends StatelessWidget {
+  const WordLookupCloseButton({required this.onClose, super.key});
+
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = LingferAppTheme.paletteOf(context);
+    return Semantics(
+      key: const Key('word_lookup_close'),
+      button: true,
+      label: LingferStrings.close,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onClose,
+        child: Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            color: palette.surface,
+            shape: BoxShape.circle,
+            border: Border.all(color: palette.divider),
+          ),
+          alignment: Alignment.center,
+          child: Icon(
+            CupertinoIcons.xmark,
+            size: 14,
+            color: palette.inkSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class LookupCollapsibleToggleRow extends StatelessWidget {
   const LookupCollapsibleToggleRow({

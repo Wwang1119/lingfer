@@ -32,6 +32,7 @@ class PdfNativeReaderView extends ConsumerStatefulWidget {
     required this.onPassageSelected,
     this.languageCode = 'en',
     this.jumpToPageRequest,
+    this.zoomBridge,
     super.key,
   });
 
@@ -40,6 +41,7 @@ class PdfNativeReaderView extends ConsumerStatefulWidget {
   final List<Paragraph> fallbackParagraphs;
   final int userLevel;
   final int? jumpToPageRequest;
+  final PdfViewZoomBridge? zoomBridge;
   final GlossDensity density;
   final bool glossEnabled;
   final Set<String> knownLemmas, vocabLemmas;
@@ -85,26 +87,32 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
     }
   }
 
+  void _bindZoomBridge() => widget.zoomBridge?.bind(
+        currentScale: _zoom.scale,
+        onRequestScale: _handleExternalScaleRequest,
+      );
+
   @override
   void initState() {
     super.initState();
     _scrollCtrl.addListener(_onScrollOffsetChanged);
+    _bindZoomBridge();
     _initController();
   }
 
   @override
   void didUpdateWidget(covariant PdfNativeReaderView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.zoomBridge != oldWidget.zoomBridge) {
+      oldWidget.zoomBridge?.unbind(_handleExternalScaleRequest);
+      _bindZoomBridge();
+    }
     if (widget.languageCode != oldWidget.languageCode && _ctrl != null) {
       _ctrl!.updateLanguageCode(widget.languageCode);
       _loadWindowAround(_currentPage);
     }
     final req = widget.jumpToPageRequest;
-    if (req != null &&
-        req != oldWidget.jumpToPageRequest &&
-        _ctrl != null &&
-        req >= 0 &&
-        req < _ctrl!.pageSizes.length) {
+    if (req != null && req != oldWidget.jumpToPageRequest && _ctrl != null && req >= 0 && req < _ctrl!.pageSizes.length) {
       _currentPage = req;
       _loadWindowAround(req);
       _jumpToPageIndex(req);
@@ -126,11 +134,7 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
     final maxPage = math.max<int>(0, total - 1);
     final int startPage = widget.jumpToPageRequest != null
         ? widget.jumpToPageRequest!.clamp(0, maxPage)
-        : (total <= 1
-            ? 0
-            : (widget.initialProgressPercent.clamp(0.0, 1.0) * maxPage)
-                .round()
-                .clamp(0, maxPage));
+        : (total <= 1 ? 0 : (widget.initialProgressPercent.clamp(0.0, 1.0) * maxPage).round().clamp(0, maxPage));
     setState(() {
       _currentPage = startPage;
       _loadingDoc = false;
@@ -182,6 +186,7 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
         focalDelta: d.focalPointDelta,
         currentScrollOffset: _scrollCtrl.hasClients ? _scrollCtrl.offset : 0.0,
       );
+      widget.zoomBridge?.reportLiveScale(_zoom.scale);
       setState(() {});
       if (_scrollCtrl.hasClients) _scrollCtrl.jumpTo(nextScroll);
       return;
@@ -221,10 +226,7 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
       return;
     }
     if (_selectedPage != null || _selectedWordIdx != null) {
-      setState(() {
-        _selectedPage = null;
-        _selectedWordIdx = null;
-      });
+      setState(() { _selectedPage = null; _selectedWordIdx = null; });
     }
     widget.onCenterTap();
   }
@@ -236,8 +238,21 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
       localInScaledPage: localInScaledPage,
       currentScrollOffset: _scrollCtrl.hasClients ? _scrollCtrl.offset : 0.0,
     );
+    widget.zoomBridge?.reportLiveScale(_zoom.scale);
     setState(() {});
     if (_scrollCtrl.hasClients) _scrollCtrl.jumpTo(nextScroll);
+  }
+
+  void _handleExternalScaleRequest(double targetScale) {
+    if (!mounted) return;
+    final nextScroll = _zoom.applyExplicitScale(
+      targetScale: targetScale,
+      currentScrollOffset: _scrollCtrl.hasClients ? _scrollCtrl.offset : 0.0,
+    );
+    setState(() {});
+    if (_scrollCtrl.hasClients && _zoom.baseHeights.isNotEmpty) {
+      _scrollCtrl.jumpTo(nextScroll);
+    }
   }
 
   void _loadWindowAround(int centerPage) {
@@ -252,6 +267,7 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
 
   @override
   void dispose() {
+    widget.zoomBridge?.unbind(_handleExternalScaleRequest);
     _scrollCtrl.removeListener(_onScrollOffsetChanged);
     _scrollCtrl.dispose();
     _ctrl?.dispose();
@@ -310,8 +326,7 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
                       ),
                       itemCount: totalPages,
                       itemExtentBuilder: (i, _) => _zoom.itemExtent(i),
-                      itemBuilder: (_, i) =>
-                          _buildPageSlot(ctrl, i, totalPages),
+                      itemBuilder: (_, i) => _buildPageSlot(ctrl, i, totalPages),
                     ),
                   ),
                   PdfCornerPageIndicator(
@@ -328,21 +343,12 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
     );
   }
 
-  Widget _buildPageSlot(
-    PdfPageGlossController ctrl,
-    int pageIdx,
-    int totalPages,
-  ) {
-    ctrl.ensurePageLoaded(pageIdx, onUpdated: () {
-      if (mounted) setState(() {});
-    });
-    final scaledW = _zoom.basePageWidth * _zoom.scale;
-    final scaledH = _zoom.baseHeights[pageIdx] * _zoom.scale;
+  Widget _buildPageSlot(PdfPageGlossController ctrl, int pageIdx, int totalPages) {
+    ctrl.ensurePageLoaded(pageIdx, onUpdated: () { if (mounted) setState(() {}); });
+    final scaledW = _zoom.basePageWidth * _zoom.scale, scaledH = _zoom.baseHeights[pageIdx] * _zoom.scale;
     final effPanX = _zoom.effectivePanX;
     final layout = ctrl.cachedPageLayout(pageIdx);
-    final bottomGap =
-        pageIdx + 1 < totalPages ? PdfContinuousZoomController.pageGap : 0.0;
-
+    final bottomGap = pageIdx + 1 < totalPages ? PdfContinuousZoomController.pageGap : 0.0;
     final scrollY = _scrollCtrl.hasClients ? _scrollCtrl.offset : 0.0;
     return PdfZoomedPageSlot(
       viewportWidth: _zoom.viewportWidth,
@@ -379,34 +385,15 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
     );
   }
 
-  void _handlePageTap(
-    PdfPageGlossController ctrl,
-    int pageIdx,
-    PdfPageLayoutData? layout,
-    Offset localPos,
-    Size renderedSize,
-  ) {
-    final hitIdx = widget.languageCode == 'en'
-        ? layout?.hitTestWordIndex(localPos, renderedSize)
-        : null;
+  void _handlePageTap(PdfPageGlossController ctrl, int pageIdx, PdfPageLayoutData? layout, Offset localPos, Size renderedSize) {
+    final hitIdx = widget.languageCode == 'en' ? layout?.hitTestWordIndex(localPos, renderedSize) : null;
     if (layout == null || hitIdx == null) {
-      setState(() {
-        _selectedPage = null;
-        _selectedWordIdx = null;
-      });
+      setState(() { _selectedPage = null; _selectedWordIdx = null; });
       widget.onCenterTap();
       return;
     }
-    setState(() {
-      _selectedPage = pageIdx;
-      _selectedWordIdx = hitIdx;
-    });
-    final ctx = ctrl.buildTappedWordContext(
-      pageIndex: pageIdx,
-      layout: layout,
-      wordIndex: hitIdx,
-      lexicon: widget.lexicon,
-    );
+    setState(() { _selectedPage = pageIdx; _selectedWordIdx = hitIdx; });
+    final ctx = ctrl.buildTappedWordContext(pageIndex: pageIdx, layout: layout, wordIndex: hitIdx, lexicon: widget.lexicon);
     widget.onWordTap(ctx, ctrl.prefetchedSenseForPage(pageIdx, ctx.lemma));
   }
 }

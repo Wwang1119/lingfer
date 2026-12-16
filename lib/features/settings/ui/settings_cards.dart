@@ -5,7 +5,36 @@ import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../shared/widgets/widgets.dart';
+import '../../lexicon/data/lexicon_repository.dart';
+import '../../lexicon/domain/gloss_selector.dart';
+import '../../lexicon/domain/lexicon_models.dart';
+import '../../reader/ui/glossed_paragraph_text.dart';
 import '../data/reading_prefs.dart';
+
+final InMemoryLexiconDataSource _kSettingsPreviewLexicon =
+    InMemoryLexiconDataSource(
+  entries: const <String, LexiconEntry>{
+    'statistically': LexiconEntry(
+      word: 'statistically',
+      phonetic: 'stəˈtɪstɪkli',
+      level: 5,
+      frq: 5400,
+      shortZh: '统计上',
+      fullZh: 'adv. 统计上地',
+    ),
+    'significant': LexiconEntry(
+      word: 'significant',
+      phonetic: 'sɪɡˈnɪfɪkənt',
+      level: 5,
+      frq: 1120,
+      shortZh: '显著的',
+      fullZh: 'adj. 统计显著的；重要的',
+    ),
+  },
+  forms: const <String, String>{
+    'trials': 'trial',
+  },
+);
 
 class AnimatedSettingFootnote extends StatelessWidget {
   const AnimatedSettingFootnote({
@@ -149,6 +178,82 @@ class SettingsAppearanceCard extends ConsumerWidget {
                     .setReaderFontSize(size);
               }
             },
+          ),
+          const SizedBox(height: LingferTokens.space16),
+          ReadingFontSizePreview(prefs: prefs),
+        ],
+      ),
+    );
+  }
+}
+
+/// Offline preview inside Settings showing live body text, inline Chinese gloss,
+/// derived word-card primary meaning, and example sentence (`R1`).
+class ReadingFontSizePreview extends StatelessWidget {
+  const ReadingFontSizePreview({required this.prefs, super.key});
+
+  final ReadingPrefs prefs;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = LingferAppTheme.paletteOf(context);
+    final scale = prefs.typographyScale;
+    final isEnglish = prefs.readingLanguage.isEnglish;
+    final glosses = isEnglish
+        ? selectGlosses(
+            paragraph: LingferStrings.settingsFontPreviewBody,
+            userLevel: 3,
+            density: GlossDensity.high,
+            glossEnabled: prefs.glossEnabled,
+            knownLemmas: const <String>{},
+            vocabLemmas: const <String>{},
+            lexicon: _kSettingsPreviewLexicon,
+          )
+        : const <WordGloss>[];
+
+    return Container(
+      key: const Key('settings_font_size_preview'),
+      padding: const EdgeInsets.all(LingferTokens.space16),
+      decoration: BoxDecoration(
+        color: palette.background,
+        borderRadius: BorderRadius.circular(LingferTokens.cardRadius),
+        border: Border.all(color: palette.divider),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          GlossedParagraphText(
+            paragraphId: 'settings-font-preview',
+            text: LingferStrings.settingsFontPreviewBody,
+            glosses: glosses,
+            fontSize: scale.bodyFontSize,
+            glossEnabled: isEnglish && prefs.glossEnabled,
+            showWordMarks: isEnglish,
+            lexicon: _kSettingsPreviewLexicon,
+          ),
+          const SizedBox(height: LingferTokens.space12),
+          Container(height: 1, color: palette.divider),
+          const SizedBox(height: LingferTokens.space12),
+          Text(
+            LingferStrings.settingsFontPreviewSense,
+            key: const Key('settings_preview_sense'),
+            style: TextStyle(
+              color: palette.ink,
+              fontSize: scale.primarySenseFontSize,
+              fontWeight: FontWeight.w600,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: LingferTokens.space4),
+          Text(
+            LingferStrings.settingsFontPreviewExample,
+            key: const Key('settings_preview_example'),
+            style: TextStyle(
+              fontFamily: LingferTokens.bodySerifFamily,
+              color: palette.inkSecondary,
+              fontSize: scale.secondarySenseFontSize,
+              height: 1.45,
+            ),
           ),
         ],
       ),

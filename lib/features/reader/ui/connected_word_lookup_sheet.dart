@@ -7,6 +7,7 @@ import '../../../core/db/providers.dart';
 import '../../../core/errors/app_error.dart';
 import '../../lexicon/data/lexicon_repository.dart';
 import '../../lexicon/domain/lexicon_models.dart';
+import '../../settings/data/reading_prefs.dart';
 import '../../vocab/data/vocab_service.dart';
 import '../domain/reading_mode.dart';
 import 'word_lookup_sheet.dart';
@@ -169,10 +170,19 @@ class _ConnectedWordLookupSheetState
 
   @override
   Widget build(BuildContext context) {
+    final readerFontSize = ref.watch(
+      readingPrefsProvider.select((p) => p.readerFontSize),
+    );
+    final typography = ReaderTypographyScale.fromFontSize(readerFontSize);
+
     return WordLookupSheet(
       contextInfo: widget.contextInfo,
       isAlreadySaved: _isSaved,
       readingMode: widget.readingMode,
+      typography: typography,
+      onFontSizeChanged: (nextSize) => ref
+          .read(readingPrefsProvider.notifier)
+          .setReaderFontSize(nextSize),
       onTranslateParagraph: widget.onTranslateParagraph,
       aiContextSense: _aiSense,
       aiContextNote: _aiNote,
