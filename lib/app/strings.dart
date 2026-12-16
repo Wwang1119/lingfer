@@ -163,6 +163,7 @@ abstract final class LingferStrings {
   static const String vocabFixSplitHint = '用空格分隔多个词（如 superpixel guided）';
   static const String vocabFixApply = '保存修正';
   static const String pdfDebugOverlayToggle = 'PDF 分栏调试框（Debug）';
+  static const String glossDebugOverlayToggle = '行间词注基线调试框（Debug）';
   static const String nextReviewTomorrow = '下次复习：明天';
   static String nextReviewInDays(int days) => '下次复习：$days 天后';
   static String suspectMergedSaveConfirm(String word) =>
@@ -225,8 +226,10 @@ abstract final class LingferStrings {
   static const String langOtherDesc = '俄语、韩语等 · 纯净阅读，支持选段译文与导读';
   static const String onboardingStep1Title = '你在准备什么？';
   static const String onboardingStep1Subtitle = '语渡只会为超出你当前水平的难词标上中文小字注释。';
-  static const String onboardingStep2Title = '调一个舒服的注释密度';
+  static const String onboardingStep2Title = '选个舒服的注释密度';
   static const String onboardingStep2Subtitle = '随时可以调整或一键关掉，不打断你的阅读节奏。';
+  static const String onboardingDensityLiveHint =
+      '点选文中单词也可查词，阅读时觉得太密可随时调低或关掉';
   static const String onboardingStep3Title = '挑一本书马上开读';
   static const String onboardingStep3Subtitle = '预置三本不同难度的经典公版英文读物，离线也能直接查词。';
   static const String nextStep = '下一步';

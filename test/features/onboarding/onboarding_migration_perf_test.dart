@@ -1,16 +1,18 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/testing.dart';
 import 'package:lingfer/app/app.dart';
 import 'package:lingfer/app/strings.dart';
 import 'package:lingfer/app/theme/app_theme.dart';
 import 'package:lingfer/app/theme/tokens.dart';
+import 'package:lingfer/core/ai/ai_client.dart';
 import 'package:lingfer/core/db/app_database.dart';
 import 'package:lingfer/core/db/providers.dart';
 import 'package:lingfer/features/importer/data/import_service.dart';
@@ -96,7 +98,16 @@ Uint8List _buildLargeEpub({
 }
 
 void main() {
-  testWidgets('T5.1 & T5.3 fresh install completes 3-step onboarding under large TextScaler without overflow', (
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final fontBytes =
+        File('assets/fonts/literata/Literata-Regular.ttf').readAsBytesSync();
+    final loader = FontLoader(LingferTokens.bodySerifFamily)
+      ..addFont(Future<ByteData>.value(ByteData.sublistView(fontBytes)));
+    await loader.load();
+  });
+
+  testWidgets('T5.1, T5.3 & R2 fresh install completes 3-step onboarding under large TextScaler with glyph-tight glosses, zero collision, and offline preview', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -115,6 +126,18 @@ void main() {
       }
     });
 
+    var aiNetworkCalls = 0;
+    final strictOfflineAi = AiClient(
+      vocabDao: db.vocabDao,
+      proxyUrl: 'https://proxy.example.com',
+      appSecret: 'test-secret',
+      fixedInstallId: '550e8400-e29b-41d4-a716-446655440000',
+      httpClient: MockClient((_) async {
+        aiNetworkCalls += 1;
+        throw StateError('Onboarding preview must not issue network requests');
+      }),
+    );
+
     final importService = ImportService(
       booksDao: db.booksDao,
       storageDirProvider: () async => tempDir,
@@ -127,6 +150,7 @@ void main() {
           overrides: [
             sharedPreferencesProvider.overrideWithValue(prefs),
             appDatabaseProvider.overrideWithValue(db),
+            aiClientProvider.overrideWithValue(strictOfflineAi),
             importServiceProvider.overrideWithValue(importService),
             v1MigrationBannerProvider.overrideWith((_) async => 0),
             lexiconDataSourceProvider.overrideWith(
@@ -172,28 +196,41 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
 
-    // Step 2: Live gloss density preview -> verify Low (1) / Medium (2) / High (4) & exact box alignment
+    // Step 2: Live gloss density preview (`R2`: title = 选个舒服的注释密度, no fixed count promise, live Low 1 -> Medium 2 -> High 4)
+    expect(find.text('选个舒服的注释密度'), findsOneWidget);
     expect(find.text(LingferStrings.onboardingStep2Title), findsOneWidget);
-    expect(find.text(LingferStrings.onboardingDensityHint(2)), findsOneWidget);
+    expect(find.text(LingferStrings.onboardingDensityLiveHint), findsOneWidget);
+
+    GlossForegroundPainter currentPainter() {
+      final cp = tester.widget<CustomPaint>(
+        find.ancestor(
+          of: find.text(onboardingPreviewParagraph),
+          matching: find.byType(CustomPaint),
+        ).first,
+      );
+      return cp.foregroundPainter! as GlossForegroundPainter;
+    }
+
+    int regularSelectedCount() => currentPainter()
+        .glosses
+        .where((g) => g.kind == GlossKind.regular)
+        .length;
+
+    expect(regularSelectedCount(), 2);
 
     await tester.tap(find.text(LingferStrings.densityLow));
     await tester.pumpAndSettle();
-    expect(find.text(LingferStrings.onboardingDensityHint(1)), findsOneWidget);
+    expect(regularSelectedCount(), 1);
 
     await tester.tap(find.text(LingferStrings.densityHigh));
     await tester.pumpAndSettle();
-    expect(find.text(LingferStrings.onboardingDensityHint(4)), findsOneWidget);
+    expect(regularSelectedCount(), 4);
 
     // Verify zero drift between rendered Text (RenderParagraph) and GlossForegroundPainter
     final textElement = find.text(onboardingPreviewParagraph).evaluate().single;
     final renderPara = textElement.renderObject! as RenderParagraph;
-    final customPaint = tester.widget<CustomPaint>(
-      find.ancestor(
-        of: find.text(onboardingPreviewParagraph),
-        matching: find.byType(CustomPaint),
-      ).first,
-    );
-    final painter = customPaint.foregroundPainter! as GlossForegroundPainter;
+    final painter = currentPainter();
+    final plan = painter.resolvePlan(renderPara.size.width);
     final bodyTp = buildGlossedBodyTextPainter(
       text: onboardingPreviewParagraph,
       style: painter.bodyStyle,
@@ -213,6 +250,57 @@ void main() {
     expect((renderBox.left - painterBox.left).abs(), lessThan(0.01));
     expect((renderBox.right - painterBox.right).abs(), lessThan(0.01));
     expect((renderBox.top - painterBox.top).abs(), lessThan(0.01));
+
+    // R2 assertions: Chinese rect positions sit snugly above English ink, never collide, and stay inside [0, width] & top >= 0
+    expect(plan.placedLabels, isNotEmpty);
+    for (var i = 0; i < plan.placedLabels.length; i++) {
+      final item = plan.placedLabels[i];
+      expect(item.box.glossRect.top, greaterThanOrEqualTo(0.0));
+      expect(item.visibleZhInkRect.top, greaterThanOrEqualTo(0.0));
+      expect(item.box.glossLeft, greaterThanOrEqualTo(0.0));
+      expect(item.box.glossRight, lessThanOrEqualTo(renderPara.size.width + 0.01));
+      // Visible Chinese ink sits closely above its English glyph ink (2..5.5px even at 1.4x scale)
+      expect(item.visibleInkGap, inInclusiveRange(1.5, 5.5));
+      // Much closer to its own English word below than to the upper line's baseline
+      if (item.box.lineIndex > 0) {
+        final prevBase = plan.lineBaselines[item.box.lineIndex - 1];
+        final distToUpperLine = item.visibleZhInkRect.top - prevBase;
+        expect(distToUpperLine, greaterThan(item.visibleInkGap * 1.8));
+      }
+      for (var j = i + 1; j < plan.placedLabels.length; j++) {
+        final other = plan.placedLabels[j];
+        expect(item.box.glossRect.overlaps(other.box.glossRect), isFalse);
+      }
+    }
+
+    // R2 offline guarantee: tapping a word in Onboarding preview opens card, fires 0 network calls, and writes 0 DB rows
+    final targetLabel = plan.placedLabels.first;
+    final customPaintFinder = find
+        .ancestor(
+          of: find.text(onboardingPreviewParagraph),
+          matching: find.byType(CustomPaint),
+        )
+        .first;
+    final paintTopLeft = tester.getTopLeft(customPaintFinder);
+    await tester.tapAt(paintTopLeft + targetLabel.tapHitRect.center);
+    await tester.pumpAndSettle();
+    expect(find.text(LingferStrings.addToVocab), findsOneWidget);
+    expect(aiNetworkCalls, 0);
+
+    await tester.drag(
+      find.byType(SingleChildScrollView).last,
+      const Offset(0, -320),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(LingferStrings.addToVocab));
+    await tester.pumpAndSettle();
+    expect(find.text(LingferStrings.alreadyInVocab), findsOneWidget);
+    expect(await db.vocabDao.getAllVocabWithSource(), isEmpty);
+    expect(await db.vocabDao.getKnownLemmas(), isEmpty);
+
+    // Close offline lookup sheet and proceed to Step 3
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text(LingferStrings.nextStep));
     await tester.pump();

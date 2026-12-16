@@ -1,33 +1,25 @@
 import 'dart:ui' show PointMode;
 
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show kDebugMode, listEquals;
 import 'package:flutter/widgets.dart';
 
 import '../../../app/theme/tokens.dart';
 import '../../lexicon/domain/lexicon_models.dart';
-import '../domain/gloss_layout_resolver.dart';
+import 'gloss_paragraph_layout.dart';
 
-TextPainter buildGlossedBodyTextPainter({
-  required String text,
-  required TextStyle style,
-  required TextScaler textScaler,
-  required Locale? locale,
-  required TextHeightBehavior heightBehavior,
-  required double maxWidth,
-}) {
-  return TextPainter(
-    text: TextSpan(text: text, style: style),
-    textAlign: TextAlign.left,
-    textDirection: TextDirection.ltr,
-    textScaler: textScaler,
-    locale: locale,
-    textWidthBasis: TextWidthBasis.parent,
-    textHeightBehavior: heightBehavior,
-  )..layout(maxWidth: maxWidth);
-}
+export 'gloss_paragraph_layout.dart'
+    show
+        GlossParagraphLayoutPlan,
+        GlossWordSegmentMark,
+        PlacedChineseLabel,
+        buildGlossedBodyTextPainter,
+        computeGlossParagraphLayout,
+        debugGlossMetricsOverlayNotifier,
+        kUnifiedParagraphHeightBehavior;
 
-/// Paints Chinese ruby glosses strictly above target words, subtle solid
-/// target-word anchor underlines, and amber dotted revisit underlines.
+/// Paints Chinese ruby glosses snugly above actual English glyph ink (`R2`),
+/// subtle solid target-word anchor underlines, amber dotted revisit underlines,
+/// and optional debug calibration overlays.
 class GlossForegroundPainter extends CustomPainter {
   GlossForegroundPainter({
     required this.text,
@@ -39,6 +31,8 @@ class GlossForegroundPainter extends CustomPainter {
     required this.textScaler,
     required this.locale,
     this.showInlineZh = true,
+    this.showDebugMetrics = false,
+    this.layoutPlan,
   });
 
   final String text;
@@ -50,84 +44,36 @@ class GlossForegroundPainter extends CustomPainter {
   final TextScaler textScaler;
   final Locale? locale;
   final bool showInlineZh;
+  final bool showDebugMetrics;
+  final GlossParagraphLayoutPlan? layoutPlan;
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (glosses.isEmpty || size.width <= 0) {
-      return;
+  GlossParagraphLayoutPlan resolvePlan(double maxWidth) {
+    final cached = layoutPlan;
+    if (cached != null && (cached.maxWidth - maxWidth).abs() < 0.5) {
+      return cached;
     }
-
-    final bodyPainter = buildGlossedBodyTextPainter(
+    return computeGlossParagraphLayout(
       text: text,
-      style: bodyStyle,
+      effectiveBodyStyle: bodyStyle,
+      glossStyle: glossStyle,
       textScaler: textScaler,
       locale: locale,
       heightBehavior: heightBehavior,
-      maxWidth: size.width,
+      maxWidth: maxWidth,
+      glosses: glosses,
+      showInlineZh: showInlineZh,
     );
+  }
 
-    final glossScale = textScaler.scale(1.0).clamp(0.95, 1.2);
-    final glossScaler = TextScaler.linear(glossScale);
-    final rawCandidates = <RawGlossCandidateBox>[];
-    final labelPainters = <WordGloss, TextPainter>{};
-
-    for (final gloss in glosses) {
-      if (gloss.start < 0 || gloss.end > text.length || gloss.start >= gloss.end) {
-        continue;
-      }
-      final boxes = bodyPainter.getBoxesForSelection(
-        TextSelection(baseOffset: gloss.start, extentOffset: gloss.end),
-      );
-      if (boxes.isEmpty) {
-        continue;
-      }
-      final firstBox = boxes.first.toRect();
-      var glossWidth = 0.0;
-      if (showInlineZh &&
-          gloss.kind == GlossKind.regular &&
-          gloss.shortZh.isNotEmpty) {
-        final gp = TextPainter(
-          text: TextSpan(text: gloss.shortZh, style: glossStyle),
-          textDirection: TextDirection.ltr,
-          textScaler: glossScaler,
-          locale: locale,
-          maxLines: 1,
-        )..layout();
-        labelPainters[gloss] = gp;
-        glossWidth = gp.width;
-      }
-
-      rawCandidates.add(
-        RawGlossCandidateBox(
-          gloss: gloss,
-          wordLeft: firstBox.left,
-          wordRight: firstBox.right,
-          lineTop: firstBox.top,
-          lineBottom: firstBox.bottom,
-          glossWidth: glossWidth,
-        ),
-      );
+  @override
+  void paint(Canvas canvas, Size size) {
+    if ((glosses.isEmpty && !showDebugMetrics) || size.width <= 0) {
+      return;
     }
 
-    final placed = showInlineZh
-        ? resolveNonOverlappingGlosses(
-            candidates: rawCandidates,
-            maxWidth: size.width,
-            minHorizontalGap: 6.0,
-          )
-        : rawCandidates
-            .map(
-              (c) => PlacedGlossBox(
-                gloss: c.gloss,
-                wordLeft: c.wordLeft,
-                wordRight: c.wordRight,
-                lineTop: c.lineTop,
-                lineBottom: c.lineBottom,
-                glossLeft: c.wordLeft,
-                glossRight: c.wordLeft,
-              ),
-            )
-            .toList(growable: false);
+    final plan = resolvePlan(size.width);
+    final glossScale = textScaler.scale(1.0).clamp(0.95, 1.2);
+    final glossScaler = TextScaler.linear(glossScale);
 
     final dotPaint = Paint()
       ..color = revisitColor
@@ -140,64 +86,119 @@ class GlossForegroundPainter extends CustomPainter {
       ..color = anchorColor
       ..strokeWidth = 1.2
       ..strokeCap = StrokeCap.round;
+    final readingTintPaint = Paint()..color = LingferTokens.pdfWordTintLight;
 
-    for (final box in placed) {
-      if (box.gloss.kind == GlossKind.revisit) {
-        final y = box.lineBottom - 1.0;
-        var x = box.wordLeft;
-        while (x < box.wordRight) {
+    // 1. Paint segment underlines, revisit dots, or reading-mode soft word tints
+    for (final seg in plan.segmentMarks) {
+      if (seg.wordRight - seg.wordLeft <= 2.0) continue;
+      if (seg.gloss.kind == GlossKind.revisit) {
+        var x = seg.wordLeft;
+        while (x < seg.wordRight) {
           canvas.drawPoints(
             PointMode.points,
-            <Offset>[Offset(x, y)],
+            <Offset>[Offset(x, seg.underlineY)],
             dotPaint,
           );
           x += 4.5;
         }
       } else {
-        final gp = labelPainters[box.gloss];
-        if (box.wordRight - box.wordLeft > 2.0) {
-          if (!showInlineZh) {
-            final markRect = Rect.fromLTRB(
-              box.wordLeft - 1.0,
-              box.lineTop + 1.5,
-              box.wordRight + 1.0,
-              box.lineBottom - 0.5,
-            );
-            canvas.drawRRect(
-              RRect.fromRectAndRadius(markRect, const Radius.circular(2.5)),
-              Paint()..color = LingferTokens.pdfWordTintLight,
-            );
-          }
-          final underlineY = box.lineBottom - 1.0;
-          canvas.drawLine(
-            Offset(box.wordLeft + 0.5, underlineY),
-            Offset(box.wordRight - 0.5, underlineY),
-            anchorPaint,
+        if (!showInlineZh) {
+          final markRect = Rect.fromLTRB(
+            seg.wordLeft - 1.0,
+            seg.englishInkTop - 1.5,
+            seg.wordRight + 1.0,
+            seg.underlineY + 0.5,
+          );
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(markRect, const Radius.circular(2.5)),
+            readingTintPaint,
           );
         }
-        if (gp != null) {
-          final glossTop = box.lineTop - gp.height - 2.5;
-          gp.paint(canvas, Offset(box.glossLeft, glossTop));
-        }
+        canvas.drawLine(
+          Offset(seg.wordLeft + 0.5, seg.underlineY),
+          Offset(seg.wordRight - 0.5, seg.underlineY),
+          anchorPaint,
+        );
       }
     }
 
-    for (final gp in labelPainters.values) {
+    // 2. Paint placed non-overlapping Chinese ruby labels
+    for (final item in plan.placedLabels) {
+      final box = item.box;
+      final label = box.effectiveText;
+      if (label.isEmpty) continue;
+      final gp = TextPainter(
+        text: TextSpan(text: label, style: glossStyle),
+        textDirection: TextDirection.ltr,
+        textScaler: glossScaler,
+        locale: locale,
+        maxLines: 1,
+      )..layout();
+      gp.paint(canvas, Offset(box.glossLeft, box.glossTop));
       gp.dispose();
     }
-    bodyPainter.dispose();
+
+    // 3. Optional debug metrics overlay (`R2`: 叠画英文基线、实际字形范围、中文边界和触摸框)
+    if (showDebugMetrics && kDebugMode) {
+      _paintDebugMetrics(canvas, size, plan);
+    }
+  }
+
+  void _paintDebugMetrics(
+    Canvas canvas,
+    Size size,
+    GlossParagraphLayoutPlan plan,
+  ) {
+    final baselinePaint = Paint()
+      ..color = const Color(0x99D9483B)
+      ..strokeWidth = 0.8;
+    for (final b in plan.lineBaselines) {
+      canvas.drawLine(Offset(0, b), Offset(size.width, b), baselinePaint);
+    }
+
+    final glyphPaint = Paint()
+      ..color = const Color(0xCC2E7D4F)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0;
+    for (final seg in plan.segmentMarks) {
+      canvas.drawRect(
+        Rect.fromLTRB(
+          seg.wordLeft,
+          seg.englishInkTop,
+          seg.wordRight,
+          seg.englishInkBottom,
+        ),
+        glyphPaint,
+      );
+    }
+
+    final zhBoxPaint = Paint()
+      ..color = const Color(0xCC1E88E5)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0;
+    final hitPaint = Paint()
+      ..color = const Color(0x668E24AA)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.9;
+    for (final item in plan.placedLabels) {
+      canvas.drawRect(item.visibleZhInkRect, zhBoxPaint);
+      canvas.drawRect(item.tapHitRect, hitPaint);
+    }
   }
 
   @override
   bool shouldRepaint(covariant GlossForegroundPainter oldDelegate) {
     return oldDelegate.text != text ||
         oldDelegate.showInlineZh != showInlineZh ||
+        oldDelegate.showDebugMetrics != showDebugMetrics ||
         oldDelegate.bodyStyle != bodyStyle ||
         oldDelegate.glossStyle != glossStyle ||
         oldDelegate.heightBehavior != heightBehavior ||
         oldDelegate.revisitColor != revisitColor ||
         oldDelegate.textScaler != textScaler ||
         oldDelegate.locale != locale ||
+        oldDelegate.layoutPlan?.firstLineTopPad !=
+            layoutPlan?.firstLineTopPad ||
         !listEquals(oldDelegate.glosses, glosses);
   }
 }

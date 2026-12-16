@@ -12,6 +12,7 @@ import '../../../core/ai/ai_dev_channel.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../auth/ui/settings_account_card.dart';
 import '../../lexicon/domain/lexicon_models.dart';
+import '../../reader/ui/gloss_foreground_painter.dart';
 import '../../reader/ui/pdf_pure_marks_painter.dart';
 import '../data/reading_prefs.dart';
 import 'dev_ai_config_sheet.dart';
@@ -141,6 +142,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   icon: CupertinoIcons.rectangle_split_3x1,
                   onPressed: () {
                     debugPdfLayoutOverlayNotifier.value = !enabled;
+                  },
+                ),
+              ),
+              const SizedBox(height: LingferTokens.space12),
+              ValueListenableBuilder<bool>(
+                valueListenable: debugGlossMetricsOverlayNotifier,
+                builder: (_, enabled, _) => LingferSecondaryButton(
+                  label: enabled
+                      ? '${LingferStrings.glossDebugOverlayToggle}：开'
+                      : '${LingferStrings.glossDebugOverlayToggle}：关',
+                  icon: CupertinoIcons.textformat_abc_dottedunderline,
+                  onPressed: () {
+                    debugGlossMetricsOverlayNotifier.value = !enabled;
                   },
                 ),
               ),

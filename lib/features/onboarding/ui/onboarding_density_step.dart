@@ -8,14 +8,16 @@ import '../../../shared/widgets/widgets.dart';
 import '../../lexicon/data/lexicon_repository.dart';
 import '../../lexicon/domain/gloss_selector.dart';
 import '../../lexicon/domain/lexicon_models.dart';
-import '../../reader/ui/connected_word_lookup_sheet.dart';
+import '../../reader/domain/reading_mode.dart';
 import '../../reader/ui/glossed_paragraph_text.dart';
-import '../../reader/ui/reader_sheets.dart';
+import '../../reader/ui/word_lookup_sheet.dart';
 import '../../settings/data/reading_prefs.dart';
 import '../domain/onboarding_samples.dart';
 
-/// Step 2 of onboarding: live gloss density preview (`低 / 中 / 高`) (`T5.1`).
-class OnboardingDensityStep extends ConsumerWidget {
+/// Step 2 of onboarding: live gloss density preview (`低 / 中 / 高`) (`T5.1` & `R2`).
+/// Uses the active `readerFontSize` and strictly avoids network requests or
+/// persistent vocabulary/profile writes during preview interactions.
+class OnboardingDensityStep extends ConsumerStatefulWidget {
   const OnboardingDensityStep({
     required this.onBack,
     required this.onNext,
@@ -26,7 +28,36 @@ class OnboardingDensityStep extends ConsumerWidget {
   final VoidCallback onNext;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<OnboardingDensityStep> createState() =>
+      _OnboardingDensityStepState();
+}
+
+class _OnboardingDensityStepState extends ConsumerState<OnboardingDensityStep> {
+  final Set<String> _ephemeralSavedLemmas = <String>{};
+  final Set<String> _ephemeralKnownLemmas = <String>{};
+
+  void _openOfflinePreviewCard(BuildContext context, TappedWordContext wordCtx) {
+    LingferBottomSheetShell.show<void>(
+      context: context,
+      builder: (_) => _OfflineOnboardingLookupSheet(
+        wordCtx: wordCtx,
+        initiallySaved: _ephemeralSavedLemmas.contains(wordCtx.lemma),
+        onEphemeralSave: () {
+          if (mounted) {
+            setState(() => _ephemeralSavedLemmas.add(wordCtx.lemma));
+          }
+        },
+        onEphemeralMarkKnown: () {
+          if (mounted) {
+            setState(() => _ephemeralKnownLemmas.add(wordCtx.lemma));
+          }
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
     final prefs = ref.watch(readingPrefsProvider);
     final lexicon = ref.watch(lexiconDataSourceProvider).asData?.value ??
@@ -34,21 +65,15 @@ class OnboardingDensityStep extends ConsumerWidget {
           entries: Map<String, LexiconEntry>.of(onboardingFallbackEntries),
           forms: Map<String, String>.of(onboardingFallbackForms),
         );
-    final known = ref.watch(readerKnownLemmasProvider).asData?.value ??
-        const <String>{};
-    final vocab = ref.watch(readerVocabLemmasProvider).asData?.value ??
-        const <String>{};
     final glosses = selectGlosses(
       paragraph: onboardingPreviewParagraph,
       userLevel: prefs.userLevel,
       density: prefs.glossDensity,
       glossEnabled: prefs.glossEnabled,
-      knownLemmas: known,
-      vocabLemmas: vocab,
+      knownLemmas: _ephemeralKnownLemmas,
+      vocabLemmas: _ephemeralSavedLemmas,
       lexicon: lexicon,
     );
-    final regularCount =
-        glosses.where((g) => g.kind == GlossKind.regular).length;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -57,16 +82,47 @@ class OnboardingDensityStep extends ConsumerWidget {
           alignment: Alignment.centerLeft,
           child: CupertinoButton(
             padding: EdgeInsets.zero,
-            onPressed: onBack,
+            onPressed: widget.onBack,
             child: Icon(CupertinoIcons.chevron_back, color: palette.ink),
           ),
         ),
         Expanded(
-          child: _Step2ScrollableSample(
-            prefs: prefs,
-            lexicon: lexicon,
-            glosses: glosses,
-            savedVocabLemmas: vocab,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text(
+                  LingferStrings.onboardingStep2Title,
+                  style: TextStyle(
+                    color: palette.ink,
+                    fontSize: LingferTokens.fontSizePageTitle,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: LingferTokens.space8),
+                Text(
+                  LingferStrings.onboardingStep2Subtitle,
+                  style: TextStyle(
+                    color: palette.inkSecondary,
+                    fontSize: LingferTokens.fontSizeCaption,
+                  ),
+                ),
+                const SizedBox(height: LingferTokens.space16),
+                LingferSurfaceCard(
+                  padding: const EdgeInsets.all(LingferTokens.space24),
+                  child: GlossedParagraphText(
+                    paragraphId: 'onboarding-preview',
+                    text: onboardingPreviewParagraph,
+                    glosses: glosses,
+                    fontSize: prefs.readerFontSize,
+                    glossEnabled: prefs.glossEnabled,
+                    lexicon: lexicon,
+                    onWordTap: (wordCtx) =>
+                        _openOfflinePreviewCard(context, wordCtx),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
         const SizedBox(height: LingferTokens.space16),
@@ -85,7 +141,7 @@ class OnboardingDensityStep extends ConsumerWidget {
         ),
         const SizedBox(height: LingferTokens.space8),
         Text(
-          LingferStrings.onboardingDensityHint(regularCount),
+          LingferStrings.onboardingDensityLiveHint,
           textAlign: TextAlign.center,
           style: TextStyle(
             color: palette.inkSecondary,
@@ -95,72 +151,61 @@ class OnboardingDensityStep extends ConsumerWidget {
         const SizedBox(height: LingferTokens.space16),
         LingferPrimaryButton(
           label: LingferStrings.nextStep,
-          onPressed: onNext,
+          onPressed: widget.onNext,
         ),
       ],
     );
   }
 }
 
-class _Step2ScrollableSample extends StatelessWidget {
-  const _Step2ScrollableSample({
-    required this.prefs,
-    required this.lexicon,
-    required this.glosses,
-    required this.savedVocabLemmas,
+class _OfflineOnboardingLookupSheet extends ConsumerStatefulWidget {
+  const _OfflineOnboardingLookupSheet({
+    required this.wordCtx,
+    required this.initiallySaved,
+    required this.onEphemeralSave,
+    required this.onEphemeralMarkKnown,
   });
 
-  final ReadingPrefs prefs;
-  final LexiconDataSource lexicon;
-  final List<WordGloss> glosses;
-  final Set<String> savedVocabLemmas;
+  final TappedWordContext wordCtx;
+  final bool initiallySaved;
+  final VoidCallback onEphemeralSave;
+  final VoidCallback onEphemeralMarkKnown;
+
+  @override
+  ConsumerState<_OfflineOnboardingLookupSheet> createState() =>
+      _OfflineOnboardingLookupSheetState();
+}
+
+class _OfflineOnboardingLookupSheetState
+    extends ConsumerState<_OfflineOnboardingLookupSheet> {
+  late bool _saved;
+
+  @override
+  void initState() {
+    super.initState();
+    _saved = widget.initiallySaved;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final palette = LingferAppTheme.paletteOf(context);
-    return SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Text(
-            LingferStrings.onboardingStep2Title,
-            style: TextStyle(
-              color: palette.ink,
-              fontSize: LingferTokens.fontSizePageTitle,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: LingferTokens.space8),
-          Text(
-            LingferStrings.onboardingStep2Subtitle,
-            style: TextStyle(
-              color: palette.inkSecondary,
-              fontSize: LingferTokens.fontSizeCaption,
-            ),
-          ),
-          const SizedBox(height: LingferTokens.space16),
-          LingferSurfaceCard(
-            padding: const EdgeInsets.all(LingferTokens.space24),
-            child: GlossedParagraphText(
-              paragraphId: 'onboarding-preview',
-              text: onboardingPreviewParagraph,
-              glosses: glosses,
-              fontSize: LingferTokens.defaultReaderFontSize,
-              glossEnabled: prefs.glossEnabled,
-              lexicon: lexicon,
-              onWordTap: (wordCtx) => LingferBottomSheetShell.show<void>(
-                context: context,
-                builder: (_) => ConnectedWordLookupSheet(
-                  bookId: 'onboarding-preview',
-                  contextInfo: wordCtx,
-                  initiallySaved: savedVocabLemmas.contains(wordCtx.lemma),
-                  onMarkedKnown: () {},
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
+    final fontSize = ref.watch(
+      readingPrefsProvider.select((p) => p.readerFontSize),
+    );
+    return WordLookupSheet(
+      contextInfo: widget.wordCtx,
+      isAlreadySaved: _saved,
+      readingMode: ReadingMode.study,
+      typography: ReaderTypographyScale.fromFontSize(fontSize),
+      onFontSizeChanged: (next) =>
+          ref.read(readingPrefsProvider.notifier).setReaderFontSize(next),
+      onSaveVocab: () {
+        setState(() => _saved = true);
+        widget.onEphemeralSave();
+      },
+      onMarkKnown: () {
+        widget.onEphemeralMarkKnown();
+        Navigator.of(context).maybePop();
+      },
     );
   }
 }
