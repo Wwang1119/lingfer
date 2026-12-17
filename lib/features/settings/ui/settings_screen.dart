@@ -79,6 +79,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               maxWidth: LingferTokens.tabletPageMaxWidth,
             ),
             child: ListView(
+              primary: true,
               padding: EdgeInsets.fromLTRB(
                 LingferTokens.space24,
                 LingferTokens.space24,

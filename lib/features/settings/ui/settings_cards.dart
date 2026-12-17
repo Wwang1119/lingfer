@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/strings.dart';
@@ -187,7 +188,8 @@ class _SettingLabelBlock extends StatelessWidget {
   }
 }
 
-/// Compact Appearance section (`浅色 / 米黄 / 深色`) for `SettingsScreen` (`R3`).
+/// Compact Appearance section (`浅色 / 米黄 / 深色`) for `SettingsScreen` (`R3`),
+/// plus the switchable iOS bottom-bar comparison selector (`P2`) in dev/test builds.
 class SettingsThemeSection extends ConsumerWidget {
   const SettingsThemeSection({required this.currentKind, super.key});
 
@@ -196,6 +198,12 @@ class SettingsThemeSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = LingferAppTheme.paletteOf(context);
+    final showIosBarSwitch =
+        defaultTargetPlatform == TargetPlatform.iOS && kDebugMode;
+    final iosBarMode = ref.watch(
+      readingPrefsProvider.select((p) => p.iosBottomBarMode),
+    );
+
     return SettingsSectionSurface(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -220,6 +228,39 @@ class SettingsThemeSection extends ConsumerWidget {
             onChanged: (next) =>
                 ref.read(themeKindProvider.notifier).setTheme(next),
           ),
+          if (showIosBarSwitch) ...<Widget>[
+            const SizedBox(height: LingferTokens.space16),
+            Text(
+              LingferStrings.iosBottomBarPrototypeTitle,
+              style: TextStyle(
+                color: palette.ink,
+                fontSize: LingferTokens.fontSizeCardTitle,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: LingferTokens.space12),
+            SettingsAdaptiveOptionBar<IosBottomBarMode>(
+              key: const Key('settings_ios_bottom_bar_mode_bar'),
+              value: iosBarMode,
+              options: const <(IosBottomBarMode, String)>[
+                (
+                  IosBottomBarMode.flutterCapsule,
+                  LingferStrings.iosBottomBarFlutter,
+                ),
+                (
+                  IosBottomBarMode.nativeGlass,
+                  LingferStrings.iosBottomBarNativeGlass,
+                ),
+                (
+                  IosBottomBarMode.systemTabBar,
+                  LingferStrings.iosBottomBarSystemTab,
+                ),
+              ],
+              onChanged: (mode) => ref
+                  .read(readingPrefsProvider.notifier)
+                  .setIosBottomBarMode(mode),
+            ),
+          ],
         ],
       ),
     );

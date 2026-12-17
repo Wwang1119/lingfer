@@ -13,6 +13,7 @@
 		331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* RunnerTests.swift */; };
 		35CFB5B5ED665E428D14CD9D /* PdfPageGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7162594D99FEA62164841A5 /* PdfPageGeometry.swift */; };
 		4C91E2A871D44B3C9E10F5A2 /* NativePullDownMenuPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C91E2A771D44B3C9E10F5A1 /* NativePullDownMenuPlugin.swift */; };
+		5D82F3B982E54C4DA021E6B4 /* NativeBottomTabBarPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D82F3B882E54C4DA021E6B3 /* NativeBottomTabBarPlugin.swift */; };
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
 		5169FAE4A820A0CBFF9138AF /* Pods_RunnerTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D53B55A4364FBC877F499753 /* Pods_RunnerTests.framework */; };
 		712159AA246E2B1C0299D625 /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 117561741127964E943E67C6 /* Pods_Runner.framework */; };
@@ -60,6 +61,7 @@
 		3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = AppFrameworkInfo.plist; path = Flutter/AppFrameworkInfo.plist; sourceTree = "<group>"; };
 		4AB2586222AFE0CCD94A643E /* Pods-RunnerTests.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.release.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.release.xcconfig"; sourceTree = "<group>"; };
 		4C91E2A771D44B3C9E10F5A1 /* NativePullDownMenuPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NativePullDownMenuPlugin.swift; sourceTree = "<group>"; };
+		5D82F3B882E54C4DA021E6B3 /* NativeBottomTabBarPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NativeBottomTabBarPlugin.swift; sourceTree = "<group>"; };
 		62AF621CB7540CB1B4A98BB2 /* Pods-Runner.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.release.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"; sourceTree = "<group>"; };
 		74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Runner-Bridging-Header.h"; sourceTree = "<group>"; };
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
@@ -189,6 +191,7 @@
 				ABEAC85D4E2FAA4F9A3E9B6A /* PdfWordGrouper.swift */,
 				A7162594D99FEA62164841A5 /* PdfPageGeometry.swift */,
 				4C91E2A771D44B3C9E10F5A1 /* NativePullDownMenuPlugin.swift */,
+				5D82F3B882E54C4DA021E6B3 /* NativeBottomTabBarPlugin.swift */,
 			);
 			path = Runner;
 			sourceTree = "<group>";
@@ -453,6 +456,7 @@
 				3245B272A8CC92B0A272D42E /* PdfWordGrouper.swift in Sources */,
 				35CFB5B5ED665E428D14CD9D /* PdfPageGeometry.swift in Sources */,
 				4C91E2A871D44B3C9E10F5A2 /* NativePullDownMenuPlugin.swift in Sources */,
+				5D82F3B982E54C4DA021E6B4 /* NativeBottomTabBarPlugin.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

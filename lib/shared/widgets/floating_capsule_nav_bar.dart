@@ -1,60 +1,149 @@
 import 'dart:ui';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../../app/strings.dart';
 import '../../app/theme/app_theme.dart';
 import '../../app/theme/tokens.dart';
+import 'nav_tab_destination.dart';
 
-/// Floating Apple-style capsule bottom navigation bar (`Phase E` + `P2` continuous
-/// pill indicator).
-///
-/// Features:
-/// - Continuous, interruptible sliding selection pill (no jump/fade gap when
-///   switching `书架 <-> 生词 <-> 设置`);
-/// - Horizontal thumb drag-to-scrub with Taptic Engine ticks;
-/// - Frosted `BackdropFilter` glass with automatic raster-budget fallback and
-///   high-contrast / reduced-motion adaptation.
+const MethodChannel _kIosAccessibilityChannel =
+    MethodChannel('lingfer/ios_accessibility');
+
+/// Floating Apple-style capsule bottom navigation bar (`Phase E` + `P2` baseline):
+/// - True continuous finger-tracking & mid-flight interruptible pill retargeting
+///   (rapid `0 -> 2 -> 1` reversals reverse smoothly from exact in-flight X);
+/// - Refresh-rate-aware raster budget (`120Hz` ProMotion vs `60Hz`) decoupled
+///   from Android;
+/// - Crisp solid fallback (`清晰实底`) under Reduce Transparency / High Contrast
+///   and simplified transition (`减少动态效果`) under Reduce Motion.
 class FloatingCapsuleNavBar extends StatefulWidget {
   const FloatingCapsuleNavBar({
     required this.currentIndex,
     required this.onTap,
     this.vocabBadgeCount = 0,
+    this.forceSolidFallback = false,
     super.key,
   });
 
   final int currentIndex;
   final ValueChanged<int> onTap;
   final int vocabBadgeCount;
+  final bool forceSolidFallback;
 
   @override
   State<FloatingCapsuleNavBar> createState() => _FloatingCapsuleNavBarState();
 }
 
-class _FloatingCapsuleNavBarState extends State<FloatingCapsuleNavBar> {
+class _FloatingCapsuleNavBarState extends State<FloatingCapsuleNavBar>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pillCtrl;
+  double _pillPosition = 0.0;
+  double _animFrom = 0.0;
+  double _animTo = 0.0;
+  bool _isDragging = false;
+  int _lastDragReportedIndex = 0;
+
   bool _degradeBlur = false;
+  bool _iosReduceTransparency = false;
   int _slowFrameStreak = 0;
+  int _severeRasterThresholdUs = 32000;
 
   @override
   void initState() {
     super.initState();
+    final initial = widget.currentIndex.clamp(0, 2).toDouble();
+    _pillPosition = initial;
+    _animFrom = initial;
+    _animTo = initial;
+    _lastDragReportedIndex = widget.currentIndex.clamp(0, 2);
+
+    _pillCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 240),
+    )..addListener(() {
+        final t = Curves.easeOutCubic.transform(_pillCtrl.value);
+        setState(() {
+          _pillPosition = lerpDouble(_animFrom, _animTo, t) ?? _animTo;
+        });
+      });
+
     SchedulerBinding.instance.addTimingsCallback(_onFrameTimings);
+    _syncIosReduceTransparency();
+  }
+
+  Future<void> _syncIosReduceTransparency() async {
+    if (defaultTargetPlatform != TargetPlatform.iOS) return;
+    try {
+      final res = await _kIosAccessibilityChannel
+          .invokeMethod<bool>('isReduceTransparencyEnabled');
+      if (mounted && res != null && res != _iosReduceTransparency) {
+        setState(() => _iosReduceTransparency = res);
+      }
+    } catch (_) {
+      // Headless widget tests have no native UIKit host.
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final displays = View.maybeOf(context)?.platformDispatcher.displays;
+    final hz = (displays != null && displays.isNotEmpty)
+        ? displays.first.refreshRate
+        : 60.0;
+    final safeHz = hz > 24.0 ? hz : 60.0;
+    final frameBudgetUs = (1000000.0 / safeHz).round();
+    _severeRasterThresholdUs = (frameBudgetUs * 2.2).round().clamp(18000, 38000);
+  }
+
+  @override
+  void didUpdateWidget(covariant FloatingCapsuleNavBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final nextSlot = widget.currentIndex.clamp(0, 2);
+    if (!_isDragging &&
+        (oldWidget.currentIndex != widget.currentIndex ||
+            (_animTo - nextSlot).abs() > 0.001)) {
+      _animatePillTo(
+        nextSlot.toDouble(),
+        reduceMotion: MediaQuery.disableAnimationsOf(context),
+      );
+    }
+  }
+
+  void _animatePillTo(double targetSlot, {required bool reduceMotion}) {
+    _animFrom = _pillPosition;
+    _animTo = targetSlot.clamp(0.0, 2.0);
+    if ((_animFrom - _animTo).abs() < 0.002) {
+      setState(() => _pillPosition = _animTo);
+      return;
+    }
+    if (reduceMotion) {
+      _pillCtrl.stop();
+      setState(() => _pillPosition = _animTo);
+      return;
+    }
+    _pillCtrl
+      ..duration = const Duration(milliseconds: 230)
+      ..forward(from: 0.0);
   }
 
   @override
   void dispose() {
     SchedulerBinding.instance.removeTimingsCallback(_onFrameTimings);
+    _pillCtrl.dispose();
     super.dispose();
   }
 
   void _onFrameTimings(List<FrameTiming> timings) {
     if (_degradeBlur || !mounted) return;
     for (final timing in timings) {
-      if (timing.rasterDuration.inMicroseconds > 16000) {
+      if (timing.rasterDuration.inMicroseconds > _severeRasterThresholdUs) {
         _slowFrameStreak += 1;
-        if (_slowFrameStreak >= 5 && mounted) {
+        if (_slowFrameStreak >= 8 && mounted) {
           setState(() => _degradeBlur = true);
           return;
         }
@@ -64,22 +153,18 @@ class _FloatingCapsuleNavBarState extends State<FloatingCapsuleNavBar> {
     }
   }
 
-  Color _surfaceColor(LingferPalette palette, bool solidFallback) {
-    switch (palette.kind) {
-      case LingferThemeKind.light:
-        return solidFallback
+  Color _surfaceColor(LingferPalette palette, bool solidFallback) =>
+      switch (palette.kind) {
+        LingferThemeKind.light => solidFallback
             ? LingferTokens.navSurfaceLightFallback
-            : LingferTokens.navSurfaceLight;
-      case LingferThemeKind.sepia:
-        return solidFallback
+            : LingferTokens.navSurfaceLight,
+        LingferThemeKind.sepia => solidFallback
             ? LingferTokens.navSurfaceSepiaFallback
-            : LingferTokens.navSurfaceSepia;
-      case LingferThemeKind.dark:
-        return solidFallback
+            : LingferTokens.navSurfaceSepia,
+        LingferThemeKind.dark => solidFallback
             ? LingferTokens.navSurfaceDarkFallback
-            : LingferTokens.navSurfaceDark;
-    }
-  }
+            : LingferTokens.navSurfaceDark,
+      };
 
   Color _activePillFill(LingferPalette palette) => switch (palette.kind) {
         LingferThemeKind.light => const Color(0xF2FFFFFF),
@@ -87,18 +172,49 @@ class _FloatingCapsuleNavBarState extends State<FloatingCapsuleNavBar> {
         LingferThemeKind.dark => const Color(0x338FA8C8),
       };
 
-  void _triggerSelect(int index, {bool fromDrag = false}) {
+  void _handleTap(int index) {
     final clamped = index.clamp(0, 2);
-    if (fromDrag && clamped == widget.currentIndex) return;
     HapticFeedback.selectionClick();
     widget.onTap(clamped);
+    _animatePillTo(
+      clamped.toDouble(),
+      reduceMotion: MediaQuery.disableAnimationsOf(context),
+    );
+  }
+
+  void _handleDragStart(DragStartDetails details) {
+    _isDragging = true;
+    _lastDragReportedIndex = widget.currentIndex.clamp(0, 2);
+    _pillCtrl.stop();
+  }
+
+  void _handleDragUpdate(DragUpdateDetails details, double slotWidth) {
+    const inset = 5.0;
+    final rawSlot = ((details.localPosition.dx - inset) / slotWidth) - 0.5;
+    final clampedPos = rawSlot.clamp(0.0, 2.0);
+    setState(() => _pillPosition = clampedPos);
+    final nearest = clampedPos.round().clamp(0, 2);
+    if (nearest != _lastDragReportedIndex) {
+      _lastDragReportedIndex = nearest;
+      HapticFeedback.selectionClick();
+      widget.onTap(nearest);
+    }
+  }
+
+  void _handleDragEnd() {
+    if (!_isDragging) return;
+    _isDragging = false;
+    final target = widget.currentIndex.clamp(0, 2).toDouble();
+    _animatePillTo(
+      target,
+      reduceMotion: MediaQuery.disableAnimationsOf(context),
+    );
   }
 
   Widget _buildPillBody({
     required LingferPalette palette,
     required bool isDark,
     required bool solidFallback,
-    required bool reduceMotion,
     required double barWidth,
     required double slotWidth,
     required int activeIdx,
@@ -106,10 +222,10 @@ class _FloatingCapsuleNavBarState extends State<FloatingCapsuleNavBar> {
     const inset = 5.0;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onHorizontalDragUpdate: (details) {
-        final relX = details.localPosition.dx - inset;
-        _triggerSelect((relX ~/ slotWidth).clamp(0, 2), fromDrag: true);
-      },
+      onHorizontalDragStart: _handleDragStart,
+      onHorizontalDragUpdate: (d) => _handleDragUpdate(d, slotWidth),
+      onHorizontalDragEnd: (_) => _handleDragEnd(),
+      onHorizontalDragCancel: _handleDragEnd,
       child: Container(
         width: barWidth,
         height: LingferTokens.floatingNavHeight,
@@ -132,13 +248,9 @@ class _FloatingCapsuleNavBarState extends State<FloatingCapsuleNavBar> {
         ),
         child: Stack(
           children: <Widget>[
-            AnimatedPositioned(
+            Positioned(
               key: const Key('floating_nav_sliding_indicator'),
-              duration: reduceMotion
-                  ? Duration.zero
-                  : const Duration(milliseconds: 240),
-              curve: Curves.easeOutCubic,
-              left: inset + activeIdx * slotWidth,
+              left: inset + _pillPosition * slotWidth,
               top: inset,
               bottom: inset,
               width: slotWidth,
@@ -168,27 +280,27 @@ class _FloatingCapsuleNavBarState extends State<FloatingCapsuleNavBar> {
               padding: const EdgeInsets.all(inset),
               child: Row(
                 children: <Widget>[
-                  _CapsuleTabItem(
+                  CapsuleTabDestination(
                     icon: CupertinoIcons.book,
                     activeIcon: CupertinoIcons.book_fill,
                     label: LingferStrings.tabLibrary,
                     selected: activeIdx == 0,
-                    onTap: () => _triggerSelect(0),
+                    onTap: () => _handleTap(0),
                   ),
-                  _CapsuleTabItem(
+                  CapsuleTabDestination(
                     icon: CupertinoIcons.bookmark,
                     activeIcon: CupertinoIcons.bookmark_fill,
                     label: LingferStrings.tabVocab,
                     selected: activeIdx == 1,
                     badgeCount: widget.vocabBadgeCount,
-                    onTap: () => _triggerSelect(1),
+                    onTap: () => _handleTap(1),
                   ),
-                  _CapsuleTabItem(
+                  CapsuleTabDestination(
                     icon: CupertinoIcons.slider_horizontal_3,
                     activeIcon: CupertinoIcons.slider_horizontal_3,
                     label: LingferStrings.tabSettings,
                     selected: activeIdx == 2,
-                    onTap: () => _triggerSelect(2),
+                    onTap: () => _handleTap(2),
                   ),
                 ],
               ),
@@ -205,10 +317,12 @@ class _FloatingCapsuleNavBarState extends State<FloatingCapsuleNavBar> {
     final isDark = palette.brightness == Brightness.dark;
     final screenW = MediaQuery.sizeOf(context).width;
     final safeBottom = MediaQuery.paddingOf(context).bottom;
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final highContrast = MediaQuery.highContrastOf(context) ||
         MediaQuery.accessibleNavigationOf(context);
-    final solidFallback = _degradeBlur || highContrast;
+    final solidFallback = widget.forceSolidFallback ||
+        _degradeBlur ||
+        _iosReduceTransparency ||
+        highContrast;
     final maxWidth = screenW >= 560
         ? LingferTokens.floatingNavMaxWidthInner
         : LingferTokens.floatingNavMaxWidthOuter;
@@ -218,7 +332,6 @@ class _FloatingCapsuleNavBarState extends State<FloatingCapsuleNavBar> {
       palette: palette,
       isDark: isDark,
       solidFallback: solidFallback,
-      reduceMotion: reduceMotion,
       barWidth: barWidth,
       slotWidth: (barWidth - 10.0) / 3.0,
       activeIdx: widget.currentIndex.clamp(0, 2),
@@ -236,98 +349,6 @@ class _FloatingCapsuleNavBarState extends State<FloatingCapsuleNavBar> {
                   filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
                   child: pillBody,
                 ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CapsuleTabItem extends StatelessWidget {
-  const _CapsuleTabItem({
-    required this.icon,
-    required this.activeIcon,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    this.badgeCount = 0,
-  });
-
-  final IconData icon;
-  final IconData activeIcon;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  final int badgeCount;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = LingferAppTheme.paletteOf(context);
-    final fg = selected ? palette.brand : palette.inkSecondary;
-
-    return Expanded(
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: SizedBox(
-          height: LingferTokens.primaryButtonHeight,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: <Widget>[
-              AnimatedScale(
-                scale: selected ? 1.06 : 1.0,
-                duration: const Duration(milliseconds: 180),
-                curve: Curves.easeOutCubic,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: <Widget>[
-                    Icon(selected ? activeIcon : icon, size: 19.5, color: fg),
-                    if (badgeCount > 0)
-                      Positioned(
-                        right: -10,
-                        top: -4,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 4.5,
-                            vertical: 1.2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: palette.revisit,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: palette.surface,
-                              width: 1.2,
-                            ),
-                          ),
-                          child: Text(
-                            badgeCount > 99 ? '99+' : '$badgeCount',
-                            style: const TextStyle(
-                              color: LingferTokens.coverInk,
-                              fontSize: 9,
-                              fontWeight: FontWeight.w700,
-                              height: 1.1,
-                              fontFeatures: <FontFeature>[
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 2.5),
-              Text(
-                label,
-                maxLines: 1,
-                style: TextStyle(
-                  color: fg,
-                  fontSize: LingferTokens.fontSizeGloss,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                  letterSpacing: 0.25,
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );

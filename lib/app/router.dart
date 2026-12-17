@@ -36,6 +36,26 @@ abstract final class LingferRoutes {
   }
 }
 
+/// Monotonic per-tab counter incremented whenever the user taps the already
+/// active primary navigation tab (`P2 · 同标签再次点击`), driving smooth
+/// scroll-to-top without disturbing cross-tab `IndexedStack` scroll preservation.
+class TabRetapCounterNotifier extends Notifier<List<int>> {
+  @override
+  List<int> build() => const <int>[0, 0, 0];
+
+  void notifyRetap(int branchIndex) {
+    if (branchIndex < 0 || branchIndex >= state.length) return;
+    final next = List<int>.of(state, growable: false);
+    next[branchIndex] += 1;
+    state = next;
+  }
+}
+
+final tabRetapCounterProvider =
+    NotifierProvider<TabRetapCounterNotifier, List<int>>(
+  TabRetapCounterNotifier.new,
+);
+
 final routerProvider = Provider<GoRouter>((ref) {
   final hasPrefs = ref.read(sharedPreferencesProvider) != null;
   final onboardingDone = ref.read(readingPrefsProvider).onboardingCompleted;
@@ -58,7 +78,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: <RouteBase>[
               GoRoute(
                 path: LingferRoutes.library,
-                builder: (context, state) => const LibraryScreen(),
+                builder: (context, state) => const _BranchPrimaryScrollScope(
+                  branchIndex: 0,
+                  child: LibraryScreen(),
+                ),
               ),
             ],
           ),
@@ -66,7 +89,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: <RouteBase>[
               GoRoute(
                 path: LingferRoutes.vocab,
-                builder: (context, state) => const VocabScreen(),
+                builder: (context, state) => const _BranchPrimaryScrollScope(
+                  branchIndex: 1,
+                  child: VocabScreen(),
+                ),
               ),
             ],
           ),
@@ -74,7 +100,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: <RouteBase>[
               GoRoute(
                 path: LingferRoutes.settings,
-                builder: (context, state) => const SettingsScreen(),
+                builder: (context, state) => const _BranchPrimaryScrollScope(
+                  branchIndex: 2,
+                  child: SettingsScreen(),
+                ),
               ),
             ],
           ),
@@ -135,39 +164,131 @@ Widget? _buildReaderSourceAction(
   return null;
 }
 
+class _BranchPrimaryScrollScope extends ConsumerStatefulWidget {
+  const _BranchPrimaryScrollScope({
+    required this.branchIndex,
+    required this.child,
+  });
+
+  final int branchIndex;
+  final Widget child;
+
+  @override
+  ConsumerState<_BranchPrimaryScrollScope> createState() =>
+      _BranchPrimaryScrollScopeState();
+}
+
+class _BranchPrimaryScrollScopeState
+    extends ConsumerState<_BranchPrimaryScrollScope> {
+  final ScrollController _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _scrollToTop() {
+    if (!_controller.hasClients) return;
+    final pos = _controller.position;
+    if (pos.pixels <= 0.5) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.jumpTo(0.0);
+    } else {
+      _controller.animateTo(
+        0.0,
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen<int>(
+      tabRetapCounterProvider.select((list) => list[widget.branchIndex]),
+      (prev, next) {
+        if (prev != null && next != prev) {
+          _scrollToTop();
+        }
+      },
+    );
+
+    return PrimaryScrollController(
+      controller: _controller,
+      automaticallyInheritForPlatforms: TargetPlatform.values.toSet(),
+      child: widget.child,
+    );
+  }
+}
+
 class _MainTabScaffold extends ConsumerWidget {
   const _MainTabScaffold({required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
+
+  void _handleTabTap(WidgetRef ref, int index) {
+    final isSameTab = index == navigationShell.currentIndex;
+    navigationShell.goBranch(index, initialLocation: isSameTab);
+    if (isSameTab) {
+      ref.read(tabRetapCounterProvider.notifier).notifyRetap(index);
+    }
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = LingferAppTheme.paletteOf(context);
     final dueCount = ref.watch(dueReviewCountStreamProvider).asData?.value ?? 0;
     final books = ref.watch(booksStreamProvider).asData?.value;
+    final iosBarMode = ref.watch(
+      readingPrefsProvider.select((p) => p.iosBottomBarMode),
+    );
     final topMode = (books != null && books.isNotEmpty)
         ? ReadingMode.resolveForBook(books.first)
         : ReadingMode.study;
     final badgeCount = topMode.showReviewBadge ? dueCount : 0;
 
+    final isAndroid = defaultTargetPlatform == TargetPlatform.android;
+    final isAndroidWideRail = isAndroid &&
+        MediaQuery.sizeOf(context).width >=
+            LingferTokens.androidWideRailBreakpoint;
+
+    // Keep `navigationShell` at the exact same `Row -> Expanded -> Stack ->
+    // Positioned.fill` Element slot across foldable outer/inner width changes
+    // (`344dp <-> 768dp`) so `IndexedStack` scroll offsets never reset!
     return Scaffold(
       backgroundColor: palette.background,
-      body: Stack(
+      body: Row(
         children: <Widget>[
-          Positioned.fill(child: navigationShell),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: FloatingCapsuleNavBar(
+          if (isAndroidWideRail)
+            AndroidM3NavRail(
               currentIndex: navigationShell.currentIndex,
               vocabBadgeCount: badgeCount,
-              onTap: (index) {
-                navigationShell.goBranch(
-                  index,
-                  initialLocation: index == navigationShell.currentIndex,
-                );
-              },
+              onTap: (idx) => _handleTabTap(ref, idx),
+            ),
+          Expanded(
+            child: Stack(
+              children: <Widget>[
+                Positioned.fill(child: navigationShell),
+                if (!isAndroidWideRail)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: isAndroid
+                        ? AndroidM3BottomNavBar(
+                            currentIndex: navigationShell.currentIndex,
+                            vocabBadgeCount: badgeCount,
+                            onTap: (idx) => _handleTabTap(ref, idx),
+                          )
+                        : IosNativeBottomBar(
+                            mode: iosBarMode,
+                            currentIndex: navigationShell.currentIndex,
+                            vocabBadgeCount: badgeCount,
+                            onTap: (idx) => _handleTabTap(ref, idx),
+                          ),
+                  ),
+              ],
             ),
           ),
         ],

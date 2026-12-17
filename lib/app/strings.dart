@@ -354,4 +354,10 @@ abstract final class LingferStrings {
       '当前档位在此段标注 $count 处难词（点选单词也可直接查词）';
   static String reviewSummaryStats(int total, int remembered) =>
       '本次共复习 $total 个词，记住 $remembered 个';
+
+  // P2 switchable iOS bottom bar prototype comparison labels
+  static const String iosBottomBarPrototypeTitle = '底栏实现对比';
+  static const String iosBottomBarFlutter = 'Flutter 胶囊';
+  static const String iosBottomBarNativeGlass = '原生玻璃';
+  static const String iosBottomBarSystemTab = '系统标签栏';
 }

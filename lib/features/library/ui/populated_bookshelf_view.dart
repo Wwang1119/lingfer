@@ -198,6 +198,7 @@ class PopulatedBookshelfView extends StatelessWidget {
             : 0;
 
     return CustomScrollView(
+      primary: true,
       slivers: <Widget>[
         SliverToBoxAdapter(
           child: Padding(

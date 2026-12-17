@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,8 +29,10 @@ void main() {
   testWidgets('three bottom tabs switch cleanly and theme updates live', (
     tester,
   ) async {
-    final db = AppDatabase.inMemory();
-    addTearDown(db.close);
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    try {
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
 
     await tester.pumpWidget(
       ProviderScope(
@@ -127,6 +130,9 @@ void main() {
     expect(find.text('ubiquitous'), findsOneWidget);
     expect(find.text('Pride and Prejudice'), findsOneWidget);
     expect(find.text(LingferStrings.levelGre), findsOneWidget);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   testWidgets('Phase E: floating capsule nav and AddContentSheet rounded drawer work cleanly', (

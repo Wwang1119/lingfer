@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 
 /// Reading theme mode supported by Lingfer v2.
 enum LingferThemeKind {
@@ -134,13 +135,25 @@ abstract final class LingferTokens {
   static const double floatingNavMaxWidthOuter = 312;
   static const double floatingNavMaxWidthInner = 340;
   static const double space48Clamp = 48;
+  static const double androidM3BottomBarHeight = 72;
+  static const double androidM3NavRailWidth = 84;
+  static const double androidWideRailBreakpoint = 600;
 
-  /// Bottom scroll padding so list tails stay completely clear of the floating capsule bar.
+  /// Bottom scroll padding so list tails stay completely clear of the active
+  /// platform navigation chrome (`P2`: floating capsule on iOS, docked M3 bar
+  /// on Android `< 600dp`, and compact margin when Android `>= 600dp` uses the
+  /// left-docked M3 side navigation rail).
   static double floatingNavClearance(BuildContext context) {
-    return floatingNavHeight +
-        space24 +
-        space12 +
-        MediaQuery.paddingOf(context).bottom;
+    final safeBottom = MediaQuery.paddingOf(context).bottom;
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      final isWideRail =
+          MediaQuery.sizeOf(context).width >= androidWideRailBreakpoint;
+      if (isWideRail) {
+        return space24 + safeBottom;
+      }
+      return androidM3BottomBarHeight + space24 + safeBottom;
+    }
+    return floatingNavHeight + space24 + space12 + safeBottom;
   }
 
   // Typography families

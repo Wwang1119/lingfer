@@ -287,5 +287,8 @@ enum IncomingFileBridge {
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "NativePullDownMenuPlugin") {
       NativePullDownMenuPlugin.register(with: registrar)
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "NativeBottomTabBarPlugin") {
+      NativeBottomTabBarPlugin.register(with: registrar)
+    }
   }
 }

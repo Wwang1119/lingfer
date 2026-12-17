@@ -14,6 +14,28 @@ const String _kMigrationDoneKey = 'lingfer.v2.v1_migrated';
 const String _kNewBookModeKey = 'lingfer.v2.new_book_mode';
 const String _kReadingLanguageKey = 'lingfer.v2.reading_language';
 const String _kTypographyHintShownKey = 'lingfer.v2.typography_hint_shown';
+const String _kIosBottomBarModeKey = 'lingfer.v2.ios_bottom_bar_mode';
+
+/// Switchable iOS bottom navigation bar modes (`P2 · 让底栏有连续感`):
+/// - [flutterCapsule]: baseline Flutter continuous & interruptible capsule;
+/// - [nativeGlass]: iOS 26+ `UIGlassContainerEffect` + `UIGlassEffect` capsule;
+/// - [systemTabBar]: iOS 26+ native `UITabBar` Liquid Glass tab bar.
+enum IosBottomBarMode {
+  flutterCapsule('flutter'),
+  nativeGlass('glass'),
+  systemTabBar('uitabbar');
+
+  const IosBottomBarMode(this.code);
+  final String code;
+
+  static IosBottomBarMode fromCode(String? raw) {
+    if (raw == null || raw.isEmpty) return IosBottomBarMode.nativeGlass;
+    for (final mode in IosBottomBarMode.values) {
+      if (mode.code == raw || mode.name == raw) return mode;
+    }
+    return IosBottomBarMode.nativeGlass;
+  }
+}
 
 /// Derived typography scale rooted solely in [ReadingPrefs.readerFontSize] (`R1`).
 /// - Body text & primary word-card sense use `s` (`16 / 18 / 20 / 22`).
@@ -99,6 +121,7 @@ class ReadingPrefs {
     this.onboardingCompleted = false,
     this.newBookDefaultMode,
     this.typographyHintShown = false,
+    this.iosBottomBarMode = IosBottomBarMode.nativeGlass,
   });
 
   final ReadingLanguage readingLanguage;
@@ -110,6 +133,7 @@ class ReadingPrefs {
   /// `null` = auto-derive by `sourceType` (`catalog` -> `study`, else `reading`).
   final String? newBookDefaultMode;
   final bool typographyHintShown;
+  final IosBottomBarMode iosBottomBarMode;
 
   ReaderTypographyScale get typographyScale =>
       ReaderTypographyScale.fromFontSize(readerFontSize);
@@ -123,6 +147,7 @@ class ReadingPrefs {
     bool? onboardingCompleted,
     String? Function()? newBookDefaultMode,
     bool? typographyHintShown,
+    IosBottomBarMode? iosBottomBarMode,
   }) {
     return ReadingPrefs(
       readingLanguage: readingLanguage ?? this.readingLanguage,
@@ -135,6 +160,7 @@ class ReadingPrefs {
           ? newBookDefaultMode()
           : this.newBookDefaultMode,
       typographyHintShown: typographyHintShown ?? this.typographyHintShown,
+      iosBottomBarMode: iosBottomBarMode ?? this.iosBottomBarMode,
     );
   }
 }
@@ -164,6 +190,9 @@ class ReadingPrefsNotifier extends Notifier<ReadingPrefs> {
       prefs.getString(_kReadingLanguageKey),
     );
     final hintShown = prefs.getBool(_kTypographyHintShownKey) ?? false;
+    final barMode = IosBottomBarMode.fromCode(
+      prefs.getString(_kIosBottomBarModeKey),
+    );
 
     return ReadingPrefs(
       readingLanguage: lang,
@@ -175,7 +204,15 @@ class ReadingPrefsNotifier extends Notifier<ReadingPrefs> {
       newBookDefaultMode:
           (rawNewMode != null && rawNewMode.isNotEmpty) ? rawNewMode : null,
       typographyHintShown: hintShown,
+      iosBottomBarMode: barMode,
     );
+  }
+
+  Future<void> setIosBottomBarMode(IosBottomBarMode mode) async {
+    state = state.copyWith(iosBottomBarMode: mode);
+    await ref
+        .read(sharedPreferencesProvider)
+        ?.setString(_kIosBottomBarModeKey, mode.code);
   }
 
   Future<void> setReadingLanguage(ReadingLanguage language) async {

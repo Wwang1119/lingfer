@@ -181,6 +181,7 @@ class GroupedVocabList extends ConsumerWidget {
 
     if (isWide) {
       return GridView.builder(
+        primary: true,
         padding: EdgeInsets.only(bottom: bottomPad),
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 2,
@@ -194,6 +195,7 @@ class GroupedVocabList extends ConsumerWidget {
     }
 
     return ListView.builder(
+      primary: true,
       padding: EdgeInsets.only(bottom: bottomPad),
       itemCount: items.length,
       itemBuilder: (context, index) {
