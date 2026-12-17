@@ -145,7 +145,86 @@ abstract final class LingferTokens {
 
   // Typography families
   static const String bodySerifFamily = 'Literata';
+  static const String displaySerifFamily = 'LingferDisplay';
+  static const List<String> displaySerifFallback = <String>[
+    'Songti SC',
+    'STSongti-SC-Bold',
+    'PingFang SC',
+  ];
   static const String glossFontFamily = 'PingFang SC';
+
+  static const Set<String> _bundledDisplaySerifHeadings = <String>{
+    '书架',
+    '生词',
+    '设置',
+    '语渡',
+    '继续阅读',
+    '精选原著',
+    '预览已选图片',
+    '原文语言',
+    '数据与隐私',
+    '阅读排版',
+    '目录',
+    '选择阅读模式',
+    '查看原始 PDF',
+    '输入验证码',
+    '还没有收藏生词',
+  };
+
+  /// Selects the single uniform heading font family for [text]:
+  /// - Bundled `Literata` for pure ASCII/Latin titles (headwords, English books);
+  /// - Bundled `LingferDisplay` (`Noto Serif SC Semibold`) for headings with 100%
+  ///   verified glyph coverage in `assets/fonts/lingfer-display-semibold.ttf`;
+  /// - Uniform `PingFang SC` otherwise so mixed-font fallback never occurs.
+  static String editorialHeadingFontFor(String text) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return glossFontFamily;
+    if (_bundledDisplaySerifHeadings.contains(trimmed)) {
+      return displaySerifFamily;
+    }
+    final isPureAscii = trimmed.codeUnits.every((c) => c >= 0x20 && c <= 0x7E);
+    return isPureAscii ? bodySerifFamily : glossFontFamily;
+  }
+
+  /// Editorial large page title (`书架 / 生词 / 设置`) pairing bundled Noto Serif SC
+  /// (`LingferDisplay`) with tight optical tracking.
+  static TextStyle largeDisplayTitleStyle(LingferPalette palette) => TextStyle(
+        fontFamily: displaySerifFamily,
+        fontFamilyFallback: displaySerifFallback,
+        color: palette.ink,
+        fontSize: 32,
+        fontWeight: FontWeight.w600,
+        letterSpacing: -0.4,
+        height: 1.18,
+      );
+
+  /// Editorial bottom-sheet title style adapting smoothly across Latin headwords,
+  /// bundled Chinese display headings, and user-entered CJK titles.
+  static TextStyle sheetTitleStyle(LingferPalette palette, String title) =>
+      TextStyle(
+        fontFamily: editorialHeadingFontFor(title),
+        fontFamilyFallback: displaySerifFallback,
+        color: palette.ink,
+        fontSize: fontSizePageTitle - 2,
+        fontWeight: FontWeight.w600,
+        letterSpacing: -0.2,
+      );
+
+  /// Warm paper-matched recessed track fill for [LingferEditorialSegmentedBar].
+  static Color segmentedTrackColor(LingferPalette palette) =>
+      switch (palette.kind) {
+        LingferThemeKind.light => const Color(0xFFF1EEE8),
+        LingferThemeKind.sepia => const Color(0xFFEBE0C8),
+        LingferThemeKind.dark => const Color(0xFF181A1F),
+      };
+
+  /// Elevated sliding thumb fill for [LingferEditorialSegmentedBar].
+  static Color segmentedThumbColor(LingferPalette palette) =>
+      switch (palette.kind) {
+        LingferThemeKind.light => const Color(0xFFFFFFFF),
+        LingferThemeKind.sepia => const Color(0xFFFCF7EB),
+        LingferThemeKind.dark => const Color(0xFF282B33),
+      };
 
   // Reader font size steps: 16 / 18 / 20 / 22 (default 18)
   static const List<double> readerFontSizes = <double>[16, 18, 20, 22];

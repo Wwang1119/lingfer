@@ -1,14 +1,23 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
+import '../../../core/db/app_database.dart';
+import '../../../core/db/providers.dart';
 import '../../../core/errors/app_error.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../data/booklist_repository.dart';
+import 'bookshelf_sheets.dart';
 
-/// Displays the 12 curated public-domain English books grouped by exam tier (`T4.3`).
+final _catalogShelfBooksProvider = StreamProvider<List<Book>>(
+  (ref) => ref.watch(booksDaoProvider).watchAllBooks(),
+);
+
+/// Displays the 12 curated public-domain English books with explicit
+/// `本地可用` vs `需下载` vs `已在书架` badges (`T4.3` & `P1`).
 class BooklistCatalogView extends ConsumerStatefulWidget {
   const BooklistCatalogView({
     required this.onBookOpened,
@@ -28,10 +37,25 @@ class _BooklistCatalogViewState extends ConsumerState<BooklistCatalogView> {
   String? _loadingId;
   final Map<String, String> _itemStatus = <String, String>{};
 
-  Future<void> _selectItem(BooklistItem item) async {
-    if (_loadingId != null) {
+  Book? _findExistingOnShelf(BooklistItem item, List<Book> shelfBooks) {
+    final target = item.title.trim().toLowerCase();
+    for (final book in shelfBooks) {
+      if (book.title.trim().toLowerCase() == target &&
+          isCuratedCatalogBook(book)) {
+        return book;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _selectItem(BooklistItem item, Book? existingBook) async {
+    if (_loadingId != null) return;
+    HapticFeedback.selectionClick();
+    if (existingBook != null) {
+      widget.onBookOpened(existingBook.id);
       return;
     }
+
     setState(() {
       _loadingId = item.id;
       _itemStatus.remove(item.id);
@@ -64,6 +88,8 @@ class _BooklistCatalogViewState extends ConsumerState<BooklistCatalogView> {
   @override
   Widget build(BuildContext context) {
     final catalogAsync = ref.watch(booklistCatalogProvider);
+    final shelfBooks =
+        ref.watch(_catalogShelfBooksProvider).asData?.value ?? const <Book>[];
 
     return catalogAsync.when(
       loading: () => const Center(child: CupertinoActivityIndicator()),
@@ -85,11 +111,13 @@ class _BooklistCatalogViewState extends ConsumerState<BooklistCatalogView> {
             index -= 1;
           }
           final item = items[index];
+          final existing = _findExistingOnShelf(item, shelfBooks);
           return _BooklistRowCard(
             item: item,
+            isAlreadyOnShelf: existing != null,
             isLoading: _loadingId == item.id,
             statusMessage: _itemStatus[item.id],
-            onTap: () => _selectItem(item),
+            onTap: () => _selectItem(item, existing),
           );
         },
       ),
@@ -100,12 +128,14 @@ class _BooklistCatalogViewState extends ConsumerState<BooklistCatalogView> {
 class _BooklistRowCard extends StatelessWidget {
   const _BooklistRowCard({
     required this.item,
+    required this.isAlreadyOnShelf,
     required this.isLoading,
     required this.onTap,
     this.statusMessage,
   });
 
   final BooklistItem item;
+  final bool isAlreadyOnShelf;
   final bool isLoading;
   final String? statusMessage;
   final VoidCallback onTap;
@@ -128,29 +158,47 @@ class _BooklistRowCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Row(
+                Text(
+                  item.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: LingferTokens.bodySerifFamily,
+                    color: palette.ink,
+                    fontSize: LingferTokens.fontSizeCardTitle,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  item.author,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: LingferTokens.bodySerifFamily,
+                    color: palette.inkSecondary,
+                    fontSize: LingferTokens.fontSizeCaption - 1,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        item.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: LingferTokens.bodySerifFamily,
-                          color: palette.ink,
-                          fontSize: LingferTokens.fontSizeCardTitle,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: LingferTokens.space8),
                     LingferLevelBadge(
                       label: item.tierLabel,
                       highlighted: item.isBundled,
                     ),
+                    _AvailabilityTag(
+                      itemId: item.id,
+                      isAlreadyOnShelf: isAlreadyOnShelf,
+                      isBundled: item.isBundled,
+                      palette: palette,
+                    ),
                   ],
                 ),
-                const SizedBox(height: LingferTokens.space4),
+                const SizedBox(height: 6),
                 Text(
                   item.summaryZh,
                   maxLines: 2,
@@ -184,6 +232,65 @@ class _BooklistRowCard extends StatelessWidget {
   }
 }
 
+class _AvailabilityTag extends StatelessWidget {
+  const _AvailabilityTag({
+    required this.itemId,
+    required this.isAlreadyOnShelf,
+    required this.isBundled,
+    required this.palette,
+  });
+
+  final String itemId;
+  final bool isAlreadyOnShelf;
+  final bool isBundled;
+  final LingferPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final String label;
+    final Color bg;
+    final Color fg;
+    final String suffix;
+
+    if (isAlreadyOnShelf) {
+      label = LingferStrings.booklistAlreadyOnShelf;
+      bg = LingferTokens.successTint;
+      fg = palette.success;
+      suffix = 'on_shelf';
+    } else if (isBundled) {
+      label = LingferStrings.booklistLocalReady;
+      bg = LingferTokens.successTint;
+      fg = palette.success;
+      suffix = 'local';
+    } else {
+      label = LingferStrings.booklistNeedsDownload;
+      bg = palette.background;
+      fg = palette.inkSecondary;
+      suffix = 'remote';
+    }
+
+    return Container(
+      key: ValueKey<String>('booklist_avail_${itemId}_$suffix'),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(8),
+        border: !isAlreadyOnShelf && !isBundled
+            ? Border.all(color: palette.divider)
+            : null,
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: fg,
+          fontSize: LingferTokens.fontSizeCaption - 2,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+}
+
 class BooklistBottomSheet extends StatelessWidget {
   const BooklistBottomSheet({required this.onBookOpened, super.key});
 
@@ -192,8 +299,8 @@ class BooklistBottomSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return LingferBottomSheetShell(
-      title: LingferStrings.browseBooklist,
-      maxHeightFactor: 0.8,
+      title: LingferStrings.p1CuratedBooks,
+      maxHeightFactor: 0.82,
       child: BooklistCatalogView(
         onBookOpened: (bookId) {
           Navigator.of(context).pop();

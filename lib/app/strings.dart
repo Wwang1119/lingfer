@@ -46,6 +46,20 @@ abstract final class LingferStrings {
   // Library & Bookshelf
   static const String continueReading = '继续阅读';
   static const String addContent = '添加内容';
+  static const String p1ImportFile = '导入文件';
+  static const String p1CameraOcr = '拍照识字';
+  static const String p1PickPhotos = '从相册选取';
+  static const String p1CuratedBooks = '精选原著';
+  static const String photoPreviewTitle = '预览已选图片';
+  static String photoPreviewCountSummary(int count) =>
+      '已选 $count 张，确认后按顺序识字合并为一本读物';
+  static String photoPreviewConfirmAction(int count) => '开始识字导入（$count 页）';
+  static const String photoPreviewRemoveSemantics = '移除此张图片';
+  static const String booklistLocalReady = '本地可用';
+  static const String booklistNeedsDownload = '需下载';
+  static const String booklistAlreadyOnShelf = '已在书架';
+  static const String emptyFilterBrowseCatalogAction = '浏览精选原著';
+  static const String emptyFilterAddImportAction = '导入文件或拍照识字';
   static const String addReadingContentTitle = '添加阅读内容';
   static const String addReadingContentSubtitle =
       '也可在微信或系统文件长按文档，选择「用语渡打开」';
@@ -205,6 +219,9 @@ abstract final class LingferStrings {
   static const String noMasteredVocabTitle = '还没有已掌握的词';
   static const String noMasteredVocabSubtitle = '在查词卡点“我认识”或复习连续达标后，单词会归入这里且不再在正文中画虚线打扰。';
   static const String noReviewDue = '今天待复习 0 个，继续去读书吧';
+  static const String noReviewDueSubtitle = '继续去读书吧，遇到好词随手收藏';
+  static const String vocabTabLearningLabel = '学习中';
+  static const String vocabTabMasteredLabel = '已掌握';
   static const String jumpToSource = '跳回书中原文';
   static const String markMasteredAction = '标为已掌握';
   static const String relearnAction = '重新学习';

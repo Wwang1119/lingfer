@@ -141,15 +141,16 @@ class _FontSizeControlSection extends StatelessWidget {
           ),
         ),
         const SizedBox(height: LingferTokens.space8),
-        CupertinoSlidingSegmentedControl<double>(
-          groupValue: readerFontSize,
-          children: <double, Widget>{
+        LingferEditorialSegmentedBar<double>(
+          value: readerFontSize,
+          items: <EditorialSegmentItem<double>>[
             for (final size in LingferTokens.readerFontSizes)
-              size: Text('${size.toInt()}'),
-          },
-          onValueChanged: (size) {
-            if (size != null) onSelectFontSize(size);
-          },
+              EditorialSegmentItem<double>(
+                value: size,
+                label: '${size.toInt()}',
+              ),
+          ],
+          onChanged: onSelectFontSize,
         ),
         if (isNativePdfView) ...<Widget>[
           const SizedBox(height: LingferTokens.space8),
@@ -208,16 +209,23 @@ class _ThemeAndGlossSection extends StatelessWidget {
           ),
         ),
         const SizedBox(height: LingferTokens.space8),
-        CupertinoSlidingSegmentedControl<LingferThemeKind>(
-          groupValue: themeKind,
-          children: const <LingferThemeKind, Widget>{
-            LingferThemeKind.light: Text(LingferStrings.themeLight),
-            LingferThemeKind.sepia: Text(LingferStrings.themeSepia),
-            LingferThemeKind.dark: Text(LingferStrings.themeDark),
-          },
-          onValueChanged: (kind) {
-            if (kind != null) onSelectTheme(kind);
-          },
+        LingferEditorialSegmentedBar<LingferThemeKind>(
+          value: themeKind,
+          items: const <EditorialSegmentItem<LingferThemeKind>>[
+            EditorialSegmentItem(
+              value: LingferThemeKind.light,
+              label: LingferStrings.themeLight,
+            ),
+            EditorialSegmentItem(
+              value: LingferThemeKind.sepia,
+              label: LingferStrings.themeSepia,
+            ),
+            EditorialSegmentItem(
+              value: LingferThemeKind.dark,
+              label: LingferStrings.themeDark,
+            ),
+          ],
+          onChanged: onSelectTheme,
         ),
         const SizedBox(height: LingferTokens.space16),
         Row(
@@ -248,16 +256,23 @@ class _ThemeAndGlossSection extends StatelessWidget {
             ),
           ),
           const SizedBox(height: LingferTokens.space8),
-          CupertinoSlidingSegmentedControl<GlossDensity>(
-            groupValue: prefs.glossDensity,
-            children: const <GlossDensity, Widget>{
-              GlossDensity.low: Text(LingferStrings.densityLow),
-              GlossDensity.medium: Text(LingferStrings.densityMedium),
-              GlossDensity.high: Text(LingferStrings.densityHigh),
-            },
-            onValueChanged: (density) {
-              if (density != null) onSelectDensity(density);
-            },
+          LingferEditorialSegmentedBar<GlossDensity>(
+            value: prefs.glossDensity,
+            items: const <EditorialSegmentItem<GlossDensity>>[
+              EditorialSegmentItem(
+                value: GlossDensity.low,
+                label: LingferStrings.densityLow,
+              ),
+              EditorialSegmentItem(
+                value: GlossDensity.medium,
+                label: LingferStrings.densityMedium,
+              ),
+              EditorialSegmentItem(
+                value: GlossDensity.high,
+                label: LingferStrings.densityHigh,
+              ),
+            ],
+            onChanged: onSelectDensity,
           ),
         ],
       ],

@@ -38,10 +38,11 @@ class SettingsReadingPreferencesSection extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          _SourceLanguageRow(
-            currentLabel: settingsLanguageDisplayLabel(prefs.readingLanguage),
+          SettingsSourceLanguageRow(
+            currentLanguage: prefs.readingLanguage,
             palette: palette,
-            onTap: onOpenLanguagePicker,
+            onSelectLanguage: notifier.setReadingLanguage,
+            onOpenFallbackPicker: onOpenLanguagePicker,
           ),
           const SizedBox(height: LingferTokens.space16),
           Container(height: 1, color: palette.divider),
@@ -141,65 +142,6 @@ class SettingsReadingPreferencesSection extends ConsumerWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _SourceLanguageRow extends StatelessWidget {
-  const _SourceLanguageRow({
-    required this.currentLabel,
-    required this.palette,
-    required this.onTap,
-  });
-
-  final String currentLabel;
-  final LingferPalette palette;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      key: const Key('settings_source_language_row'),
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 36),
-        child: Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: LingferTokens.space12,
-          runSpacing: LingferTokens.space4,
-          children: <Widget>[
-            Text(
-              LingferStrings.readingLanguageSetting,
-              style: TextStyle(
-                color: palette.ink,
-                fontSize: LingferTokens.fontSizeCardTitle,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Text(
-                  currentLabel,
-                  key: const Key('settings_source_language_value'),
-                  style: TextStyle(
-                    color: palette.inkSecondary,
-                    fontSize: LingferTokens.fontSizeBody - 1,
-                  ),
-                ),
-                const SizedBox(width: LingferTokens.space4),
-                Icon(
-                  CupertinoIcons.chevron_right,
-                  size: 16,
-                  color: palette.inkSecondary,
-                ),
-              ],
-            ),
-          ],
-        ),
       ),
     );
   }

@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
 
 import '../../app/theme/app_theme.dart';
 import '../../app/theme/tokens.dart';
@@ -87,7 +88,12 @@ class LingferPrimaryButton extends StatelessWidget {
             color: palette.brand,
             disabledColor: palette.brand,
             borderRadius: BorderRadius.circular(LingferTokens.cardRadius),
-            onPressed: enabled ? onPressed : null,
+            onPressed: enabled
+                ? () {
+                    HapticFeedback.lightImpact();
+                    onPressed!();
+                  }
+                : null,
             child: content,
           ),
         ),

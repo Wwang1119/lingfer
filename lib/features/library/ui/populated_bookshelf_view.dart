@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
 
 import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
@@ -90,6 +91,8 @@ class PopulatedBookshelfView extends StatelessWidget {
     required this.onOpenBook,
     required this.onManageBook,
     required this.onOpenReview,
+    this.onBrowseCatalog,
+    this.onOpenAddMenu,
     super.key,
   });
 
@@ -102,6 +105,8 @@ class PopulatedBookshelfView extends StatelessWidget {
   final ValueChanged<Book> onOpenBook;
   final ValueChanged<Book> onManageBook;
   final VoidCallback onOpenReview;
+  final VoidCallback? onBrowseCatalog;
+  final VoidCallback? onOpenAddMenu;
 
   String get _sortLabel {
     switch (sort) {
@@ -112,6 +117,66 @@ class PopulatedBookshelfView extends StatelessWidget {
       case BookshelfSort.titleAz:
         return LingferStrings.shelfSortTitle;
     }
+  }
+
+  Widget _buildFilterAndSortRow(LingferPalette palette) {
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: LingferEditorialSegmentedBar<BookshelfFilter>(
+            value: filter,
+            items: const <EditorialSegmentItem<BookshelfFilter>>[
+              EditorialSegmentItem(
+                value: BookshelfFilter.all,
+                label: LingferStrings.shelfFilterAll,
+              ),
+              EditorialSegmentItem(
+                value: BookshelfFilter.imported,
+                label: LingferStrings.shelfFilterImported,
+              ),
+              EditorialSegmentItem(
+                value: BookshelfFilter.catalog,
+                label: LingferStrings.shelfFilterCatalog,
+              ),
+            ],
+            onChanged: onFilterChanged,
+          ),
+        ),
+        const SizedBox(width: LingferTokens.space8),
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onCycleSort,
+          child: Container(
+            height: 38,
+            padding: const EdgeInsets.symmetric(horizontal: 11),
+            decoration: BoxDecoration(
+              color: palette.surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: palette.divider, width: 0.8),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(
+                  CupertinoIcons.arrow_up_arrow_down,
+                  size: 13,
+                  color: palette.inkSecondary,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  _sortLabel,
+                  style: TextStyle(
+                    color: palette.ink,
+                    fontSize: LingferTokens.fontSizeCaption - 0.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   @override
@@ -127,10 +192,10 @@ class PopulatedBookshelfView extends StatelessWidget {
       filter: filter,
       sort: sort,
     );
-
-    final topBookMode = ReadingMode.resolveForBook(allBooks.first);
     final heroDueCount =
-        topBookMode == ReadingMode.study ? dueReviewCount : 0;
+        ReadingMode.resolveForBook(allBooks.first) == ReadingMode.study
+            ? dueReviewCount
+            : 0;
 
     return CustomScrollView(
       slivers: <Widget>[
@@ -148,66 +213,16 @@ class PopulatedBookshelfView extends StatelessWidget {
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.only(bottom: LingferTokens.space16),
-            child: Row(
-              children: <Widget>[
-                Expanded(
-                  child: CupertinoSlidingSegmentedControl<BookshelfFilter>(
-                    groupValue: filter,
-                    children: const <BookshelfFilter, Widget>{
-                      BookshelfFilter.all: Text(LingferStrings.shelfFilterAll),
-                      BookshelfFilter.imported:
-                          Text(LingferStrings.shelfFilterImported),
-                      BookshelfFilter.catalog:
-                          Text(LingferStrings.shelfFilterCatalog),
-                    },
-                    onValueChanged: (val) {
-                      if (val != null) onFilterChanged(val);
-                    },
-                  ),
-                ),
-                const SizedBox(width: LingferTokens.space8),
-                CupertinoButton(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: LingferTokens.space8,
-                  ),
-                  minimumSize: const Size(48, 36),
-                  onPressed: onCycleSort,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Icon(
-                        CupertinoIcons.arrow_up_arrow_down,
-                        size: 14,
-                        color: palette.inkSecondary,
-                      ),
-                      const SizedBox(width: LingferTokens.space4),
-                      Text(
-                        _sortLabel,
-                        style: TextStyle(
-                          color: palette.inkSecondary,
-                          fontSize: LingferTokens.fontSizeCaption,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+            child: _buildFilterAndSortRow(palette),
           ),
         ),
         if (visible.isEmpty)
           SliverToBoxAdapter(
-            child: Padding(
-              padding:
-                  const EdgeInsets.symmetric(vertical: LingferTokens.space32),
-              child: Text(
-                LingferStrings.emptyFilterMessage,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: palette.inkSecondary,
-                  fontSize: LingferTokens.fontSizeCaption,
-                ),
-              ),
+            child: _FilteredEmptyDiscoveryState(
+              filter: filter,
+              palette: palette,
+              onBrowseCatalog: onBrowseCatalog,
+              onOpenAddMenu: onOpenAddMenu,
             ),
           )
         else
@@ -219,57 +234,12 @@ class PopulatedBookshelfView extends StatelessWidget {
               childAspectRatio: aspect,
             ),
             delegate: SliverChildBuilderDelegate(
-              (context, index) {
-                final book = visible[index];
-                return GestureDetector(
-                  onTap: () => onOpenBook(book),
-                  onLongPress: () => onManageBook(book),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Expanded(
-                        child: GeneratedBookCover(
-                          title: book.title,
-                          author: book.author,
-                          coverPath: book.coverPath,
-                          sourceType: book.sourceType,
-                        ),
-                      ),
-                      const SizedBox(height: LingferTokens.space8),
-                      Row(
-                        children: <Widget>[
-                          Expanded(
-                            child: Text(
-                              book.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: palette.ink,
-                                fontSize: LingferTokens.fontSizeCaption,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                          GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () => onManageBook(book),
-                            child: Padding(
-                              padding: const EdgeInsets.only(
-                                left: LingferTokens.space4,
-                              ),
-                              child: Icon(
-                                CupertinoIcons.ellipsis,
-                                size: 15,
-                                color: palette.inkSecondary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                );
-              },
+              (context, index) => _ShelfBookGridItem(
+                book: visible[index],
+                palette: palette,
+                onOpenBook: () => onOpenBook(visible[index]),
+                onManageBook: () => onManageBook(visible[index]),
+              ),
               childCount: visible.length,
             ),
           ),
@@ -277,6 +247,141 @@ class PopulatedBookshelfView extends StatelessWidget {
           child: SizedBox(height: LingferTokens.floatingNavClearance(context)),
         ),
       ],
+    );
+  }
+}
+
+class _FilteredEmptyDiscoveryState extends StatelessWidget {
+  const _FilteredEmptyDiscoveryState({
+    required this.filter,
+    required this.palette,
+    this.onBrowseCatalog,
+    this.onOpenAddMenu,
+  });
+
+  final BookshelfFilter filter;
+  final LingferPalette palette;
+  final VoidCallback? onBrowseCatalog;
+  final VoidCallback? onOpenAddMenu;
+
+  @override
+  Widget build(BuildContext context) {
+    final isCatalogFilter = filter == BookshelfFilter.catalog;
+    final actionCallback = isCatalogFilter ? onBrowseCatalog : onOpenAddMenu;
+    final actionLabel = isCatalogFilter
+        ? LingferStrings.emptyFilterBrowseCatalogAction
+        : LingferStrings.emptyFilterAddImportAction;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: LingferTokens.space32),
+      child: Column(
+        children: <Widget>[
+          Text(
+            LingferStrings.emptyFilterMessage,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: palette.inkSecondary,
+              fontSize: LingferTokens.fontSizeCaption,
+            ),
+          ),
+          if (actionCallback != null) ...<Widget>[
+            const SizedBox(height: LingferTokens.space12),
+            CupertinoButton(
+              key: const Key('p1_empty_filter_discovery_action'),
+              padding: const EdgeInsets.symmetric(
+                horizontal: LingferTokens.space16,
+                vertical: LingferTokens.space8,
+              ),
+              minimumSize: const Size(48, 38),
+              onPressed: actionCallback,
+              child: Text(
+                '$actionLabel ›',
+                style: TextStyle(
+                  color: palette.brand,
+                  fontSize: LingferTokens.fontSizeCaption + 1,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ShelfBookGridItem extends StatelessWidget {
+  const _ShelfBookGridItem({
+    required this.book,
+    required this.palette,
+    required this.onOpenBook,
+    required this.onManageBook,
+  });
+
+  final Book book;
+  final LingferPalette palette;
+  final VoidCallback onOpenBook;
+  final VoidCallback onManageBook;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.lightImpact();
+        onOpenBook();
+      },
+      onLongPress: () {
+        HapticFeedback.mediumImpact();
+        onManageBook();
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Expanded(
+            child: GeneratedBookCover(
+              title: book.title,
+              author: book.author,
+              coverPath: book.coverPath,
+              sourceType: book.sourceType,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  book.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: LingferTokens.bodySerifFamily,
+                    fontFamilyFallback: LingferTokens.displaySerifFallback,
+                    color: palette.ink,
+                    fontSize: LingferTokens.fontSizeCaption + 0.5,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -0.1,
+                  ),
+                ),
+              ),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  onManageBook();
+                },
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 6, top: 2, bottom: 2),
+                  child: Icon(
+                    CupertinoIcons.ellipsis,
+                    size: 15,
+                    color: palette.inkSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

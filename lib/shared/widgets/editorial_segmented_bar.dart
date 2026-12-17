@@ -1,0 +1,247 @@
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../app/theme/app_theme.dart';
+import '../../app/theme/tokens.dart';
+
+/// Descriptor for a single segment in [LingferEditorialSegmentedBar].
+@immutable
+class EditorialSegmentItem<T extends Object> {
+  const EditorialSegmentItem({
+    required this.value,
+    required this.label,
+    this.countBadge,
+  });
+
+  final T value;
+  final String label;
+  final int? countBadge;
+}
+
+/// Paper-harmonized sliding segmented control replacing stock grey
+/// `CupertinoSlidingSegmentedControl` across Bookshelf, Vocab, and Settings.
+///
+/// Features a warm recessed paper track, zero harsh pipe dividers, a continuous
+/// gliding elevated thumb, horizontal thumb-scrubbing, and Taptic feedback.
+class LingferEditorialSegmentedBar<T extends Object> extends StatelessWidget {
+  const LingferEditorialSegmentedBar({
+    required this.value,
+    required this.items,
+    required this.onChanged,
+    this.height = 38,
+    super.key,
+  });
+
+  final T value;
+  final List<EditorialSegmentItem<T>> items;
+  final ValueChanged<T> onChanged;
+  final double height;
+
+  int get _selectedIndex {
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].value == value) return i;
+    }
+    return 0;
+  }
+
+  void _selectIndex(int index) {
+    if (index < 0 || index >= items.length) return;
+    final next = items[index].value;
+    if (next == value) return;
+    HapticFeedback.selectionClick();
+    onChanged(next);
+  }
+
+  Widget _buildSlidingThumb({
+    required LingferPalette palette,
+    required bool isDark,
+    required bool reduceMotion,
+    required double thumbLeft,
+    required double slotW,
+    required double inset,
+  }) {
+    return AnimatedPositioned(
+      duration:
+          reduceMotion ? Duration.zero : const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      left: thumbLeft,
+      top: inset,
+      bottom: inset,
+      width: slotW,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: LingferTokens.segmentedThumbColor(palette),
+          borderRadius: BorderRadius.circular(9.5),
+          border: Border.all(
+            color: isDark
+                ? LingferTokens.darkSubtleBorder
+                : LingferTokens.lightSubtleBorder,
+            width: 0.7,
+          ),
+          boxShadow: <BoxShadow>[
+            BoxShadow(
+              color:
+                  isDark ? const Color(0x40000000) : const Color(0x12162841),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (items.isEmpty) return const SizedBox.shrink();
+    final palette = LingferAppTheme.paletteOf(context);
+    final isDark = palette.brightness == Brightness.dark;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final activeIdx = _selectedIndex;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const inset = 3.0;
+        final totalW =
+            constraints.maxWidth.isFinite ? constraints.maxWidth : 280.0;
+        final slotW = (totalW - inset * 2).clamp(24.0, double.infinity) /
+            items.length;
+
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onHorizontalDragUpdate: (details) {
+            final idx = ((details.localPosition.dx - inset) ~/ slotW)
+                .clamp(0, items.length - 1);
+            _selectIndex(idx);
+          },
+          child: Container(
+            height: height,
+            decoration: BoxDecoration(
+              color: LingferTokens.segmentedTrackColor(palette),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: isDark
+                    ? LingferTokens.darkSubtleBorder
+                    : palette.divider.withValues(alpha: 0.75),
+                width: 0.8,
+              ),
+            ),
+            child: Stack(
+              children: <Widget>[
+                _buildSlidingThumb(
+                  palette: palette,
+                  isDark: isDark,
+                  reduceMotion: reduceMotion,
+                  thumbLeft: inset + activeIdx * slotW,
+                  slotW: slotW,
+                  inset: inset,
+                ),
+                Row(
+                  children: <Widget>[
+                    for (var i = 0; i < items.length; i++)
+                      Expanded(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => _selectIndex(i),
+                          child: Center(
+                            child: _SegmentLabelContent(
+                              item: items[i],
+                              selected: i == activeIdx,
+                              palette: palette,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _SegmentLabelContent<T extends Object> extends StatelessWidget {
+  const _SegmentLabelContent({
+    required this.item,
+    required this.selected,
+    required this.palette,
+  });
+
+  final EditorialSegmentItem<T> item;
+  final bool selected;
+  final LingferPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final textColor = selected ? palette.ink : palette.inkSecondary;
+    final badge = item.countBadge;
+
+    if (badge == null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Text(
+          item.label,
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: textColor,
+            fontSize: LingferTokens.fontSizeCaption + 0.5,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            letterSpacing: 0.1,
+            fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+          ),
+        ),
+      );
+    }
+
+    final isDark = palette.brightness == Brightness.dark;
+    final badgeBg = selected
+        ? (isDark ? LingferTokens.brandPillDark : LingferTokens.brandTintLight)
+        : palette.divider.withValues(alpha: 0.55);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Flexible(
+            child: Text(
+              item.label,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: textColor,
+                fontSize: LingferTokens.fontSizeCaption + 0.5,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              ),
+            ),
+          ),
+          const SizedBox(width: 5),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+            decoration: BoxDecoration(
+              color: badgeBg,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              '$badge',
+              style: TextStyle(
+                color: selected ? palette.brand : palette.inkSecondary,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                fontFeatures: const <FontFeature>[
+                  FontFeature.tabularFigures(),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

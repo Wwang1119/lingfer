@@ -284,5 +284,8 @@ enum IncomingFileBridge {
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "SecureDevStoreBridge") {
       SecureDevStoreBridge.register(with: registrar)
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "NativePullDownMenuPlugin") {
+      NativePullDownMenuPlugin.register(with: registrar)
+    }
   }
 }

@@ -1,7 +1,9 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
 
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
+import '../../../shared/widgets/editorial_segmented_bar.dart';
 
 /// Crisp editorial grouped container with refined `1px` border and low visual
 /// weight across Light, Sepia, and Dark themes (`R3`).
@@ -81,15 +83,13 @@ class SettingsAdaptiveOptionBar<T extends Object> extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         if (_fitsSingleSegmentedRow(context, constraints.maxWidth)) {
-          return CupertinoSlidingSegmentedControl<T>(
-            groupValue: value,
-            children: <T, Widget>{
+          return LingferEditorialSegmentedBar<T>(
+            value: value,
+            items: <EditorialSegmentItem<T>>[
               for (final (optVal, label) in options)
-                optVal: Text(label, maxLines: 1, softWrap: false),
-            },
-            onValueChanged: (next) {
-              if (next != null) onChanged(next);
-            },
+                EditorialSegmentItem<T>(value: optVal, label: label),
+            ],
+            onChanged: onChanged,
           );
         }
         return Wrap(
@@ -101,7 +101,10 @@ class SettingsAdaptiveOptionBar<T extends Object> extends StatelessWidget {
                 label: label,
                 selected: optVal == value,
                 palette: palette,
-                onTap: () => onChanged(optVal),
+                onTap: () {
+                  if (optVal != value) HapticFeedback.selectionClick();
+                  onChanged(optVal);
+                },
               ),
           ],
         );

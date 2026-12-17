@@ -88,11 +88,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               children: <Widget>[
                 Text(
                   LingferStrings.tabSettings,
-                  style: TextStyle(
-                    color: palette.ink,
-                    fontSize: LingferTokens.fontSizeLargeTitle,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: LingferTokens.largeDisplayTitleStyle(palette),
                 ),
                 const SizedBox(height: LingferTokens.space24),
                 if (showAccount) ...<Widget>[

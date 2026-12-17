@@ -126,18 +126,24 @@ class _OnboardingDensityStepState extends ConsumerState<OnboardingDensityStep> {
           ),
         ),
         const SizedBox(height: LingferTokens.space16),
-        CupertinoSlidingSegmentedControl<GlossDensity>(
-          groupValue: prefs.glossDensity,
-          children: const <GlossDensity, Widget>{
-            GlossDensity.low: Text(LingferStrings.densityLow),
-            GlossDensity.medium: Text(LingferStrings.densityMedium),
-            GlossDensity.high: Text(LingferStrings.densityHigh),
-          },
-          onValueChanged: (d) {
-            if (d != null) {
-              ref.read(readingPrefsProvider.notifier).setGlossDensity(d);
-            }
-          },
+        LingferEditorialSegmentedBar<GlossDensity>(
+          value: prefs.glossDensity,
+          items: const <EditorialSegmentItem<GlossDensity>>[
+            EditorialSegmentItem(
+              value: GlossDensity.low,
+              label: LingferStrings.densityLow,
+            ),
+            EditorialSegmentItem(
+              value: GlossDensity.medium,
+              label: LingferStrings.densityMedium,
+            ),
+            EditorialSegmentItem(
+              value: GlossDensity.high,
+              label: LingferStrings.densityHigh,
+            ),
+          ],
+          onChanged: (d) =>
+              ref.read(readingPrefsProvider.notifier).setGlossDensity(d),
         ),
         const SizedBox(height: LingferTokens.space8),
         Text(

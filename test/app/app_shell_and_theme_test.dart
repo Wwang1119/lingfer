@@ -43,17 +43,24 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Library tab is shown initially
+    // Library tab is shown initially with editorial serif heading & continuous nav indicator
     expect(find.text(LingferStrings.emptyLibraryTitle), findsOneWidget);
+    final navIndicator = find.byKey(const Key('floating_nav_sliding_indicator'));
+    expect(navIndicator, findsOneWidget);
+    final tab0Left = tester.getTopLeft(navIndicator).dx;
 
-    // Switch to Vocab tab
+    // Switch to Vocab tab -> continuous nav pill glides smoothly to middle slot
     await tester.tap(find.text(LingferStrings.tabVocab));
     await tester.pumpAndSettle();
     expect(find.text(LingferStrings.noVocabTitle), findsOneWidget);
+    final tab1Left = tester.getTopLeft(navIndicator).dx;
+    expect(tab1Left, greaterThan(tab0Left));
 
-    // Switch to Settings tab
+    // Switch to Settings tab -> continuous nav pill glides smoothly to right slot
     await tester.tap(find.text(LingferStrings.tabSettings));
     await tester.pumpAndSettle();
+    final tab2Left = tester.getTopLeft(navIndicator).dx;
+    expect(tab2Left, greaterThan(tab1Left));
     expect(find.text(LingferStrings.readingLanguageSetting), findsOneWidget);
     expect(find.text(LingferStrings.myLevelSetting), findsOneWidget);
     expect(find.text(LingferStrings.myLevelSettingHint), findsOneWidget);
@@ -140,20 +147,18 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Tap the top-right '+' button to open the Phase E rounded AddContentSheet drawer
+    // Tap the top-right '+' button to open the P1 single-level 4-action menu
     await tester.tap(find.byIcon(CupertinoIcons.add));
     await tester.pumpAndSettle();
 
-    expect(find.text(LingferStrings.addReadingContentTitle), findsOneWidget);
-    expect(find.text(LingferStrings.addDocCardTitle), findsOneWidget);
-    expect(find.text(LingferStrings.addOcrCardTitle), findsOneWidget);
-    expect(find.text(LingferStrings.addCatalogCardTitle), findsOneWidget);
-
-    // Tap OCR card to inspect longitudinal Camera / Photos sub-cards
-    await tester.tap(find.text(LingferStrings.addOcrCardTitle));
-    await tester.pumpAndSettle();
-    expect(find.text(LingferStrings.importFromCamera), findsOneWidget);
-    expect(find.text(LingferStrings.importFromPhotos), findsOneWidget);
+    expect(find.text(LingferStrings.p1ImportFile), findsOneWidget);
+    expect(find.text(LingferStrings.p1CameraOcr), findsOneWidget);
+    expect(find.text(LingferStrings.p1PickPhotos), findsOneWidget);
+    expect(find.text(LingferStrings.p1CuratedBooks), findsOneWidget);
+    expect(
+      find.byKey(const Key('p1_catalog_section_divider')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Stage G2/V2.6.1: Flattened SelectionFloatingCapsule renders [译文 | 导读 | 复制 | 框选] without ⋯ or clipping on Fold5 344dp outer width, and Option A hides mode pill on Native PDF', (
