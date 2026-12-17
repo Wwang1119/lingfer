@@ -79,6 +79,7 @@ final class NativeBottomTabBarPlatformView: NSObject, FlutterPlatformView {
       binaryMessenger: messenger
     )
     hostView = LingferNativeBottomBarHostView(frame: frame)
+    hostView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     super.init()
 
     hostView.onSelectTab = { [weak self] index in
@@ -93,10 +94,15 @@ final class NativeBottomTabBarPlatformView: NSObject, FlutterPlatformView {
         result(nil)
         return
       }
-      if call.method == "updateState", let dict = call.arguments as? [String: Any] {
-        self.hostView.applyState(dict, animated: true)
-        result(nil)
-      } else {
+      switch call.method {
+      case "updateState":
+        if let dict = call.arguments as? [String: Any] {
+          self.hostView.applyState(dict, animated: true)
+        }
+        result(self.hostView.isEmbeddedInFlutterView)
+      case "isAttached":
+        result(self.hostView.isEmbeddedInFlutterView)
+      default:
         result(FlutterMethodNotImplemented)
       }
     }
@@ -145,6 +151,28 @@ final class LingferNativeBottomBarHostView: UIView, UITabBarDelegate {
 
   deinit {
     NotificationCenter.default.removeObserver(self)
+  }
+
+  /// Returns `true` when `FlutterPlatformViewsController` attached our
+  /// `ChildClippingView` into a live `FlutterView` (`hostView ->
+  /// FlutterTouchInterceptingView -> ChildClippingView -> FlutterView`).
+  /// If `onCreate` raced pre-scene implicit engine warmup (`flutterView == nil`),
+  /// this is `false` so Dart can self-heal by recreating the `UiKitView` once
+  /// `FlutterViewController` connects.
+  var isEmbeddedInFlutterView: Bool {
+    if window != nil { return true }
+    return superview?.superview?.superview != nil
+  }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    if window != nil {
+      if systemTabBar == nil && glassBarView == nil {
+        rebuildHierarchy()
+      }
+      refreshActiveModeAppearance(animated: false)
+      setNeedsLayout()
+    }
   }
 
   @objc private func accessibilityChanged() {
@@ -415,22 +443,18 @@ final class LingferGlassCapsuleBarView: UIView {
     fatalError("init(coder:) has not been implemented")
   }
 
-  func configure(
-    selectedIndex: Int,
-    badgeCount: Int,
-    themeKind: String,
-    brand: UIColor,
-    secondary: UIColor,
-    solidSurface: UIColor,
-    animated: Bool
-  ) {
-    let prevIdx = self.selectedIndex
-    self.selectedIndex = max(0, min(2, selectedIndex))
-    self.badgeCount = badgeCount
+  private var lastThemeKind: String = "light"
 
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    if window != nil {
+      rebindGlassEffectIfNeeded(themeKind: lastThemeKind)
+      setNeedsLayout()
+    }
+  }
+
+  private func rebindGlassEffectIfNeeded(themeKind: String) {
     let reduceTransparency = UIAccessibility.isReduceTransparencyEnabled
-    let isDark = (themeKind == "dark")
-
     if #available(iOS 26.0, *), !reduceTransparency, let inner = glassCapsuleView {
       glassContainerView?.isHidden = false
       solidBackdropView.isHidden = true
@@ -445,6 +469,28 @@ final class LingferGlassCapsuleBarView: UIView {
         glass.tintColor = UIColor(white: 1.0, alpha: 0.18)
       }
       inner.effect = glass
+    }
+  }
+
+  func configure(
+    selectedIndex: Int,
+    badgeCount: Int,
+    themeKind: String,
+    brand: UIColor,
+    secondary: UIColor,
+    solidSurface: UIColor,
+    animated: Bool
+  ) {
+    let prevIdx = self.selectedIndex
+    self.selectedIndex = max(0, min(2, selectedIndex))
+    self.badgeCount = badgeCount
+    self.lastThemeKind = themeKind
+
+    let reduceTransparency = UIAccessibility.isReduceTransparencyEnabled
+    let isDark = (themeKind == "dark")
+
+    if #available(iOS 26.0, *), !reduceTransparency, glassCapsuleView != nil {
+      rebindGlassEffectIfNeeded(themeKind: themeKind)
     } else {
       glassContainerView?.isHidden = true
       solidBackdropView.isHidden = false

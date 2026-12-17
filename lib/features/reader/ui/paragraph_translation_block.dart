@@ -70,9 +70,9 @@ class ParagraphTranslationBlock extends StatelessWidget {
                     Text(
                       translationText ?? '',
                       style: TextStyle(
-                        color: palette.inkSecondary,
+                        color: LingferTokens.readerTranslationInk(palette),
                         fontSize: scale.translationFontSize,
-                        height: 1.5,
+                        height: 1.54,
                       ),
                     ),
                     Align(

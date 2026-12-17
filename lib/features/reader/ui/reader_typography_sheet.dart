@@ -60,9 +60,13 @@ class _ReaderTypographySheetState extends ConsumerState<ReaderTypographySheet> {
     final palette = LingferAppTheme.paletteOf(context);
     final prefs = ref.watch(readingPrefsProvider);
     final themeKind = ref.watch(themeKindProvider);
+    final mqSize = MediaQuery.sizeOf(context);
+    final isLandscape = mqSize.width > mqSize.height && mqSize.height < 500;
 
     return LingferBottomSheetShell(
-      maxHeightFactor: widget.isNativePdfView ? 0.58 : 0.48,
+      maxHeightFactor: isLandscape
+          ? 0.86
+          : (widget.isNativePdfView ? 0.58 : 0.48),
       child: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

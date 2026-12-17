@@ -229,6 +229,23 @@ class PdfContinuousZoomController {
     return nextScroll;
   }
 
+  /// Snapshot vertical anchor fraction `[0..1]` within [pageIdx] before a
+  /// viewport resize / Portrait <-> Landscape rotation (`P3`).
+  double capturePageAnchorFraction(int pageIdx, double currentOffset) {
+    if (pageIdx < 0 || pageIdx >= baseHeights.length) return 0.0;
+    final h = math.max(1.0, baseHeights[pageIdx] * scale);
+    return ((currentOffset - pageTopOffset(pageIdx)) / h).clamp(0.0, 1.0);
+  }
+
+  /// Computes the re-anchored scroll offset after [ensureBaseGeometry] updates
+  /// [baseHeights] for a rotated or resized viewport (`P3`).
+  double reanchoredOffsetForPage(int pageIdx, double anchorFraction) {
+    if (pageIdx < 0 || pageIdx >= baseHeights.length) return 0.0;
+    final raw =
+        pageTopOffset(pageIdx) + anchorFraction * baseHeights[pageIdx] * scale;
+    return raw.clamp(0.0, computedMaxScroll());
+  }
+
   ({double target, Duration duration})? computeFling({
     required double currentOffset,
     required double velocityY,

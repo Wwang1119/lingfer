@@ -76,6 +76,10 @@ class PdfPagePaperCanvas extends StatelessWidget {
   }
 
   Widget _buildMarksPaint({required bool showDebug, required Widget child}) {
+    // Native PDF pages always render on a bright `#FFFFFF` paper canvas, so
+    // word underlines, teardrop handles, and marquee strokes must use
+    // paper-calibrated high-contrast ink even when the app shell is in Dark mode.
+    const paperPalette = LingferPalette.light;
     return CustomPaint(
       foregroundPainter: PdfPureMarksPainter(
         layout: layout,
@@ -84,11 +88,11 @@ class PdfPagePaperCanvas extends StatelessWidget {
         rangeStart: rangeStart,
         rangeEnd: rangeEnd,
         marqueeNorm: marqueeNorm,
-        brandColor: palette.brand,
-        glossColor: palette.gloss,
-        revisitColor: palette.revisit,
+        brandColor: paperPalette.brand,
+        glossColor: paperPalette.gloss,
+        revisitColor: paperPalette.revisit,
         debugColors: showDebug
-            ? <Color>[palette.danger, palette.gloss, palette.success]
+            ? <Color>[paperPalette.danger, paperPalette.gloss, paperPalette.success]
             : const <Color>[],
         showDebugLayout: showDebug,
       ),

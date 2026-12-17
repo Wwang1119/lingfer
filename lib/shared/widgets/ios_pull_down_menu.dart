@@ -160,6 +160,13 @@ class _IosPullDownMenuAnchorState extends State<IosPullDownMenuAnchor> {
       );
     }
 
+    final mediaSize = MediaQuery.sizeOf(context);
+    final viewPhysicalSize = View.maybeOf(context)?.physicalSize;
+    if (mediaSize.isEmpty ||
+        (viewPhysicalSize != null && viewPhysicalSize.isEmpty)) {
+      return IgnorePointer(child: widget.child);
+    }
+
     final initialParams = _buildConfigMap(palette.kind);
     _syncConfigIfNeeded(palette.kind);
 

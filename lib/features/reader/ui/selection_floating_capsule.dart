@@ -59,10 +59,14 @@ class SelectionFloatingCapsule extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
     final isDark = palette.brightness == Brightness.dark;
-    final bg = isDark
-        ? LingferTokens.navSurfaceDarkFallback
-        : LingferTokens.navSurfaceLightFallback;
-    return _buildPrimaryCapsule(context, palette, isDark, bg);
+    final solidFallback = MediaQuery.highContrastOf(context) ||
+        MediaQuery.accessibleNavigationOf(context);
+    final bg = switch (palette.kind) {
+      LingferThemeKind.light => LingferTokens.navSurfaceLightFallback,
+      LingferThemeKind.sepia => LingferTokens.navSurfaceSepiaFallback,
+      LingferThemeKind.dark => LingferTokens.navSurfaceDarkFallback,
+    };
+    return _buildPrimaryCapsule(context, palette, isDark, bg, solidFallback);
   }
 
   Widget _buildPrimaryCapsule(
@@ -70,39 +74,42 @@ class SelectionFloatingCapsule extends StatelessWidget {
     LingferPalette palette,
     bool isDark,
     Color bg,
+    bool solidFallback,
   ) {
+    final body = Container(
+      height: 44,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: isDark
+              ? LingferTokens.darkSubtleBorder
+              : LingferTokens.lightSubtleBorder,
+        ),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: isDark
+                ? LingferTokens.navShadowDark
+                : LingferTokens.navShadowLight,
+            blurRadius: 20,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: isRecognizing
+            ? _buildRecognizingChildren(palette)
+            : _buildActionChildren(context, palette),
+      ),
+    );
+    if (solidFallback) return body;
     return ClipRRect(
       borderRadius: BorderRadius.circular(22),
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-        child: Container(
-          height: 44,
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(
-              color: isDark
-                  ? LingferTokens.darkSubtleBorder
-                  : LingferTokens.lightSubtleBorder,
-            ),
-            boxShadow: <BoxShadow>[
-              BoxShadow(
-                color: isDark
-                    ? LingferTokens.navShadowDark
-                    : LingferTokens.navShadowLight,
-                blurRadius: 20,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: isRecognizing
-                ? _buildRecognizingChildren(palette)
-                : _buildActionChildren(context, palette),
-          ),
-        ),
+        child: body,
       ),
     );
   }

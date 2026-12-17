@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
@@ -226,18 +227,25 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     super.dispose();
   }
 
+  void _dismissToolbarIfVisible() {
+    if (_toolbarVisible && mounted) setState(() => _toolbarVisible = false);
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
     final window = _window;
 
-    return Scaffold(
-      backgroundColor: palette.background,
-      body: _isLoading
-          ? const Center(child: CupertinoActivityIndicator())
-          : (window == null || window.windowParagraphs.isEmpty)
-              ? EmptyReaderFallback(onBack: () => context.pop())
-              : _buildReaderBody(context, window),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: LingferAppTheme.systemOverlayStyleFor(palette.kind),
+      child: Scaffold(
+        backgroundColor: palette.background,
+        body: _isLoading
+            ? const Center(child: CupertinoActivityIndicator())
+            : (window == null || window.windowParagraphs.isEmpty)
+                ? EmptyReaderFallback(onBack: () => context.pop())
+                : _buildReaderBody(context, window),
+      ),
     );
   }
 
@@ -284,38 +292,29 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             knownLemmas: known,
             vocabLemmas: vocab,
             lexicon: lexicon,
+            toolbarVisible: _toolbarVisible,
+            onDismissToolbar: _dismissToolbarIfVisible,
             onProgressChanged: (pct, nearestPara) {
               if ((pct - _liveProgress).abs() >= 0.01 && mounted) {
                 setState(() => _liveProgress = pct);
               }
               if (nearestPara != null) {
                 _helper?.scheduleProgressSave(
-                  bookId: widget.bookId,
-                  topParagraph: nearestPara,
+                  bookId: widget.bookId, topParagraph: nearestPara,
                   totalBookParagraphs: window.totalBookParagraphs,
                 );
               }
             },
-            onCenterTap: () =>
-                setState(() => _toolbarVisible = !_toolbarVisible),
+            onCenterTap: () => setState(() => _toolbarVisible = !_toolbarVisible),
             onPassageSelected: (txt, _, {required openGuideTab}) =>
                 _comprehend(window, activeMode, txt, guide: openGuideTab),
             onWordTap: (wordCtx, prefetched) => openReaderWordLookupSheet(
-              context: context,
-              ref: ref,
-              bookId: widget.bookId,
-              wordCtx: wordCtx,
-              savedVocabLemmas: vocab,
-              activeMode: activeMode,
-              paragraphs: window.windowParagraphs,
-              helper: _helper,
+              context: context, ref: ref, bookId: widget.bookId,
+              wordCtx: wordCtx, savedVocabLemmas: vocab, activeMode: activeMode,
+              paragraphs: window.windowParagraphs, helper: _helper,
               overridePrefetchedSense: prefetched,
-              onTranslateParagraphFromLookup: (para) => _comprehend(
-                window,
-                activeMode,
-                para.content,
-                anchorId: para.id,
-              ),
+              onTranslateParagraphFromLookup: (p) =>
+                  _comprehend(window, activeMode, p.content, anchorId: p.id),
             ),
           )
         else
@@ -336,19 +335,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             flashingParagraphId: _flashingParagraphId,
             expandedTranslations: _expandedTranslations,
             onScrollSettled: _triggerPrefetchAroundViewport,
-            onToggleToolbar: () =>
-                setState(() => _toolbarVisible = !_toolbarVisible),
+            onToggleToolbar: () => setState(() => _toolbarVisible = !_toolbarVisible),
+            onDismissToolbar: _dismissToolbarIfVisible,
             onWordTap: (wordCtx) {
               if (!isEnglish) return;
               openReaderWordLookupSheet(
-                context: context,
-                ref: ref,
-                bookId: widget.bookId,
-                wordCtx: wordCtx,
-                savedVocabLemmas: vocab,
-                activeMode: activeMode,
-                paragraphs: window.windowParagraphs,
-                helper: _helper,
+                context: context, ref: ref, bookId: widget.bookId,
+                wordCtx: wordCtx, savedVocabLemmas: vocab, activeMode: activeMode,
+                paragraphs: window.windowParagraphs, helper: _helper,
                 onTranslateParagraphFromLookup: (p) =>
                     _comprehend(window, activeMode, p.content, anchorId: p.id),
               );

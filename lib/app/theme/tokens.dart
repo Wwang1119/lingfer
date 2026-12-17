@@ -239,6 +239,30 @@ abstract final class LingferTokens {
         LingferThemeKind.dark => const Color(0xFF282B33),
       };
 
+  /// Restrained translucent/solid surface for [ReaderToolbarOverlay] (`P3`:
+  /// theme-harmonized across Light, Sepia, and Dark, with crisp solid fallback).
+  static Color readerToolbarSurface(
+    LingferPalette palette, {
+    required bool solidFallback,
+  }) =>
+      switch (palette.kind) {
+        LingferThemeKind.light =>
+          solidFallback ? const Color(0xFCFBFAF7) : const Color(0xE8FBFAF7),
+        LingferThemeKind.sepia =>
+          solidFallback ? const Color(0xFCFBF5E6) : const Color(0xE8FBF5E6),
+        LingferThemeKind.dark =>
+          solidFallback ? const Color(0xFC1A1C21) : const Color(0xEC1A1C21),
+      };
+
+  /// High-contrast secondary reading ink for inline/parallel Chinese paragraph
+  /// translations (`P3`: >= 8:1 contrast across Light/Sepia and 10.2:1 in Dark).
+  static Color readerTranslationInk(LingferPalette palette) =>
+      switch (palette.kind) {
+        LingferThemeKind.light => const Color(0xFF444449),
+        LingferThemeKind.sepia => const Color(0xFF544636),
+        LingferThemeKind.dark => const Color(0xFFD0CEC8),
+      };
+
   // Reader font size steps: 16 / 18 / 20 / 22 (default 18)
   static const List<double> readerFontSizes = <double>[16, 18, 20, 22];
   static const double defaultReaderFontSize = 18;

@@ -46,6 +46,8 @@ class IosNativeBottomBar extends StatefulWidget {
 class _IosNativeBottomBarState extends State<IosNativeBottomBar> {
   MethodChannel? _channel;
   LingferThemeKind? _lastSyncedTheme;
+  bool? _lastRouteCurrent;
+  int _recreateGeneration = 0;
 
   Map<String, Object?> _payload(
     LingferThemeKind themeKind, {
@@ -72,21 +74,41 @@ class _IosNativeBottomBarState extends State<IosNativeBottomBar> {
       return null;
     });
     _syncToNative();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _channel == ch) {
+        _syncToNative();
+      }
+    });
   }
 
-  bool? _lastRouteCurrent;
-
-  void _syncToNative() {
+  Future<void> _syncToNative() async {
     final ch = _channel;
     if (ch == null || !mounted) return;
     final themeKind = LingferAppTheme.paletteOf(context).kind;
     final isCurrent = ModalRoute.of(context)?.isCurrent ?? true;
     _lastSyncedTheme = themeKind;
     _lastRouteCurrent = isCurrent;
-    ch.invokeMethod<void>(
-      'updateState',
-      _payload(themeKind, isRouteCurrent: isCurrent),
-    );
+    try {
+      final attached = await ch.invokeMethod<bool>(
+        'updateState',
+        _payload(themeKind, isRouteCurrent: isCurrent),
+      );
+      if (attached == false &&
+          mounted &&
+          _channel == ch &&
+          _recreateGeneration < 4) {
+        // Pre-scene implicit engine warmup created the platform view before
+        // FlutterViewController attached its FlutterView; recreate once live.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || _channel != ch) return;
+          _channel?.setMethodCallHandler(null);
+          _channel = null;
+          setState(() => _recreateGeneration += 1);
+        });
+      }
+    } catch (_) {
+      // Ignore transient platform channel teardown during disposal.
+    }
   }
 
   @override
@@ -128,6 +150,15 @@ class _IosNativeBottomBarState extends State<IosNativeBottomBar> {
       );
     }
 
+    final mediaSize = MediaQuery.sizeOf(context);
+    final viewPhysicalSize = View.maybeOf(context)?.physicalSize;
+    if (mediaSize.isEmpty ||
+        (viewPhysicalSize != null && viewPhysicalSize.isEmpty)) {
+      // Wait until UIScene connects FlutterViewController before embedding
+      // UiKitView so FlutterPlatformViewsController has a non-nil FlutterView.
+      return const SizedBox.shrink();
+    }
+
     final palette = LingferAppTheme.paletteOf(context);
     final isRouteCurrent = ModalRoute.of(context)?.isCurrent ?? true;
     final safeBottom = MediaQuery.paddingOf(context).bottom;
@@ -149,7 +180,9 @@ class _IosNativeBottomBarState extends State<IosNativeBottomBar> {
             width: double.infinity,
             height: barHeight,
             child: UiKitView(
-              key: ValueKey<String>('uikit_nav_${widget.mode.code}'),
+              key: ValueKey<String>(
+                'uikit_nav_${widget.mode.code}_$_recreateGeneration',
+              ),
               viewType: 'lingfer/ios_bottom_tab_bar',
               creationParams: _payload(
                 palette.kind,

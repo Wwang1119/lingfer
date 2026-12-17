@@ -111,20 +111,26 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/reader/:bookId',
-        builder: (context, state) {
+        pageBuilder: (context, state) {
           final bookId = state.pathParameters['bookId']!;
           final paragraphId = state.uri.queryParameters['paragraphId'];
-          return ReaderScreen(
-            bookId: bookId,
-            initialParagraphId: paragraphId,
-            trailingToolbarActionBuilder: (ctx, book) =>
-                _buildReaderSourceAction(ctx, ref, book),
+          return _buildPlatformFullScreenPage(
+            state: state,
+            child: ReaderScreen(
+              bookId: bookId,
+              initialParagraphId: paragraphId,
+              trailingToolbarActionBuilder: (ctx, book) =>
+                  _buildReaderSourceAction(ctx, ref, book),
+            ),
           );
         },
       ),
       GoRoute(
         path: LingferRoutes.review,
-        builder: (context, state) => const ReviewScreen(),
+        pageBuilder: (context, state) => _buildPlatformFullScreenPage(
+          state: state,
+          child: const ReviewScreen(),
+        ),
       ),
       if (kDebugMode)
         GoRoute(
@@ -134,6 +140,18 @@ final routerProvider = Provider<GoRouter>((ref) {
     ],
   );
 });
+
+Page<void> _buildPlatformFullScreenPage({
+  required GoRouterState state,
+  required Widget child,
+}) {
+  final isApple = defaultTargetPlatform == TargetPlatform.iOS ||
+      defaultTargetPlatform == TargetPlatform.macOS;
+  if (isApple) {
+    return CupertinoPage<void>(key: state.pageKey, child: child);
+  }
+  return MaterialPage<void>(key: state.pageKey, child: child);
+}
 
 Widget? _buildReaderSourceAction(
   BuildContext context,

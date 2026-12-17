@@ -116,38 +116,51 @@ class PdfUnscaledCapsuleLayer extends StatelessWidget {
   }
 }
 
-/// Subtle floating corner page indicator (`1 / 5`) for continuous PDF stream (`V2.7.0`).
+/// Subtle floating corner page indicator (`1 / 5`) for continuous PDF stream (`V2.7.0` & `P3`).
 class PdfCornerPageIndicator extends StatelessWidget {
   const PdfCornerPageIndicator({
     required this.currentPage,
     required this.totalPages,
     required this.palette,
+    this.toolbarVisible = false,
     super.key,
   });
 
   final int currentPage;
   final int totalPages;
   final LingferPalette palette;
+  final bool toolbarVisible;
 
   @override
   Widget build(BuildContext context) {
+    final safeBottom = MediaQuery.paddingOf(context).bottom;
     return Positioned(
       right: 14,
-      bottom: 16,
+      bottom: safeBottom + 14,
       child: IgnorePointer(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-          decoration: BoxDecoration(
-            color: palette.surface.withValues(alpha: 0.86),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: palette.divider),
-          ),
-          child: Text(
-            '${currentPage + 1} / $totalPages',
-            style: TextStyle(
-              color: palette.inkSecondary,
-              fontSize: LingferTokens.fontSizeGloss,
-              fontWeight: FontWeight.w600,
+        child: AnimatedOpacity(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : LingferTokens.animationDuration,
+          curve: LingferTokens.animationCurve,
+          opacity: toolbarVisible ? 0.0 : 1.0,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+            decoration: BoxDecoration(
+              color: palette.surface.withValues(alpha: 0.88),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: palette.divider),
+            ),
+            child: Text(
+              '${currentPage + 1} / $totalPages',
+              style: TextStyle(
+                color: palette.inkSecondary,
+                fontSize: LingferTokens.fontSizeGloss,
+                fontWeight: FontWeight.w600,
+                fontFeatures: const <FontFeature>[
+                  FontFeature.tabularFigures(),
+                ],
+              ),
             ),
           ),
         ),

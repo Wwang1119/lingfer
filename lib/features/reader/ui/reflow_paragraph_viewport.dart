@@ -24,7 +24,7 @@ class ParagraphTxState {
 }
 
 /// Reflowable paragraph reader list wrapped in native `SelectionArea`
-/// with custom `[译文] [导读] [⋯]` capsule menu (`Stage G2`, Section 5.1).
+/// with custom `[译文 | 导读 | 复制 | 高亮]` capsule menu (`Stage G2` & `P3`).
 class ReflowParagraphViewport extends StatefulWidget {
   const ReflowParagraphViewport({
     required this.window,
@@ -48,6 +48,7 @@ class ReflowParagraphViewport extends StatefulWidget {
     required this.onSelectionPassageAction,
     required this.onTranslateParagraph,
     required this.onCollapseTranslation,
+    this.onDismissToolbar,
     this.onFigureCitationTap,
     super.key,
   });
@@ -69,6 +70,7 @@ class ReflowParagraphViewport extends StatefulWidget {
   final Map<String, ParagraphTxState> expandedTranslations;
   final VoidCallback onScrollSettled;
   final VoidCallback onToggleToolbar;
+  final VoidCallback? onDismissToolbar;
   final ValueChanged<TappedWordContext> onWordTap;
   final void Function(String selectedText, {required bool openGuideTab})
       onSelectionPassageAction;
@@ -82,8 +84,41 @@ class ReflowParagraphViewport extends StatefulWidget {
 }
 
 class _ReflowParagraphViewportState extends State<ReflowParagraphViewport> {
+  final GlobalKey<SelectionAreaState> _selectionAreaKey =
+      GlobalKey<SelectionAreaState>();
   SelectedContent? _selectedContent;
   Paragraph? _activePara;
+  bool _hadSelectionAtPointerDown = false;
+
+  bool get _hasActiveSelection =>
+      (_selectedContent?.plainText.trim().isNotEmpty ?? false);
+
+  void _clearActiveSelection() {
+    _selectionAreaKey.currentState?.selectableRegion.clearSelection();
+    if (_selectedContent != null && mounted) {
+      setState(() => _selectedContent = null);
+    }
+  }
+
+  void _handleSelectionChanged(SelectedContent? content) {
+    final prevHad = _hasActiveSelection;
+    final nextHad = (content?.plainText.trim().isNotEmpty ?? false);
+    _selectedContent = content;
+    if (prevHad != nextHad && mounted) {
+      setState(() {});
+      if (nextHad) {
+        widget.onDismissToolbar?.call();
+      }
+    }
+  }
+
+  void _handleEmptyMarginTap() {
+    if (_hadSelectionAtPointerDown || _hasActiveSelection) {
+      _clearActiveSelection();
+      return;
+    }
+    widget.onToggleToolbar();
+  }
 
   Widget _buildSelectionToolbar(
     BuildContext _,
@@ -103,14 +138,14 @@ class _ReflowParagraphViewportState extends State<ReflowParagraphViewport> {
         isHighlighted:
             para != null ? widget.highlights.contains(para.id) : null,
         onTranslate: () {
-          selectableState.hideToolbar();
+          selectableState.clearSelection();
           final target = text.isNotEmpty ? text : (para?.content ?? '');
           if (target.isNotEmpty) {
             widget.onSelectionPassageAction(target, openGuideTab: false);
           }
         },
         onExplain: () {
-          selectableState.hideToolbar();
+          selectableState.clearSelection();
           final target = text.isNotEmpty ? text : (para?.content ?? '');
           if (target.isNotEmpty) {
             widget.onSelectionPassageAction(target, openGuideTab: true);
@@ -118,51 +153,77 @@ class _ReflowParagraphViewportState extends State<ReflowParagraphViewport> {
         },
         onToggleHighlight: (para != null && widget.helper != null)
             ? () {
-                selectableState.hideToolbar();
+                selectableState.clearSelection();
                 widget.helper!.toggleHighlight(
                   bookId: widget.window.book.id,
                   paragraphId: para.id,
                 );
               }
             : null,
-        onDismiss: selectableState.hideToolbar,
+        onDismiss: selectableState.clearSelection,
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      bottom: false,
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            maxWidth: LingferTokens.readerMaxContentWidth,
-          ),
-          child: SelectionArea(
-            onSelectionChanged: (content) => _selectedContent = content,
-            contextMenuBuilder: _buildSelectionToolbar,
-            child: NotificationListener<ScrollNotification>(
-              onNotification: (notification) {
-                if (notification is ScrollEndNotification) {
-                  widget.onScrollSettled();
-                }
-                return false;
-              },
-              child: ScrollablePositionedList.builder(
-                itemScrollController: widget.scrollController,
-                itemPositionsListener: widget.positionsListener,
-                initialScrollIndex: widget.window.initialScrollIndex,
-                padding: const EdgeInsets.fromLTRB(
-                  LingferTokens.readerHorizontalPadding,
-                  LingferTokens.space32,
-                  LingferTokens.readerHorizontalPadding,
-                  LingferTokens.space32 * 2,
+    final mediaSize = MediaQuery.sizeOf(context);
+    final isLandscape = mediaSize.width > mediaSize.height;
+    final safeBottom = MediaQuery.paddingOf(context).bottom;
+    final topChapterMargin = isLandscape ? 54.0 : 64.0;
+    final bottomChapterMargin = 68.0 + safeBottom;
+
+    return PopScope(
+      canPop: !_hasActiveSelection,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          _clearActiveSelection();
+        }
+      },
+      child: Listener(
+        onPointerDown: (_) => _hadSelectionAtPointerDown = _hasActiveSelection,
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onTap: _handleEmptyMarginTap,
+          child: SafeArea(
+            bottom: false,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: LingferTokens.readerMaxContentWidth,
                 ),
-                itemCount: widget.window.windowParagraphs.length,
-                itemBuilder: (context, index) => _buildParagraphItem(
-                  context,
-                  widget.window.windowParagraphs[index],
+                child: SelectionArea(
+                  key: _selectionAreaKey,
+                  onSelectionChanged: _handleSelectionChanged,
+                  contextMenuBuilder: _buildSelectionToolbar,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onTap: _handleEmptyMarginTap,
+                    child: NotificationListener<ScrollNotification>(
+                      onNotification: (notification) {
+                        if (notification is ScrollEndNotification) {
+                          widget.onScrollSettled();
+                        }
+                        return false;
+                      },
+                      child: ScrollablePositionedList.builder(
+                        itemScrollController: widget.scrollController,
+                        itemPositionsListener: widget.positionsListener,
+                        initialScrollIndex: widget.window.initialScrollIndex,
+                        padding: EdgeInsets.fromLTRB(
+                          LingferTokens.readerHorizontalPadding,
+                          topChapterMargin,
+                          LingferTokens.readerHorizontalPadding,
+                          bottomChapterMargin,
+                        ),
+                        itemCount: widget.window.windowParagraphs.length,
+                        itemBuilder: (context, index) => _buildParagraphItem(
+                          context,
+                          widget.window.windowParagraphs[index],
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -206,8 +267,20 @@ class _ReflowParagraphViewportState extends State<ReflowParagraphViewport> {
               lexicon: widget.lexicon,
               isHighlighted: widget.highlights.contains(para.id),
               isFlashing: widget.flashingParagraphId == para.id,
-              onCenterTap: widget.onToggleToolbar,
-              onWordTap: widget.onWordTap,
+              onCenterTap: () {
+                if (_hadSelectionAtPointerDown || _hasActiveSelection) {
+                  _clearActiveSelection();
+                  return;
+                }
+                widget.onToggleToolbar();
+              },
+              onWordTap: (wordCtx) {
+                if (_hadSelectionAtPointerDown || _hasActiveSelection) {
+                  _clearActiveSelection();
+                  return;
+                }
+                widget.onWordTap(wordCtx);
+              },
               onFigureCitationTap: widget.onFigureCitationTap,
             ),
             if (tx != null)
