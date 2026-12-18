@@ -74,12 +74,24 @@ class AuthController extends Notifier<AuthState> {
     AuthApiClient api,
     int epoch,
   ) async {
-    final cached = await store.readSnapshot();
+    StoredAuthSnapshot? cached;
+    try {
+      cached = await store.readSnapshot();
+    } catch (_) {
+      // Secure store fault (e.g. locked Keychain / corrupted AndroidKeyStore)
+      // must never block offline bookshelf, reading, lookup, or review (`G2`).
+      if (epoch == _restoreEpoch) {
+        state = const AuthState.signedOut();
+      }
+      return;
+    }
     if (epoch != _restoreEpoch) return;
 
     if (cached == null || cached.session.isRefreshExpired(_now)) {
       if (cached != null) {
-        await store.clear();
+        try {
+          await store.clear();
+        } catch (_) {}
       }
       if (epoch == _restoreEpoch) {
         state = const AuthState.signedOut();
@@ -148,13 +160,18 @@ class AuthController extends Notifier<AuthState> {
     } on AuthException catch (err) {
       if (epoch != _restoreEpoch) return;
       if (err.isUnauthorized) {
-        await store.clear();
+        try {
+          await store.clear();
+        } catch (_) {}
         state = const AuthState.signedOut(
           statusBanner: '登录会话已过期或已退出，请重新登录',
         );
       }
-      // On offline/network errors, keep the locally stored non-expired session active
-      // so offline book reading & local profile display stay uninterrupted.
+      // On offline/network/5xx errors, keep the locally stored non-expired session active
+      // so offline book reading & local profile display stay uninterrupted (`G2`).
+    } catch (_) {
+      // Any unexpected secure-store write error or transport fault during
+      // background session validation must never disrupt local reading (`G2`).
     }
   }
 

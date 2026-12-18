@@ -10,75 +10,7 @@ import '../../reader/domain/reading_mode.dart';
 import 'bookshelf_sheets.dart';
 import 'continue_reading_card.dart';
 
-class LibraryStatusBanners extends StatelessWidget {
-  const LibraryStatusBanners({
-    required this.scanProgressText,
-    required this.migratedCount,
-    required this.errorBanner,
-    required this.onCancelScan,
-    super.key,
-  });
-
-  final String? scanProgressText;
-  final int migratedCount;
-  final String? errorBanner;
-  final VoidCallback onCancelScan;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = LingferAppTheme.paletteOf(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        if (scanProgressText != null) ...<Widget>[
-          const SizedBox(height: LingferTokens.space12),
-          LingferSurfaceCard(
-            padding: const EdgeInsets.all(LingferTokens.space12),
-            child: Row(
-              children: <Widget>[
-                const CupertinoActivityIndicator(),
-                const SizedBox(width: LingferTokens.space12),
-                Expanded(child: Text(scanProgressText!)),
-                CupertinoButton(
-                  padding: EdgeInsets.zero,
-                  onPressed: onCancelScan,
-                  child: const Text(LingferStrings.cancel),
-                ),
-              ],
-            ),
-          ),
-        ],
-        if (migratedCount > 0) ...<Widget>[
-          const SizedBox(height: LingferTokens.space12),
-          LingferSurfaceCard(
-            padding: const EdgeInsets.all(LingferTokens.space12),
-            child: Text(
-              LingferStrings.migratedBooksBanner(migratedCount),
-              style: TextStyle(
-                color: palette.brand,
-                fontSize: LingferTokens.fontSizeCaption,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
-        if (errorBanner != null) ...<Widget>[
-          const SizedBox(height: LingferTokens.space12),
-          LingferSurfaceCard(
-            padding: const EdgeInsets.all(LingferTokens.space12),
-            child: Text(
-              errorBanner!,
-              style: TextStyle(
-                color: palette.danger,
-                fontSize: LingferTokens.fontSizeCaption,
-              ),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
+export 'library_status_banners.dart' show LibraryStatusBanners;
 
 class PopulatedBookshelfView extends StatelessWidget {
   const PopulatedBookshelfView({

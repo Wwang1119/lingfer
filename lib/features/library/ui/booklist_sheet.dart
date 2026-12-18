@@ -35,7 +35,22 @@ class BooklistCatalogView extends ConsumerStatefulWidget {
 
 class _BooklistCatalogViewState extends ConsumerState<BooklistCatalogView> {
   String? _loadingId;
+  BooklistDownloadCancelToken? _cancelToken;
   final Map<String, String> _itemStatus = <String, String>{};
+
+  @override
+  void dispose() {
+    _cancelToken?.cancel();
+    super.dispose();
+  }
+
+  void _cancelActiveDownload() {
+    _cancelToken?.cancel();
+    setState(() {
+      _cancelToken = null;
+      _loadingId = null;
+    });
+  }
 
   Book? _findExistingOnShelf(BooklistItem item, List<Book> shelfBooks) {
     final target = item.title.trim().toLowerCase();
@@ -56,32 +71,38 @@ class _BooklistCatalogViewState extends ConsumerState<BooklistCatalogView> {
       return;
     }
 
+    final token = BooklistDownloadCancelToken();
     setState(() {
       _loadingId = item.id;
+      _cancelToken = token;
       _itemStatus.remove(item.id);
     });
     try {
       final bookId = await ref
           .read(booklistRepositoryProvider)
-          .addCatalogBookToLibrary(item);
-      if (mounted) {
-        setState(() => _loadingId = null);
+          .addCatalogBookCancelable(item, cancelToken: token);
+      if (!mounted || token.isCancelled) return;
+      setState(() {
+        _loadingId = null;
+        _cancelToken = null;
+      });
+      if (bookId != null) {
         widget.onBookOpened(bookId);
       }
     } on LingferError catch (err) {
-      if (mounted) {
-        setState(() {
-          _loadingId = null;
-          _itemStatus[item.id] = err.userMessage;
-        });
-      }
+      if (!mounted || token.isCancelled) return;
+      setState(() {
+        _loadingId = null;
+        _cancelToken = null;
+        _itemStatus[item.id] = err.userMessage;
+      });
     } catch (_) {
-      if (mounted) {
-        setState(() {
-          _loadingId = null;
-          _itemStatus[item.id] = '需要联网下载';
-        });
-      }
+      if (!mounted || token.isCancelled) return;
+      setState(() {
+        _loadingId = null;
+        _cancelToken = null;
+        _itemStatus[item.id] = '需要联网下载';
+      });
     }
   }
 
@@ -118,6 +139,7 @@ class _BooklistCatalogViewState extends ConsumerState<BooklistCatalogView> {
             isLoading: _loadingId == item.id,
             statusMessage: _itemStatus[item.id],
             onTap: () => _selectItem(item, existing),
+            onCancel: _loadingId == item.id ? _cancelActiveDownload : null,
           );
         },
       ),
@@ -131,6 +153,7 @@ class _BooklistRowCard extends StatelessWidget {
     required this.isAlreadyOnShelf,
     required this.isLoading,
     required this.onTap,
+    this.onCancel,
     this.statusMessage,
   });
 
@@ -139,6 +162,7 @@ class _BooklistRowCard extends StatelessWidget {
   final bool isLoading;
   final String? statusMessage;
   final VoidCallback onTap;
+  final VoidCallback? onCancel;
 
   @override
   Widget build(BuildContext context) {
@@ -224,7 +248,26 @@ class _BooklistRowCard extends StatelessWidget {
           ),
           if (isLoading) ...<Widget>[
             const SizedBox(width: LingferTokens.space8),
-            const CupertinoActivityIndicator(),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                const CupertinoActivityIndicator(),
+                if (onCancel != null)
+                  CupertinoButton(
+                    key: ValueKey<String>('booklist_cancel_${item.id}'),
+                    padding: const EdgeInsets.only(top: 6),
+                    minimumSize: const Size(36, 24),
+                    onPressed: onCancel,
+                    child: Text(
+                      LingferStrings.cancel,
+                      style: TextStyle(
+                        color: palette.inkSecondary,
+                        fontSize: LingferTokens.fontSizeCaption - 2,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ],
         ],
       ),

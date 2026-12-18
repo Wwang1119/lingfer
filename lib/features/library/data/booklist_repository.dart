@@ -62,7 +62,14 @@ class BooklistItem {
   }
 }
 
-/// Manages the 12 curated public-domain English books (`T4.3`).
+/// Cooperative cancellation token for remote curated book downloads (`G1.4`).
+class BooklistDownloadCancelToken {
+  bool _cancelled = false;
+  bool get isCancelled => _cancelled;
+  void cancel() => _cancelled = true;
+}
+
+/// Manages the 12 curated public-domain English books (`T4.3` & `G1.4`).
 class BooklistRepository {
   BooklistRepository({
     required ImportService importService,
@@ -83,8 +90,18 @@ class BooklistRepository {
   }
 
   Future<String> addCatalogBookToLibrary(BooklistItem item) async {
+    final id = await addCatalogBookCancelable(item);
+    return id!;
+  }
+
+  Future<String?> addCatalogBookCancelable(
+    BooklistItem item, {
+    BooklistDownloadCancelToken? cancelToken,
+  }) async {
+    if (cancelToken?.isCancelled ?? false) return null;
     if (item.isBundled) {
       final byteData = await rootBundle.load(item.bundledAsset!);
+      if (cancelToken?.isCancelled ?? false) return null;
       final bytes = byteData.buffer.asUint8List(
         byteData.offsetInBytes,
         byteData.lengthInBytes,
@@ -108,6 +125,7 @@ class BooklistRepository {
       final response = await _httpClient
           .get(Uri.parse(url))
           .timeout(const Duration(seconds: 20));
+      if (cancelToken?.isCancelled ?? false) return null;
       if (response.statusCode != 200 || response.bodyBytes.isEmpty) {
         throw const LingferError(
           kind: LingferErrorKind.offline,

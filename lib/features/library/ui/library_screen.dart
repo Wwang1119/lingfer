@@ -277,6 +277,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final dueCount = ref.watch(dueReviewCountStreamProvider).asData?.value ?? 0;
     final migratedCount =
         ref.watch(v1MigrationBannerProvider).asData?.value ?? 0;
+    final migrationReport =
+        ref.watch(v1MigrationReportProvider).asData?.value;
     final isWide = MediaQuery.sizeOf(context).width >= 560;
 
     return Scaffold(
@@ -325,12 +327,25 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   ),
                   if (_scanProgressText != null ||
                       migratedCount > 0 ||
+                      (migrationReport?.hasRetryableFailures ?? false) ||
+                      (migrationReport?.showUnsupportedNotice ?? false) ||
                       _errorBanner != null)
                     LibraryStatusBanners(
                       scanProgressText: _scanProgressText,
                       migratedCount: migratedCount,
                       errorBanner: _errorBanner,
                       onCancelScan: () => _scanCancelToken?.cancel(),
+                      migrationReport: migrationReport,
+                      onRetryMigration: () {
+                        ref.invalidate(v1MigrationReportProvider);
+                        ref.invalidate(v1MigrationBannerProvider);
+                      },
+                      onDismissPreservedNotice: () async {
+                        await ref
+                            .read(v1MigrationServiceProvider)
+                            .dismissPreservedNotice();
+                        ref.invalidate(v1MigrationReportProvider);
+                      },
                     ),
                   const SizedBox(height: LingferTokens.space16),
                   Expanded(

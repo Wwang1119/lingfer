@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
+import '../../importer/data/v1_vocab_migrator.dart';
 import '../../lexicon/domain/lexicon_models.dart';
 
 const String _kUserLevelKey = 'lingfer.v2.user_level';
@@ -172,7 +173,13 @@ class ReadingPrefsNotifier extends Notifier<ReadingPrefs> {
     if (prefs == null) {
       return const ReadingPrefs();
     }
-    final level = (prefs.getInt(_kUserLevelKey) ?? 3).clamp(1, 7);
+    final inheritedV1Level = !prefs.containsKey(_kUserLevelKey)
+        ? V1LegacyStateMigrator.mapV1VocabularyLevel(
+            prefs.getString('companion_level_v1'),
+          )
+        : null;
+    final level =
+        (prefs.getInt(_kUserLevelKey) ?? inheritedV1Level ?? 3).clamp(1, 7);
     final rawDensity = prefs.getString(_kGlossDensityKey);
     final density = GlossDensity.values.firstWhere(
       (d) => d.name == rawDensity,
@@ -184,7 +191,10 @@ class ReadingPrefsNotifier extends Notifier<ReadingPrefs> {
     final size = LingferTokens.readerFontSizes.contains(rawSize)
         ? rawSize
         : LingferTokens.defaultReaderFontSize;
-    final onboardingDone = prefs.getBool(_kOnboardingDoneKey) ?? false;
+    final hasLegacyV1UserData = prefs.containsKey('lens_shelf_v2') ||
+        prefs.containsKey('companion_level_v1') ||
+        prefs.containsKey('companion_saved_v1');
+    final onboardingDone = prefs.getBool(_kOnboardingDoneKey) ?? hasLegacyV1UserData;
     final rawNewMode = prefs.getString(_kNewBookModeKey);
     final lang = ReadingLanguage.fromCode(
       prefs.getString(_kReadingLanguageKey),

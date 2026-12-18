@@ -20,12 +20,18 @@ enum BookshelfSort {
 
 const Set<String> _curatedKnownTitles = <String>{
   'the gift of the magi',
+  'the gift of the magi & other stories',
   "alice's adventures in wonderland",
   'the adventures of sherlock holmes',
   'the happy prince and other tales',
+  'peter and wendy',
+  'the wonderful wizard of oz',
+  'around the world in eighty days',
   'the strange case of dr. jekyll and mr. hyde',
   'the time machine',
   'pride and prejudice',
+  'the great gatsby',
+  'frankenstein',
   'the picture of dorian gray',
   'a room with a view',
   'the souls of black folk',
