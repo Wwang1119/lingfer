@@ -2,7 +2,7 @@
 
 **读懂一篇英文论文，记住读过的词，下次再读时少一点打断。**
 
-初稿 2026-12-15 · 规划中。这里记录产品决策、待验证的设计和分批任务。已发布能力和上线进度以[发布清单](../release/README.md)为准。实现从 [v2 开发分支](https://github.com/Wwang1119/lingfer/tree/v2) 开始。本轮核对的[代码基线](https://github.com/Wwang1119/lingfer/tree/cef3598992331d5e33aab0ec9c71386b39268a0c)为 2.7.1（43），后续执行先核对最新提交。
+2026-12-20 更新。先做 [AI1 修复 DeepSeek 查词与翻译](08-deepseek-and-platform-parity.md#ai1-修复-deepseek-查词与翻译) 和 [P4 同步 iOS 和 Android 功能](08-deepseek-and-platform-parity.md#p4-同步-ios-和-android-功能)。本次核对的 [v2 代码基线](https://github.com/Wwang1119/lingfer/tree/05fd23ecb5962ae228b90c0c18d0befe9c632e16) 为 2.7.1（43）。执行时复核最新提交。已发布能力和上线进度见[发布清单](../release/README.md)。
 
 ## 一次真实的使用过程
 
@@ -12,14 +12,16 @@
 
 ## 从哪一项开始
 
-每个编号可以独立交接。先完成一个可验证的改动，保留截图、测试和未通过项，再决定是否开始下一项。下列编号均为待实施任务，顺序不代表发布日期。
+每个编号可以独立交接。先完成一个可验证的改动，保留截图、测试和未通过项，再决定是否开始下一项。已提交的功能仍需在候选包上复核。双端功能同步与账号数据同步分别验收。
 
 | 建议顺序 | 任务与交付 | 前置条件与完成信号 |
 | --- | --- | --- |
-| 1 | [R1 词卡字号、R2 中文词注、R3 设置与文案](01-reading.md) | 从 R1 开始。读者在词卡内调字号，引导和正文注释对齐，设置能预览结果 |
-| 2 | [P1 书架加号、P2 双端底栏、P3 阅读工具栏](02-platforms.md) | 先确认四个操作可用，再做材质和动效。保留可回退版本，按平台分别验收 |
+| 1 | [AI1 修复 DeepSeek 查词与翻译](08-deepseek-and-platform-parity.md#ai1-修复-deepseek-查词与翻译) | 对齐构建配置和代理协议。两端真机能区分同词不同语境，翻译、解读和断流重试通过，旧客户端仍可用 |
+| 2 | [P4 同步 iOS 和 Android 功能](08-deepseek-and-platform-parity.md#p4-同步-ios-和-android-功能) | 同一提交出包，核对实际安装版本。可先做离线回归，再用 AI1 的服务逐项核对完整流程 |
+| 已提交，纳入 P4 | [R1 词卡字号、R2 中文词注、R3 设置与文案](01-reading.md) | 读者在词卡内调字号，引导和正文注释对齐，设置能预览结果 |
+| 已提交，纳入 P4 | [P1 书架加号、P2 双端底栏、P3 阅读工具栏](02-platforms.md) | 先确认四个操作可用，再做材质和动效。保留可回退版本，按平台分别验收 |
 | 并行 | [G1 老版本升级、G2 账号与发布](#发布前的独立检查) | 任何公开更新前用有数据的旧版验证。登录未接通时不展示不可用入口 |
-| 3 | [L1 原句复习、L2 本机词汇档案、L3 自适应注释](03-learning.md) | 可完全离线。先验证一次阅读能带来一次有意义的复习，再启用个性化 |
+| 3 | [L1 原句复习、L2 本机词汇档案、L3 自适应注释](03-learning.md) | L1 已提交，随 P4 复测原句复习和出处跳转。L2、L3 验证个性化规则、离线使用和撤销 |
 | 4 | [S1 账号隔离、S2 词汇同步、S3 进度同步](04-sync.md) | L1/L2 数据结构稳定，私测登录可用。跨设备同一轮复习只推进一次 |
 | 扩量前 | [C1 存储测算、C2 同步负载与恢复演练](05-capacity.md) | 从合成数据到隔离环境实测，分别报告容量和并发 |
 | 远期 | [D1 论文导读、D2 大文档与后续想法](06-document-guide.md) | 按需探索。每条重要结论可跳回原文，缺页有明确提示 |
@@ -48,12 +50,16 @@
 
 复制下面一段，替换任务号即可。规划在 `main`，从开发分支工作时可直接打开[路线图原文](https://github.com/Wwang1119/lingfer/tree/main/docs/roadmap)。
 
-> 阅读语渡 main 分支 docs/roadmap/README.md 和对应分册。本轮只做 R1。先核对最新 v2 代码、相关测试和已有未提交改动，复现问题并留下基线。按验收条件完成最小改动，新增能捕获原问题的测试。检查同一功能的 iOS、Android 路径，列明实测平台与未测项。交付修改文件、测试结果、前后对比、风险和回退办法。若现有实现已满足目标，用证据说明。仅在明确安排部署或发布的任务里操作线上服务或分发。
+> 阅读语渡 main 分支 docs/roadmap/README.md 和对应分册。本轮先做 AI1，按 [双端验收表](08-deepseek-and-platform-parity.md)记录结果，供 P4 复测。先核对最新 v2 代码、相关测试和已有未提交改动，复现问题并留下基线。按验收条件完成最小改动，新增能捕获原问题的测试。检查同一功能的 iOS、Android 路径，列明实测平台与未测项。交付修改文件、测试结果、前后对比、风险和回退办法。若现有实现已满足目标，用证据说明。仅在明确安排部署或发布的任务里操作线上服务或分发。
 
-按任务挑选已有回归测试。以下路径相对 v2 项目根目录，执行前先按该分支开发说明配置工具链。R1 需另加覆盖打开词卡调字号的组件测试。
+按任务挑选已有回归测试。以下路径相对 v2 项目根目录，执行前先按该分支开发说明配置工具链。以下测试配合 AI1、P4 的真机验收表使用。
 
 ```sh
 flutter analyze
+flutter test test/core/ai/ai_client_test.dart
+node --test server/proxy/test/proxy.test.js
+flutter test test/app/bottom_nav_p2_test.dart test/features/library/bookshelf_add_menu_p1_test.dart test/features/reader/reader_toolbar_p3_test.dart
+flutter test test/features/reader/word_lookup_font_size_r1_test.dart test/features/vocab/l1_multi_context_review_test.dart
 flutter test test/features/onboarding/onboarding_migration_perf_test.dart
 flutter test test/app/app_shell_and_theme_test.dart
 flutter test test/features/lexicon/lexicon_and_gloss_test.dart test/features/vocab/sm2_and_vocab_test.dart
