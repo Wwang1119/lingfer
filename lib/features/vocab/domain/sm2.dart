@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'review_quiz_engine.dart';
+
 /// Immutable SM-2 spaced repetition state (`T3.4`).
 class Sm2State {
   const Sm2State({
@@ -87,7 +89,8 @@ class Sm2State {
   }
 }
 
-/// Replaces occurrences of [surface] (or [lemma]) inside [sentence] with `______`.
+/// Replaces the matched occurrence of [surface] (or [lemma], including
+/// hyphenated compounds and inflections) inside [sentence] with `______` (`L1`).
 String buildClozeSentence({
   required String sentence,
   required String surface,
@@ -96,23 +99,13 @@ String buildClozeSentence({
   if (sentence.isEmpty) {
     return '______';
   }
-  if (surface.isNotEmpty) {
-    final surfaceRe = RegExp(
-      '\\b${RegExp.escape(surface)}\\b',
-      caseSensitive: false,
-    );
-    if (surfaceRe.hasMatch(sentence)) {
-      return sentence.replaceFirst(surfaceRe, '______');
-    }
-  }
-  if (lemma.isNotEmpty) {
-    final lemmaRe = RegExp(
-      '\\b${RegExp.escape(lemma)}[a-z]*\\b',
-      caseSensitive: false,
-    );
-    if (lemmaRe.hasMatch(sentence)) {
-      return sentence.replaceFirst(lemmaRe, '______');
-    }
+  final span = locateTargetWordSpan(
+    sentence: sentence,
+    surface: surface,
+    lemma: lemma,
+  );
+  if (span != null) {
+    return '${sentence.substring(0, span.$1)}______${sentence.substring(span.$2)}';
   }
   return sentence;
 }

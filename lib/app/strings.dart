@@ -360,4 +360,29 @@ abstract final class LingferStrings {
   static const String iosBottomBarFlutter = 'Flutter 胶囊';
   static const String iosBottomBarNativeGlass = '原生玻璃';
   static const String iosBottomBarSystemTab = '系统标签栏';
+
+  // L1 Multi-context vocabulary, provenance, source review, and reliable jump
+  static const String saveAdditionalContext = '再存这个例句';
+  static const String senseSourceAi = 'AI 语境';
+  static const String senseSourceDictionary = '词典释义';
+  static const String senseSourceUser = '已修订';
+  static const String primaryContextBadge = '主例句';
+  static const String setAsPrimaryContext = '设为主例句';
+  static const String savedContextsHeader = '已存语境与例句';
+  static const String editContextAndWord = '编辑词形与例句';
+  static const String deleteSingleContext = '删除此例句';
+  static const String reviewBySourceAction = '按来源';
+  static const String reviewTodayDueTitle = '今天待复习';
+  static const String reviewAllSourcesFilter = '全部来源';
+  static const String reviewSourcePickerTitle = '按来源复习';
+  static const String reviewOtherContextsLabel = '其他已存语境';
+  static const String reviewSurfaceFormLabel = '原词';
+  static const String missingSourceSheetTitle = '原文未在当前设备';
+  static const String missingSourceSheetDesc =
+      '原文件已移除或尚未在此设备导入，已保存的词义、例句与复习记录完好保留。';
+  static const String relinkLocalSourceFile = '在本机选择原文';
+  static const String continueReviewAction = '继续复习';
+  static const String relinkNoReliableMatch =
+      '所选文档中未找到与这句原文可靠匹配的位置，已保留原有记录。';
+  static String contextsCountBadge(int count) => '$count 处语境';
 }

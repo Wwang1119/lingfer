@@ -188,27 +188,129 @@ bool hasUsableContextSentence(String sentence) {
   return _enWordRe.allMatches(sentence).length >= 3;
 }
 
-/// Locates `[start, end)` of [surface] or [lemma] inside [sentence] for highlight.
+/// Locates `[start, end)` of [surface] or [lemma] inside [sentence] for cloze
+/// blanking and highlight (`L1`), supporting hyphenated compounds
+/// (`state-of-the-art`), possessives, regular y->ied/e-drop inflections, and
+/// irregular forms via optional [lexicon].
 (int, int)? locateTargetWordSpan({
   required String sentence,
   required String surface,
   required String lemma,
+  LexiconDataSource? lexicon,
 }) {
   if (sentence.isEmpty) return null;
-  if (surface.trim().isNotEmpty) {
-    final re = RegExp('\\b${RegExp.escape(surface.trim())}\\b', caseSensitive: false);
-    final m = re.firstMatch(sentence);
-    if (m != null) return (m.start, m.end);
-  }
-  if (lemma.trim().isNotEmpty) {
+  final cleanSurface = surface.trim();
+  if (cleanSurface.isNotEmpty) {
+    final normalizedSurface = cleanSurface.replaceAll('’', "'");
+    final escaped = RegExp.escape(normalizedSurface).replaceAll("'", "['’]");
     final re = RegExp(
-      '\\b${RegExp.escape(lemma.trim())}[a-z]*\\b',
+      '(?<![A-Za-z])$escaped(?![A-Za-z])',
       caseSensitive: false,
     );
     final m = re.firstMatch(sentence);
     if (m != null) return (m.start, m.end);
   }
+
+  final cleanLemma = lemma.trim().toLowerCase();
+  if (cleanLemma.isEmpty) return null;
+
+  for (final m in _enWordRe.allMatches(sentence)) {
+    final rawTok = sentence.substring(m.start, m.end).replaceAll('’', "'");
+    final bare = rawTok.endsWith("'s") || rawTok.endsWith("'S")
+        ? rawTok.substring(0, rawTok.length - 2)
+        : rawTok;
+    final lowerTok = bare.toLowerCase();
+    if (_tokenMatchesLemma(lowerTok, cleanLemma, lexicon)) {
+      return (m.start, m.start + bare.length);
+    }
+  }
   return null;
+}
+
+const Map<String, String> _commonIrregularLemmas = <String, String>{
+  'went': 'go',
+  'gone': 'go',
+  'took': 'take',
+  'taken': 'take',
+  'made': 'make',
+  'saw': 'see',
+  'seen': 'see',
+  'came': 'come',
+  'knew': 'know',
+  'known': 'know',
+  'thought': 'think',
+  'found': 'find',
+  'gave': 'give',
+  'given': 'give',
+  'told': 'tell',
+  'felt': 'feel',
+  'became': 'become',
+  'left': 'leave',
+  'kept': 'keep',
+  'held': 'hold',
+  'wrote': 'write',
+  'written': 'write',
+  'stood': 'stand',
+  'lost': 'lose',
+  'paid': 'pay',
+  'met': 'meet',
+  'led': 'lead',
+  'understood': 'understand',
+  'spoke': 'speak',
+  'spoken': 'speak',
+  'chose': 'choose',
+  'chosen': 'choose',
+  'children': 'child',
+  'mice': 'mouse',
+  'analyses': 'analysis',
+  'hypotheses': 'hypothesis',
+  'phenomena': 'phenomenon',
+  'criteria': 'criterion',
+  'indices': 'index',
+  'matrices': 'matrix',
+};
+
+bool _tokenMatchesLemma(
+  String lowerTok,
+  String lowerLemma,
+  LexiconDataSource? lexicon,
+) {
+  if (lowerTok == lowerLemma) return true;
+  if (_commonIrregularLemmas[lowerTok] == lowerLemma) return true;
+  if (lexicon?.lemmaOf(lowerTok)?.toLowerCase() == lowerLemma) return true;
+  if (lowerTok.startsWith(lowerLemma) &&
+      RegExp(r'^(?:s|es|d|ed|ing|er|est|ly)$')
+          .hasMatch(lowerTok.substring(lowerLemma.length))) {
+    return true;
+  }
+  // y -> ies / ied / ier / iest (e.g. study -> studied, studies)
+  if (lowerLemma.endsWith('y') && lowerLemma.length >= 3) {
+    final stem = lowerLemma.substring(0, lowerLemma.length - 1);
+    if (lowerTok == '${stem}ies' ||
+        lowerTok == '${stem}ied' ||
+        lowerTok == '${stem}ier' ||
+        lowerTok == '${stem}iest') {
+      return true;
+    }
+  }
+  // silent e drop -> ing / ed / er / est (e.g. observe -> observing)
+  if (lowerLemma.endsWith('e') && lowerLemma.length >= 3) {
+    final stem = lowerLemma.substring(0, lowerLemma.length - 1);
+    if (lowerTok == '${stem}ing' ||
+        lowerTok == '${stem}ed' ||
+        lowerTok == '${stem}er' ||
+        lowerTok == '${stem}est') {
+      return true;
+    }
+  }
+  // doubled consonant -> ed / ing (e.g. stop -> stopped)
+  if (lowerLemma.length >= 3) {
+    final doubled = '$lowerLemma${lowerLemma[lowerLemma.length - 1]}';
+    if (lowerTok == '${doubled}ed' || lowerTok == '${doubled}ing') {
+      return true;
+    }
+  }
+  return false;
 }
 
 /// Session queue re-inserting wrong answers 3–4 items later while scoring SM-2

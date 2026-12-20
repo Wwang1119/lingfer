@@ -4,17 +4,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
+import '../../../core/db/app_database.dart';
 import '../../../core/db/vocab_dao.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../data/vocab_service.dart';
 import 'vocab_fix_word_dialog.dart';
+import 'vocab_screen.dart';
+import 'vocab_source_and_edit_sheets.dart';
 
-/// Detail sheet for a saved vocabulary entry with offline `contextSense` backfill,
-/// jump-to-source-paragraph navigation, and `learning <-> mastered` toggle (`T3.3` & `A2`/`A3`).
+/// Multi-context vocabulary detail sheet (`L1.1`, `L1.2`, & `L1.4`):
+/// - Lists all saved usage contexts with provenance (`词典释义 / AI 语境 / 已修订`);
+/// - Supports choosing primary context (`设为主例句`), editing word/sense/sentence,
+///   deleting individual contexts, and verified jump-to-source with missing-file recovery.
 class VocabDetailSheet extends ConsumerStatefulWidget {
   const VocabDetailSheet({
     required this.item,
-    required this.onJumpToSource,
+    this.onJumpToSource,
     super.key,
   });
 
@@ -26,81 +31,107 @@ class VocabDetailSheet extends ConsumerStatefulWidget {
 }
 
 class _VocabDetailSheetState extends ConsumerState<VocabDetailSheet> {
-  String? _contextSense;
   bool _isLoadingBackfill = false;
 
   @override
   void initState() {
     super.initState();
-    _contextSense = widget.item.entry.contextSense.trim().isNotEmpty
-        ? widget.item.entry.contextSense
-        : null;
-    if (_contextSense == null) {
-      _tryBackfill();
-    }
+    _tryBackfillIfNeeded();
   }
 
-  Future<void> _tryBackfill() async {
+  Future<void> _tryBackfillIfNeeded() async {
+    final primary = widget.item.primaryContext;
+    final currentSense = primary?.contextSense ?? widget.item.entry.contextSense;
+    if (currentSense.trim().isNotEmpty) return;
     setState(() => _isLoadingBackfill = true);
-    final filled = await ref
-        .read(vocabServiceProvider)
-        .backfillContextSenseIfNeeded(widget.item.entry);
-    if (mounted) {
-      setState(() {
-        _contextSense = filled;
-        _isLoadingBackfill = false;
-      });
-    }
+    await ref.read(vocabServiceProvider).backfillContextSenseIfNeeded(
+          widget.item.entry,
+          targetContext: primary,
+        );
+    if (mounted) setState(() => _isLoadingBackfill = false);
   }
 
-  Future<void> _toggleMasteredState() async {
+  VocabWithSource _resolveLiveItem() {
+    final list = ref.watch(vocabListStreamProvider).asData?.value;
+    if (list != null) {
+      for (final v in list) {
+        if (v.entry.id == widget.item.entry.id) return v;
+      }
+    }
+    return widget.item;
+  }
+
+  Future<void> _toggleMasteredState(VocabWithSource liveItem) async {
     final svc = ref.read(vocabServiceProvider);
-    final entry = widget.item.entry;
-    if (widget.item.isMastered) {
-      await svc.relearnVocabEntry(entry);
+    if (liveItem.isMastered) {
+      await svc.relearnVocabEntry(liveItem.entry);
     } else {
-      await svc.markWordKnownOrMastered(entry.lemma);
+      await svc.markWordKnownOrMastered(liveItem.entry.lemma);
     }
-    if (mounted) {
-      Navigator.of(context).pop();
-    }
+    if (mounted) Navigator.of(context).pop();
   }
 
   @override
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
-    final entry = widget.item.entry;
+    final liveItem = _resolveLiveItem();
+    final entry = liveItem.entry;
+    final contexts = liveItem.contexts;
 
     return LingferBottomSheetShell(
       title: entry.lemma,
-      trailing: LingferLevelBadge(label: widget.item.bookTitle),
+      maxHeightFactor: 0.86,
+      trailing: contexts.length >= 2
+          ? LingferLevelBadge(
+              label: LingferStrings.contextsCountBadge(contexts.length),
+              highlighted: true,
+            )
+          : LingferLevelBadge(label: liveItem.displaySourceTitle),
       child: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            _buildSensesAndSentence(palette, entry),
-            const SizedBox(height: LingferTokens.space24),
-            if (widget.item.bookExists && widget.onJumpToSource != null) ...<Widget>[
-              LingferPrimaryButton(
-                label: LingferStrings.jumpToSource,
-                icon: CupertinoIcons.book,
-                onPressed: () {
-                  Navigator.of(context).pop();
-                  widget.onJumpToSource!();
-                },
+            _buildDictionarySection(palette, entry),
+            const SizedBox(height: LingferTokens.space16),
+            if (contexts.isNotEmpty) ...<Widget>[
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: <Widget>[
+                  Text(
+                    LingferStrings.savedContextsHeader,
+                    style: TextStyle(
+                      color: palette.inkSecondary,
+                      fontSize: LingferTokens.fontSizeCaption,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (_isLoadingBackfill)
+                    const CupertinoActivityIndicator(radius: 8),
+                ],
               ),
-              const SizedBox(height: LingferTokens.space12),
-            ],
+              const SizedBox(height: LingferTokens.space8),
+              for (final ctx in contexts) ...<Widget>[
+                VocabContextCard(
+                  item: liveItem,
+                  contextRow: ctx,
+                  totalContexts: contexts.length,
+                  onCloseDetailSheet: () => Navigator.of(context).pop(),
+                ),
+                const SizedBox(height: LingferTokens.space12),
+              ],
+            ] else
+              _buildNoContextFallback(context, palette, entry),
+            const SizedBox(height: LingferTokens.space12),
             LingferSecondaryButton(
-              label: widget.item.isMastered
+              label: liveItem.isMastered
                   ? LingferStrings.relearnAction
                   : LingferStrings.markMasteredAction,
-              icon: widget.item.isMastered
+              icon: liveItem.isMastered
                   ? CupertinoIcons.refresh
                   : CupertinoIcons.checkmark_circle,
-              onPressed: _toggleMasteredState,
+              onPressed: () => _toggleMasteredState(liveItem),
             ),
-            const SizedBox(height: LingferTokens.space12),
+            const SizedBox(height: LingferTokens.space8),
             CupertinoButton(
               padding: const EdgeInsets.symmetric(vertical: LingferTokens.space8),
               onPressed: () async {
@@ -126,34 +157,10 @@ class _VocabDetailSheetState extends ConsumerState<VocabDetailSheet> {
     );
   }
 
-  Widget _buildSensesAndSentence(dynamic palette, dynamic entry) {
+  Widget _buildDictionarySection(LingferPalette palette, VocabEntry entry) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text(
-          LingferStrings.senseInContextLabel,
-          style: TextStyle(
-            color: palette.inkSecondary,
-            fontSize: LingferTokens.fontSizeCaption,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        const SizedBox(height: LingferTokens.space4),
-        if (_isLoadingBackfill)
-          const Align(
-            alignment: Alignment.centerLeft,
-            child: CupertinoActivityIndicator(),
-          )
-        else
-          Text(
-            _contextSense ?? LingferStrings.contextSenseUnavailable,
-            style: TextStyle(
-              color: _contextSense != null ? palette.ink : palette.inkSecondary,
-              fontSize: LingferTokens.fontSizeBody,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        const SizedBox(height: LingferTokens.space16),
         Text(
           LingferStrings.dictionarySenseLabel,
           style: TextStyle(
@@ -170,29 +177,69 @@ class _VocabDetailSheetState extends ConsumerState<VocabDetailSheet> {
           style: TextStyle(
             color: palette.ink,
             fontSize: LingferTokens.fontSizeBody,
+            height: 1.45,
           ),
         ),
-        if (entry.sentence.trim().isNotEmpty) ...<Widget>[
-          const SizedBox(height: LingferTokens.space16),
-          Container(
-            padding: const EdgeInsets.all(LingferTokens.space12),
-            decoration: BoxDecoration(
-              color: palette.background,
-              borderRadius: BorderRadius.circular(LingferTokens.cardRadius),
-              border: Border.all(color: palette.divider),
+      ],
+    );
+  }
+
+  Widget _buildNoContextFallback(
+    BuildContext context,
+    LingferPalette palette,
+    VocabEntry entry,
+  ) {
+    return LingferSurfaceCard(
+      padding: const EdgeInsets.all(LingferTokens.space12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          if (entry.contextSense.trim().isNotEmpty) ...<Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    entry.contextSense,
+                    style: TextStyle(
+                      color: palette.ink,
+                      fontSize: LingferTokens.fontSizeBody,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                VocabSenseSourcePill(senseSource: entry.senseSource),
+              ],
+            ),
+            const SizedBox(height: LingferTokens.space8),
+          ],
+          Text(
+            '当前未关联原句，仍可按词义正常复习；你也可以手动补充例句或修订释义。',
+            style: TextStyle(
+              color: palette.inkSecondary,
+              fontSize: LingferTokens.fontSizeCaption,
+              height: 1.45,
+            ),
+          ),
+          const SizedBox(height: LingferTokens.space8),
+          CupertinoButton(
+            key: const Key('vocab_detail_edit_no_context'),
+            padding: EdgeInsets.zero,
+            minimumSize: const Size(44, 30),
+            onPressed: () => LingferBottomSheetShell.show<bool>(
+              context: context,
+              builder: (_) => VocabContextEditSheet(entry: entry),
             ),
             child: Text(
-              entry.sentence,
+              LingferStrings.editContextAndWord,
               style: TextStyle(
-                fontFamily: LingferTokens.bodySerifFamily,
-                color: palette.ink,
-                fontSize: LingferTokens.fontSizeBody,
-                height: 1.5,
+                color: palette.brand,
+                fontSize: LingferTokens.fontSizeCaption,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),
         ],
-      ],
+      ),
     );
   }
 }

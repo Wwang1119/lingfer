@@ -1,9 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
-import '../../../app/router.dart';
 import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
@@ -12,84 +10,7 @@ import '../../../shared/widgets/widgets.dart';
 import '../data/vocab_service.dart';
 import 'vocab_detail_sheet.dart';
 
-class VocabDueReviewHeaderCard extends StatelessWidget {
-  const VocabDueReviewHeaderCard({
-    required this.dueCount,
-    this.onStartReview,
-    super.key,
-  });
-
-  final int dueCount;
-  final VoidCallback? onStartReview;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = LingferAppTheme.paletteOf(context);
-    final isDark = palette.brightness == Brightness.dark;
-    final hasDue = dueCount > 0;
-    final iconBg =
-        hasDue ? LingferTokens.amberTint : LingferTokens.successTint;
-    final iconColor = hasDue ? palette.revisit : palette.success;
-
-    return LingferSurfaceCard(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      child: Row(
-        children: <Widget>[
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: isDark ? iconBg.withValues(alpha: 0.25) : iconBg,
-              borderRadius: BorderRadius.circular(11),
-            ),
-            child: Icon(
-              hasDue ? CupertinoIcons.sparkles : CupertinoIcons.checkmark_seal,
-              size: 19,
-              color: iconColor,
-            ),
-          ),
-          const SizedBox(width: 13),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  LingferStrings.dueReviewHeader(dueCount),
-                  style: TextStyle(
-                    color: palette.ink,
-                    fontSize: LingferTokens.fontSizeBody - 0.5,
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: const <FontFeature>[
-                      FontFeature.tabularFigures(),
-                    ],
-                  ),
-                ),
-                if (!hasDue) ...<Widget>[
-                  const SizedBox(height: 2.5),
-                  Text(
-                    LingferStrings.noReviewDueSubtitle,
-                    style: TextStyle(
-                      color: palette.inkSecondary,
-                      fontSize: LingferTokens.fontSizeCaption - 0.5,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          if (hasDue) ...<Widget>[
-            const SizedBox(width: LingferTokens.space12),
-            LingferPrimaryButton(
-              label: LingferStrings.startReview,
-              expand: false,
-              onPressed: onStartReview,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
+export 'vocab_source_picker_sheet.dart' show VocabDueReviewHeaderCard;
 
 class EmptyVocabPlaceholderCard extends StatelessWidget {
   const EmptyVocabPlaceholderCard({
@@ -258,15 +179,7 @@ class VocabEntryTile extends ConsumerWidget {
     HapticFeedback.lightImpact();
     LingferBottomSheetShell.show<void>(
       context: context,
-      builder: (_) => VocabDetailSheet(
-        item: item,
-        onJumpToSource: item.bookExists
-            ? () => context.push(LingferRoutes.readerPath(
-                  item.entry.bookId,
-                  paragraphId: item.entry.paragraphId,
-                ))
-            : null,
-      ),
+      builder: (_) => VocabDetailSheet(item: item),
     );
   }
 
@@ -309,7 +222,7 @@ class VocabEntryTile extends ConsumerWidget {
           ),
         ),
         child: Text(
-          item.bookTitle,
+          item.displaySourceTitle,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
@@ -364,14 +277,45 @@ class VocabEntryTile extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text(
-                    item.entry.lemma,
-                    style: TextStyle(
-                      fontFamily: LingferTokens.bodySerifFamily,
-                      color: palette.ink,
-                      fontSize: LingferTokens.fontSizeCardTitle + 0.5,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  Row(
+                    children: <Widget>[
+                      Flexible(
+                        child: Text(
+                          item.entry.lemma,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: LingferTokens.bodySerifFamily,
+                            color: palette.ink,
+                            fontSize: LingferTokens.fontSizeCardTitle + 0.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      if (item.contexts.length >= 2) ...<Widget>[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 1.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: palette.brand.withValues(alpha: 0.10),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            LingferStrings.contextsCountBadge(
+                              item.contexts.length,
+                            ),
+                            style: TextStyle(
+                              color: palette.brand,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                   const SizedBox(height: 3),
                   Text(

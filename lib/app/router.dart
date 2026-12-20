@@ -28,11 +28,28 @@ abstract final class LingferRoutes {
   static const String onboarding = '/onboarding';
   static const String debugComponents = '/debug/components';
 
-  static String readerPath(String bookId, {String? paragraphId}) {
-    if (paragraphId != null && paragraphId.isNotEmpty) {
-      return '/reader/$bookId?paragraphId=${Uri.encodeQueryComponent(paragraphId)}';
-    }
-    return '/reader/$bookId';
+  static String readerPath(
+    String bookId, {
+    String? paragraphId,
+    String? highlightWord,
+  }) {
+    final params = <String, String>{
+      if (paragraphId != null && paragraphId.isNotEmpty)
+        'paragraphId': paragraphId,
+      if (highlightWord != null && highlightWord.isNotEmpty)
+        'word': highlightWord,
+    };
+    if (params.isEmpty) return '/reader/$bookId';
+    return Uri(path: '/reader/$bookId', queryParameters: params).toString();
+  }
+
+  static String reviewPath({String? sourceKey, String? sourceTitle}) {
+    final params = <String, String>{
+      if (sourceKey != null && sourceKey.isNotEmpty) 'source': sourceKey,
+      if (sourceTitle != null && sourceTitle.isNotEmpty) 'title': sourceTitle,
+    };
+    if (params.isEmpty) return review;
+    return Uri(path: review, queryParameters: params).toString();
   }
 }
 
@@ -114,11 +131,13 @@ final routerProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) {
           final bookId = state.pathParameters['bookId']!;
           final paragraphId = state.uri.queryParameters['paragraphId'];
+          final targetWord = state.uri.queryParameters['word'];
           return _buildPlatformFullScreenPage(
             state: state,
             child: ReaderScreen(
               bookId: bookId,
               initialParagraphId: paragraphId,
+              initialHighlightWord: targetWord,
               trailingToolbarActionBuilder: (ctx, book) =>
                   _buildReaderSourceAction(ctx, ref, book),
             ),
@@ -129,7 +148,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: LingferRoutes.review,
         pageBuilder: (context, state) => _buildPlatformFullScreenPage(
           state: state,
-          child: const ReviewScreen(),
+          child: ReviewScreen(
+            sourceFilterKey: state.uri.queryParameters['source'],
+            sourceFilterTitle: state.uri.queryParameters['title'],
+          ),
         ),
       ),
       if (kDebugMode)

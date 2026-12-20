@@ -48,6 +48,7 @@ class ReflowParagraphViewport extends StatefulWidget {
     required this.onSelectionPassageAction,
     required this.onTranslateParagraph,
     required this.onCollapseTranslation,
+    this.flashingTargetWord,
     this.onDismissToolbar,
     this.onFigureCitationTap,
     super.key,
@@ -67,6 +68,7 @@ class ReflowParagraphViewport extends StatefulWidget {
   final ItemPositionsListener positionsListener;
   final ReaderSessionHelper? helper;
   final String? flashingParagraphId;
+  final String? flashingTargetWord;
   final Map<String, ParagraphTxState> expandedTranslations;
   final VoidCallback onScrollSettled;
   final VoidCallback onToggleToolbar;
@@ -267,6 +269,9 @@ class _ReflowParagraphViewportState extends State<ReflowParagraphViewport> {
               lexicon: widget.lexicon,
               isHighlighted: widget.highlights.contains(para.id),
               isFlashing: widget.flashingParagraphId == para.id,
+              flashingTargetWord: widget.flashingParagraphId == para.id
+                  ? widget.flashingTargetWord
+                  : null,
               onCenterTap: () {
                 if (_hadSelectionAtPointerDown || _hasActiveSelection) {
                   _clearActiveSelection();

@@ -6,6 +6,7 @@ part of 'vocab_dao.dart';
 mixin _$VocabDaoMixin on DatabaseAccessor<AppDatabase> {
   $KnownWordsTable get knownWords => attachedDatabase.knownWords;
   $VocabEntriesTable get vocabEntries => attachedDatabase.vocabEntries;
+  $VocabContextsTable get vocabContexts => attachedDatabase.vocabContexts;
   $ReviewStatesTable get reviewStates => attachedDatabase.reviewStates;
   $AiCacheTable get aiCache => attachedDatabase.aiCache;
   $BooksTable get books => attachedDatabase.books;
@@ -20,6 +21,8 @@ class VocabDaoManager {
       $$KnownWordsTableTableManager(_db.attachedDatabase, _db.knownWords);
   $$VocabEntriesTableTableManager get vocabEntries =>
       $$VocabEntriesTableTableManager(_db.attachedDatabase, _db.vocabEntries);
+  $$VocabContextsTableTableManager get vocabContexts =>
+      $$VocabContextsTableTableManager(_db.attachedDatabase, _db.vocabContexts);
   $$ReviewStatesTableTableManager get reviewStates =>
       $$ReviewStatesTableTableManager(_db.attachedDatabase, _db.reviewStates);
   $$AiCacheTableTableManager get aiCache =>

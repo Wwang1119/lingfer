@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
+import '../../../core/db/app_database.dart';
 import '../../../core/db/providers.dart';
 import '../../../core/db/vocab_dao.dart';
 import '../../../shared/widgets/widgets.dart';
@@ -15,10 +16,20 @@ import '../data/vocab_service.dart';
 import '../domain/review_quiz_engine.dart';
 import '../domain/sm2.dart';
 import 'review_card_widgets.dart';
+import 'vocab_source_and_edit_sheets.dart';
 
-/// Full-screen contextual 4-choice review with in-session re-queueing (`A4`).
+/// Full-screen contextual cloze + 4-choice review supporting both `今天待复习`
+/// and `按来源` review entries, first-attempt-only SM-2 scoring, and verified
+/// source jump without re-scoring (`A4` & `L1.3`–`L1.4`).
 class ReviewScreen extends ConsumerStatefulWidget {
-  const ReviewScreen({super.key});
+  const ReviewScreen({
+    this.sourceFilterKey,
+    this.sourceFilterTitle,
+    super.key,
+  });
+
+  final String? sourceFilterKey;
+  final String? sourceFilterTitle;
 
   @override
   ConsumerState<ReviewScreen> createState() => _ReviewScreenState();
@@ -42,18 +53,24 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadDueBatch());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadReviewBatch());
   }
 
-  Future<void> _loadDueBatch() async {
+  Future<void> _loadReviewBatch() async {
     await ref.read(vocabServiceProvider).repairEmptySentences();
-    final items = await ref.read(vocabDaoProvider).getDueReviews(
-          asOf: DateTime.now(),
-          limit: 20,
-        );
-    if (!mounted) {
-      return;
-    }
+    final dao = ref.read(vocabDaoProvider);
+    final srcKey = widget.sourceFilterKey;
+    final items = (srcKey != null && srcKey.trim().isNotEmpty)
+        ? await dao.getReviewsBySource(
+            sourceKey: srcKey.trim(),
+            asOf: DateTime.now(),
+            limit: 30,
+          )
+        : await dao.getDueReviews(
+            asOf: DateTime.now(),
+            limit: 20,
+          );
+    if (!mounted) return;
     final queue = ReviewSessionQueue<VocabWithSource>(
       initialItems: items,
       idOf: (v) => v.entry.id,
@@ -65,6 +82,9 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     });
   }
 
+  VocabContext? _activeContextFor(VocabWithSource item) =>
+      item.contextForSource(widget.sourceFilterKey);
+
   void _prepareCurrentChoices() {
     final queue = _sessionQueue;
     if (queue == null || queue.isFinished) {
@@ -73,10 +93,16 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     }
     final lexicon = ref.read(lexiconDataSourceProvider).asData?.value ??
         InMemoryLexiconDataSource();
-    final cur = queue.current.entry;
+    final curItem = queue.current;
+    final cur = curItem.entry;
+    final activeCtx = _activeContextFor(curItem);
+    final effectiveCtxSense =
+        (activeCtx != null && activeCtx.contextSense.trim().isNotEmpty)
+            ? activeCtx.contextSense
+            : cur.contextSense;
     _choices = buildReviewQuizChoices(
       lemma: cur.lemma,
-      contextSense: cur.contextSense,
+      contextSense: effectiveCtxSense,
       dictSense: cur.dictSense,
       lexicon: lexicon,
       randomSeed: cur.id.hashCode ^ (_roundSeed++ * 7919),
@@ -86,29 +112,22 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
   }
 
   void _selectOption(int index) {
-    if (_isRevealed) {
-      return;
-    }
+    if (_isRevealed) return;
     HapticFeedback.selectionClick();
     setState(() => _selectedIndex = index);
   }
 
   void _revealDirectly() {
-    if (_isRevealed) {
-      return;
-    }
+    if (_isRevealed) return;
     setState(() => _skippedToReveal = true);
   }
 
   Future<void> _advanceAfterReveal({required bool markMastered}) async {
     final queue = _sessionQueue;
-    if (queue == null || queue.isFinished) {
-      return;
-    }
+    if (queue == null || queue.isFinished) return;
     final item = queue.current;
-    final correct = _answeredCorrectly;
     final outcome = queue.submitCurrentAnswer(
-      isCorrect: correct,
+      isCorrect: _answeredCorrectly,
       markMastered: markMastered,
     );
 
@@ -123,9 +142,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
       await svc.markWordKnownOrMastered(item.entry.lemma);
     }
 
-    if (!mounted) {
-      return;
-    }
+    if (!mounted) return;
     setState(_prepareCurrentChoices);
   }
 
@@ -136,7 +153,9 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     final isDone = !_isLoading && (queue == null || queue.isFinished);
 
     final progressLabel = (queue == null || queue.totalUnique == 0 || isDone)
-        ? LingferStrings.startReview
+        ? (widget.sourceFilterTitle?.isNotEmpty == true
+            ? widget.sourceFilterTitle!
+            : LingferStrings.startReview)
         : '${(queue.completedUniqueCount + 1).clamp(1, queue.totalUnique)} / ${queue.totalUnique}';
 
     return Scaffold(
@@ -153,14 +172,24 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
         title: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Text(
-              progressLabel,
-              style: TextStyle(
-                color: palette.ink,
-                fontSize: LingferTokens.fontSizeCardTitle,
-                fontWeight: FontWeight.w600,
+            Flexible(
+              child: Text(
+                progressLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: palette.ink,
+                  fontSize: LingferTokens.fontSizeCardTitle,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
+            if (widget.sourceFilterTitle != null &&
+                widget.sourceFilterTitle!.isNotEmpty &&
+                !isDone) ...<Widget>[
+              const SizedBox(width: LingferTokens.space8),
+              LingferLevelBadge(label: widget.sourceFilterTitle!),
+            ],
             if (queue != null && !isDone && queue.isCurrentRequeued) ...<Widget>[
               const SizedBox(width: LingferTokens.space8),
               const LingferLevelBadge(
@@ -195,7 +224,10 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     );
   }
 
-  String _previewScheduleHint(VocabWithSource item, {required bool isRequeued}) {
+  String _previewScheduleHint(
+    VocabWithSource item, {
+    required bool isRequeued,
+  }) {
     if (!_answeredCorrectly || isRequeued) {
       return LingferStrings.nextReviewTomorrow;
     }
@@ -221,6 +253,10 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     final lexicon = ref.watch(lexiconDataSourceProvider).asData?.value;
     final lexEntry = lexicon?.lookup(current.entry.lemma);
     final isRequeued = _sessionQueue?.isCurrentRequeued ?? false;
+    final activeCtx = _activeContextFor(current);
+    final sourceTitle = activeCtx != null
+        ? current.titleForContext(activeCtx)
+        : current.displaySourceTitle;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -232,8 +268,16 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
               children: <Widget>[
                 ReviewPromptCard(
                   item: current,
+                  activeContext: activeCtx,
                   lexEntry: lexEntry,
                   isRevealed: _isRevealed,
+                  onJumpToSource: () => navigateToVerifiedVocabSource(
+                    context: context,
+                    ref: ref,
+                    entry: current.entry,
+                    targetContext: activeCtx,
+                    fallbackTitle: sourceTitle,
+                  ),
                 ),
                 const SizedBox(height: LingferTokens.space16),
                 Text(

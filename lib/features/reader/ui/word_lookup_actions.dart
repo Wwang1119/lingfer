@@ -247,15 +247,26 @@ class LookupActionButtons extends StatelessWidget {
     required this.isAlreadySaved,
     required this.onSaveVocab,
     required this.onMarkKnown,
+    this.canAddAdditionalContext = false,
     this.onTranslateParagraph,
     super.key,
   });
 
   final bool dictFirst;
   final bool isAlreadySaved;
+  final bool canAddAdditionalContext;
   final VoidCallback onSaveVocab;
   final VoidCallback onMarkKnown;
   final VoidCallback? onTranslateParagraph;
+
+  String get _saveLabel {
+    if (canAddAdditionalContext) return LingferStrings.saveAdditionalContext;
+    return isAlreadySaved
+        ? LingferStrings.alreadyInVocab
+        : LingferStrings.addToVocab;
+  }
+
+  bool get _saveDisabled => isAlreadySaved && !canAddAdditionalContext;
 
   @override
   Widget build(BuildContext context) {
@@ -278,13 +289,13 @@ class LookupActionButtons extends StatelessWidget {
             children: <Widget>[
               Expanded(
                 child: LingferSecondaryButton(
-                  label: isAlreadySaved
-                      ? LingferStrings.alreadyInVocab
-                      : LingferStrings.addToVocab,
-                  icon: isAlreadySaved
+                  label: _saveLabel,
+                  icon: _saveDisabled
                       ? CupertinoIcons.checkmark_alt
-                      : CupertinoIcons.bookmark,
-                  onPressed: isAlreadySaved ? null : onSaveVocab,
+                      : (canAddAdditionalContext
+                          ? CupertinoIcons.plus_circle
+                          : CupertinoIcons.bookmark),
+                  onPressed: _saveDisabled ? null : onSaveVocab,
                 ),
               ),
               const SizedBox(width: LingferTokens.space12),
@@ -305,13 +316,13 @@ class LookupActionButtons extends StatelessWidget {
         Expanded(
           flex: 3,
           child: LingferPrimaryButton(
-            label: isAlreadySaved
-                ? LingferStrings.alreadyInVocab
-                : LingferStrings.addToVocab,
-            icon: isAlreadySaved
+            label: _saveLabel,
+            icon: _saveDisabled
                 ? CupertinoIcons.checkmark_alt
-                : CupertinoIcons.bookmark_fill,
-            onPressed: isAlreadySaved ? null : onSaveVocab,
+                : (canAddAdditionalContext
+                    ? CupertinoIcons.plus_circle_fill
+                    : CupertinoIcons.bookmark_fill),
+            onPressed: _saveDisabled ? null : onSaveVocab,
           ),
         ),
         const SizedBox(width: LingferTokens.space12),

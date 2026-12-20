@@ -16,6 +16,7 @@ import '../../../shared/widgets/widgets.dart';
 import '../../importer/data/pdf_importer.dart';
 import '../../lexicon/domain/lexicon_models.dart';
 import '../../settings/data/reading_prefs.dart';
+import '../../vocab/data/vocab_service.dart';
 import '../domain/parallel_translation_queue.dart';
 import '../domain/pdf_continuous_zoom_controller.dart';
 import '../domain/reader_session_controller.dart';
@@ -264,20 +265,33 @@ Future<void> openReaderWordLookupSheet({
     }
   }
 
+  final saveState = VocabService.evaluateLookupSaveState(
+    existing: existingSource,
+    bookId: bookId,
+    paragraphId: wordCtx.paragraphId,
+    sentence: wordCtx.sentence,
+  );
+  final showPriorBanner = existingSource != null &&
+      saveState == LookupVocabSaveState.canAddContext;
+
   await LingferBottomSheetShell.show<void>(
     context: context,
     builder: (_) => ConnectedWordLookupSheet(
       bookId: bookId,
       contextInfo: wordCtx,
-      initiallySaved: savedVocabLemmas.contains(wordCtx.lemma),
+      initiallySaved: saveState == LookupVocabSaveState.sameContextSaved,
+      initialSaveState: saveState,
+      closeOnSave: true,
       readingMode: activeMode,
       onTranslateParagraph: hostPara != null
           ? () => onTranslateParagraphFromLookup(hostPara!)
           : null,
       prefetchedSense: overridePrefetchedSense ??
           helper?.prefetchedContextSense(wordCtx.paragraphId, wordCtx.lemma),
-      firstEncounterBookTitle: existingSource?.bookTitle,
-      firstEncounterSentence: existingSource?.entry.sentence,
+      firstEncounterBookTitle:
+          showPriorBanner ? existingSource.displaySourceTitle : null,
+      firstEncounterSentence:
+          showPriorBanner ? existingSource.entry.sentence : null,
       onMarkedKnown: () => helper?.invalidateGlossCache(),
     ),
   );

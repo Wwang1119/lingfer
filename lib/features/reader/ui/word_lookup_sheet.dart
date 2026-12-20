@@ -20,6 +20,7 @@ class WordLookupSheet extends StatefulWidget {
     required this.isAlreadySaved,
     required this.onMarkKnown,
     required this.onSaveVocab,
+    this.canAddAdditionalContext = false,
     this.readingMode = ReadingMode.reading,
     this.typography,
     this.onFontSizeChanged,
@@ -36,6 +37,7 @@ class WordLookupSheet extends StatefulWidget {
 
   final TappedWordContext contextInfo;
   final bool isAlreadySaved;
+  final bool canAddAdditionalContext;
   final VoidCallback onMarkKnown;
   final VoidCallback onSaveVocab;
   final ReadingMode readingMode;
@@ -132,6 +134,7 @@ class _WordLookupSheetState extends State<WordLookupSheet> {
                 LookupActionButtons(
                   dictFirst: widget.readingMode.dictionaryFirstInLookup,
                   isAlreadySaved: widget.isAlreadySaved,
+                  canAddAdditionalContext: widget.canAddAdditionalContext,
                   onSaveVocab: widget.onSaveVocab,
                   onMarkKnown: widget.onMarkKnown,
                   onTranslateParagraph: widget.onTranslateParagraph,

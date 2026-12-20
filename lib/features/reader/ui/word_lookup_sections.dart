@@ -161,13 +161,36 @@ class WordLookupContextSenseSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text(
-            LingferStrings.senseInContextLabel,
-            style: TextStyle(
-              color: palette.inkSecondary,
-              fontSize: LingferTokens.fontSizeCaption,
-              fontWeight: FontWeight.w600,
-            ),
+          Row(
+            children: <Widget>[
+              Text(
+                LingferStrings.senseInContextLabel,
+                style: TextStyle(
+                  color: palette.inkSecondary,
+                  fontSize: LingferTokens.fontSizeCaption,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              if (aiContextSense != null && aiContextSense!.isNotEmpty) ...<Widget>[
+                const SizedBox(width: LingferTokens.space8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: palette.surface,
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: palette.divider),
+                  ),
+                  child: Text(
+                    LingferStrings.senseSourceAi,
+                    style: TextStyle(
+                      color: palette.inkSecondary,
+                      fontSize: LingferTokens.fontSizeCaption - 2,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
           const SizedBox(height: LingferTokens.space8),
           if (aiContextSense != null && aiContextSense!.isNotEmpty) ...<Widget>[

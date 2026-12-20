@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../../app/theme/tokens.dart';
 import '../../lexicon/domain/lexicon_models.dart';
+import '../../vocab/domain/review_quiz_engine.dart';
 import 'gloss_paragraph_layout.dart';
 
 export 'gloss_paragraph_layout.dart'
@@ -31,6 +32,7 @@ class GlossForegroundPainter extends CustomPainter {
     required this.textScaler,
     required this.locale,
     this.showInlineZh = true,
+    this.flashingTargetWord,
     this.showDebugMetrics = false,
     this.layoutPlan,
   });
@@ -44,6 +46,7 @@ class GlossForegroundPainter extends CustomPainter {
   final TextScaler textScaler;
   final Locale? locale;
   final bool showInlineZh;
+  final String? flashingTargetWord;
   final bool showDebugMetrics;
   final GlossParagraphLayoutPlan? layoutPlan;
 
@@ -67,11 +70,20 @@ class GlossForegroundPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if ((glosses.isEmpty && !showDebugMetrics) || size.width <= 0) {
+    final hasTargetFlash =
+        flashingTargetWord != null && flashingTargetWord!.trim().isNotEmpty;
+    if ((glosses.isEmpty && !hasTargetFlash && !showDebugMetrics) ||
+        size.width <= 0) {
       return;
     }
 
     final plan = resolvePlan(size.width);
+    if (hasTargetFlash) {
+      _paintFlashingTargetWord(canvas, size.width, plan.firstLineTopPad);
+    }
+    if (glosses.isEmpty && !showDebugMetrics) {
+      return;
+    }
     final glossScale = textScaler.scale(1.0).clamp(0.95, 1.2);
     final glossScaler = TextScaler.linear(glossScale);
 
@@ -144,6 +156,54 @@ class GlossForegroundPainter extends CustomPainter {
     }
   }
 
+  void _paintFlashingTargetWord(
+    Canvas canvas,
+    double maxWidth,
+    double topPad,
+  ) {
+    final target = flashingTargetWord!.trim();
+    final span = locateTargetWordSpan(
+      sentence: text,
+      surface: target,
+      lemma: target,
+    );
+    if (span == null) return;
+
+    final bodyTp = buildGlossedBodyTextPainter(
+      text: text,
+      style: bodyStyle,
+      textScaler: textScaler,
+      locale: locale,
+      heightBehavior: heightBehavior,
+      maxWidth: maxWidth,
+    );
+    final boxes = bodyTp.getBoxesForSelection(
+      TextSelection(baseOffset: span.$1, extentOffset: span.$2),
+    );
+    bodyTp.dispose();
+
+    final fillPaint = Paint()..color = revisitColor.withValues(alpha: 0.24);
+    final borderPaint = Paint()
+      ..color = revisitColor
+      ..strokeWidth = 1.8
+      ..strokeCap = StrokeCap.round;
+
+    for (final box in boxes) {
+      final r = box.toRect().shift(Offset(0, topPad));
+      if (r.width <= 1.0) continue;
+      final pill = RRect.fromRectAndRadius(
+        Rect.fromLTRB(r.left - 2.0, r.top + 1.0, r.right + 2.0, r.bottom - 1.0),
+        const Radius.circular(4.0),
+      );
+      canvas.drawRRect(pill, fillPaint);
+      canvas.drawLine(
+        Offset(r.left, r.bottom - 1.0),
+        Offset(r.right, r.bottom - 1.0),
+        borderPaint,
+      );
+    }
+  }
+
   void _paintDebugMetrics(
     Canvas canvas,
     Size size,
@@ -190,6 +250,7 @@ class GlossForegroundPainter extends CustomPainter {
   bool shouldRepaint(covariant GlossForegroundPainter oldDelegate) {
     return oldDelegate.text != text ||
         oldDelegate.showInlineZh != showInlineZh ||
+        oldDelegate.flashingTargetWord != flashingTargetWord ||
         oldDelegate.showDebugMetrics != showDebugMetrics ||
         oldDelegate.bodyStyle != bodyStyle ||
         oldDelegate.glossStyle != glossStyle ||

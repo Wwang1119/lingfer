@@ -3,30 +3,18 @@ import 'package:drift/drift.dart';
 import '../../app/strings.dart';
 import 'app_database.dart';
 import 'tables.dart';
+import 'vocab_with_source.dart';
+
+export 'vocab_contexts_ops.dart';
+export 'vocab_with_source.dart';
 
 part 'vocab_dao.g.dart';
-
-/// Joined projection of a vocabulary entry with its source book title and review state.
-class VocabWithSource {
-  const VocabWithSource({
-    required this.entry,
-    required this.bookTitle,
-    required this.bookExists,
-    this.reviewState,
-  });
-
-  final VocabEntry entry;
-  final String bookTitle;
-  final bool bookExists;
-  final ReviewState? reviewState;
-
-  bool get isMastered => entry.status == VocabStatus.mastered;
-}
 
 @DriftAccessor(
   tables: <Type>[
     KnownWords,
     VocabEntries,
+    VocabContexts,
     ReviewStates,
     AiCache,
     Books,
@@ -36,7 +24,6 @@ class VocabWithSource {
 class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
   VocabDao(super.db);
 
-  // Known words
   Stream<Set<String>> watchKnownLemmas() {
     return select(knownWords)
         .watch()
@@ -54,10 +41,7 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
     final normalized = lemma.toLowerCase().trim();
     return transaction(() async {
       await into(knownWords).insertOnConflictUpdate(
-        KnownWordsCompanion.insert(
-          lemma: normalized,
-          markedAt: markedAt,
-        ),
+        KnownWordsCompanion.insert(lemma: normalized, markedAt: markedAt),
       );
       await (update(vocabEntries)..where((t) => t.lemma.equals(normalized)))
           .write(
@@ -120,6 +104,13 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
         .getSingleOrNull();
   }
 
+  Future<String?> getBookTitleById(String bookId) async {
+    if (bookId.trim().isEmpty) return null;
+    final row = await (select(books)..where((t) => t.id.equals(bookId)))
+        .getSingleOrNull();
+    return row?.title;
+  }
+
   Future<VocabWithSource?> getVocabWithSourceByLemma(String lemma) async {
     final query = select(vocabEntries).join(<Join<HasResultSet, dynamic>>[
       leftOuterJoin(books, books.id.equalsExp(vocabEntries.bookId)),
@@ -133,10 +124,12 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
       ..limit(1);
 
     final row = await query.getSingleOrNull();
-    return row == null ? null : _mapJoinedRow(row);
+    if (row == null) return null;
+    final hydrated = await _hydrateWithContexts(<TypedResult>[row]);
+    return hydrated.first;
   }
 
-  Stream<List<VocabWithSource>> watchAllVocabWithSource() {
+  Future<VocabWithSource?> getVocabWithSourceById(String vocabId) async {
     final query = select(vocabEntries).join(<Join<HasResultSet, dynamic>>[
       leftOuterJoin(books, books.id.equalsExp(vocabEntries.bookId)),
       leftOuterJoin(
@@ -144,9 +137,25 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
         reviewStates.vocabId.equalsExp(vocabEntries.id),
       ),
     ])
-      ..orderBy(<OrderingTerm>[OrderingTerm.desc(vocabEntries.createdAt)]);
+      ..where(vocabEntries.id.equals(vocabId))
+      ..limit(1);
 
-    return query.watch().map((rows) => rows.map(_mapJoinedRow).toList());
+    final row = await query.getSingleOrNull();
+    if (row == null) return null;
+    final hydrated = await _hydrateWithContexts(<TypedResult>[row]);
+    return hydrated.first;
+  }
+
+  Stream<List<VocabWithSource>> watchAllVocabWithSource() {
+    return customSelect(
+      'SELECT 1',
+      readsFrom: <TableInfo<Table, Object?>>{
+        vocabEntries,
+        vocabContexts,
+        reviewStates,
+        books,
+      },
+    ).watch().asyncMap((_) => getAllVocabWithSource());
   }
 
   Future<List<VocabWithSource>> getAllVocabWithSource() async {
@@ -160,7 +169,7 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
       ..orderBy(<OrderingTerm>[OrderingTerm.desc(vocabEntries.createdAt)]);
 
     final rows = await query.get();
-    return rows.map(_mapJoinedRow).toList();
+    return _hydrateWithContexts(rows);
   }
 
   Future<List<VocabWithSource>> getDueReviews({
@@ -182,7 +191,7 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
       ..limit(limit);
 
     final rows = await query.get();
-    return rows.map(_mapJoinedRow).toList();
+    return _hydrateWithContexts(rows);
   }
 
   Stream<int> watchDueReviewCount(DateTime Function() nowFn) {
@@ -205,37 +214,95 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
   Future<void> addVocabEntryWithInitialReview({
     required VocabEntriesCompanion entry,
     required ReviewStatesCompanion initialReview,
+    VocabContextsCompanion? initialContext,
   }) {
     return transaction(() async {
       final lemma = entry.lemma.value.toLowerCase().trim();
       await (delete(knownWords)..where((t) => t.lemma.equals(lemma))).go();
       await into(vocabEntries).insert(entry);
       await into(reviewStates).insert(initialReview);
+
+      if (initialContext != null) {
+        await into(vocabContexts).insert(initialContext);
+      } else {
+        final sent = entry.sentence.present ? entry.sentence.value.trim() : '';
+        final bId = entry.bookId.present ? entry.bookId.value.trim() : '';
+        final pId =
+            entry.paragraphId.present ? entry.paragraphId.value.trim() : '';
+        if (sent.isNotEmpty || bId.isNotEmpty || pId.isNotEmpty) {
+          final snapTitle = (await getBookTitleById(bId)) ?? '';
+          final ctxSense =
+              entry.contextSense.present ? entry.contextSense.value.trim() : '';
+          final src = entry.senseSource.present
+              ? entry.senseSource.value
+              : (ctxSense.isNotEmpty
+                  ? VocabSenseSource.ai
+                  : VocabSenseSource.dictionary);
+          await into(vocabContexts).insert(
+            VocabContextsCompanion.insert(
+              id: 'ctx_${entry.id.value}',
+              vocabId: entry.id.value,
+              surface: entry.surface.value,
+              sentence: sent,
+              bookId: bId,
+              bookTitleSnapshot: Value<String>(snapTitle),
+              paragraphId: pId,
+              contextSense: ctxSense,
+              senseSource: Value<String>(src),
+              isPrimary: const Value<bool>(true),
+              createdAt: entry.createdAt.value,
+            ),
+          );
+        }
+      }
     });
   }
 
   Future<void> updateContextSense({
     required String vocabId,
     required String contextSense,
+    String senseSource = VocabSenseSource.ai,
   }) {
-    return (update(vocabEntries)..where((t) => t.id.equals(vocabId))).write(
-      VocabEntriesCompanion(contextSense: Value<String>(contextSense)),
-    );
+    return transaction(() async {
+      await (update(vocabEntries)..where((t) => t.id.equals(vocabId))).write(
+        VocabEntriesCompanion(
+          contextSense: Value<String>(contextSense),
+          senseSource: Value<String>(senseSource),
+        ),
+      );
+      await (update(vocabContexts)
+            ..where(
+              (t) => t.vocabId.equals(vocabId) & t.isPrimary.equals(true),
+            ))
+          .write(
+        VocabContextsCompanion(
+          contextSense: Value<String>(contextSense),
+          senseSource: Value<String>(senseSource),
+        ),
+      );
+    });
   }
 
   Future<void> updateVocabSentence({
     required String vocabId,
     required String sentence,
   }) {
-    return (update(vocabEntries)..where((t) => t.id.equals(vocabId))).write(
-      VocabEntriesCompanion(sentence: Value<String>(sentence)),
-    );
+    return transaction(() async {
+      await (update(vocabEntries)..where((t) => t.id.equals(vocabId))).write(
+        VocabEntriesCompanion(sentence: Value<String>(sentence)),
+      );
+      await (update(vocabContexts)
+            ..where(
+              (t) => t.vocabId.equals(vocabId) & t.isPrimary.equals(true),
+            ))
+          .write(
+        VocabContextsCompanion(sentence: Value<String>(sentence)),
+      );
+    });
   }
 
   Future<String?> getParagraphTextById(String paragraphId) async {
-    if (paragraphId.trim().isEmpty) {
-      return null;
-    }
+    if (paragraphId.trim().isEmpty) return null;
     final row = await (select(paragraphs)
           ..where((t) => t.id.equals(paragraphId)))
         .getSingleOrNull();
@@ -248,13 +315,14 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
 
   Future<void> deleteVocabEntry(String vocabId) {
     return transaction(() async {
+      await (delete(vocabContexts)..where((t) => t.vocabId.equals(vocabId)))
+          .go();
       await (delete(reviewStates)..where((t) => t.vocabId.equals(vocabId)))
           .go();
       await (delete(vocabEntries)..where((t) => t.id.equals(vocabId))).go();
     });
   }
 
-  // AI Cache
   Future<String?> getCachedAiResponse(String key) async {
     final row = await (select(aiCache)..where((t) => t.key.equals(key)))
         .getSingleOrNull();
@@ -275,15 +343,41 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
     );
   }
 
-  VocabWithSource _mapJoinedRow(TypedResult row) {
-    final entry = row.readTable(vocabEntries);
-    final book = row.readTableOrNull(books);
-    final review = row.readTableOrNull(reviewStates);
-    return VocabWithSource(
-      entry: entry,
-      bookTitle: book?.title ?? LingferStrings.deletedBookPlaceholder,
-      bookExists: book != null,
-      reviewState: review,
-    );
+  Future<List<VocabWithSource>> _hydrateWithContexts(
+    List<TypedResult> rows,
+  ) async {
+    if (rows.isEmpty) return const <VocabWithSource>[];
+    final ids = rows.map((r) => r.readTable(vocabEntries).id).toList();
+    final ctxRows = await (select(vocabContexts)
+          ..where((t) => t.vocabId.isIn(ids))
+          ..orderBy(<OrderingTerm Function(VocabContexts)>[
+            (t) => OrderingTerm.desc(t.isPrimary),
+            (t) => OrderingTerm.asc(t.createdAt),
+          ]))
+        .get();
+    final allBooks = await select(books).get();
+    final liveTitles = <String, String>{
+      for (final b in allBooks) b.id: b.title,
+    };
+
+    final byVocab = <String, List<VocabContext>>{};
+    for (final c in ctxRows) {
+      byVocab.putIfAbsent(c.vocabId, () => <VocabContext>[]).add(c);
+    }
+
+    return rows.map((row) {
+      final entry = row.readTable(vocabEntries);
+      final book = row.readTableOrNull(books);
+      final review = row.readTableOrNull(reviewStates);
+      final ctxs = byVocab[entry.id] ?? const <VocabContext>[];
+      return VocabWithSource(
+        entry: entry,
+        bookTitle: book?.title ?? LingferStrings.deletedBookPlaceholder,
+        bookExists: book != null,
+        reviewState: review,
+        contexts: List<VocabContext>.unmodifiable(ctxs),
+        liveBookTitlesById: liveTitles,
+      );
+    }).toList(growable: false);
   }
 }

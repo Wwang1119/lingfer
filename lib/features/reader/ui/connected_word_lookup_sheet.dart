@@ -1,9 +1,11 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/strings.dart';
 import '../../../core/ai/ai_client.dart';
 import '../../../core/db/providers.dart';
+import '../../../core/db/tables.dart';
 import '../../../core/errors/app_error.dart';
 import '../../lexicon/data/lexicon_repository.dart';
 import '../../lexicon/domain/lexicon_models.dart';
@@ -13,14 +15,16 @@ import '../domain/reading_mode.dart';
 import 'word_lookup_sheet.dart';
 
 /// Stateful wrapper around [WordLookupSheet] showing instant prefetched
-/// `paragraph_sense` when available (`Phase C2`), fetching full `sense + note`,
-/// and saving `contextSense` into SQLite (`T3.3` & `T3.5`).
+/// `paragraph_sense`, supporting multi-context `再存这个例句`, and returning
+/// directly to the paper on save when [closeOnSave] is `true` (`L1`).
 class ConnectedWordLookupSheet extends ConsumerStatefulWidget {
   const ConnectedWordLookupSheet({
     required this.bookId,
     required this.contextInfo,
     required this.initiallySaved,
     required this.onMarkedKnown,
+    this.initialSaveState,
+    this.closeOnSave = false,
     this.readingMode = ReadingMode.reading,
     this.onTranslateParagraph,
     this.prefetchedSense,
@@ -32,6 +36,8 @@ class ConnectedWordLookupSheet extends ConsumerStatefulWidget {
   final String bookId;
   final TappedWordContext contextInfo;
   final bool initiallySaved;
+  final LookupVocabSaveState? initialSaveState;
+  final bool closeOnSave;
   final VoidCallback onMarkedKnown;
   final ReadingMode readingMode;
   final VoidCallback? onTranslateParagraph;
@@ -50,12 +56,15 @@ class _ConnectedWordLookupSheetState
   String? _aiNote;
   String? _aiError;
   bool _isLoadingAi = false;
-  late bool _isSaved;
+  late LookupVocabSaveState _saveState;
 
   @override
   void initState() {
     super.initState();
-    _isSaved = widget.initiallySaved;
+    _saveState = widget.initialSaveState ??
+        (widget.initiallySaved
+            ? LookupVocabSaveState.sameContextSaved
+            : LookupVocabSaveState.notSaved);
     if (widget.prefetchedSense != null &&
         widget.prefetchedSense!.trim().isNotEmpty) {
       _aiSense = widget.prefetchedSense!.trim();
@@ -105,7 +114,11 @@ class _ConnectedWordLookupSheetState
   }
 
   Future<void> _handleSaveVocab() async {
-    if (_isSaved) return;
+    if (_saveState == LookupVocabSaveState.sameContextSaved) return;
+    final allowAdditional = _saveState == LookupVocabSaveState.canAddContext;
+    final senseSrc = (_aiSense != null && _aiSense!.trim().isNotEmpty)
+        ? VocabSenseSource.ai
+        : VocabSenseSource.dictionary;
     final lexicon = ref.read(lexiconDataSourceProvider).asData?.value;
     final svc = ref.read(vocabServiceProvider);
     final outcome = await svc.saveWordToVocabChecked(
@@ -116,8 +129,10 @@ class _ConnectedWordLookupSheetState
       paragraphId: widget.contextInfo.paragraphId,
       dictSense: widget.contextInfo.entry?.fullZh ?? '',
       contextSense: _aiSense,
+      senseSource: senseSrc,
       lexicon: lexicon,
       nativeSuspectFlag: widget.contextInfo.suspectMerged,
+      allowAdditionalContext: allowAdditional,
     );
     if (outcome == VocabSaveOutcome.suspectMerged) {
       if (!mounted) return;
@@ -150,11 +165,16 @@ class _ConnectedWordLookupSheetState
         paragraphId: widget.contextInfo.paragraphId,
         dictSense: widget.contextInfo.entry?.fullZh ?? '',
         contextSense: _aiSense,
+        senseSource: senseSrc,
         forceSave: true,
+        allowAdditionalContext: allowAdditional,
       );
     }
-    if (mounted) {
-      setState(() => _isSaved = true);
+    if (!mounted) return;
+    HapticFeedback.lightImpact();
+    setState(() => _saveState = LookupVocabSaveState.sameContextSaved);
+    if (widget.closeOnSave) {
+      Navigator.of(context).maybePop();
     }
   }
 
@@ -177,7 +197,9 @@ class _ConnectedWordLookupSheetState
 
     return WordLookupSheet(
       contextInfo: widget.contextInfo,
-      isAlreadySaved: _isSaved,
+      isAlreadySaved: _saveState == LookupVocabSaveState.sameContextSaved,
+      canAddAdditionalContext:
+          _saveState == LookupVocabSaveState.canAddContext,
       readingMode: widget.readingMode,
       typography: typography,
       onFontSizeChanged: (nextSize) => ref

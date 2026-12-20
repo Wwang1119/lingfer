@@ -14,14 +14,16 @@ import '../../../shared/widgets/widgets.dart';
 import '../../library/ui/library_screen.dart' show dueReviewCountStreamProvider;
 import '../data/vocab_service.dart';
 import 'vocab_list_widgets.dart';
+import 'vocab_source_picker_sheet.dart';
 
 final vocabListStreamProvider = StreamProvider<List<VocabWithSource>>(
   (ref) => ref.watch(vocabDaoProvider).watchAllVocabWithSource(),
 );
 
-/// Vocabulary notebook tab (`T3.3` & `A3`): editorial display heading,
-/// paper-harmonized `学习中 | 已掌握` sliding filter with tabular count pills,
-/// serene due-review header, and date-grouped word cards.
+/// Vocabulary notebook tab (`T3.3`, `A3`, & `L1`):
+/// - `学习中 | 已掌握` segmented filter;
+/// - Dual review entries: `今天待复习` and `按来源` (`L1.3`);
+/// - Source paper/book filter strip + multi-context word cards.
 class VocabScreen extends ConsumerStatefulWidget {
   const VocabScreen({super.key});
 
@@ -31,6 +33,7 @@ class VocabScreen extends ConsumerStatefulWidget {
 
 class _VocabScreenState extends ConsumerState<VocabScreen> {
   String _activeStatus = VocabStatus.learning;
+  String? _selectedSourceKey;
 
   @override
   void initState() {
@@ -40,19 +43,62 @@ class _VocabScreenState extends ConsumerState<VocabScreen> {
     });
   }
 
+  void _handleReviewBySource(List<VocabSourceBucket> buckets) {
+    final reviewable =
+        buckets.where((b) => b.learningCount > 0).toList(growable: false);
+    if (reviewable.isEmpty) return;
+
+    if (_selectedSourceKey != null) {
+      for (final b in reviewable) {
+        if (b.sourceKey == _selectedSourceKey) {
+          context.push(
+            LingferRoutes.reviewPath(
+              sourceKey: b.sourceKey,
+              sourceTitle: b.title,
+            ),
+          );
+          return;
+        }
+      }
+    }
+
+    LingferBottomSheetShell.show<void>(
+      context: context,
+      useRootNavigator: true,
+      builder: (_) => VocabSourcePickerSheet(
+        buckets: reviewable,
+        onSelectBucket: (b) => context.push(
+          LingferRoutes.reviewPath(
+            sourceKey: b.sourceKey,
+            sourceTitle: b.title,
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
     final vocabAsync = ref.watch(vocabListStreamProvider);
     final dueCount = ref.watch(dueReviewCountStreamProvider).asData?.value ?? 0;
     final allItems = vocabAsync.asData?.value ?? const <VocabWithSource>[];
+    final sourceBuckets = buildVocabSourceBuckets(allItems);
+    final hasReviewableSources =
+        sourceBuckets.any((b) => b.learningCount > 0);
+
     final learningItems =
         allItems.where((e) => !e.isMastered).toList(growable: false);
     final masteredItems =
         allItems.where((e) => e.isMastered).toList(growable: false);
-    final visibleItems = _activeStatus == VocabStatus.mastered
+    final statusItems = _activeStatus == VocabStatus.mastered
         ? masteredItems
         : learningItems;
+    final visibleItems = _selectedSourceKey == null
+        ? statusItems
+        : statusItems
+            .where((e) => e.allSourceKeys.contains(_selectedSourceKey))
+            .toList(growable: false);
 
     return Scaffold(
       backgroundColor: palette.background,
@@ -92,14 +138,26 @@ class _VocabScreenState extends ConsumerState<VocabScreen> {
                     ],
                     onChanged: (val) => setState(() => _activeStatus = val),
                   ),
-                  const SizedBox(height: LingferTokens.space16),
+                  const SizedBox(height: LingferTokens.space12),
                   VocabDueReviewHeaderCard(
                     dueCount: dueCount,
                     onStartReview: dueCount > 0
                         ? () => context.push(LingferRoutes.review)
                         : null,
+                    onReviewBySource: hasReviewableSources
+                        ? () => _handleReviewBySource(sourceBuckets)
+                        : null,
                   ),
-                  const SizedBox(height: LingferTokens.space16),
+                  if (sourceBuckets.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: LingferTokens.space12),
+                    VocabSourceFilterStrip(
+                      buckets: sourceBuckets,
+                      selectedSourceKey: _selectedSourceKey,
+                      onSelectSource: (key) =>
+                          setState(() => _selectedSourceKey = key),
+                    ),
+                  ],
+                  const SizedBox(height: LingferTokens.space12),
                   Expanded(
                     child: vocabAsync.isLoading
                         ? const Center(child: CupertinoActivityIndicator())

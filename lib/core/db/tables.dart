@@ -94,6 +94,15 @@ class VocabStatus {
   static const String mastered = 'mastered';
 }
 
+/// Provenance of a vocabulary entry or example's contextual meaning (`L1.1`):
+/// distinguishes dictionary sense, AI contextual inference, and user revision.
+abstract final class VocabSenseSource {
+  static const String none = 'none';
+  static const String dictionary = 'dictionary';
+  static const String ai = 'ai';
+  static const String user = 'user';
+}
+
 class VocabEntries extends Table {
   TextColumn get id => text()();
   TextColumn get lemma => text()();
@@ -103,10 +112,35 @@ class VocabEntries extends Table {
   TextColumn get paragraphId => text()();
   TextColumn get dictSense => text()();
   TextColumn get contextSense => text()();
+  TextColumn get senseSource =>
+      text().withDefault(const Constant<String>(VocabSenseSource.none))();
   DateTimeColumn get createdAt => dateTime()();
   TextColumn get status =>
       text().withDefault(const Constant<String>(VocabStatus.learning))();
   DateTimeColumn get masteredAt => dateTime().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => <Column<Object>>{id};
+}
+
+/// Example sentence & source association for a saved [VocabEntries] row (`L1.2`).
+/// Allows one lemma card & one SM-2 schedule to retain multiple distinct usages
+/// without overwriting earlier contexts or losing source book titles on delete.
+class VocabContexts extends Table {
+  TextColumn get id => text()();
+  TextColumn get vocabId => text()();
+  TextColumn get surface => text()();
+  TextColumn get sentence => text()();
+  TextColumn get bookId => text()();
+  TextColumn get bookTitleSnapshot =>
+      text().withDefault(const Constant<String>(''))();
+  TextColumn get paragraphId => text()();
+  TextColumn get contextSense => text()();
+  TextColumn get senseSource =>
+      text().withDefault(const Constant<String>(VocabSenseSource.none))();
+  BoolColumn get isPrimary =>
+      boolean().withDefault(const Constant<bool>(false))();
+  DateTimeColumn get createdAt => dateTime()();
 
   @override
   Set<Column<Object>> get primaryKey => <Column<Object>>{id};

@@ -28,12 +28,14 @@ class ReaderScreen extends ConsumerStatefulWidget {
   const ReaderScreen({
     required this.bookId,
     this.initialParagraphId,
+    this.initialHighlightWord,
     this.trailingToolbarActionBuilder,
     super.key,
   });
 
   final String bookId;
   final String? initialParagraphId;
+  final String? initialHighlightWord;
   final Widget? Function(BuildContext context, Book book)?
       trailingToolbarActionBuilder;
 
@@ -56,6 +58,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   int? _pdfJumpPage;
   double _liveProgress = 0;
   String? _flashingParagraphId;
+  String? _flashingTargetWord;
   Timer? _flashTimer;
   final Map<String, ParagraphTxState> _expandedTranslations =
       <String, ParagraphTxState>{};
@@ -88,8 +91,18 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       _isLoading = false;
       if (widget.initialParagraphId != null) {
         _flashingParagraphId = widget.initialParagraphId;
-        _flashTimer = Timer(const Duration(milliseconds: 1400), () {
-          if (mounted) setState(() => _flashingParagraphId = null);
+        _flashingTargetWord = widget.initialHighlightWord;
+        if (data?.book.sourceType == 'pdf' &&
+            widget.initialHighlightWord != null) {
+          _pdfOriginalMode = false;
+        }
+        _flashTimer = Timer(const Duration(milliseconds: 2200), () {
+          if (mounted) {
+            setState(() {
+              _flashingParagraphId = null;
+              _flashingTargetWord = null;
+            });
+          }
         });
       }
     });
@@ -160,10 +173,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
   Future<void> _jumpToFigure(ReaderWindowData w, String kind, int numVal) async {
     final p = await resolvePdfFigureOrTablePage(
-      ref: ref,
-      window: w,
-      kind: kind,
-      number: numVal,
+      ref: ref, window: w, kind: kind, number: numVal,
     );
     if (mounted && p != null) {
       setState(() {
@@ -175,8 +185,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
   Future<void> _translateParagraph(Paragraph para) =>
       translateSingleParagraphInline(
-        ref: ref,
-        para: para,
+        ref: ref, para: para,
         manuallyTranslatedIds: _manuallyTranslatedIds,
         expandedTranslations: _expandedTranslations,
         isMounted: () => mounted,
@@ -186,11 +195,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   Future<void> _setBookReadingMode(ReadingMode nextMode) async {
     final w = _window;
     if (w == null) return;
-    final nextW = await persistBookReadingMode(
-      ref: ref,
-      window: w,
-      nextMode: nextMode,
-    );
+    final nextW =
+        await persistBookReadingMode(ref: ref, window: w, nextMode: nextMode);
     if (!mounted) return;
     setState(() {
       _window = nextW;
@@ -209,11 +215,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   Future<void> _toggleBookInlineZh(bool nextVal) async {
     final w = _window;
     if (w == null) return;
-    final nextW = await persistBookInlineZh(
-      ref: ref,
-      window: w,
-      nextVal: nextVal,
-    );
+    final nextW =
+        await persistBookInlineZh(ref: ref, window: w, nextVal: nextVal);
     if (mounted) setState(() => _window = nextW);
   }
 
@@ -333,6 +336,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             positionsListener: _positionsListener,
             helper: _helper,
             flashingParagraphId: _flashingParagraphId,
+            flashingTargetWord: _flashingTargetWord,
             expandedTranslations: _expandedTranslations,
             onScrollSettled: _triggerPrefetchAroundViewport,
             onToggleToolbar: () => setState(() => _toolbarVisible = !_toolbarVisible),

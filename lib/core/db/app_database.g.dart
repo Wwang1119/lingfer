@@ -1747,6 +1747,18 @@ class $VocabEntriesTable extends VocabEntries
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _senseSourceMeta = const VerificationMeta(
+    'senseSource',
+  );
+  @override
+  late final GeneratedColumn<String> senseSource = GeneratedColumn<String>(
+    'sense_source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant<String>(VocabSenseSource.none),
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -1789,6 +1801,7 @@ class $VocabEntriesTable extends VocabEntries
     paragraphId,
     dictSense,
     contextSense,
+    senseSource,
     createdAt,
     status,
     masteredAt,
@@ -1872,6 +1885,15 @@ class $VocabEntriesTable extends VocabEntries
     } else if (isInserting) {
       context.missing(_contextSenseMeta);
     }
+    if (data.containsKey('sense_source')) {
+      context.handle(
+        _senseSourceMeta,
+        senseSource.isAcceptableOrUnknown(
+          data['sense_source']!,
+          _senseSourceMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -1933,6 +1955,10 @@ class $VocabEntriesTable extends VocabEntries
         DriftSqlType.string,
         data['${effectivePrefix}context_sense'],
       )!,
+      senseSource: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sense_source'],
+      )!,
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -1963,6 +1989,7 @@ class VocabEntry extends DataClass implements Insertable<VocabEntry> {
   final String paragraphId;
   final String dictSense;
   final String contextSense;
+  final String senseSource;
   final DateTime createdAt;
   final String status;
   final DateTime? masteredAt;
@@ -1975,6 +2002,7 @@ class VocabEntry extends DataClass implements Insertable<VocabEntry> {
     required this.paragraphId,
     required this.dictSense,
     required this.contextSense,
+    required this.senseSource,
     required this.createdAt,
     required this.status,
     this.masteredAt,
@@ -1990,6 +2018,7 @@ class VocabEntry extends DataClass implements Insertable<VocabEntry> {
     map['paragraph_id'] = Variable<String>(paragraphId);
     map['dict_sense'] = Variable<String>(dictSense);
     map['context_sense'] = Variable<String>(contextSense);
+    map['sense_source'] = Variable<String>(senseSource);
     map['created_at'] = Variable<DateTime>(createdAt);
     map['status'] = Variable<String>(status);
     if (!nullToAbsent || masteredAt != null) {
@@ -2008,6 +2037,7 @@ class VocabEntry extends DataClass implements Insertable<VocabEntry> {
       paragraphId: Value(paragraphId),
       dictSense: Value(dictSense),
       contextSense: Value(contextSense),
+      senseSource: Value(senseSource),
       createdAt: Value(createdAt),
       status: Value(status),
       masteredAt: masteredAt == null && nullToAbsent
@@ -2030,6 +2060,7 @@ class VocabEntry extends DataClass implements Insertable<VocabEntry> {
       paragraphId: serializer.fromJson<String>(json['paragraphId']),
       dictSense: serializer.fromJson<String>(json['dictSense']),
       contextSense: serializer.fromJson<String>(json['contextSense']),
+      senseSource: serializer.fromJson<String>(json['senseSource']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       status: serializer.fromJson<String>(json['status']),
       masteredAt: serializer.fromJson<DateTime?>(json['masteredAt']),
@@ -2047,6 +2078,7 @@ class VocabEntry extends DataClass implements Insertable<VocabEntry> {
       'paragraphId': serializer.toJson<String>(paragraphId),
       'dictSense': serializer.toJson<String>(dictSense),
       'contextSense': serializer.toJson<String>(contextSense),
+      'senseSource': serializer.toJson<String>(senseSource),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'status': serializer.toJson<String>(status),
       'masteredAt': serializer.toJson<DateTime?>(masteredAt),
@@ -2062,6 +2094,7 @@ class VocabEntry extends DataClass implements Insertable<VocabEntry> {
     String? paragraphId,
     String? dictSense,
     String? contextSense,
+    String? senseSource,
     DateTime? createdAt,
     String? status,
     Value<DateTime?> masteredAt = const Value.absent(),
@@ -2074,6 +2107,7 @@ class VocabEntry extends DataClass implements Insertable<VocabEntry> {
     paragraphId: paragraphId ?? this.paragraphId,
     dictSense: dictSense ?? this.dictSense,
     contextSense: contextSense ?? this.contextSense,
+    senseSource: senseSource ?? this.senseSource,
     createdAt: createdAt ?? this.createdAt,
     status: status ?? this.status,
     masteredAt: masteredAt.present ? masteredAt.value : this.masteredAt,
@@ -2092,6 +2126,9 @@ class VocabEntry extends DataClass implements Insertable<VocabEntry> {
       contextSense: data.contextSense.present
           ? data.contextSense.value
           : this.contextSense,
+      senseSource: data.senseSource.present
+          ? data.senseSource.value
+          : this.senseSource,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       status: data.status.present ? data.status.value : this.status,
       masteredAt: data.masteredAt.present
@@ -2111,6 +2148,7 @@ class VocabEntry extends DataClass implements Insertable<VocabEntry> {
           ..write('paragraphId: $paragraphId, ')
           ..write('dictSense: $dictSense, ')
           ..write('contextSense: $contextSense, ')
+          ..write('senseSource: $senseSource, ')
           ..write('createdAt: $createdAt, ')
           ..write('status: $status, ')
           ..write('masteredAt: $masteredAt')
@@ -2128,6 +2166,7 @@ class VocabEntry extends DataClass implements Insertable<VocabEntry> {
     paragraphId,
     dictSense,
     contextSense,
+    senseSource,
     createdAt,
     status,
     masteredAt,
@@ -2144,6 +2183,7 @@ class VocabEntry extends DataClass implements Insertable<VocabEntry> {
           other.paragraphId == this.paragraphId &&
           other.dictSense == this.dictSense &&
           other.contextSense == this.contextSense &&
+          other.senseSource == this.senseSource &&
           other.createdAt == this.createdAt &&
           other.status == this.status &&
           other.masteredAt == this.masteredAt);
@@ -2158,6 +2198,7 @@ class VocabEntriesCompanion extends UpdateCompanion<VocabEntry> {
   final Value<String> paragraphId;
   final Value<String> dictSense;
   final Value<String> contextSense;
+  final Value<String> senseSource;
   final Value<DateTime> createdAt;
   final Value<String> status;
   final Value<DateTime?> masteredAt;
@@ -2171,6 +2212,7 @@ class VocabEntriesCompanion extends UpdateCompanion<VocabEntry> {
     this.paragraphId = const Value.absent(),
     this.dictSense = const Value.absent(),
     this.contextSense = const Value.absent(),
+    this.senseSource = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.status = const Value.absent(),
     this.masteredAt = const Value.absent(),
@@ -2185,6 +2227,7 @@ class VocabEntriesCompanion extends UpdateCompanion<VocabEntry> {
     required String paragraphId,
     required String dictSense,
     required String contextSense,
+    this.senseSource = const Value.absent(),
     required DateTime createdAt,
     this.status = const Value.absent(),
     this.masteredAt = const Value.absent(),
@@ -2207,6 +2250,7 @@ class VocabEntriesCompanion extends UpdateCompanion<VocabEntry> {
     Expression<String>? paragraphId,
     Expression<String>? dictSense,
     Expression<String>? contextSense,
+    Expression<String>? senseSource,
     Expression<DateTime>? createdAt,
     Expression<String>? status,
     Expression<DateTime>? masteredAt,
@@ -2221,6 +2265,7 @@ class VocabEntriesCompanion extends UpdateCompanion<VocabEntry> {
       if (paragraphId != null) 'paragraph_id': paragraphId,
       if (dictSense != null) 'dict_sense': dictSense,
       if (contextSense != null) 'context_sense': contextSense,
+      if (senseSource != null) 'sense_source': senseSource,
       if (createdAt != null) 'created_at': createdAt,
       if (status != null) 'status': status,
       if (masteredAt != null) 'mastered_at': masteredAt,
@@ -2237,6 +2282,7 @@ class VocabEntriesCompanion extends UpdateCompanion<VocabEntry> {
     Value<String>? paragraphId,
     Value<String>? dictSense,
     Value<String>? contextSense,
+    Value<String>? senseSource,
     Value<DateTime>? createdAt,
     Value<String>? status,
     Value<DateTime?>? masteredAt,
@@ -2251,6 +2297,7 @@ class VocabEntriesCompanion extends UpdateCompanion<VocabEntry> {
       paragraphId: paragraphId ?? this.paragraphId,
       dictSense: dictSense ?? this.dictSense,
       contextSense: contextSense ?? this.contextSense,
+      senseSource: senseSource ?? this.senseSource,
       createdAt: createdAt ?? this.createdAt,
       status: status ?? this.status,
       masteredAt: masteredAt ?? this.masteredAt,
@@ -2285,6 +2332,9 @@ class VocabEntriesCompanion extends UpdateCompanion<VocabEntry> {
     if (contextSense.present) {
       map['context_sense'] = Variable<String>(contextSense.value);
     }
+    if (senseSource.present) {
+      map['sense_source'] = Variable<String>(senseSource.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -2311,9 +2361,682 @@ class VocabEntriesCompanion extends UpdateCompanion<VocabEntry> {
           ..write('paragraphId: $paragraphId, ')
           ..write('dictSense: $dictSense, ')
           ..write('contextSense: $contextSense, ')
+          ..write('senseSource: $senseSource, ')
           ..write('createdAt: $createdAt, ')
           ..write('status: $status, ')
           ..write('masteredAt: $masteredAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $VocabContextsTable extends VocabContexts
+    with TableInfo<$VocabContextsTable, VocabContext> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $VocabContextsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _vocabIdMeta = const VerificationMeta(
+    'vocabId',
+  );
+  @override
+  late final GeneratedColumn<String> vocabId = GeneratedColumn<String>(
+    'vocab_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _surfaceMeta = const VerificationMeta(
+    'surface',
+  );
+  @override
+  late final GeneratedColumn<String> surface = GeneratedColumn<String>(
+    'surface',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sentenceMeta = const VerificationMeta(
+    'sentence',
+  );
+  @override
+  late final GeneratedColumn<String> sentence = GeneratedColumn<String>(
+    'sentence',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _bookIdMeta = const VerificationMeta('bookId');
+  @override
+  late final GeneratedColumn<String> bookId = GeneratedColumn<String>(
+    'book_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _bookTitleSnapshotMeta = const VerificationMeta(
+    'bookTitleSnapshot',
+  );
+  @override
+  late final GeneratedColumn<String> bookTitleSnapshot =
+      GeneratedColumn<String>(
+        'book_title_snapshot',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant<String>(''),
+      );
+  static const VerificationMeta _paragraphIdMeta = const VerificationMeta(
+    'paragraphId',
+  );
+  @override
+  late final GeneratedColumn<String> paragraphId = GeneratedColumn<String>(
+    'paragraph_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _contextSenseMeta = const VerificationMeta(
+    'contextSense',
+  );
+  @override
+  late final GeneratedColumn<String> contextSense = GeneratedColumn<String>(
+    'context_sense',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _senseSourceMeta = const VerificationMeta(
+    'senseSource',
+  );
+  @override
+  late final GeneratedColumn<String> senseSource = GeneratedColumn<String>(
+    'sense_source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant<String>(VocabSenseSource.none),
+  );
+  static const VerificationMeta _isPrimaryMeta = const VerificationMeta(
+    'isPrimary',
+  );
+  @override
+  late final GeneratedColumn<bool> isPrimary = GeneratedColumn<bool>(
+    'is_primary',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_primary" IN (0, 1))',
+    ),
+    defaultValue: const Constant<bool>(false),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    vocabId,
+    surface,
+    sentence,
+    bookId,
+    bookTitleSnapshot,
+    paragraphId,
+    contextSense,
+    senseSource,
+    isPrimary,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'vocab_contexts';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<VocabContext> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('vocab_id')) {
+      context.handle(
+        _vocabIdMeta,
+        vocabId.isAcceptableOrUnknown(data['vocab_id']!, _vocabIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_vocabIdMeta);
+    }
+    if (data.containsKey('surface')) {
+      context.handle(
+        _surfaceMeta,
+        surface.isAcceptableOrUnknown(data['surface']!, _surfaceMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_surfaceMeta);
+    }
+    if (data.containsKey('sentence')) {
+      context.handle(
+        _sentenceMeta,
+        sentence.isAcceptableOrUnknown(data['sentence']!, _sentenceMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sentenceMeta);
+    }
+    if (data.containsKey('book_id')) {
+      context.handle(
+        _bookIdMeta,
+        bookId.isAcceptableOrUnknown(data['book_id']!, _bookIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_bookIdMeta);
+    }
+    if (data.containsKey('book_title_snapshot')) {
+      context.handle(
+        _bookTitleSnapshotMeta,
+        bookTitleSnapshot.isAcceptableOrUnknown(
+          data['book_title_snapshot']!,
+          _bookTitleSnapshotMeta,
+        ),
+      );
+    }
+    if (data.containsKey('paragraph_id')) {
+      context.handle(
+        _paragraphIdMeta,
+        paragraphId.isAcceptableOrUnknown(
+          data['paragraph_id']!,
+          _paragraphIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_paragraphIdMeta);
+    }
+    if (data.containsKey('context_sense')) {
+      context.handle(
+        _contextSenseMeta,
+        contextSense.isAcceptableOrUnknown(
+          data['context_sense']!,
+          _contextSenseMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_contextSenseMeta);
+    }
+    if (data.containsKey('sense_source')) {
+      context.handle(
+        _senseSourceMeta,
+        senseSource.isAcceptableOrUnknown(
+          data['sense_source']!,
+          _senseSourceMeta,
+        ),
+      );
+    }
+    if (data.containsKey('is_primary')) {
+      context.handle(
+        _isPrimaryMeta,
+        isPrimary.isAcceptableOrUnknown(data['is_primary']!, _isPrimaryMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  VocabContext map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return VocabContext(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      vocabId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}vocab_id'],
+      )!,
+      surface: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}surface'],
+      )!,
+      sentence: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sentence'],
+      )!,
+      bookId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}book_id'],
+      )!,
+      bookTitleSnapshot: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}book_title_snapshot'],
+      )!,
+      paragraphId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}paragraph_id'],
+      )!,
+      contextSense: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}context_sense'],
+      )!,
+      senseSource: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sense_source'],
+      )!,
+      isPrimary: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_primary'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $VocabContextsTable createAlias(String alias) {
+    return $VocabContextsTable(attachedDatabase, alias);
+  }
+}
+
+class VocabContext extends DataClass implements Insertable<VocabContext> {
+  final String id;
+  final String vocabId;
+  final String surface;
+  final String sentence;
+  final String bookId;
+  final String bookTitleSnapshot;
+  final String paragraphId;
+  final String contextSense;
+  final String senseSource;
+  final bool isPrimary;
+  final DateTime createdAt;
+  const VocabContext({
+    required this.id,
+    required this.vocabId,
+    required this.surface,
+    required this.sentence,
+    required this.bookId,
+    required this.bookTitleSnapshot,
+    required this.paragraphId,
+    required this.contextSense,
+    required this.senseSource,
+    required this.isPrimary,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['vocab_id'] = Variable<String>(vocabId);
+    map['surface'] = Variable<String>(surface);
+    map['sentence'] = Variable<String>(sentence);
+    map['book_id'] = Variable<String>(bookId);
+    map['book_title_snapshot'] = Variable<String>(bookTitleSnapshot);
+    map['paragraph_id'] = Variable<String>(paragraphId);
+    map['context_sense'] = Variable<String>(contextSense);
+    map['sense_source'] = Variable<String>(senseSource);
+    map['is_primary'] = Variable<bool>(isPrimary);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  VocabContextsCompanion toCompanion(bool nullToAbsent) {
+    return VocabContextsCompanion(
+      id: Value(id),
+      vocabId: Value(vocabId),
+      surface: Value(surface),
+      sentence: Value(sentence),
+      bookId: Value(bookId),
+      bookTitleSnapshot: Value(bookTitleSnapshot),
+      paragraphId: Value(paragraphId),
+      contextSense: Value(contextSense),
+      senseSource: Value(senseSource),
+      isPrimary: Value(isPrimary),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory VocabContext.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return VocabContext(
+      id: serializer.fromJson<String>(json['id']),
+      vocabId: serializer.fromJson<String>(json['vocabId']),
+      surface: serializer.fromJson<String>(json['surface']),
+      sentence: serializer.fromJson<String>(json['sentence']),
+      bookId: serializer.fromJson<String>(json['bookId']),
+      bookTitleSnapshot: serializer.fromJson<String>(json['bookTitleSnapshot']),
+      paragraphId: serializer.fromJson<String>(json['paragraphId']),
+      contextSense: serializer.fromJson<String>(json['contextSense']),
+      senseSource: serializer.fromJson<String>(json['senseSource']),
+      isPrimary: serializer.fromJson<bool>(json['isPrimary']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'vocabId': serializer.toJson<String>(vocabId),
+      'surface': serializer.toJson<String>(surface),
+      'sentence': serializer.toJson<String>(sentence),
+      'bookId': serializer.toJson<String>(bookId),
+      'bookTitleSnapshot': serializer.toJson<String>(bookTitleSnapshot),
+      'paragraphId': serializer.toJson<String>(paragraphId),
+      'contextSense': serializer.toJson<String>(contextSense),
+      'senseSource': serializer.toJson<String>(senseSource),
+      'isPrimary': serializer.toJson<bool>(isPrimary),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  VocabContext copyWith({
+    String? id,
+    String? vocabId,
+    String? surface,
+    String? sentence,
+    String? bookId,
+    String? bookTitleSnapshot,
+    String? paragraphId,
+    String? contextSense,
+    String? senseSource,
+    bool? isPrimary,
+    DateTime? createdAt,
+  }) => VocabContext(
+    id: id ?? this.id,
+    vocabId: vocabId ?? this.vocabId,
+    surface: surface ?? this.surface,
+    sentence: sentence ?? this.sentence,
+    bookId: bookId ?? this.bookId,
+    bookTitleSnapshot: bookTitleSnapshot ?? this.bookTitleSnapshot,
+    paragraphId: paragraphId ?? this.paragraphId,
+    contextSense: contextSense ?? this.contextSense,
+    senseSource: senseSource ?? this.senseSource,
+    isPrimary: isPrimary ?? this.isPrimary,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  VocabContext copyWithCompanion(VocabContextsCompanion data) {
+    return VocabContext(
+      id: data.id.present ? data.id.value : this.id,
+      vocabId: data.vocabId.present ? data.vocabId.value : this.vocabId,
+      surface: data.surface.present ? data.surface.value : this.surface,
+      sentence: data.sentence.present ? data.sentence.value : this.sentence,
+      bookId: data.bookId.present ? data.bookId.value : this.bookId,
+      bookTitleSnapshot: data.bookTitleSnapshot.present
+          ? data.bookTitleSnapshot.value
+          : this.bookTitleSnapshot,
+      paragraphId: data.paragraphId.present
+          ? data.paragraphId.value
+          : this.paragraphId,
+      contextSense: data.contextSense.present
+          ? data.contextSense.value
+          : this.contextSense,
+      senseSource: data.senseSource.present
+          ? data.senseSource.value
+          : this.senseSource,
+      isPrimary: data.isPrimary.present ? data.isPrimary.value : this.isPrimary,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('VocabContext(')
+          ..write('id: $id, ')
+          ..write('vocabId: $vocabId, ')
+          ..write('surface: $surface, ')
+          ..write('sentence: $sentence, ')
+          ..write('bookId: $bookId, ')
+          ..write('bookTitleSnapshot: $bookTitleSnapshot, ')
+          ..write('paragraphId: $paragraphId, ')
+          ..write('contextSense: $contextSense, ')
+          ..write('senseSource: $senseSource, ')
+          ..write('isPrimary: $isPrimary, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    vocabId,
+    surface,
+    sentence,
+    bookId,
+    bookTitleSnapshot,
+    paragraphId,
+    contextSense,
+    senseSource,
+    isPrimary,
+    createdAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is VocabContext &&
+          other.id == this.id &&
+          other.vocabId == this.vocabId &&
+          other.surface == this.surface &&
+          other.sentence == this.sentence &&
+          other.bookId == this.bookId &&
+          other.bookTitleSnapshot == this.bookTitleSnapshot &&
+          other.paragraphId == this.paragraphId &&
+          other.contextSense == this.contextSense &&
+          other.senseSource == this.senseSource &&
+          other.isPrimary == this.isPrimary &&
+          other.createdAt == this.createdAt);
+}
+
+class VocabContextsCompanion extends UpdateCompanion<VocabContext> {
+  final Value<String> id;
+  final Value<String> vocabId;
+  final Value<String> surface;
+  final Value<String> sentence;
+  final Value<String> bookId;
+  final Value<String> bookTitleSnapshot;
+  final Value<String> paragraphId;
+  final Value<String> contextSense;
+  final Value<String> senseSource;
+  final Value<bool> isPrimary;
+  final Value<DateTime> createdAt;
+  final Value<int> rowid;
+  const VocabContextsCompanion({
+    this.id = const Value.absent(),
+    this.vocabId = const Value.absent(),
+    this.surface = const Value.absent(),
+    this.sentence = const Value.absent(),
+    this.bookId = const Value.absent(),
+    this.bookTitleSnapshot = const Value.absent(),
+    this.paragraphId = const Value.absent(),
+    this.contextSense = const Value.absent(),
+    this.senseSource = const Value.absent(),
+    this.isPrimary = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  VocabContextsCompanion.insert({
+    required String id,
+    required String vocabId,
+    required String surface,
+    required String sentence,
+    required String bookId,
+    this.bookTitleSnapshot = const Value.absent(),
+    required String paragraphId,
+    required String contextSense,
+    this.senseSource = const Value.absent(),
+    this.isPrimary = const Value.absent(),
+    required DateTime createdAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       vocabId = Value(vocabId),
+       surface = Value(surface),
+       sentence = Value(sentence),
+       bookId = Value(bookId),
+       paragraphId = Value(paragraphId),
+       contextSense = Value(contextSense),
+       createdAt = Value(createdAt);
+  static Insertable<VocabContext> custom({
+    Expression<String>? id,
+    Expression<String>? vocabId,
+    Expression<String>? surface,
+    Expression<String>? sentence,
+    Expression<String>? bookId,
+    Expression<String>? bookTitleSnapshot,
+    Expression<String>? paragraphId,
+    Expression<String>? contextSense,
+    Expression<String>? senseSource,
+    Expression<bool>? isPrimary,
+    Expression<DateTime>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (vocabId != null) 'vocab_id': vocabId,
+      if (surface != null) 'surface': surface,
+      if (sentence != null) 'sentence': sentence,
+      if (bookId != null) 'book_id': bookId,
+      if (bookTitleSnapshot != null) 'book_title_snapshot': bookTitleSnapshot,
+      if (paragraphId != null) 'paragraph_id': paragraphId,
+      if (contextSense != null) 'context_sense': contextSense,
+      if (senseSource != null) 'sense_source': senseSource,
+      if (isPrimary != null) 'is_primary': isPrimary,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  VocabContextsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? vocabId,
+    Value<String>? surface,
+    Value<String>? sentence,
+    Value<String>? bookId,
+    Value<String>? bookTitleSnapshot,
+    Value<String>? paragraphId,
+    Value<String>? contextSense,
+    Value<String>? senseSource,
+    Value<bool>? isPrimary,
+    Value<DateTime>? createdAt,
+    Value<int>? rowid,
+  }) {
+    return VocabContextsCompanion(
+      id: id ?? this.id,
+      vocabId: vocabId ?? this.vocabId,
+      surface: surface ?? this.surface,
+      sentence: sentence ?? this.sentence,
+      bookId: bookId ?? this.bookId,
+      bookTitleSnapshot: bookTitleSnapshot ?? this.bookTitleSnapshot,
+      paragraphId: paragraphId ?? this.paragraphId,
+      contextSense: contextSense ?? this.contextSense,
+      senseSource: senseSource ?? this.senseSource,
+      isPrimary: isPrimary ?? this.isPrimary,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (vocabId.present) {
+      map['vocab_id'] = Variable<String>(vocabId.value);
+    }
+    if (surface.present) {
+      map['surface'] = Variable<String>(surface.value);
+    }
+    if (sentence.present) {
+      map['sentence'] = Variable<String>(sentence.value);
+    }
+    if (bookId.present) {
+      map['book_id'] = Variable<String>(bookId.value);
+    }
+    if (bookTitleSnapshot.present) {
+      map['book_title_snapshot'] = Variable<String>(bookTitleSnapshot.value);
+    }
+    if (paragraphId.present) {
+      map['paragraph_id'] = Variable<String>(paragraphId.value);
+    }
+    if (contextSense.present) {
+      map['context_sense'] = Variable<String>(contextSense.value);
+    }
+    if (senseSource.present) {
+      map['sense_source'] = Variable<String>(senseSource.value);
+    }
+    if (isPrimary.present) {
+      map['is_primary'] = Variable<bool>(isPrimary.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('VocabContextsCompanion(')
+          ..write('id: $id, ')
+          ..write('vocabId: $vocabId, ')
+          ..write('surface: $surface, ')
+          ..write('sentence: $sentence, ')
+          ..write('bookId: $bookId, ')
+          ..write('bookTitleSnapshot: $bookTitleSnapshot, ')
+          ..write('paragraphId: $paragraphId, ')
+          ..write('contextSense: $contextSense, ')
+          ..write('senseSource: $senseSource, ')
+          ..write('isPrimary: $isPrimary, ')
+          ..write('createdAt: $createdAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3338,6 +4061,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $ParagraphsTable paragraphs = $ParagraphsTable(this);
   late final $KnownWordsTable knownWords = $KnownWordsTable(this);
   late final $VocabEntriesTable vocabEntries = $VocabEntriesTable(this);
+  late final $VocabContextsTable vocabContexts = $VocabContextsTable(this);
   late final $ReviewStatesTable reviewStates = $ReviewStatesTable(this);
   late final $AiCacheTable aiCache = $AiCacheTable(this);
   late final $HighlightsTable highlights = $HighlightsTable(this);
@@ -3354,6 +4078,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     paragraphs,
     knownWords,
     vocabEntries,
+    vocabContexts,
     reviewStates,
     aiCache,
     highlights,
@@ -4241,6 +4966,7 @@ typedef $$VocabEntriesTableCreateCompanionBuilder =
       required String paragraphId,
       required String dictSense,
       required String contextSense,
+      Value<String> senseSource,
       required DateTime createdAt,
       Value<String> status,
       Value<DateTime?> masteredAt,
@@ -4256,6 +4982,7 @@ typedef $$VocabEntriesTableUpdateCompanionBuilder =
       Value<String> paragraphId,
       Value<String> dictSense,
       Value<String> contextSense,
+      Value<String> senseSource,
       Value<DateTime> createdAt,
       Value<String> status,
       Value<DateTime?> masteredAt,
@@ -4308,6 +5035,11 @@ class $$VocabEntriesTableFilterComposer
 
   ColumnFilters<String> get contextSense => $composableBuilder(
     column: $table.contextSense,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get senseSource => $composableBuilder(
+    column: $table.senseSource,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4376,6 +5108,11 @@ class $$VocabEntriesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get senseSource => $composableBuilder(
+    column: $table.senseSource,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -4426,6 +5163,11 @@ class $$VocabEntriesTableAnnotationComposer
 
   GeneratedColumn<String> get contextSense => $composableBuilder(
     column: $table.contextSense,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get senseSource => $composableBuilder(
+    column: $table.senseSource,
     builder: (column) => column,
   );
 
@@ -4480,6 +5222,7 @@ class $$VocabEntriesTableTableManager
                 Value<String> paragraphId = const Value.absent(),
                 Value<String> dictSense = const Value.absent(),
                 Value<String> contextSense = const Value.absent(),
+                Value<String> senseSource = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<String> status = const Value.absent(),
                 Value<DateTime?> masteredAt = const Value.absent(),
@@ -4493,6 +5236,7 @@ class $$VocabEntriesTableTableManager
                 paragraphId: paragraphId,
                 dictSense: dictSense,
                 contextSense: contextSense,
+                senseSource: senseSource,
                 createdAt: createdAt,
                 status: status,
                 masteredAt: masteredAt,
@@ -4508,6 +5252,7 @@ class $$VocabEntriesTableTableManager
                 required String paragraphId,
                 required String dictSense,
                 required String contextSense,
+                Value<String> senseSource = const Value.absent(),
                 required DateTime createdAt,
                 Value<String> status = const Value.absent(),
                 Value<DateTime?> masteredAt = const Value.absent(),
@@ -4521,6 +5266,7 @@ class $$VocabEntriesTableTableManager
                 paragraphId: paragraphId,
                 dictSense: dictSense,
                 contextSense: contextSense,
+                senseSource: senseSource,
                 createdAt: createdAt,
                 status: status,
                 masteredAt: masteredAt,
@@ -4549,6 +5295,328 @@ typedef $$VocabEntriesTableProcessedTableManager =
         BaseReferences<_$AppDatabase, $VocabEntriesTable, VocabEntry>,
       ),
       VocabEntry,
+      PrefetchHooks Function()
+    >;
+typedef $$VocabContextsTableCreateCompanionBuilder =
+    VocabContextsCompanion Function({
+      required String id,
+      required String vocabId,
+      required String surface,
+      required String sentence,
+      required String bookId,
+      Value<String> bookTitleSnapshot,
+      required String paragraphId,
+      required String contextSense,
+      Value<String> senseSource,
+      Value<bool> isPrimary,
+      required DateTime createdAt,
+      Value<int> rowid,
+    });
+typedef $$VocabContextsTableUpdateCompanionBuilder =
+    VocabContextsCompanion Function({
+      Value<String> id,
+      Value<String> vocabId,
+      Value<String> surface,
+      Value<String> sentence,
+      Value<String> bookId,
+      Value<String> bookTitleSnapshot,
+      Value<String> paragraphId,
+      Value<String> contextSense,
+      Value<String> senseSource,
+      Value<bool> isPrimary,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
+
+class $$VocabContextsTableFilterComposer
+    extends Composer<_$AppDatabase, $VocabContextsTable> {
+  $$VocabContextsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get vocabId => $composableBuilder(
+    column: $table.vocabId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get surface => $composableBuilder(
+    column: $table.surface,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sentence => $composableBuilder(
+    column: $table.sentence,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get bookId => $composableBuilder(
+    column: $table.bookId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get bookTitleSnapshot => $composableBuilder(
+    column: $table.bookTitleSnapshot,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get paragraphId => $composableBuilder(
+    column: $table.paragraphId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get contextSense => $composableBuilder(
+    column: $table.contextSense,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get senseSource => $composableBuilder(
+    column: $table.senseSource,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isPrimary => $composableBuilder(
+    column: $table.isPrimary,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$VocabContextsTableOrderingComposer
+    extends Composer<_$AppDatabase, $VocabContextsTable> {
+  $$VocabContextsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get vocabId => $composableBuilder(
+    column: $table.vocabId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get surface => $composableBuilder(
+    column: $table.surface,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sentence => $composableBuilder(
+    column: $table.sentence,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get bookId => $composableBuilder(
+    column: $table.bookId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get bookTitleSnapshot => $composableBuilder(
+    column: $table.bookTitleSnapshot,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get paragraphId => $composableBuilder(
+    column: $table.paragraphId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get contextSense => $composableBuilder(
+    column: $table.contextSense,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get senseSource => $composableBuilder(
+    column: $table.senseSource,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isPrimary => $composableBuilder(
+    column: $table.isPrimary,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$VocabContextsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $VocabContextsTable> {
+  $$VocabContextsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get vocabId =>
+      $composableBuilder(column: $table.vocabId, builder: (column) => column);
+
+  GeneratedColumn<String> get surface =>
+      $composableBuilder(column: $table.surface, builder: (column) => column);
+
+  GeneratedColumn<String> get sentence =>
+      $composableBuilder(column: $table.sentence, builder: (column) => column);
+
+  GeneratedColumn<String> get bookId =>
+      $composableBuilder(column: $table.bookId, builder: (column) => column);
+
+  GeneratedColumn<String> get bookTitleSnapshot => $composableBuilder(
+    column: $table.bookTitleSnapshot,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get paragraphId => $composableBuilder(
+    column: $table.paragraphId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get contextSense => $composableBuilder(
+    column: $table.contextSense,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get senseSource => $composableBuilder(
+    column: $table.senseSource,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isPrimary =>
+      $composableBuilder(column: $table.isPrimary, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+}
+
+class $$VocabContextsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $VocabContextsTable,
+          VocabContext,
+          $$VocabContextsTableFilterComposer,
+          $$VocabContextsTableOrderingComposer,
+          $$VocabContextsTableAnnotationComposer,
+          $$VocabContextsTableCreateCompanionBuilder,
+          $$VocabContextsTableUpdateCompanionBuilder,
+          (
+            VocabContext,
+            BaseReferences<_$AppDatabase, $VocabContextsTable, VocabContext>,
+          ),
+          VocabContext,
+          PrefetchHooks Function()
+        > {
+  $$VocabContextsTableTableManager(_$AppDatabase db, $VocabContextsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$VocabContextsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$VocabContextsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$VocabContextsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> vocabId = const Value.absent(),
+                Value<String> surface = const Value.absent(),
+                Value<String> sentence = const Value.absent(),
+                Value<String> bookId = const Value.absent(),
+                Value<String> bookTitleSnapshot = const Value.absent(),
+                Value<String> paragraphId = const Value.absent(),
+                Value<String> contextSense = const Value.absent(),
+                Value<String> senseSource = const Value.absent(),
+                Value<bool> isPrimary = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => VocabContextsCompanion(
+                id: id,
+                vocabId: vocabId,
+                surface: surface,
+                sentence: sentence,
+                bookId: bookId,
+                bookTitleSnapshot: bookTitleSnapshot,
+                paragraphId: paragraphId,
+                contextSense: contextSense,
+                senseSource: senseSource,
+                isPrimary: isPrimary,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String vocabId,
+                required String surface,
+                required String sentence,
+                required String bookId,
+                Value<String> bookTitleSnapshot = const Value.absent(),
+                required String paragraphId,
+                required String contextSense,
+                Value<String> senseSource = const Value.absent(),
+                Value<bool> isPrimary = const Value.absent(),
+                required DateTime createdAt,
+                Value<int> rowid = const Value.absent(),
+              }) => VocabContextsCompanion.insert(
+                id: id,
+                vocabId: vocabId,
+                surface: surface,
+                sentence: sentence,
+                bookId: bookId,
+                bookTitleSnapshot: bookTitleSnapshot,
+                paragraphId: paragraphId,
+                contextSense: contextSense,
+                senseSource: senseSource,
+                isPrimary: isPrimary,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$VocabContextsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $VocabContextsTable,
+      VocabContext,
+      $$VocabContextsTableFilterComposer,
+      $$VocabContextsTableOrderingComposer,
+      $$VocabContextsTableAnnotationComposer,
+      $$VocabContextsTableCreateCompanionBuilder,
+      $$VocabContextsTableUpdateCompanionBuilder,
+      (
+        VocabContext,
+        BaseReferences<_$AppDatabase, $VocabContextsTable, VocabContext>,
+      ),
+      VocabContext,
       PrefetchHooks Function()
     >;
 typedef $$ReviewStatesTableCreateCompanionBuilder =
@@ -5129,6 +6197,8 @@ class $AppDatabaseManager {
       $$KnownWordsTableTableManager(_db, _db.knownWords);
   $$VocabEntriesTableTableManager get vocabEntries =>
       $$VocabEntriesTableTableManager(_db, _db.vocabEntries);
+  $$VocabContextsTableTableManager get vocabContexts =>
+      $$VocabContextsTableTableManager(_db, _db.vocabContexts);
   $$ReviewStatesTableTableManager get reviewStates =>
       $$ReviewStatesTableTableManager(_db, _db.reviewStates);
   $$AiCacheTableTableManager get aiCache =>
