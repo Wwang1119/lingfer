@@ -60,9 +60,33 @@ class AiClient {
   static const Uuid _uuid = Uuid();
   String? _cachedInstallId;
 
-  bool get isConfigured => _proxyUrl.isNotEmpty && _appSecret.isNotEmpty;
+  // A build-time URL and token alone must never start Aliyun prefetch.
+  // Consent lasts only for this AiClient session, including after upgrades.
+  bool _allowedForSession = false;
+  bool get _usesAliyun => Uri.tryParse(_proxyUrl)?.host == 'api.lingfer.cn';
+  bool get canEnableAliyun =>
+      _proxyUrl == 'https://api.lingfer.cn/v1/ai' && _appSecret.isNotEmpty;
+  bool get aliyunAllowed => canEnableAliyun && _allowedForSession;
+
+  void allowAliyunForSession(bool value) {
+    _allowedForSession = canEnableAliyun && value;
+  }
+
+  bool get isConfigured => _usesAliyun
+      ? aliyunAllowed
+      : _proxyUrl.isNotEmpty && _appSecret.isNotEmpty;
+
+  void _checkAliyunConsent() {
+    if (_usesAliyun && !aliyunAllowed) {
+      throw const LingferError(
+        kind: LingferErrorKind.unconfiguredAi,
+        userMessage: '在线释义已关闭，可在设置的「关于与隐私说明」中开启。',
+      );
+    }
+  }
 
   Future<bool> hasActiveEndpoint() async {
+    if (_usesAliyun) return aliyunAllowed;
     if (isConfigured) return true;
     if (kEnableDevAiChannel) {
       final devKey = await _devStore.readDeepSeekKey();
@@ -220,6 +244,7 @@ class AiClient {
     );
 
     try {
+      _checkAliyunConsent();
       final req = http.Request('POST', spec.uri)
         ..headers.addAll(spec.headers)
         ..body = spec.body;
@@ -289,6 +314,7 @@ class AiClient {
     String? customUserContent,
     bool stream = false,
   }) async {
+    _checkAliyunConsent();
     var devApiKey = '';
     var devGateway = '';
     if (!isConfigured && kEnableDevAiChannel) {
@@ -302,6 +328,7 @@ class AiClient {
       );
     }
     final installId = await getOrCreateInstallId();
+    _checkAliyunConsent();
     return buildAiHttpSpec(
       isConfigured: isConfigured,
       proxyUrl: _proxyUrl,
@@ -340,6 +367,7 @@ class AiClient {
 
     LingferError? lastError;
     for (var attempt = 0; attempt < 2; attempt++) {
+      _checkAliyunConsent();
       try {
         final response = await _httpClient
             .post(spec.uri, headers: spec.headers, body: spec.body)

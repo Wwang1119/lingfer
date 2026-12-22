@@ -9,6 +9,7 @@ import '../../../core/db/vocab_dao.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../data/vocab_service.dart';
 import 'vocab_fix_word_dialog.dart';
+import 'vocab_profile_widgets.dart';
 import 'vocab_screen.dart';
 import 'vocab_source_and_edit_sheets.dart';
 
@@ -121,6 +122,13 @@ class _VocabDetailSheetState extends ConsumerState<VocabDetailSheet> {
               ],
             ] else
               _buildNoContextFallback(context, palette, entry),
+            const SizedBox(height: LingferTokens.space4),
+            VocabArchiveExplanationCard(
+              profile: liveItem.profile,
+              isKnownOrMastered: liveItem.isMastered,
+              isLearningInVocab: !liveItem.isMastered,
+              lemma: entry.lemma,
+            ),
             const SizedBox(height: LingferTokens.space12),
             LingferSecondaryButton(
               label: liveItem.isMastered

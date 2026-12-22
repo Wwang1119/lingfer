@@ -263,48 +263,14 @@ class VocabService {
     VocabEntry entry, {
     VocabContext? targetContext,
     bool allowOnlineAi = true,
-  }) async {
-    final activeSense =
-        targetContext != null ? targetContext.contextSense : entry.contextSense;
-    final activeSource =
-        targetContext != null ? targetContext.senseSource : entry.senseSource;
-    if (activeSource == VocabSenseSource.user || activeSense.trim().isNotEmpty) {
-      return activeSense.trim().isNotEmpty ? activeSense : null;
-    }
-    final sentence =
-        targetContext != null ? targetContext.sentence : entry.sentence;
-    final surface =
-        targetContext != null ? targetContext.surface : entry.surface;
-    if (!allowOnlineAi ||
-        sentence.trim().isEmpty ||
-        !(await _aiClient.hasActiveEndpoint())) {
-      return null;
-    }
-    try {
-      final res = await _aiClient.sense(
-        word: surface.isNotEmpty ? surface : entry.lemma,
-        sentence: sentence,
+  }) =>
+      performBackfillContextSense(
+        vocabDao: vocabDao,
+        aiClient: _aiClient,
+        entry: entry,
+        targetContext: targetContext,
+        allowOnlineAi: allowOnlineAi,
       );
-      if (res.senseZh.isNotEmpty) {
-        if (targetContext != null) {
-          await vocabDao.updateSingleContextSense(
-            vocabId: entry.id,
-            contextId: targetContext.id,
-            contextSense: res.senseZh,
-            senseSource: VocabSenseSource.ai,
-          );
-        } else {
-          await vocabDao.updateContextSense(
-            vocabId: entry.id,
-            contextSense: res.senseZh,
-            senseSource: VocabSenseSource.ai,
-          );
-        }
-        return res.senseZh;
-      }
-    } catch (_) {}
-    return null;
-  }
 
   Future<Sm2State> submitReviewGrade({
     required VocabWithSource item,
@@ -357,8 +323,43 @@ class VocabService {
       ),
     );
 
-    if (forceMastered || nextSm2.intervalDays >= graduationIntervalDays) {
-      await vocabDao.markWordKnown(item.entry.lemma, timestamp);
+    final remembered = grade >= 3;
+    final graduates =
+        forceMastered || nextSm2.intervalDays >= graduationIntervalDays;
+    await vocabDao.syncProfileLifecycle(
+      lemma: item.entry.lemma,
+      surface: item.entry.surface,
+      legacyVocabId: item.entry.id,
+      bookId: item.entry.bookId,
+      bookTitle: item.displaySourceTitle,
+      userState: graduates
+          ? VocabProfileUserState.mastered
+          : VocabProfileUserState.saved,
+      lastAction: forceMastered
+          ? VocabProfileAction.known
+          : (graduates ? VocabProfileAction.autoMaster : VocabProfileAction.save),
+      stateSource: forceMastered
+          ? VocabStateSource.manual
+          : (graduates
+              ? VocabStateSource.algorithm
+              : (item.profile?.stateSource ?? VocabStateSource.manual)),
+      updatedAt: timestamp,
+      reviewOutcome:
+          remembered ? VocabReviewOutcome.remembered : VocabReviewOutcome.forgot,
+      reviewedAt: timestamp,
+      lapseDelta: remembered ? 0 : 1,
+      resetLapses: graduates,
+    );
+    if (graduates) {
+      await vocabDao.markWordKnown(
+        item.entry.lemma,
+        timestamp,
+        source:
+            forceMastered ? VocabStateSource.manual : VocabStateSource.algorithm,
+        surface: item.entry.surface,
+        bookId: item.entry.bookId,
+        bookTitle: item.displaySourceTitle,
+      );
     }
     return nextSm2;
   }

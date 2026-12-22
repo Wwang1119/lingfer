@@ -9,10 +9,26 @@ ARCHIVE_PATH="${ARCHIVE_PATH:-build/ios/archive/Runner.xcarchive}"
 EXPORT_PATH="${EXPORT_PATH:-build/ios/ipa}"
 EXPORT_OPTIONS_PATH="${EXPORT_OPTIONS_PATH:-/tmp/lingfer_export_options.plist}"
 
+if [ "$PROXY_URL" != "https://api.lingfer.cn/v1/ai" ]; then
+  echo "正式包的 DEEPSEEK_PROXY_URL 必须是 https://api.lingfer.cn/v1/ai。" >&2
+  exit 1
+fi
 case "$AUTH_URL" in
-  ""|https://*) ;;
-  *) echo "AUTH_BASE_URL 必须使用 HTTPS。" >&2; exit 1 ;;
+  ""|https://api.lingfer.cn) ;;
+  *) echo "AUTH_BASE_URL 只能留空或设为 https://api.lingfer.cn。" >&2; exit 1 ;;
 esac
+
+# Only the client token belongs in Dart defines. Never pass the model key to child processes.
+case "$APP_SECRET_VALUE" in
+  [sS][kK]-*|[sS][kK]_*|*[![:graph:]]*|YOUR-CLIENT-ACCESS-TOKEN)
+    echo "APP_SECRET 应为独立客户端令牌，禁止使用模型密钥、空白字符或示例占位符。" >&2
+    exit 1 ;;
+esac
+if [ "$APP_SECRET_VALUE" = "${DEEPSEEK_API_KEY:-}" ]; then
+  echo "APP_SECRET 与 DEEPSEEK_API_KEY 必须分开设置。" >&2
+  exit 1
+fi
+unset DEEPSEEK_API_KEY
 
 mkdir -p "$(dirname "$ARCHIVE_PATH")" "$EXPORT_PATH"
 

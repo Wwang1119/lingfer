@@ -7,6 +7,7 @@ import '../../../app/router.dart';
 import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
+import '../../../core/db/app_database.dart';
 import '../../../core/db/providers.dart';
 import '../../../core/db/tables.dart';
 import '../../../core/db/vocab_dao.dart';
@@ -18,6 +19,10 @@ import 'vocab_source_picker_sheet.dart';
 
 final vocabListStreamProvider = StreamProvider<List<VocabWithSource>>(
   (ref) => ref.watch(vocabDaoProvider).watchAllVocabWithSource(),
+);
+
+final standaloneKnownProfilesProvider = StreamProvider<List<VocabProfile>>(
+  (ref) => ref.watch(vocabDaoProvider).watchStandaloneKnownProfiles(),
 );
 
 /// Vocabulary notebook tab (`T3.3`, `A3`, & `L1`):
@@ -83,6 +88,9 @@ class _VocabScreenState extends ConsumerState<VocabScreen> {
     final vocabAsync = ref.watch(vocabListStreamProvider);
     final dueCount = ref.watch(dueReviewCountStreamProvider).asData?.value ?? 0;
     final allItems = vocabAsync.asData?.value ?? const <VocabWithSource>[];
+    final standaloneKnown =
+        ref.watch(standaloneKnownProfilesProvider).asData?.value ??
+            const <VocabProfile>[];
     final sourceBuckets = buildVocabSourceBuckets(allItems);
     final hasReviewableSources =
         sourceBuckets.any((b) => b.learningCount > 0);
@@ -91,14 +99,20 @@ class _VocabScreenState extends ConsumerState<VocabScreen> {
         allItems.where((e) => !e.isMastered).toList(growable: false);
     final masteredItems =
         allItems.where((e) => e.isMastered).toList(growable: false);
-    final statusItems = _activeStatus == VocabStatus.mastered
-        ? masteredItems
-        : learningItems;
+    final isMasteredTab = _activeStatus == VocabStatus.mastered;
+    final statusItems = isMasteredTab ? masteredItems : learningItems;
     final visibleItems = _selectedSourceKey == null
         ? statusItems
         : statusItems
             .where((e) => e.allSourceKeys.contains(_selectedSourceKey))
             .toList(growable: false);
+    final visibleStandaloneKnown = !isMasteredTab
+        ? const <VocabProfile>[]
+        : (_selectedSourceKey == null
+            ? standaloneKnown
+            : standaloneKnown
+                .where((k) => k.lastBookId == _selectedSourceKey)
+                .toList(growable: false));
 
     return Scaffold(
       backgroundColor: palette.background,
@@ -133,7 +147,8 @@ class _VocabScreenState extends ConsumerState<VocabScreen> {
                       EditorialSegmentItem<String>(
                         value: VocabStatus.mastered,
                         label: LingferStrings.vocabTabMasteredLabel,
-                        countBadge: masteredItems.length,
+                        countBadge:
+                            masteredItems.length + standaloneKnown.length,
                       ),
                     ],
                     onChanged: (val) => setState(() => _activeStatus = val),
@@ -161,18 +176,20 @@ class _VocabScreenState extends ConsumerState<VocabScreen> {
                   Expanded(
                     child: vocabAsync.isLoading
                         ? const Center(child: CupertinoActivityIndicator())
-                        : visibleItems.isEmpty
+                        : (visibleItems.isEmpty && visibleStandaloneKnown.isEmpty)
                             ? Padding(
                                 padding: EdgeInsets.only(
                                   bottom:
                                       LingferTokens.floatingNavClearance(context),
                                 ),
                                 child: EmptyVocabPlaceholderCard(
-                                  isMasteredTab:
-                                      _activeStatus == VocabStatus.mastered,
+                                  isMasteredTab: isMasteredTab,
                                 ),
                               )
-                            : GroupedVocabList(items: visibleItems),
+                            : GroupedVocabList(
+                                items: visibleItems,
+                                standaloneKnownProfiles: visibleStandaloneKnown,
+                              ),
                   ),
                 ],
               ),

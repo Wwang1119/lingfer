@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { createHandler, createMemoryCounterStore, buildTaskUserContent } = require('../index');
 
 const UUID_1 = '550e8400-e29b-41d4-a716-446655440000';
-const env = { APP_SECRET: 'secret-1', DEEPSEEK_API_KEY: 'key-1' };
+const env = { APP_SECRET: 'secret-1', DEEPSEEK_API_KEY: 'key-1', DEEPSEEK_MODEL: 'deepseek-local-test' };
 
 const req = (body, headers = {}) => ({
   httpMethod: 'POST',
@@ -16,7 +16,7 @@ test('validates v2 tasks and rejects unknown tasks or malformed model outputs', 
     env,
     counterStore: createMemoryCounterStore(),
     provider: async (payload) => {
-      assert.equal(payload.model, 'deepseek-chat');
+      assert.equal(payload.model, env.DEEPSEEK_MODEL);
       assert.deepEqual(payload.response_format, { type: 'json_object' });
       return {
         statusCode: 200,

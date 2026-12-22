@@ -260,6 +260,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         const <String>{};
     final vocab = ref.watch(readerVocabLemmasProvider).asData?.value ??
         const <String>{};
+    final boost = prefs.adaptiveGlossEnabled
+        ? (ref.watch(readerPersonalBoostLemmasProvider).asData?.value ??
+            const <String>{})
+        : const <String>{};
     final highlights =
         ref.watch(readerHighlightsProvider(widget.bookId)).asData?.value ??
             const <String>{};
@@ -292,8 +296,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             density: prefs.glossDensity,
             glossEnabled:
                 isEnglish && (window.book.showInlineZh ?? prefs.glossEnabled),
-            knownLemmas: known,
-            vocabLemmas: vocab,
+            knownLemmas: known, vocabLemmas: vocab, personalBoostLemmas: boost,
             lexicon: lexicon,
             toolbarVisible: _toolbarVisible,
             onDismissToolbar: _dismissToolbarIfVisible,
@@ -329,8 +332,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             isParallelMode: activeMode == ReadingMode.parallel,
             manuallyTranslatedIds: _manuallyTranslatedIds,
             lexicon: lexicon,
-            known: known,
-            vocab: vocab,
+            known: known, vocab: vocab, personalBoostLemmas: boost,
             highlights: highlights,
             scrollController: _scrollController,
             positionsListener: _positionsListener,

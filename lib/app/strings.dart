@@ -1,3 +1,5 @@
+export 'vocab_profile_strings.dart';
+
 /// Centralized user-facing UI strings for Lingfer v2 (`docs/PLAN.md` Rule 7).
 abstract final class LingferStrings {
   static const String appName = '语渡';
@@ -288,10 +290,10 @@ abstract final class LingferStrings {
       '导入的 PDF、EPUB、TXT 全文，书架封面与阅读进度，生词本、已掌握词表、复习记录与高亮默认保存在设备本地，离线也可阅读和复习。';
   static const String privacyScopeAutoAiTitle = '停留预取与对照翻译（自动联网）';
   static const String privacyScopeAutoAiDesc =
-      '配置在线释义服务后，阅读英文停留时会自动预取当前及相邻段落难词的语境释义；切换到「对照」模式时会自动请求可见段落译文。未配置或离线时不发送请求。';
+      '开启在线释义后，阅读英文停留时会自动预取当前及相邻段落难词的语境释义。切换到「对照」模式时会自动请求可见段落译文。未开启时不发送在线释义请求。';
   static const String privacyScopeManualAiTitle = '主动查词、导读与识字清洗';
   static const String privacyScopeManualAiDesc =
-      '点词获取句中释义、长按或框选段落查看译文与导读、拍照或框选 OCR 文字清洗时，会通过加密连接发送对应文本片段，并在本机缓存结果避免重复请求。';
+      '开启在线释义后，点词、查看段落译文与导读或清洗 OCR 识别文字时，会通过加密连接发送相应文本，并在本机缓存结果。';
   static const String privacyScopeDeleteTitle = '账号与本机数据删除方式';
   static const String privacyScopeDeleteDesc =
       '已登录用户可在设置顶部账号入口随时「退出登录」或「删除账号」（立即注销云端账号并撤销会话）。本机书籍可在书架长按删除，卸载应用可彻底清除全部本机数据。';

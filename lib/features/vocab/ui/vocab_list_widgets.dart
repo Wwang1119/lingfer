@@ -5,87 +5,27 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
+import '../../../core/db/app_database.dart';
+import '../../../core/db/tables.dart';
 import '../../../core/db/vocab_dao.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../data/vocab_service.dart';
+import '../domain/vocab_profile_explainer.dart';
 import 'vocab_detail_sheet.dart';
+import 'vocab_profile_widgets.dart';
 
+export 'vocab_profile_widgets.dart' show EmptyVocabPlaceholderCard;
 export 'vocab_source_picker_sheet.dart' show VocabDueReviewHeaderCard;
 
-class EmptyVocabPlaceholderCard extends StatelessWidget {
-  const EmptyVocabPlaceholderCard({
-    required this.isMasteredTab,
+class GroupedVocabList extends ConsumerWidget {
+  const GroupedVocabList({
+    required this.items,
+    this.standaloneKnownProfiles = const <VocabProfile>[],
     super.key,
   });
 
-  final bool isMasteredTab;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = LingferAppTheme.paletteOf(context);
-    final isDark = palette.brightness == Brightness.dark;
-    final badgeTint =
-        isDark ? LingferTokens.brandTintDark : LingferTokens.brandTintLight;
-
-    final titleText = isMasteredTab
-        ? LingferStrings.noMasteredVocabTitle
-        : LingferStrings.noVocabTitle;
-
-    return Center(
-      child: LingferSurfaceCard(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: badgeTint,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Icon(
-                isMasteredTab
-                    ? CupertinoIcons.checkmark_seal
-                    : CupertinoIcons.bookmark,
-                color: palette.brand,
-                size: 24,
-              ),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              titleText,
-              style: TextStyle(
-                fontFamily: LingferTokens.editorialHeadingFontFor(titleText),
-                fontFamilyFallback: LingferTokens.displaySerifFallback,
-                color: palette.ink,
-                fontSize: LingferTokens.fontSizeCardTitle,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: LingferTokens.space8),
-            Text(
-              isMasteredTab
-                  ? LingferStrings.noMasteredVocabSubtitle
-                  : LingferStrings.noVocabSubtitle,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: palette.inkSecondary,
-                fontSize: LingferTokens.fontSizeCaption,
-                height: 1.5,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class GroupedVocabList extends ConsumerWidget {
-  const GroupedVocabList({required this.items, super.key});
-
   final List<VocabWithSource> items;
+  final List<VocabProfile> standaloneKnownProfiles;
 
   static String _formatDate(DateTime dt) {
     final l = dt.toLocal();
@@ -99,6 +39,7 @@ class GroupedVocabList extends ConsumerWidget {
     final palette = LingferAppTheme.paletteOf(context);
     final bottomPad = LingferTokens.floatingNavClearance(context);
     final isWide = MediaQuery.sizeOf(context).width >= 600;
+    final totalCount = items.length + standaloneKnownProfiles.length;
 
     if (isWide) {
       return GridView.builder(
@@ -110,16 +51,60 @@ class GroupedVocabList extends ConsumerWidget {
           crossAxisSpacing: LingferTokens.space16,
           mainAxisExtent: 88,
         ),
-        itemCount: items.length,
-        itemBuilder: (context, index) => VocabEntryTile(item: items[index]),
+        itemCount: totalCount,
+        itemBuilder: (context, index) => index < items.length
+            ? VocabEntryTile(item: items[index])
+            : KnownWordEntryTile(
+                profile: standaloneKnownProfiles[index - items.length],
+              ),
       );
     }
 
     return ListView.builder(
       primary: true,
       padding: EdgeInsets.only(bottom: bottomPad),
-      itemCount: items.length,
+      itemCount: totalCount,
       itemBuilder: (context, index) {
+        if (index >= items.length) {
+          final kp = standaloneKnownProfiles[index - items.length];
+          final showKnownHeader = index == items.length;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              if (showKnownHeader)
+                Padding(
+                  padding: const EdgeInsets.only(
+                    top: LingferTokens.space12,
+                    bottom: LingferTokens.space8,
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      Text(
+                        '已标认识',
+                        style: TextStyle(
+                          color: palette.inkSecondary,
+                          fontSize: LingferTokens.fontSizeCaption - 1,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Container(
+                          height: 0.75,
+                          color: palette.divider.withValues(alpha: 0.75),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: LingferTokens.space8),
+                child: KnownWordEntryTile(profile: kp),
+              ),
+            ],
+          );
+        }
+
         final item = items[index];
         final dateLabel = _formatDate(item.entry.createdAt);
         final prevDate =
@@ -311,6 +296,32 @@ class VocabEntryTile extends ConsumerWidget {
                               color: palette.brand,
                               fontSize: 10.5,
                               fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ] else if (item.isMastered) ...<Widget>[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 1.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: palette.background,
+                            borderRadius: BorderRadius.circular(6),
+                            border:
+                                Border.all(color: palette.divider, width: 0.65),
+                          ),
+                          child: Text(
+                            provenanceBadgeLabel(
+                              item.profile?.stateSource ??
+                                  VocabStateSource.unknown,
+                              isKnownOrMastered: true,
+                            ),
+                            style: TextStyle(
+                              color: palette.inkSecondary,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                         ),

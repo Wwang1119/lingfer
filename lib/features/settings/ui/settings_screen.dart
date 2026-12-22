@@ -18,6 +18,7 @@ import 'dev_ai_config_sheet.dart';
 import 'settings_cards.dart';
 import 'settings_language_sheet.dart';
 import 'settings_privacy_sheet.dart';
+import 'settings_vocab_profile_card.dart';
 
 /// Settings screen (`R3 · 设置只解释选择的后果`):
 /// consequence-focused copy, hidden unconfigured account entry, platform-adaptive
@@ -100,6 +101,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   prefs: prefs,
                   onOpenLanguagePicker: () => _openLanguagePicker(context),
                 ),
+                if (prefs.readingLanguage.isEnglish) ...<Widget>[
+                  const SizedBox(height: LingferTokens.space16),
+                  SettingsVocabProfileCard(prefs: prefs),
+                ],
                 const SizedBox(height: LingferTokens.space16),
                 SettingsThemeSection(currentKind: currentKind),
                 const SizedBox(height: LingferTokens.space16),

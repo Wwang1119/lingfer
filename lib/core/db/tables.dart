@@ -103,6 +103,42 @@ abstract final class VocabSenseSource {
   static const String user = 'user';
 }
 
+/// Provenance of a word's mastery/learning status (`L2`):
+/// distinguishes explicit user actions (`manual`), 21-day SM-2 graduation
+/// (`algorithm`), and ambiguous pre-L2 legacy records (`unknown`).
+abstract final class VocabStateSource {
+  static const String unknown = 'unknown';
+  static const String manual = 'manual';
+  static const String algorithm = 'algorithm';
+}
+
+/// User or system lifecycle states tracked in [VocabProfiles] (`L2`).
+abstract final class VocabProfileUserState {
+  static const String none = 'none';
+  static const String saved = 'saved';
+  static const String known = 'known';
+  static const String mastered = 'mastered';
+  static const String relearning = 'relearning';
+}
+
+/// Last explicit action recorded on a [VocabProfiles] row (`L2`).
+abstract final class VocabProfileAction {
+  static const String none = 'none';
+  static const String lookup = 'lookup';
+  static const String save = 'save';
+  static const String known = 'known';
+  static const String undoKnown = 'undo_known';
+  static const String relearn = 'relearn';
+  static const String autoMaster = 'auto_master';
+}
+
+/// Last first-attempt review outcome recorded on [VocabProfiles] (`L2`).
+abstract final class VocabReviewOutcome {
+  static const String none = 'none';
+  static const String remembered = 'remembered';
+  static const String forgot = 'forgot';
+}
+
 class VocabEntries extends Table {
   TextColumn get id => text()();
   TextColumn get lemma => text()();
@@ -156,6 +192,55 @@ class ReviewStates extends Table {
 
   @override
   Set<Column<Object>> get primaryKey => <Column<Object>>{vocabId};
+}
+
+/// Explainable, reversible local per-word learning profile (`L2 · 建立能解释、能改回的档案`).
+///
+/// Tracks only minimal, privacy-respecting fields:
+/// - Identity: `profileId` (`local`), `language` (`en`), `lemma`, latest `surface`,
+///   optional `legacyVocabId` mapping, and optional last source book snapshot;
+/// - Explicit actions & provenance (`manual` / `algorithm` / `unknown`);
+/// - Bounded distinct active-lookup study days (`YYYY-MM-DD`, never full clickstreams,
+///   excluding background prefetch, onboarding, and repeat renders);
+/// - First-attempt review snapshot (`lastReviewOutcome`, `recentFirstAttemptLapses`);
+/// - Explainability metadata (`ruleVersion`, monotonic `revision`).
+class VocabProfiles extends Table {
+  TextColumn get profileId =>
+      text().withDefault(const Constant<String>('local'))();
+  TextColumn get language =>
+      text().withDefault(const Constant<String>('en'))();
+  TextColumn get lemma => text()();
+  TextColumn get surface =>
+      text().withDefault(const Constant<String>(''))();
+  TextColumn get legacyVocabId => text().nullable()();
+  TextColumn get lastBookId =>
+      text().withDefault(const Constant<String>(''))();
+  TextColumn get lastBookTitle =>
+      text().withDefault(const Constant<String>(''))();
+  TextColumn get userState =>
+      text().withDefault(const Constant<String>(VocabProfileUserState.none))();
+  TextColumn get lastAction =>
+      text().withDefault(const Constant<String>(VocabProfileAction.none))();
+  TextColumn get stateSource =>
+      text().withDefault(const Constant<String>(VocabStateSource.unknown))();
+  DateTimeColumn get stateUpdatedAt => dateTime().nullable()();
+  TextColumn get recentLookupDays =>
+      text().withDefault(const Constant<String>(''))();
+  TextColumn get lastLookupDay =>
+      text().withDefault(const Constant<String>(''))();
+  TextColumn get lastReviewOutcome =>
+      text().withDefault(const Constant<String>(VocabReviewOutcome.none))();
+  DateTimeColumn get lastReviewedAt => dateTime().nullable()();
+  IntColumn get recentFirstAttemptLapses =>
+      integer().withDefault(const Constant<int>(0))();
+  IntColumn get ruleVersion =>
+      integer().withDefault(const Constant<int>(1))();
+  IntColumn get revision =>
+      integer().withDefault(const Constant<int>(1))();
+
+  @override
+  Set<Column<Object>> get primaryKey =>
+      <Column<Object>>{profileId, language, lemma};
 }
 
 class AiCache extends Table {

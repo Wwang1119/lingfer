@@ -7,6 +7,7 @@ mixin _$VocabDaoMixin on DatabaseAccessor<AppDatabase> {
   $KnownWordsTable get knownWords => attachedDatabase.knownWords;
   $VocabEntriesTable get vocabEntries => attachedDatabase.vocabEntries;
   $VocabContextsTable get vocabContexts => attachedDatabase.vocabContexts;
+  $VocabProfilesTable get vocabProfiles => attachedDatabase.vocabProfiles;
   $ReviewStatesTable get reviewStates => attachedDatabase.reviewStates;
   $AiCacheTable get aiCache => attachedDatabase.aiCache;
   $BooksTable get books => attachedDatabase.books;
@@ -23,6 +24,8 @@ class VocabDaoManager {
       $$VocabEntriesTableTableManager(_db.attachedDatabase, _db.vocabEntries);
   $$VocabContextsTableTableManager get vocabContexts =>
       $$VocabContextsTableTableManager(_db.attachedDatabase, _db.vocabContexts);
+  $$VocabProfilesTableTableManager get vocabProfiles =>
+      $$VocabProfilesTableTableManager(_db.attachedDatabase, _db.vocabProfiles);
   $$ReviewStatesTableTableManager get reviewStates =>
       $$ReviewStatesTableTableManager(_db.attachedDatabase, _db.reviewStates);
   $$AiCacheTableTableManager get aiCache =>

@@ -247,6 +247,8 @@ class LookupActionButtons extends StatelessWidget {
     required this.isAlreadySaved,
     required this.onSaveVocab,
     required this.onMarkKnown,
+    this.isKnownWord = false,
+    this.onUndoKnown,
     this.canAddAdditionalContext = false,
     this.onTranslateParagraph,
     super.key,
@@ -254,9 +256,11 @@ class LookupActionButtons extends StatelessWidget {
 
   final bool dictFirst;
   final bool isAlreadySaved;
+  final bool isKnownWord;
   final bool canAddAdditionalContext;
   final VoidCallback onSaveVocab;
   final VoidCallback onMarkKnown;
+  final VoidCallback? onUndoKnown;
   final VoidCallback? onTranslateParagraph;
 
   String get _saveLabel {
@@ -265,6 +269,13 @@ class LookupActionButtons extends StatelessWidget {
         ? LingferStrings.alreadyInVocab
         : LingferStrings.addToVocab;
   }
+
+  String get _knownLabel => isKnownWord
+      ? LingferProfileStrings.undoKnownAction
+      : LingferStrings.markAsKnown;
+
+  VoidCallback get _knownAction =>
+      isKnownWord ? (onUndoKnown ?? onMarkKnown) : onMarkKnown;
 
   bool get _saveDisabled => isAlreadySaved && !canAddAdditionalContext;
 
@@ -301,8 +312,10 @@ class LookupActionButtons extends StatelessWidget {
               const SizedBox(width: LingferTokens.space12),
               Expanded(
                 child: LingferSecondaryButton(
-                  label: LingferStrings.markAsKnown,
-                  onPressed: onMarkKnown,
+                  key: const Key('word_lookup_known_or_undo_button'),
+                  label: _knownLabel,
+                  icon: isKnownWord ? CupertinoIcons.arrow_uturn_left : null,
+                  onPressed: _knownAction,
                 ),
               ),
             ],
@@ -329,8 +342,10 @@ class LookupActionButtons extends StatelessWidget {
         Expanded(
           flex: 2,
           child: LingferSecondaryButton(
-            label: LingferStrings.markAsKnown,
-            onPressed: onMarkKnown,
+            key: const Key('word_lookup_known_or_undo_button'),
+            label: _knownLabel,
+            icon: isKnownWord ? CupertinoIcons.arrow_uturn_left : null,
+            onPressed: _knownAction,
           ),
         ),
       ],

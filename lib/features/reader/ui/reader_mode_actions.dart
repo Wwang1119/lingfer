@@ -14,18 +14,17 @@ import '../../../core/errors/app_error.dart';
 import '../../../core/storage/book_storage_paths.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../importer/data/pdf_importer.dart';
-import '../../lexicon/domain/lexicon_models.dart';
 import '../../settings/data/reading_prefs.dart';
-import '../../vocab/data/vocab_service.dart';
 import '../domain/parallel_translation_queue.dart';
 import '../domain/pdf_continuous_zoom_controller.dart';
 import '../domain/reader_session_controller.dart';
 import '../domain/reading_mode.dart';
-import 'connected_word_lookup_sheet.dart';
 import 'passage_comprehension_sheet.dart';
 import 'reader_sheets.dart';
 import 'reader_toolbar.dart';
 import 'reflow_paragraph_viewport.dart';
+
+export 'reader_sheets.dart' show openReaderWordLookupSheet;
 
 Widget buildConfiguredReaderToolbar({
   required BuildContext context,
@@ -235,64 +234,6 @@ void dispatchReaderParagraphLongPress({
     onToggleHighlight: () => helper?.toggleHighlight(
       bookId: bookId,
       paragraphId: para.id,
-    ),
-  );
-}
-
-Future<void> openReaderWordLookupSheet({
-  required BuildContext context,
-  required WidgetRef ref,
-  required String bookId,
-  required TappedWordContext wordCtx,
-  required Set<String> savedVocabLemmas,
-  required ReadingMode activeMode,
-  required List<Paragraph> paragraphs,
-  required ReaderSessionHelper? helper,
-  required ValueChanged<Paragraph> onTranslateParagraphFromLookup,
-  String? overridePrefetchedSense,
-}) async {
-  final existingSource = await ref
-      .read(vocabDaoProvider)
-      .getVocabWithSourceByLemma(wordCtx.lemma);
-  if (!context.mounted) {
-    return;
-  }
-  Paragraph? hostPara;
-  for (final p in paragraphs) {
-    if (p.id == wordCtx.paragraphId) {
-      hostPara = p;
-      break;
-    }
-  }
-
-  final saveState = VocabService.evaluateLookupSaveState(
-    existing: existingSource,
-    bookId: bookId,
-    paragraphId: wordCtx.paragraphId,
-    sentence: wordCtx.sentence,
-  );
-  final showPriorBanner = existingSource != null &&
-      saveState == LookupVocabSaveState.canAddContext;
-
-  await LingferBottomSheetShell.show<void>(
-    context: context,
-    builder: (_) => ConnectedWordLookupSheet(
-      bookId: bookId,
-      contextInfo: wordCtx,
-      initiallySaved: saveState == LookupVocabSaveState.sameContextSaved,
-      initialSaveState: saveState,
-      closeOnSave: true,
-      readingMode: activeMode,
-      onTranslateParagraph: hostPara != null
-          ? () => onTranslateParagraphFromLookup(hostPara!)
-          : null,
-      prefetchedSense: overridePrefetchedSense ??
-          helper?.prefetchedContextSense(wordCtx.paragraphId, wordCtx.lemma),
-      firstEncounterBookTitle:
-          showPriorBanner ? existingSource.displaySourceTitle : null,
-      firstEncounterSentence:
-          showPriorBanner ? existingSource.entry.sentence : null,
-      onMarkedKnown: () => helper?.invalidateGlossCache(),
     ),
   );
 }

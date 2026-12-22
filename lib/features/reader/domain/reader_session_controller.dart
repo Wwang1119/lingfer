@@ -148,24 +148,21 @@ class ReaderSessionHelper {
     required Set<String> knownLemmas,
     required Set<String> vocabLemmas,
     required LexiconDataSource lexicon,
+    Set<String> personalBoostLemmas = const <String>{},
   }) {
     final sig = '$userLevel:${density.name}:$glossEnabled:'
         '${Object.hashAllUnordered(knownLemmas)}:'
-        '${Object.hashAllUnordered(vocabLemmas)}';
+        '${Object.hashAllUnordered(vocabLemmas)}:'
+        '${Object.hashAllUnordered(personalBoostLemmas)}';
     if (sig != _cacheSignature) {
       _glossCache.clear();
       _chapterSeenByChapterId.clear();
       _cacheSignature = sig;
     }
-
     final existing = _glossCache[paragraph.id];
-    if (existing != null) {
-      return existing;
-    }
-
+    if (existing != null) return existing;
     final chapterSeen = _chapterSeenByChapterId.putIfAbsent(
-      paragraph.chapterId,
-      () => <String>{},
+      paragraph.chapterId, () => <String>{},
     );
     final base = selectGlosses(
       paragraph: paragraph.content,
@@ -176,6 +173,7 @@ class ReaderSessionHelper {
       vocabLemmas: vocabLemmas,
       lexicon: lexicon,
       chapterSeenLemmas: chapterSeen,
+      personalBoostLemmas: personalBoostLemmas,
     );
 
     final ctxOverrides = _activeContextualSenses[paragraph.id];

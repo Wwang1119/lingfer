@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 
+import '../../app/strings.dart';
 import 'app_database.dart';
 import 'tables.dart';
 import 'vocab_dao.dart';
@@ -240,5 +241,58 @@ extension VocabContextsOps on VocabDao {
             : const Value<String>.absent(),
       ),
     );
+  }
+
+  Future<List<VocabWithSource>> hydrateVocabWithContextsAndProfiles(
+    List<TypedResult> rows,
+  ) async {
+    if (rows.isEmpty) return const <VocabWithSource>[];
+    final ids = rows.map((r) => r.readTable(vocabEntries).id).toList();
+    final lemmas = rows
+        .map((r) => r.readTable(vocabEntries).lemma.toLowerCase().trim())
+        .toSet()
+        .toList();
+    final ctxRows = await (select(vocabContexts)
+          ..where((t) => t.vocabId.isIn(ids))
+          ..orderBy(<OrderingTerm Function(VocabContexts)>[
+            (t) => OrderingTerm.desc(t.isPrimary),
+            (t) => OrderingTerm.asc(t.createdAt),
+          ]))
+        .get();
+    final profRows = await (select(vocabProfiles)
+          ..where(
+            (t) =>
+                t.profileId.equals('local') &
+                t.language.equals('en') &
+                t.lemma.isIn(lemmas),
+          ))
+        .get();
+    final profByLemma = <String, VocabProfile>{
+      for (final p in profRows) p.lemma: p,
+    };
+    final allBooks = await select(books).get();
+    final liveTitles = <String, String>{
+      for (final b in allBooks) b.id: b.title,
+    };
+    final byVocab = <String, List<VocabContext>>{};
+    for (final c in ctxRows) {
+      byVocab.putIfAbsent(c.vocabId, () => <VocabContext>[]).add(c);
+    }
+
+    return rows.map((row) {
+      final entry = row.readTable(vocabEntries);
+      final book = row.readTableOrNull(books);
+      final review = row.readTableOrNull(reviewStates);
+      final ctxs = byVocab[entry.id] ?? const <VocabContext>[];
+      return VocabWithSource(
+        entry: entry,
+        bookTitle: book?.title ?? LingferStrings.deletedBookPlaceholder,
+        bookExists: book != null,
+        reviewState: review,
+        contexts: List<VocabContext>.unmodifiable(ctxs),
+        liveBookTitlesById: liveTitles,
+        profile: profByLemma[entry.lemma.toLowerCase().trim()],
+      );
+    }).toList(growable: false);
   }
 }

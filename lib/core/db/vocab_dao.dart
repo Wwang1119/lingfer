@@ -1,11 +1,13 @@
 import 'package:drift/drift.dart';
 
-import '../../app/strings.dart';
 import 'app_database.dart';
 import 'tables.dart';
+import 'vocab_contexts_ops.dart';
+import 'vocab_profile_ops.dart';
 import 'vocab_with_source.dart';
 
 export 'vocab_contexts_ops.dart';
+export 'vocab_profile_ops.dart';
 export 'vocab_with_source.dart';
 
 part 'vocab_dao.g.dart';
@@ -15,6 +17,7 @@ part 'vocab_dao.g.dart';
     KnownWords,
     VocabEntries,
     VocabContexts,
+    VocabProfiles,
     ReviewStates,
     AiCache,
     Books,
@@ -35,56 +38,43 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
     return rows.map((r) => r.lemma).toSet();
   }
 
-  /// Marks [lemma] as known; if [lemma] exists in `vocab_entries`, also
-  /// transitions its status to `mastered` (`A2` concept unification).
-  Future<void> markWordKnown(String lemma, DateTime markedAt) {
-    final normalized = lemma.toLowerCase().trim();
-    return transaction(() async {
-      await into(knownWords).insertOnConflictUpdate(
-        KnownWordsCompanion.insert(lemma: normalized, markedAt: markedAt),
+  /// Marks [lemma] as known; transitions any matching `vocab_entries` row to
+  /// `mastered` and records provenance (`manual` vs `algorithm`) in [VocabProfiles] (`L2`).
+  Future<void> markWordKnown(
+    String lemma,
+    DateTime markedAt, {
+    String source = VocabStateSource.manual,
+    String surface = '',
+    String bookId = '',
+    String bookTitle = '',
+  }) =>
+      performMarkWordKnown(
+        lemma,
+        markedAt,
+        source: source,
+        surface: surface,
+        bookId: bookId,
+        bookTitle: bookTitle,
       );
-      await (update(vocabEntries)..where((t) => t.lemma.equals(normalized)))
-          .write(
-        VocabEntriesCompanion(
-          status: const Value<String>(VocabStatus.mastered),
-          masteredAt: Value<DateTime?>(markedAt),
-        ),
-      );
-    });
-  }
 
-  Future<void> unmarkWordKnown(String lemma) {
-    return (delete(knownWords)
-          ..where((t) => t.lemma.equals(lemma.toLowerCase().trim())))
-        .go();
-  }
+  /// Reverses a manual `我认识` decision (`L2`: `「认识」可以撤销`).
+  Future<void> unmarkWordKnown(String lemma, {DateTime? now}) =>
+      performUnmarkWordKnown(lemma, now: now);
 
   /// Moves a mastered vocab entry back to `learning`, removing it from
-  /// `known_words` and scheduling it due for review (`A2` & `A3`).
+  /// `known_words` and restoring reading prompts (`L2`: `「重新学习」能恢复提示`).
   Future<void> relearnVocab({
     required String vocabId,
     required String lemma,
     required DateTime dueAt,
-  }) {
-    final normalized = lemma.toLowerCase().trim();
-    return transaction(() async {
-      await (delete(knownWords)..where((t) => t.lemma.equals(normalized))).go();
-      await (update(vocabEntries)..where((t) => t.id.equals(vocabId))).write(
-        const VocabEntriesCompanion(
-          status: Value<String>(VocabStatus.learning),
-          masteredAt: Value<DateTime?>(null),
-        ),
+    DateTime? updatedAt,
+  }) =>
+      performRelearnVocab(
+        vocabId: vocabId,
+        lemma: lemma,
+        dueAt: dueAt,
+        updatedAt: updatedAt,
       );
-      await (update(reviewStates)..where((t) => t.vocabId.equals(vocabId)))
-          .write(
-        ReviewStatesCompanion(
-          repetitions: const Value<int>(0),
-          intervalDays: const Value<int>(0),
-          dueAt: Value<DateTime>(dueAt),
-        ),
-      );
-    });
-  }
 
   /// Only `learning` vocab entries emit revisit dotted underlines (`A2`).
   Stream<Set<String>> watchVocabLemmas() {
@@ -152,6 +142,7 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
       readsFrom: <TableInfo<Table, Object?>>{
         vocabEntries,
         vocabContexts,
+        vocabProfiles,
         reviewStates,
         books,
       },
@@ -255,6 +246,19 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
           );
         }
       }
+      final bId = entry.bookId.present ? entry.bookId.value.trim() : '';
+      final snapTitle = (await getBookTitleById(bId)) ?? '';
+      await syncProfileLifecycle(
+        lemma: lemma,
+        surface: entry.surface.value,
+        legacyVocabId: entry.id.value,
+        bookId: bId,
+        bookTitle: snapTitle,
+        userState: VocabProfileUserState.saved,
+        lastAction: VocabProfileAction.save,
+        stateSource: VocabStateSource.manual,
+        updatedAt: entry.createdAt.value,
+      );
     });
   }
 
@@ -345,39 +349,6 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
 
   Future<List<VocabWithSource>> _hydrateWithContexts(
     List<TypedResult> rows,
-  ) async {
-    if (rows.isEmpty) return const <VocabWithSource>[];
-    final ids = rows.map((r) => r.readTable(vocabEntries).id).toList();
-    final ctxRows = await (select(vocabContexts)
-          ..where((t) => t.vocabId.isIn(ids))
-          ..orderBy(<OrderingTerm Function(VocabContexts)>[
-            (t) => OrderingTerm.desc(t.isPrimary),
-            (t) => OrderingTerm.asc(t.createdAt),
-          ]))
-        .get();
-    final allBooks = await select(books).get();
-    final liveTitles = <String, String>{
-      for (final b in allBooks) b.id: b.title,
-    };
-
-    final byVocab = <String, List<VocabContext>>{};
-    for (final c in ctxRows) {
-      byVocab.putIfAbsent(c.vocabId, () => <VocabContext>[]).add(c);
-    }
-
-    return rows.map((row) {
-      final entry = row.readTable(vocabEntries);
-      final book = row.readTableOrNull(books);
-      final review = row.readTableOrNull(reviewStates);
-      final ctxs = byVocab[entry.id] ?? const <VocabContext>[];
-      return VocabWithSource(
-        entry: entry,
-        bookTitle: book?.title ?? LingferStrings.deletedBookPlaceholder,
-        bookExists: book != null,
-        reviewState: review,
-        contexts: List<VocabContext>.unmodifiable(ctxs),
-        liveBookTitlesById: liveTitles,
-      );
-    }).toList(growable: false);
-  }
+  ) =>
+      hydrateVocabWithContextsAndProfiles(rows);
 }

@@ -20,6 +20,9 @@ class WordLookupSheet extends StatefulWidget {
     required this.isAlreadySaved,
     required this.onMarkKnown,
     required this.onSaveVocab,
+    this.isKnownWord = false,
+    this.onUndoKnown,
+    this.archiveReasonText,
     this.canAddAdditionalContext = false,
     this.readingMode = ReadingMode.reading,
     this.typography,
@@ -37,9 +40,12 @@ class WordLookupSheet extends StatefulWidget {
 
   final TappedWordContext contextInfo;
   final bool isAlreadySaved;
+  final bool isKnownWord;
   final bool canAddAdditionalContext;
   final VoidCallback onMarkKnown;
+  final VoidCallback? onUndoKnown;
   final VoidCallback onSaveVocab;
+  final String? archiveReasonText;
   final ReadingMode readingMode;
   final ReaderTypographyScale? typography;
   final ValueChanged<double>? onFontSizeChanged;
@@ -124,6 +130,33 @@ class _WordLookupSheetState extends State<WordLookupSheet> {
                     typography: scale,
                   ),
                 ],
+                if (widget.archiveReasonText != null &&
+                    widget.archiveReasonText!.trim().isNotEmpty) ...<Widget>[
+                  const SizedBox(height: LingferTokens.space12),
+                  Container(
+                    key: const Key('word_lookup_archive_reason'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: LingferTokens.space12,
+                      vertical: LingferTokens.space8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: LingferAppTheme.paletteOf(context).background,
+                      borderRadius:
+                          BorderRadius.circular(LingferTokens.space12),
+                      border: Border.all(
+                        color: LingferAppTheme.paletteOf(context).divider,
+                      ),
+                    ),
+                    child: Text(
+                      widget.archiveReasonText!,
+                      style: TextStyle(
+                        color: LingferAppTheme.paletteOf(context).inkSecondary,
+                        fontSize: LingferTokens.fontSizeCaption - 0.5,
+                        height: 1.42,
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: LingferTokens.space16),
                 WordLookupHighlightedSentenceBlock(
                   sentence: widget.contextInfo.sentence,
@@ -134,9 +167,11 @@ class _WordLookupSheetState extends State<WordLookupSheet> {
                 LookupActionButtons(
                   dictFirst: widget.readingMode.dictionaryFirstInLookup,
                   isAlreadySaved: widget.isAlreadySaved,
+                  isKnownWord: widget.isKnownWord,
                   canAddAdditionalContext: widget.canAddAdditionalContext,
                   onSaveVocab: widget.onSaveVocab,
                   onMarkKnown: widget.onMarkKnown,
+                  onUndoKnown: widget.onUndoKnown,
                   onTranslateParagraph: widget.onTranslateParagraph,
                 ),
               ],

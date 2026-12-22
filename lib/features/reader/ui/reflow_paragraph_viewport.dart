@@ -49,6 +49,7 @@ class ReflowParagraphViewport extends StatefulWidget {
     required this.onTranslateParagraph,
     required this.onCollapseTranslation,
     this.flashingTargetWord,
+    this.personalBoostLemmas = const <String>{},
     this.onDismissToolbar,
     this.onFigureCitationTap,
     super.key,
@@ -63,6 +64,7 @@ class ReflowParagraphViewport extends StatefulWidget {
   final LexiconDataSource lexicon;
   final Set<String> known;
   final Set<String> vocab;
+  final Set<String> personalBoostLemmas;
   final Set<String> highlights;
   final ItemScrollController scrollController;
   final ItemPositionsListener positionsListener;
@@ -245,6 +247,7 @@ class _ReflowParagraphViewportState extends State<ReflowParagraphViewport> {
               knownLemmas: widget.known,
               vocabLemmas: widget.vocab,
               lexicon: widget.lexicon,
+              personalBoostLemmas: widget.personalBoostLemmas,
             ) ??
             const <WordGloss>[])
         : const <WordGloss>[];

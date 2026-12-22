@@ -1,0 +1,33 @@
+[Unit]
+Description=Lingfer reading assistant (private HTTP)
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/opt/lingfer-proxy/current
+ExecStart=/opt/lingfer-proxy/node /opt/lingfer-proxy/current/ecs.js
+Environment=DEEPSEEK_MODEL=deepseek-flash
+EnvironmentFile=/etc/lingfer-proxy/client.env
+LoadCredential=keys:/etc/lingfer-proxy/keys
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+PrivateDevices=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+UMask=0077
+MemoryMax=256M
+TasksMax=48
+LimitCORE=0
+Restart=on-failure
+RestartSec=10s
+TimeoutStopSec=50s
+
+[Install]
+WantedBy=multi-user.target

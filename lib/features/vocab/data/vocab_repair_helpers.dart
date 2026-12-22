@@ -1,3 +1,4 @@
+import '../../../core/ai/ai_client.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/db/tables.dart';
 import '../../../core/db/vocab_dao.dart';
@@ -221,4 +222,88 @@ extension VocabRepairOps on VocabService {
     }
     return savedCount;
   }
+
+  /// Records an active user word tap in Reader (excluded from prefetch,
+  /// onboarding, and settings previews per `L2`).
+  Future<void> recordActiveWordLookup({
+    required String lemma,
+    String surface = '',
+    String bookId = '',
+    String bookTitle = '',
+    DateTime? now,
+  }) =>
+      vocabDao.upsertActiveLookupProfile(
+        lemma: lemma,
+        surface: surface,
+        bookId: bookId,
+        bookTitle: bookTitle,
+        now: now,
+      );
+
+  /// Undoes a manual `我认识` decision (`L2`: `「认识」可以撤销`).
+  /// If the word was a saved vocab entry, transitions it back to `learning`;
+  /// otherwise removes `known_words` so automatic level glosses return immediately.
+  Future<void> undoMarkWordKnown(String lemma, {DateTime? now}) async {
+    final norm = lemma.toLowerCase().trim();
+    final existing = await vocabDao.getVocabByLemma(norm);
+    if (existing != null && existing.status == VocabStatus.mastered) {
+      await relearnVocabEntry(existing, now: now);
+    } else {
+      await vocabDao.unmarkWordKnown(norm, now: now);
+    }
+  }
+
+  /// Clears personalized lookup-day and first-attempt lapse counters while
+  /// preserving saved vocab, contexts, SM-2 review states, and `known_words` (`L2`).
+  Future<int> resetPersonalizationStats() =>
+      vocabDao.resetPersonalizationProfileStats();
+}
+
+Future<String?> performBackfillContextSense({
+  required VocabDao vocabDao,
+  required AiClient aiClient,
+  required VocabEntry entry,
+  VocabContext? targetContext,
+  bool allowOnlineAi = true,
+}) async {
+  final activeSense =
+      targetContext != null ? targetContext.contextSense : entry.contextSense;
+  final activeSource =
+      targetContext != null ? targetContext.senseSource : entry.senseSource;
+  if (activeSource == VocabSenseSource.user || activeSense.trim().isNotEmpty) {
+    return activeSense.trim().isNotEmpty ? activeSense : null;
+  }
+  final sentence =
+      targetContext != null ? targetContext.sentence : entry.sentence;
+  final surface =
+      targetContext != null ? targetContext.surface : entry.surface;
+  if (!allowOnlineAi ||
+      sentence.trim().isEmpty ||
+      !(await aiClient.hasActiveEndpoint())) {
+    return null;
+  }
+  try {
+    final res = await aiClient.sense(
+      word: surface.isNotEmpty ? surface : entry.lemma,
+      sentence: sentence,
+    );
+    if (res.senseZh.isNotEmpty) {
+      if (targetContext != null) {
+        await vocabDao.updateSingleContextSense(
+          vocabId: entry.id,
+          contextId: targetContext.id,
+          contextSense: res.senseZh,
+          senseSource: VocabSenseSource.ai,
+        );
+      } else {
+        await vocabDao.updateContextSense(
+          vocabId: entry.id,
+          contextSense: res.senseZh,
+          senseSource: VocabSenseSource.ai,
+        );
+      }
+      return res.senseZh;
+    }
+  } catch (_) {}
+  return null;
 }

@@ -188,6 +188,7 @@ class PdfPageGlossController {
     required Set<String> knownLemmas,
     required Set<String> vocabLemmas,
     required LexiconDataSource lexicon,
+    Set<String> personalBoostLemmas = const <String>{},
   }) {
     final layout = _layoutCache[pageIndex];
     if (layout == null || layout.words.isEmpty || languageCode != 'en') {
@@ -234,9 +235,10 @@ class PdfPageGlossController {
         continue;
       }
 
+      final boosted = personalBoostLemmas.contains(lemma);
       if (!glossEnabled ||
           entry == null ||
-          entry.level <= userLevel ||
+          (entry.level <= userLevel && !boosted) ||
           lexicon.stopwords.contains(lemma) ||
           seenLemmas.contains(lemma) ||
           rawShort.isEmpty) {

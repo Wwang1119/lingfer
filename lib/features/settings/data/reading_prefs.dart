@@ -16,6 +16,7 @@ const String _kNewBookModeKey = 'lingfer.v2.new_book_mode';
 const String _kReadingLanguageKey = 'lingfer.v2.reading_language';
 const String _kTypographyHintShownKey = 'lingfer.v2.typography_hint_shown';
 const String _kIosBottomBarModeKey = 'lingfer.v2.ios_bottom_bar_mode';
+const String _kAdaptiveGlossKey = 'lingfer.v2.adaptive_gloss_enabled';
 
 /// Switchable iOS bottom navigation bar modes (`P2 · 让底栏有连续感`):
 /// - [flutterCapsule]: baseline Flutter continuous & interruptible capsule;
@@ -123,6 +124,7 @@ class ReadingPrefs {
     this.newBookDefaultMode,
     this.typographyHintShown = false,
     this.iosBottomBarMode = IosBottomBarMode.nativeGlass,
+    this.adaptiveGlossEnabled = false,
   });
 
   final ReadingLanguage readingLanguage;
@@ -135,6 +137,9 @@ class ReadingPrefs {
   final String? newBookDefaultMode;
   final bool typographyHintShown;
   final IosBottomBarMode iosBottomBarMode;
+  /// Preserves original level-based grading by default (`false`) for existing
+  /// users; opt-in toggle in Settings enables personal profile promotion (`L2`).
+  final bool adaptiveGlossEnabled;
 
   ReaderTypographyScale get typographyScale =>
       ReaderTypographyScale.fromFontSize(readerFontSize);
@@ -149,6 +154,7 @@ class ReadingPrefs {
     String? Function()? newBookDefaultMode,
     bool? typographyHintShown,
     IosBottomBarMode? iosBottomBarMode,
+    bool? adaptiveGlossEnabled,
   }) {
     return ReadingPrefs(
       readingLanguage: readingLanguage ?? this.readingLanguage,
@@ -162,6 +168,7 @@ class ReadingPrefs {
           : this.newBookDefaultMode,
       typographyHintShown: typographyHintShown ?? this.typographyHintShown,
       iosBottomBarMode: iosBottomBarMode ?? this.iosBottomBarMode,
+      adaptiveGlossEnabled: adaptiveGlossEnabled ?? this.adaptiveGlossEnabled,
     );
   }
 }
@@ -203,6 +210,7 @@ class ReadingPrefsNotifier extends Notifier<ReadingPrefs> {
     final barMode = IosBottomBarMode.fromCode(
       prefs.getString(_kIosBottomBarModeKey),
     );
+    final adaptiveEnabled = prefs.getBool(_kAdaptiveGlossKey) ?? false;
 
     return ReadingPrefs(
       readingLanguage: lang,
@@ -215,7 +223,15 @@ class ReadingPrefsNotifier extends Notifier<ReadingPrefs> {
           (rawNewMode != null && rawNewMode.isNotEmpty) ? rawNewMode : null,
       typographyHintShown: hintShown,
       iosBottomBarMode: barMode,
+      adaptiveGlossEnabled: adaptiveEnabled,
     );
+  }
+
+  Future<void> setAdaptiveGlossEnabled(bool enabled) async {
+    state = state.copyWith(adaptiveGlossEnabled: enabled);
+    await ref
+        .read(sharedPreferencesProvider)
+        ?.setBool(_kAdaptiveGlossKey, enabled);
   }
 
   Future<void> setIosBottomBarMode(IosBottomBarMode mode) async {

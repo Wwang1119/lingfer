@@ -23,6 +23,9 @@ class ConnectedWordLookupSheet extends ConsumerStatefulWidget {
     required this.contextInfo,
     required this.initiallySaved,
     required this.onMarkedKnown,
+    this.initiallyKnown = false,
+    this.onUndidKnown,
+    this.archiveReasonText,
     this.initialSaveState,
     this.closeOnSave = false,
     this.readingMode = ReadingMode.reading,
@@ -36,9 +39,12 @@ class ConnectedWordLookupSheet extends ConsumerStatefulWidget {
   final String bookId;
   final TappedWordContext contextInfo;
   final bool initiallySaved;
+  final bool initiallyKnown;
   final LookupVocabSaveState? initialSaveState;
   final bool closeOnSave;
   final VoidCallback onMarkedKnown;
+  final VoidCallback? onUndidKnown;
+  final String? archiveReasonText;
   final ReadingMode readingMode;
   final VoidCallback? onTranslateParagraph;
   final String? prefetchedSense;
@@ -57,10 +63,12 @@ class _ConnectedWordLookupSheetState
   String? _aiError;
   bool _isLoadingAi = false;
   late LookupVocabSaveState _saveState;
+  late bool _isKnown;
 
   @override
   void initState() {
     super.initState();
+    _isKnown = widget.initiallyKnown;
     _saveState = widget.initialSaveState ??
         (widget.initiallySaved
             ? LookupVocabSaveState.sameContextSaved
@@ -172,19 +180,39 @@ class _ConnectedWordLookupSheetState
     }
     if (!mounted) return;
     HapticFeedback.lightImpact();
-    setState(() => _saveState = LookupVocabSaveState.sameContextSaved);
+    setState(() {
+      _saveState = LookupVocabSaveState.sameContextSaved;
+      _isKnown = false;
+    });
     if (widget.closeOnSave) {
       Navigator.of(context).maybePop();
     }
   }
 
   Future<void> _handleMarkKnown() async {
-    await ref
-        .read(vocabDaoProvider)
-        .markWordKnown(widget.contextInfo.lemma, DateTime.now());
+    await ref.read(vocabDaoProvider).markWordKnown(
+          widget.contextInfo.lemma,
+          DateTime.now(),
+          source: VocabStateSource.manual,
+          surface: widget.contextInfo.surface,
+          bookId: widget.bookId,
+        );
     widget.onMarkedKnown();
     if (mounted) {
       Navigator.of(context).pop();
+    }
+  }
+
+  Future<void> _handleUndoKnown() async {
+    await ref
+        .read(vocabServiceProvider)
+        .undoMarkWordKnown(widget.contextInfo.lemma);
+    HapticFeedback.selectionClick();
+    widget.onUndidKnown?.call();
+    if (!mounted) return;
+    setState(() => _isKnown = false);
+    if (widget.closeOnSave) {
+      Navigator.of(context).maybePop();
     }
   }
 
@@ -198,8 +226,10 @@ class _ConnectedWordLookupSheetState
     return WordLookupSheet(
       contextInfo: widget.contextInfo,
       isAlreadySaved: _saveState == LookupVocabSaveState.sameContextSaved,
+      isKnownWord: _isKnown,
       canAddAdditionalContext:
           _saveState == LookupVocabSaveState.canAddContext,
+      archiveReasonText: widget.archiveReasonText,
       readingMode: widget.readingMode,
       typography: typography,
       onFontSizeChanged: (nextSize) => ref
@@ -213,6 +243,7 @@ class _ConnectedWordLookupSheetState
       firstEncounterBookTitle: widget.firstEncounterBookTitle,
       firstEncounterSentence: widget.firstEncounterSentence,
       onMarkKnown: _handleMarkKnown,
+      onUndoKnown: _handleUndoKnown,
       onSaveVocab: _handleSaveVocab,
     );
   }

@@ -1,5 +1,5 @@
 {
-  "DEEPSEEK_PROXY_URL": "https://YOUR-EXISTING-FUNCTION-ENDPOINT",
-  "APP_SECRET": "YOUR-CLIENT-ACCESS-TOKEN",
+  "DEEPSEEK_PROXY_URL": "https://api.lingfer.cn/v1/ai",
+  "APP_SECRET": "",
   "AUTH_BASE_URL": ""
 }

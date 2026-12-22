@@ -3043,6 +3043,1053 @@ class VocabContextsCompanion extends UpdateCompanion<VocabContext> {
   }
 }
 
+class $VocabProfilesTable extends VocabProfiles
+    with TableInfo<$VocabProfilesTable, VocabProfile> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $VocabProfilesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _profileIdMeta = const VerificationMeta(
+    'profileId',
+  );
+  @override
+  late final GeneratedColumn<String> profileId = GeneratedColumn<String>(
+    'profile_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant<String>('local'),
+  );
+  static const VerificationMeta _languageMeta = const VerificationMeta(
+    'language',
+  );
+  @override
+  late final GeneratedColumn<String> language = GeneratedColumn<String>(
+    'language',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant<String>('en'),
+  );
+  static const VerificationMeta _lemmaMeta = const VerificationMeta('lemma');
+  @override
+  late final GeneratedColumn<String> lemma = GeneratedColumn<String>(
+    'lemma',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _surfaceMeta = const VerificationMeta(
+    'surface',
+  );
+  @override
+  late final GeneratedColumn<String> surface = GeneratedColumn<String>(
+    'surface',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant<String>(''),
+  );
+  static const VerificationMeta _legacyVocabIdMeta = const VerificationMeta(
+    'legacyVocabId',
+  );
+  @override
+  late final GeneratedColumn<String> legacyVocabId = GeneratedColumn<String>(
+    'legacy_vocab_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lastBookIdMeta = const VerificationMeta(
+    'lastBookId',
+  );
+  @override
+  late final GeneratedColumn<String> lastBookId = GeneratedColumn<String>(
+    'last_book_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant<String>(''),
+  );
+  static const VerificationMeta _lastBookTitleMeta = const VerificationMeta(
+    'lastBookTitle',
+  );
+  @override
+  late final GeneratedColumn<String> lastBookTitle = GeneratedColumn<String>(
+    'last_book_title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant<String>(''),
+  );
+  static const VerificationMeta _userStateMeta = const VerificationMeta(
+    'userState',
+  );
+  @override
+  late final GeneratedColumn<String> userState = GeneratedColumn<String>(
+    'user_state',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant<String>(VocabProfileUserState.none),
+  );
+  static const VerificationMeta _lastActionMeta = const VerificationMeta(
+    'lastAction',
+  );
+  @override
+  late final GeneratedColumn<String> lastAction = GeneratedColumn<String>(
+    'last_action',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant<String>(VocabProfileAction.none),
+  );
+  static const VerificationMeta _stateSourceMeta = const VerificationMeta(
+    'stateSource',
+  );
+  @override
+  late final GeneratedColumn<String> stateSource = GeneratedColumn<String>(
+    'state_source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant<String>(VocabStateSource.unknown),
+  );
+  static const VerificationMeta _stateUpdatedAtMeta = const VerificationMeta(
+    'stateUpdatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> stateUpdatedAt =
+      GeneratedColumn<DateTime>(
+        'state_updated_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _recentLookupDaysMeta = const VerificationMeta(
+    'recentLookupDays',
+  );
+  @override
+  late final GeneratedColumn<String> recentLookupDays = GeneratedColumn<String>(
+    'recent_lookup_days',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant<String>(''),
+  );
+  static const VerificationMeta _lastLookupDayMeta = const VerificationMeta(
+    'lastLookupDay',
+  );
+  @override
+  late final GeneratedColumn<String> lastLookupDay = GeneratedColumn<String>(
+    'last_lookup_day',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant<String>(''),
+  );
+  static const VerificationMeta _lastReviewOutcomeMeta = const VerificationMeta(
+    'lastReviewOutcome',
+  );
+  @override
+  late final GeneratedColumn<String> lastReviewOutcome =
+      GeneratedColumn<String>(
+        'last_review_outcome',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant<String>(VocabReviewOutcome.none),
+      );
+  static const VerificationMeta _lastReviewedAtMeta = const VerificationMeta(
+    'lastReviewedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> lastReviewedAt =
+      GeneratedColumn<DateTime>(
+        'last_reviewed_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _recentFirstAttemptLapsesMeta =
+      const VerificationMeta('recentFirstAttemptLapses');
+  @override
+  late final GeneratedColumn<int> recentFirstAttemptLapses =
+      GeneratedColumn<int>(
+        'recent_first_attempt_lapses',
+        aliasedName,
+        false,
+        type: DriftSqlType.int,
+        requiredDuringInsert: false,
+        defaultValue: const Constant<int>(0),
+      );
+  static const VerificationMeta _ruleVersionMeta = const VerificationMeta(
+    'ruleVersion',
+  );
+  @override
+  late final GeneratedColumn<int> ruleVersion = GeneratedColumn<int>(
+    'rule_version',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant<int>(1),
+  );
+  static const VerificationMeta _revisionMeta = const VerificationMeta(
+    'revision',
+  );
+  @override
+  late final GeneratedColumn<int> revision = GeneratedColumn<int>(
+    'revision',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant<int>(1),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    profileId,
+    language,
+    lemma,
+    surface,
+    legacyVocabId,
+    lastBookId,
+    lastBookTitle,
+    userState,
+    lastAction,
+    stateSource,
+    stateUpdatedAt,
+    recentLookupDays,
+    lastLookupDay,
+    lastReviewOutcome,
+    lastReviewedAt,
+    recentFirstAttemptLapses,
+    ruleVersion,
+    revision,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'vocab_profiles';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<VocabProfile> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('profile_id')) {
+      context.handle(
+        _profileIdMeta,
+        profileId.isAcceptableOrUnknown(data['profile_id']!, _profileIdMeta),
+      );
+    }
+    if (data.containsKey('language')) {
+      context.handle(
+        _languageMeta,
+        language.isAcceptableOrUnknown(data['language']!, _languageMeta),
+      );
+    }
+    if (data.containsKey('lemma')) {
+      context.handle(
+        _lemmaMeta,
+        lemma.isAcceptableOrUnknown(data['lemma']!, _lemmaMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_lemmaMeta);
+    }
+    if (data.containsKey('surface')) {
+      context.handle(
+        _surfaceMeta,
+        surface.isAcceptableOrUnknown(data['surface']!, _surfaceMeta),
+      );
+    }
+    if (data.containsKey('legacy_vocab_id')) {
+      context.handle(
+        _legacyVocabIdMeta,
+        legacyVocabId.isAcceptableOrUnknown(
+          data['legacy_vocab_id']!,
+          _legacyVocabIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_book_id')) {
+      context.handle(
+        _lastBookIdMeta,
+        lastBookId.isAcceptableOrUnknown(
+          data['last_book_id']!,
+          _lastBookIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_book_title')) {
+      context.handle(
+        _lastBookTitleMeta,
+        lastBookTitle.isAcceptableOrUnknown(
+          data['last_book_title']!,
+          _lastBookTitleMeta,
+        ),
+      );
+    }
+    if (data.containsKey('user_state')) {
+      context.handle(
+        _userStateMeta,
+        userState.isAcceptableOrUnknown(data['user_state']!, _userStateMeta),
+      );
+    }
+    if (data.containsKey('last_action')) {
+      context.handle(
+        _lastActionMeta,
+        lastAction.isAcceptableOrUnknown(data['last_action']!, _lastActionMeta),
+      );
+    }
+    if (data.containsKey('state_source')) {
+      context.handle(
+        _stateSourceMeta,
+        stateSource.isAcceptableOrUnknown(
+          data['state_source']!,
+          _stateSourceMeta,
+        ),
+      );
+    }
+    if (data.containsKey('state_updated_at')) {
+      context.handle(
+        _stateUpdatedAtMeta,
+        stateUpdatedAt.isAcceptableOrUnknown(
+          data['state_updated_at']!,
+          _stateUpdatedAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('recent_lookup_days')) {
+      context.handle(
+        _recentLookupDaysMeta,
+        recentLookupDays.isAcceptableOrUnknown(
+          data['recent_lookup_days']!,
+          _recentLookupDaysMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_lookup_day')) {
+      context.handle(
+        _lastLookupDayMeta,
+        lastLookupDay.isAcceptableOrUnknown(
+          data['last_lookup_day']!,
+          _lastLookupDayMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_review_outcome')) {
+      context.handle(
+        _lastReviewOutcomeMeta,
+        lastReviewOutcome.isAcceptableOrUnknown(
+          data['last_review_outcome']!,
+          _lastReviewOutcomeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_reviewed_at')) {
+      context.handle(
+        _lastReviewedAtMeta,
+        lastReviewedAt.isAcceptableOrUnknown(
+          data['last_reviewed_at']!,
+          _lastReviewedAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('recent_first_attempt_lapses')) {
+      context.handle(
+        _recentFirstAttemptLapsesMeta,
+        recentFirstAttemptLapses.isAcceptableOrUnknown(
+          data['recent_first_attempt_lapses']!,
+          _recentFirstAttemptLapsesMeta,
+        ),
+      );
+    }
+    if (data.containsKey('rule_version')) {
+      context.handle(
+        _ruleVersionMeta,
+        ruleVersion.isAcceptableOrUnknown(
+          data['rule_version']!,
+          _ruleVersionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('revision')) {
+      context.handle(
+        _revisionMeta,
+        revision.isAcceptableOrUnknown(data['revision']!, _revisionMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {profileId, language, lemma};
+  @override
+  VocabProfile map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return VocabProfile(
+      profileId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}profile_id'],
+      )!,
+      language: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}language'],
+      )!,
+      lemma: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}lemma'],
+      )!,
+      surface: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}surface'],
+      )!,
+      legacyVocabId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}legacy_vocab_id'],
+      ),
+      lastBookId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_book_id'],
+      )!,
+      lastBookTitle: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_book_title'],
+      )!,
+      userState: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}user_state'],
+      )!,
+      lastAction: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_action'],
+      )!,
+      stateSource: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}state_source'],
+      )!,
+      stateUpdatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}state_updated_at'],
+      ),
+      recentLookupDays: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}recent_lookup_days'],
+      )!,
+      lastLookupDay: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_lookup_day'],
+      )!,
+      lastReviewOutcome: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_review_outcome'],
+      )!,
+      lastReviewedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_reviewed_at'],
+      ),
+      recentFirstAttemptLapses: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}recent_first_attempt_lapses'],
+      )!,
+      ruleVersion: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}rule_version'],
+      )!,
+      revision: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}revision'],
+      )!,
+    );
+  }
+
+  @override
+  $VocabProfilesTable createAlias(String alias) {
+    return $VocabProfilesTable(attachedDatabase, alias);
+  }
+}
+
+class VocabProfile extends DataClass implements Insertable<VocabProfile> {
+  final String profileId;
+  final String language;
+  final String lemma;
+  final String surface;
+  final String? legacyVocabId;
+  final String lastBookId;
+  final String lastBookTitle;
+  final String userState;
+  final String lastAction;
+  final String stateSource;
+  final DateTime? stateUpdatedAt;
+  final String recentLookupDays;
+  final String lastLookupDay;
+  final String lastReviewOutcome;
+  final DateTime? lastReviewedAt;
+  final int recentFirstAttemptLapses;
+  final int ruleVersion;
+  final int revision;
+  const VocabProfile({
+    required this.profileId,
+    required this.language,
+    required this.lemma,
+    required this.surface,
+    this.legacyVocabId,
+    required this.lastBookId,
+    required this.lastBookTitle,
+    required this.userState,
+    required this.lastAction,
+    required this.stateSource,
+    this.stateUpdatedAt,
+    required this.recentLookupDays,
+    required this.lastLookupDay,
+    required this.lastReviewOutcome,
+    this.lastReviewedAt,
+    required this.recentFirstAttemptLapses,
+    required this.ruleVersion,
+    required this.revision,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['profile_id'] = Variable<String>(profileId);
+    map['language'] = Variable<String>(language);
+    map['lemma'] = Variable<String>(lemma);
+    map['surface'] = Variable<String>(surface);
+    if (!nullToAbsent || legacyVocabId != null) {
+      map['legacy_vocab_id'] = Variable<String>(legacyVocabId);
+    }
+    map['last_book_id'] = Variable<String>(lastBookId);
+    map['last_book_title'] = Variable<String>(lastBookTitle);
+    map['user_state'] = Variable<String>(userState);
+    map['last_action'] = Variable<String>(lastAction);
+    map['state_source'] = Variable<String>(stateSource);
+    if (!nullToAbsent || stateUpdatedAt != null) {
+      map['state_updated_at'] = Variable<DateTime>(stateUpdatedAt);
+    }
+    map['recent_lookup_days'] = Variable<String>(recentLookupDays);
+    map['last_lookup_day'] = Variable<String>(lastLookupDay);
+    map['last_review_outcome'] = Variable<String>(lastReviewOutcome);
+    if (!nullToAbsent || lastReviewedAt != null) {
+      map['last_reviewed_at'] = Variable<DateTime>(lastReviewedAt);
+    }
+    map['recent_first_attempt_lapses'] = Variable<int>(
+      recentFirstAttemptLapses,
+    );
+    map['rule_version'] = Variable<int>(ruleVersion);
+    map['revision'] = Variable<int>(revision);
+    return map;
+  }
+
+  VocabProfilesCompanion toCompanion(bool nullToAbsent) {
+    return VocabProfilesCompanion(
+      profileId: Value(profileId),
+      language: Value(language),
+      lemma: Value(lemma),
+      surface: Value(surface),
+      legacyVocabId: legacyVocabId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(legacyVocabId),
+      lastBookId: Value(lastBookId),
+      lastBookTitle: Value(lastBookTitle),
+      userState: Value(userState),
+      lastAction: Value(lastAction),
+      stateSource: Value(stateSource),
+      stateUpdatedAt: stateUpdatedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(stateUpdatedAt),
+      recentLookupDays: Value(recentLookupDays),
+      lastLookupDay: Value(lastLookupDay),
+      lastReviewOutcome: Value(lastReviewOutcome),
+      lastReviewedAt: lastReviewedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastReviewedAt),
+      recentFirstAttemptLapses: Value(recentFirstAttemptLapses),
+      ruleVersion: Value(ruleVersion),
+      revision: Value(revision),
+    );
+  }
+
+  factory VocabProfile.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return VocabProfile(
+      profileId: serializer.fromJson<String>(json['profileId']),
+      language: serializer.fromJson<String>(json['language']),
+      lemma: serializer.fromJson<String>(json['lemma']),
+      surface: serializer.fromJson<String>(json['surface']),
+      legacyVocabId: serializer.fromJson<String?>(json['legacyVocabId']),
+      lastBookId: serializer.fromJson<String>(json['lastBookId']),
+      lastBookTitle: serializer.fromJson<String>(json['lastBookTitle']),
+      userState: serializer.fromJson<String>(json['userState']),
+      lastAction: serializer.fromJson<String>(json['lastAction']),
+      stateSource: serializer.fromJson<String>(json['stateSource']),
+      stateUpdatedAt: serializer.fromJson<DateTime?>(json['stateUpdatedAt']),
+      recentLookupDays: serializer.fromJson<String>(json['recentLookupDays']),
+      lastLookupDay: serializer.fromJson<String>(json['lastLookupDay']),
+      lastReviewOutcome: serializer.fromJson<String>(json['lastReviewOutcome']),
+      lastReviewedAt: serializer.fromJson<DateTime?>(json['lastReviewedAt']),
+      recentFirstAttemptLapses: serializer.fromJson<int>(
+        json['recentFirstAttemptLapses'],
+      ),
+      ruleVersion: serializer.fromJson<int>(json['ruleVersion']),
+      revision: serializer.fromJson<int>(json['revision']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'profileId': serializer.toJson<String>(profileId),
+      'language': serializer.toJson<String>(language),
+      'lemma': serializer.toJson<String>(lemma),
+      'surface': serializer.toJson<String>(surface),
+      'legacyVocabId': serializer.toJson<String?>(legacyVocabId),
+      'lastBookId': serializer.toJson<String>(lastBookId),
+      'lastBookTitle': serializer.toJson<String>(lastBookTitle),
+      'userState': serializer.toJson<String>(userState),
+      'lastAction': serializer.toJson<String>(lastAction),
+      'stateSource': serializer.toJson<String>(stateSource),
+      'stateUpdatedAt': serializer.toJson<DateTime?>(stateUpdatedAt),
+      'recentLookupDays': serializer.toJson<String>(recentLookupDays),
+      'lastLookupDay': serializer.toJson<String>(lastLookupDay),
+      'lastReviewOutcome': serializer.toJson<String>(lastReviewOutcome),
+      'lastReviewedAt': serializer.toJson<DateTime?>(lastReviewedAt),
+      'recentFirstAttemptLapses': serializer.toJson<int>(
+        recentFirstAttemptLapses,
+      ),
+      'ruleVersion': serializer.toJson<int>(ruleVersion),
+      'revision': serializer.toJson<int>(revision),
+    };
+  }
+
+  VocabProfile copyWith({
+    String? profileId,
+    String? language,
+    String? lemma,
+    String? surface,
+    Value<String?> legacyVocabId = const Value.absent(),
+    String? lastBookId,
+    String? lastBookTitle,
+    String? userState,
+    String? lastAction,
+    String? stateSource,
+    Value<DateTime?> stateUpdatedAt = const Value.absent(),
+    String? recentLookupDays,
+    String? lastLookupDay,
+    String? lastReviewOutcome,
+    Value<DateTime?> lastReviewedAt = const Value.absent(),
+    int? recentFirstAttemptLapses,
+    int? ruleVersion,
+    int? revision,
+  }) => VocabProfile(
+    profileId: profileId ?? this.profileId,
+    language: language ?? this.language,
+    lemma: lemma ?? this.lemma,
+    surface: surface ?? this.surface,
+    legacyVocabId: legacyVocabId.present
+        ? legacyVocabId.value
+        : this.legacyVocabId,
+    lastBookId: lastBookId ?? this.lastBookId,
+    lastBookTitle: lastBookTitle ?? this.lastBookTitle,
+    userState: userState ?? this.userState,
+    lastAction: lastAction ?? this.lastAction,
+    stateSource: stateSource ?? this.stateSource,
+    stateUpdatedAt: stateUpdatedAt.present
+        ? stateUpdatedAt.value
+        : this.stateUpdatedAt,
+    recentLookupDays: recentLookupDays ?? this.recentLookupDays,
+    lastLookupDay: lastLookupDay ?? this.lastLookupDay,
+    lastReviewOutcome: lastReviewOutcome ?? this.lastReviewOutcome,
+    lastReviewedAt: lastReviewedAt.present
+        ? lastReviewedAt.value
+        : this.lastReviewedAt,
+    recentFirstAttemptLapses:
+        recentFirstAttemptLapses ?? this.recentFirstAttemptLapses,
+    ruleVersion: ruleVersion ?? this.ruleVersion,
+    revision: revision ?? this.revision,
+  );
+  VocabProfile copyWithCompanion(VocabProfilesCompanion data) {
+    return VocabProfile(
+      profileId: data.profileId.present ? data.profileId.value : this.profileId,
+      language: data.language.present ? data.language.value : this.language,
+      lemma: data.lemma.present ? data.lemma.value : this.lemma,
+      surface: data.surface.present ? data.surface.value : this.surface,
+      legacyVocabId: data.legacyVocabId.present
+          ? data.legacyVocabId.value
+          : this.legacyVocabId,
+      lastBookId: data.lastBookId.present
+          ? data.lastBookId.value
+          : this.lastBookId,
+      lastBookTitle: data.lastBookTitle.present
+          ? data.lastBookTitle.value
+          : this.lastBookTitle,
+      userState: data.userState.present ? data.userState.value : this.userState,
+      lastAction: data.lastAction.present
+          ? data.lastAction.value
+          : this.lastAction,
+      stateSource: data.stateSource.present
+          ? data.stateSource.value
+          : this.stateSource,
+      stateUpdatedAt: data.stateUpdatedAt.present
+          ? data.stateUpdatedAt.value
+          : this.stateUpdatedAt,
+      recentLookupDays: data.recentLookupDays.present
+          ? data.recentLookupDays.value
+          : this.recentLookupDays,
+      lastLookupDay: data.lastLookupDay.present
+          ? data.lastLookupDay.value
+          : this.lastLookupDay,
+      lastReviewOutcome: data.lastReviewOutcome.present
+          ? data.lastReviewOutcome.value
+          : this.lastReviewOutcome,
+      lastReviewedAt: data.lastReviewedAt.present
+          ? data.lastReviewedAt.value
+          : this.lastReviewedAt,
+      recentFirstAttemptLapses: data.recentFirstAttemptLapses.present
+          ? data.recentFirstAttemptLapses.value
+          : this.recentFirstAttemptLapses,
+      ruleVersion: data.ruleVersion.present
+          ? data.ruleVersion.value
+          : this.ruleVersion,
+      revision: data.revision.present ? data.revision.value : this.revision,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('VocabProfile(')
+          ..write('profileId: $profileId, ')
+          ..write('language: $language, ')
+          ..write('lemma: $lemma, ')
+          ..write('surface: $surface, ')
+          ..write('legacyVocabId: $legacyVocabId, ')
+          ..write('lastBookId: $lastBookId, ')
+          ..write('lastBookTitle: $lastBookTitle, ')
+          ..write('userState: $userState, ')
+          ..write('lastAction: $lastAction, ')
+          ..write('stateSource: $stateSource, ')
+          ..write('stateUpdatedAt: $stateUpdatedAt, ')
+          ..write('recentLookupDays: $recentLookupDays, ')
+          ..write('lastLookupDay: $lastLookupDay, ')
+          ..write('lastReviewOutcome: $lastReviewOutcome, ')
+          ..write('lastReviewedAt: $lastReviewedAt, ')
+          ..write('recentFirstAttemptLapses: $recentFirstAttemptLapses, ')
+          ..write('ruleVersion: $ruleVersion, ')
+          ..write('revision: $revision')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    profileId,
+    language,
+    lemma,
+    surface,
+    legacyVocabId,
+    lastBookId,
+    lastBookTitle,
+    userState,
+    lastAction,
+    stateSource,
+    stateUpdatedAt,
+    recentLookupDays,
+    lastLookupDay,
+    lastReviewOutcome,
+    lastReviewedAt,
+    recentFirstAttemptLapses,
+    ruleVersion,
+    revision,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is VocabProfile &&
+          other.profileId == this.profileId &&
+          other.language == this.language &&
+          other.lemma == this.lemma &&
+          other.surface == this.surface &&
+          other.legacyVocabId == this.legacyVocabId &&
+          other.lastBookId == this.lastBookId &&
+          other.lastBookTitle == this.lastBookTitle &&
+          other.userState == this.userState &&
+          other.lastAction == this.lastAction &&
+          other.stateSource == this.stateSource &&
+          other.stateUpdatedAt == this.stateUpdatedAt &&
+          other.recentLookupDays == this.recentLookupDays &&
+          other.lastLookupDay == this.lastLookupDay &&
+          other.lastReviewOutcome == this.lastReviewOutcome &&
+          other.lastReviewedAt == this.lastReviewedAt &&
+          other.recentFirstAttemptLapses == this.recentFirstAttemptLapses &&
+          other.ruleVersion == this.ruleVersion &&
+          other.revision == this.revision);
+}
+
+class VocabProfilesCompanion extends UpdateCompanion<VocabProfile> {
+  final Value<String> profileId;
+  final Value<String> language;
+  final Value<String> lemma;
+  final Value<String> surface;
+  final Value<String?> legacyVocabId;
+  final Value<String> lastBookId;
+  final Value<String> lastBookTitle;
+  final Value<String> userState;
+  final Value<String> lastAction;
+  final Value<String> stateSource;
+  final Value<DateTime?> stateUpdatedAt;
+  final Value<String> recentLookupDays;
+  final Value<String> lastLookupDay;
+  final Value<String> lastReviewOutcome;
+  final Value<DateTime?> lastReviewedAt;
+  final Value<int> recentFirstAttemptLapses;
+  final Value<int> ruleVersion;
+  final Value<int> revision;
+  final Value<int> rowid;
+  const VocabProfilesCompanion({
+    this.profileId = const Value.absent(),
+    this.language = const Value.absent(),
+    this.lemma = const Value.absent(),
+    this.surface = const Value.absent(),
+    this.legacyVocabId = const Value.absent(),
+    this.lastBookId = const Value.absent(),
+    this.lastBookTitle = const Value.absent(),
+    this.userState = const Value.absent(),
+    this.lastAction = const Value.absent(),
+    this.stateSource = const Value.absent(),
+    this.stateUpdatedAt = const Value.absent(),
+    this.recentLookupDays = const Value.absent(),
+    this.lastLookupDay = const Value.absent(),
+    this.lastReviewOutcome = const Value.absent(),
+    this.lastReviewedAt = const Value.absent(),
+    this.recentFirstAttemptLapses = const Value.absent(),
+    this.ruleVersion = const Value.absent(),
+    this.revision = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  VocabProfilesCompanion.insert({
+    this.profileId = const Value.absent(),
+    this.language = const Value.absent(),
+    required String lemma,
+    this.surface = const Value.absent(),
+    this.legacyVocabId = const Value.absent(),
+    this.lastBookId = const Value.absent(),
+    this.lastBookTitle = const Value.absent(),
+    this.userState = const Value.absent(),
+    this.lastAction = const Value.absent(),
+    this.stateSource = const Value.absent(),
+    this.stateUpdatedAt = const Value.absent(),
+    this.recentLookupDays = const Value.absent(),
+    this.lastLookupDay = const Value.absent(),
+    this.lastReviewOutcome = const Value.absent(),
+    this.lastReviewedAt = const Value.absent(),
+    this.recentFirstAttemptLapses = const Value.absent(),
+    this.ruleVersion = const Value.absent(),
+    this.revision = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : lemma = Value(lemma);
+  static Insertable<VocabProfile> custom({
+    Expression<String>? profileId,
+    Expression<String>? language,
+    Expression<String>? lemma,
+    Expression<String>? surface,
+    Expression<String>? legacyVocabId,
+    Expression<String>? lastBookId,
+    Expression<String>? lastBookTitle,
+    Expression<String>? userState,
+    Expression<String>? lastAction,
+    Expression<String>? stateSource,
+    Expression<DateTime>? stateUpdatedAt,
+    Expression<String>? recentLookupDays,
+    Expression<String>? lastLookupDay,
+    Expression<String>? lastReviewOutcome,
+    Expression<DateTime>? lastReviewedAt,
+    Expression<int>? recentFirstAttemptLapses,
+    Expression<int>? ruleVersion,
+    Expression<int>? revision,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (profileId != null) 'profile_id': profileId,
+      if (language != null) 'language': language,
+      if (lemma != null) 'lemma': lemma,
+      if (surface != null) 'surface': surface,
+      if (legacyVocabId != null) 'legacy_vocab_id': legacyVocabId,
+      if (lastBookId != null) 'last_book_id': lastBookId,
+      if (lastBookTitle != null) 'last_book_title': lastBookTitle,
+      if (userState != null) 'user_state': userState,
+      if (lastAction != null) 'last_action': lastAction,
+      if (stateSource != null) 'state_source': stateSource,
+      if (stateUpdatedAt != null) 'state_updated_at': stateUpdatedAt,
+      if (recentLookupDays != null) 'recent_lookup_days': recentLookupDays,
+      if (lastLookupDay != null) 'last_lookup_day': lastLookupDay,
+      if (lastReviewOutcome != null) 'last_review_outcome': lastReviewOutcome,
+      if (lastReviewedAt != null) 'last_reviewed_at': lastReviewedAt,
+      if (recentFirstAttemptLapses != null)
+        'recent_first_attempt_lapses': recentFirstAttemptLapses,
+      if (ruleVersion != null) 'rule_version': ruleVersion,
+      if (revision != null) 'revision': revision,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  VocabProfilesCompanion copyWith({
+    Value<String>? profileId,
+    Value<String>? language,
+    Value<String>? lemma,
+    Value<String>? surface,
+    Value<String?>? legacyVocabId,
+    Value<String>? lastBookId,
+    Value<String>? lastBookTitle,
+    Value<String>? userState,
+    Value<String>? lastAction,
+    Value<String>? stateSource,
+    Value<DateTime?>? stateUpdatedAt,
+    Value<String>? recentLookupDays,
+    Value<String>? lastLookupDay,
+    Value<String>? lastReviewOutcome,
+    Value<DateTime?>? lastReviewedAt,
+    Value<int>? recentFirstAttemptLapses,
+    Value<int>? ruleVersion,
+    Value<int>? revision,
+    Value<int>? rowid,
+  }) {
+    return VocabProfilesCompanion(
+      profileId: profileId ?? this.profileId,
+      language: language ?? this.language,
+      lemma: lemma ?? this.lemma,
+      surface: surface ?? this.surface,
+      legacyVocabId: legacyVocabId ?? this.legacyVocabId,
+      lastBookId: lastBookId ?? this.lastBookId,
+      lastBookTitle: lastBookTitle ?? this.lastBookTitle,
+      userState: userState ?? this.userState,
+      lastAction: lastAction ?? this.lastAction,
+      stateSource: stateSource ?? this.stateSource,
+      stateUpdatedAt: stateUpdatedAt ?? this.stateUpdatedAt,
+      recentLookupDays: recentLookupDays ?? this.recentLookupDays,
+      lastLookupDay: lastLookupDay ?? this.lastLookupDay,
+      lastReviewOutcome: lastReviewOutcome ?? this.lastReviewOutcome,
+      lastReviewedAt: lastReviewedAt ?? this.lastReviewedAt,
+      recentFirstAttemptLapses:
+          recentFirstAttemptLapses ?? this.recentFirstAttemptLapses,
+      ruleVersion: ruleVersion ?? this.ruleVersion,
+      revision: revision ?? this.revision,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (profileId.present) {
+      map['profile_id'] = Variable<String>(profileId.value);
+    }
+    if (language.present) {
+      map['language'] = Variable<String>(language.value);
+    }
+    if (lemma.present) {
+      map['lemma'] = Variable<String>(lemma.value);
+    }
+    if (surface.present) {
+      map['surface'] = Variable<String>(surface.value);
+    }
+    if (legacyVocabId.present) {
+      map['legacy_vocab_id'] = Variable<String>(legacyVocabId.value);
+    }
+    if (lastBookId.present) {
+      map['last_book_id'] = Variable<String>(lastBookId.value);
+    }
+    if (lastBookTitle.present) {
+      map['last_book_title'] = Variable<String>(lastBookTitle.value);
+    }
+    if (userState.present) {
+      map['user_state'] = Variable<String>(userState.value);
+    }
+    if (lastAction.present) {
+      map['last_action'] = Variable<String>(lastAction.value);
+    }
+    if (stateSource.present) {
+      map['state_source'] = Variable<String>(stateSource.value);
+    }
+    if (stateUpdatedAt.present) {
+      map['state_updated_at'] = Variable<DateTime>(stateUpdatedAt.value);
+    }
+    if (recentLookupDays.present) {
+      map['recent_lookup_days'] = Variable<String>(recentLookupDays.value);
+    }
+    if (lastLookupDay.present) {
+      map['last_lookup_day'] = Variable<String>(lastLookupDay.value);
+    }
+    if (lastReviewOutcome.present) {
+      map['last_review_outcome'] = Variable<String>(lastReviewOutcome.value);
+    }
+    if (lastReviewedAt.present) {
+      map['last_reviewed_at'] = Variable<DateTime>(lastReviewedAt.value);
+    }
+    if (recentFirstAttemptLapses.present) {
+      map['recent_first_attempt_lapses'] = Variable<int>(
+        recentFirstAttemptLapses.value,
+      );
+    }
+    if (ruleVersion.present) {
+      map['rule_version'] = Variable<int>(ruleVersion.value);
+    }
+    if (revision.present) {
+      map['revision'] = Variable<int>(revision.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('VocabProfilesCompanion(')
+          ..write('profileId: $profileId, ')
+          ..write('language: $language, ')
+          ..write('lemma: $lemma, ')
+          ..write('surface: $surface, ')
+          ..write('legacyVocabId: $legacyVocabId, ')
+          ..write('lastBookId: $lastBookId, ')
+          ..write('lastBookTitle: $lastBookTitle, ')
+          ..write('userState: $userState, ')
+          ..write('lastAction: $lastAction, ')
+          ..write('stateSource: $stateSource, ')
+          ..write('stateUpdatedAt: $stateUpdatedAt, ')
+          ..write('recentLookupDays: $recentLookupDays, ')
+          ..write('lastLookupDay: $lastLookupDay, ')
+          ..write('lastReviewOutcome: $lastReviewOutcome, ')
+          ..write('lastReviewedAt: $lastReviewedAt, ')
+          ..write('recentFirstAttemptLapses: $recentFirstAttemptLapses, ')
+          ..write('ruleVersion: $ruleVersion, ')
+          ..write('revision: $revision, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $ReviewStatesTable extends ReviewStates
     with TableInfo<$ReviewStatesTable, ReviewState> {
   @override
@@ -4062,6 +5109,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $KnownWordsTable knownWords = $KnownWordsTable(this);
   late final $VocabEntriesTable vocabEntries = $VocabEntriesTable(this);
   late final $VocabContextsTable vocabContexts = $VocabContextsTable(this);
+  late final $VocabProfilesTable vocabProfiles = $VocabProfilesTable(this);
   late final $ReviewStatesTable reviewStates = $ReviewStatesTable(this);
   late final $AiCacheTable aiCache = $AiCacheTable(this);
   late final $HighlightsTable highlights = $HighlightsTable(this);
@@ -4079,6 +5127,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     knownWords,
     vocabEntries,
     vocabContexts,
+    vocabProfiles,
     reviewStates,
     aiCache,
     highlights,
@@ -5619,6 +6668,477 @@ typedef $$VocabContextsTableProcessedTableManager =
       VocabContext,
       PrefetchHooks Function()
     >;
+typedef $$VocabProfilesTableCreateCompanionBuilder =
+    VocabProfilesCompanion Function({
+      Value<String> profileId,
+      Value<String> language,
+      required String lemma,
+      Value<String> surface,
+      Value<String?> legacyVocabId,
+      Value<String> lastBookId,
+      Value<String> lastBookTitle,
+      Value<String> userState,
+      Value<String> lastAction,
+      Value<String> stateSource,
+      Value<DateTime?> stateUpdatedAt,
+      Value<String> recentLookupDays,
+      Value<String> lastLookupDay,
+      Value<String> lastReviewOutcome,
+      Value<DateTime?> lastReviewedAt,
+      Value<int> recentFirstAttemptLapses,
+      Value<int> ruleVersion,
+      Value<int> revision,
+      Value<int> rowid,
+    });
+typedef $$VocabProfilesTableUpdateCompanionBuilder =
+    VocabProfilesCompanion Function({
+      Value<String> profileId,
+      Value<String> language,
+      Value<String> lemma,
+      Value<String> surface,
+      Value<String?> legacyVocabId,
+      Value<String> lastBookId,
+      Value<String> lastBookTitle,
+      Value<String> userState,
+      Value<String> lastAction,
+      Value<String> stateSource,
+      Value<DateTime?> stateUpdatedAt,
+      Value<String> recentLookupDays,
+      Value<String> lastLookupDay,
+      Value<String> lastReviewOutcome,
+      Value<DateTime?> lastReviewedAt,
+      Value<int> recentFirstAttemptLapses,
+      Value<int> ruleVersion,
+      Value<int> revision,
+      Value<int> rowid,
+    });
+
+class $$VocabProfilesTableFilterComposer
+    extends Composer<_$AppDatabase, $VocabProfilesTable> {
+  $$VocabProfilesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get profileId => $composableBuilder(
+    column: $table.profileId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get language => $composableBuilder(
+    column: $table.language,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lemma => $composableBuilder(
+    column: $table.lemma,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get surface => $composableBuilder(
+    column: $table.surface,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get legacyVocabId => $composableBuilder(
+    column: $table.legacyVocabId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lastBookId => $composableBuilder(
+    column: $table.lastBookId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lastBookTitle => $composableBuilder(
+    column: $table.lastBookTitle,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get userState => $composableBuilder(
+    column: $table.userState,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lastAction => $composableBuilder(
+    column: $table.lastAction,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get stateSource => $composableBuilder(
+    column: $table.stateSource,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get stateUpdatedAt => $composableBuilder(
+    column: $table.stateUpdatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get recentLookupDays => $composableBuilder(
+    column: $table.recentLookupDays,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lastLookupDay => $composableBuilder(
+    column: $table.lastLookupDay,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lastReviewOutcome => $composableBuilder(
+    column: $table.lastReviewOutcome,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastReviewedAt => $composableBuilder(
+    column: $table.lastReviewedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get recentFirstAttemptLapses => $composableBuilder(
+    column: $table.recentFirstAttemptLapses,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get ruleVersion => $composableBuilder(
+    column: $table.ruleVersion,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get revision => $composableBuilder(
+    column: $table.revision,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$VocabProfilesTableOrderingComposer
+    extends Composer<_$AppDatabase, $VocabProfilesTable> {
+  $$VocabProfilesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get profileId => $composableBuilder(
+    column: $table.profileId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get language => $composableBuilder(
+    column: $table.language,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lemma => $composableBuilder(
+    column: $table.lemma,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get surface => $composableBuilder(
+    column: $table.surface,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get legacyVocabId => $composableBuilder(
+    column: $table.legacyVocabId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lastBookId => $composableBuilder(
+    column: $table.lastBookId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lastBookTitle => $composableBuilder(
+    column: $table.lastBookTitle,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get userState => $composableBuilder(
+    column: $table.userState,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lastAction => $composableBuilder(
+    column: $table.lastAction,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get stateSource => $composableBuilder(
+    column: $table.stateSource,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get stateUpdatedAt => $composableBuilder(
+    column: $table.stateUpdatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get recentLookupDays => $composableBuilder(
+    column: $table.recentLookupDays,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lastLookupDay => $composableBuilder(
+    column: $table.lastLookupDay,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lastReviewOutcome => $composableBuilder(
+    column: $table.lastReviewOutcome,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastReviewedAt => $composableBuilder(
+    column: $table.lastReviewedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get recentFirstAttemptLapses => $composableBuilder(
+    column: $table.recentFirstAttemptLapses,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get ruleVersion => $composableBuilder(
+    column: $table.ruleVersion,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get revision => $composableBuilder(
+    column: $table.revision,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$VocabProfilesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $VocabProfilesTable> {
+  $$VocabProfilesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get profileId =>
+      $composableBuilder(column: $table.profileId, builder: (column) => column);
+
+  GeneratedColumn<String> get language =>
+      $composableBuilder(column: $table.language, builder: (column) => column);
+
+  GeneratedColumn<String> get lemma =>
+      $composableBuilder(column: $table.lemma, builder: (column) => column);
+
+  GeneratedColumn<String> get surface =>
+      $composableBuilder(column: $table.surface, builder: (column) => column);
+
+  GeneratedColumn<String> get legacyVocabId => $composableBuilder(
+    column: $table.legacyVocabId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get lastBookId => $composableBuilder(
+    column: $table.lastBookId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get lastBookTitle => $composableBuilder(
+    column: $table.lastBookTitle,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get userState =>
+      $composableBuilder(column: $table.userState, builder: (column) => column);
+
+  GeneratedColumn<String> get lastAction => $composableBuilder(
+    column: $table.lastAction,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get stateSource => $composableBuilder(
+    column: $table.stateSource,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get stateUpdatedAt => $composableBuilder(
+    column: $table.stateUpdatedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get recentLookupDays => $composableBuilder(
+    column: $table.recentLookupDays,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get lastLookupDay => $composableBuilder(
+    column: $table.lastLookupDay,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get lastReviewOutcome => $composableBuilder(
+    column: $table.lastReviewOutcome,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get lastReviewedAt => $composableBuilder(
+    column: $table.lastReviewedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get recentFirstAttemptLapses => $composableBuilder(
+    column: $table.recentFirstAttemptLapses,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get ruleVersion => $composableBuilder(
+    column: $table.ruleVersion,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get revision =>
+      $composableBuilder(column: $table.revision, builder: (column) => column);
+}
+
+class $$VocabProfilesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $VocabProfilesTable,
+          VocabProfile,
+          $$VocabProfilesTableFilterComposer,
+          $$VocabProfilesTableOrderingComposer,
+          $$VocabProfilesTableAnnotationComposer,
+          $$VocabProfilesTableCreateCompanionBuilder,
+          $$VocabProfilesTableUpdateCompanionBuilder,
+          (
+            VocabProfile,
+            BaseReferences<_$AppDatabase, $VocabProfilesTable, VocabProfile>,
+          ),
+          VocabProfile,
+          PrefetchHooks Function()
+        > {
+  $$VocabProfilesTableTableManager(_$AppDatabase db, $VocabProfilesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$VocabProfilesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$VocabProfilesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$VocabProfilesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> profileId = const Value.absent(),
+                Value<String> language = const Value.absent(),
+                Value<String> lemma = const Value.absent(),
+                Value<String> surface = const Value.absent(),
+                Value<String?> legacyVocabId = const Value.absent(),
+                Value<String> lastBookId = const Value.absent(),
+                Value<String> lastBookTitle = const Value.absent(),
+                Value<String> userState = const Value.absent(),
+                Value<String> lastAction = const Value.absent(),
+                Value<String> stateSource = const Value.absent(),
+                Value<DateTime?> stateUpdatedAt = const Value.absent(),
+                Value<String> recentLookupDays = const Value.absent(),
+                Value<String> lastLookupDay = const Value.absent(),
+                Value<String> lastReviewOutcome = const Value.absent(),
+                Value<DateTime?> lastReviewedAt = const Value.absent(),
+                Value<int> recentFirstAttemptLapses = const Value.absent(),
+                Value<int> ruleVersion = const Value.absent(),
+                Value<int> revision = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => VocabProfilesCompanion(
+                profileId: profileId,
+                language: language,
+                lemma: lemma,
+                surface: surface,
+                legacyVocabId: legacyVocabId,
+                lastBookId: lastBookId,
+                lastBookTitle: lastBookTitle,
+                userState: userState,
+                lastAction: lastAction,
+                stateSource: stateSource,
+                stateUpdatedAt: stateUpdatedAt,
+                recentLookupDays: recentLookupDays,
+                lastLookupDay: lastLookupDay,
+                lastReviewOutcome: lastReviewOutcome,
+                lastReviewedAt: lastReviewedAt,
+                recentFirstAttemptLapses: recentFirstAttemptLapses,
+                ruleVersion: ruleVersion,
+                revision: revision,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                Value<String> profileId = const Value.absent(),
+                Value<String> language = const Value.absent(),
+                required String lemma,
+                Value<String> surface = const Value.absent(),
+                Value<String?> legacyVocabId = const Value.absent(),
+                Value<String> lastBookId = const Value.absent(),
+                Value<String> lastBookTitle = const Value.absent(),
+                Value<String> userState = const Value.absent(),
+                Value<String> lastAction = const Value.absent(),
+                Value<String> stateSource = const Value.absent(),
+                Value<DateTime?> stateUpdatedAt = const Value.absent(),
+                Value<String> recentLookupDays = const Value.absent(),
+                Value<String> lastLookupDay = const Value.absent(),
+                Value<String> lastReviewOutcome = const Value.absent(),
+                Value<DateTime?> lastReviewedAt = const Value.absent(),
+                Value<int> recentFirstAttemptLapses = const Value.absent(),
+                Value<int> ruleVersion = const Value.absent(),
+                Value<int> revision = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => VocabProfilesCompanion.insert(
+                profileId: profileId,
+                language: language,
+                lemma: lemma,
+                surface: surface,
+                legacyVocabId: legacyVocabId,
+                lastBookId: lastBookId,
+                lastBookTitle: lastBookTitle,
+                userState: userState,
+                lastAction: lastAction,
+                stateSource: stateSource,
+                stateUpdatedAt: stateUpdatedAt,
+                recentLookupDays: recentLookupDays,
+                lastLookupDay: lastLookupDay,
+                lastReviewOutcome: lastReviewOutcome,
+                lastReviewedAt: lastReviewedAt,
+                recentFirstAttemptLapses: recentFirstAttemptLapses,
+                ruleVersion: ruleVersion,
+                revision: revision,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$VocabProfilesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $VocabProfilesTable,
+      VocabProfile,
+      $$VocabProfilesTableFilterComposer,
+      $$VocabProfilesTableOrderingComposer,
+      $$VocabProfilesTableAnnotationComposer,
+      $$VocabProfilesTableCreateCompanionBuilder,
+      $$VocabProfilesTableUpdateCompanionBuilder,
+      (
+        VocabProfile,
+        BaseReferences<_$AppDatabase, $VocabProfilesTable, VocabProfile>,
+      ),
+      VocabProfile,
+      PrefetchHooks Function()
+    >;
 typedef $$ReviewStatesTableCreateCompanionBuilder =
     ReviewStatesCompanion Function({
       required String vocabId,
@@ -6199,6 +7719,8 @@ class $AppDatabaseManager {
       $$VocabEntriesTableTableManager(_db, _db.vocabEntries);
   $$VocabContextsTableTableManager get vocabContexts =>
       $$VocabContextsTableTableManager(_db, _db.vocabContexts);
+  $$VocabProfilesTableTableManager get vocabProfiles =>
+      $$VocabProfilesTableTableManager(_db, _db.vocabProfiles);
   $$ReviewStatesTableTableManager get reviewStates =>
       $$ReviewStatesTableTableManager(_db, _db.reviewStates);
   $$AiCacheTableTableManager get aiCache =>

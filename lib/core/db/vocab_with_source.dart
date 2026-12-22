@@ -12,6 +12,7 @@ class VocabWithSource {
     this.reviewState,
     this.contexts = const <VocabContext>[],
     this.liveBookTitlesById = const <String, String>{},
+    this.profile,
   });
 
   final VocabEntry entry;
@@ -20,6 +21,7 @@ class VocabWithSource {
   final ReviewState? reviewState;
   final List<VocabContext> contexts;
   final Map<String, String> liveBookTitlesById;
+  final VocabProfile? profile;
 
   bool get isMastered => entry.status == VocabStatus.mastered;
 

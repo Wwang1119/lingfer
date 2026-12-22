@@ -31,6 +31,7 @@ class PdfNativeReaderView extends ConsumerStatefulWidget {
     required this.onWordTap,
     required this.onPassageSelected,
     this.toolbarVisible = false,
+    this.personalBoostLemmas = const <String>{},
     this.onDismissToolbar,
     this.languageCode = 'en',
     this.jumpToPageRequest,
@@ -46,7 +47,7 @@ class PdfNativeReaderView extends ConsumerStatefulWidget {
   final PdfViewZoomBridge? zoomBridge;
   final GlossDensity density;
   final bool glossEnabled, toolbarVisible;
-  final Set<String> knownLemmas, vocabLemmas;
+  final Set<String> knownLemmas, vocabLemmas, personalBoostLemmas;
   final LexiconDataSource lexicon;
   final void Function(double progress, Paragraph? nearestParagraph)
       onProgressChanged;
@@ -365,7 +366,7 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
           pageIndex: pageIdx, userLevel: widget.userLevel,
           density: widget.density, glossEnabled: widget.glossEnabled,
           knownLemmas: widget.knownLemmas, vocabLemmas: widget.vocabLemmas,
-          lexicon: widget.lexicon,
+          lexicon: widget.lexicon, personalBoostLemmas: widget.personalBoostLemmas,
         ),
         selectedWordIndex: _selectedPage == pageIdx ? _selectedWordIdx : null,
         onSelectionDragChanged: (d) => _draggingSelection = d,

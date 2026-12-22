@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:sqlite3/sqlite3.dart' as raw_sqlite;
 
 import 'books_dao.dart';
 import 'reader_dao.dart';
@@ -20,6 +21,7 @@ part 'app_database.g.dart';
     KnownWords,
     VocabEntries,
     VocabContexts,
+    VocabProfiles,
     ReviewStates,
     AiCache,
     Highlights,
@@ -43,7 +45,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -112,6 +114,64 @@ class AppDatabase extends _$AppDatabase {
                    OR TRIM(ve.paragraph_id) != '';
               ''');
             }
+            if (from < 5) {
+              await m.createTable(vocabProfiles);
+              await customStatement('''
+                INSERT OR REPLACE INTO vocab_profiles (
+                  profile_id, language, lemma, surface, legacy_vocab_id,
+                  last_book_id, last_book_title, user_state, last_action,
+                  state_source, state_updated_at, recent_lookup_days,
+                  last_lookup_day, last_review_outcome, last_reviewed_at,
+                  recent_first_attempt_lapses, rule_version, revision
+                )
+                SELECT
+                  'local',
+                  'en',
+                  LOWER(TRIM(ve.lemma)),
+                  ve.surface,
+                  ve.id,
+                  ve.book_id,
+                  COALESCE(
+                    (SELECT vc.book_title_snapshot FROM vocab_contexts vc
+                     WHERE vc.vocab_id = ve.id AND vc.is_primary = 1 LIMIT 1),
+                    (SELECT b.title FROM books b WHERE b.id = ve.book_id),
+                    ''
+                  ),
+                  CASE WHEN ve.status = 'mastered' THEN 'mastered' ELSE 'saved' END,
+                  CASE WHEN ve.status = 'mastered' THEN 'known' ELSE 'save' END,
+                  'unknown',
+                  COALESCE(ve.mastered_at, ve.created_at),
+                  '',
+                  '',
+                  CASE
+                    WHEN rs.last_reviewed_at IS NOT NULL AND rs.repetitions > 0 THEN 'remembered'
+                    WHEN rs.last_reviewed_at IS NOT NULL AND rs.repetitions = 0 THEN 'forgot'
+                    ELSE 'none'
+                  END,
+                  rs.last_reviewed_at,
+                  0,
+                  1,
+                  1
+                FROM vocab_entries ve
+                LEFT JOIN review_states rs ON rs.vocab_id = ve.id
+                WHERE TRIM(ve.lemma) != '';
+              ''');
+              await customStatement('''
+                INSERT OR IGNORE INTO vocab_profiles (
+                  profile_id, language, lemma, surface, legacy_vocab_id,
+                  last_book_id, last_book_title, user_state, last_action,
+                  state_source, state_updated_at, recent_lookup_days,
+                  last_lookup_day, last_review_outcome, last_reviewed_at,
+                  recent_first_attempt_lapses, rule_version, revision
+                )
+                SELECT
+                  'local', 'en', LOWER(TRIM(kw.lemma)), LOWER(TRIM(kw.lemma)),
+                  NULL, '', '', 'known', 'known', 'unknown', kw.marked_at,
+                  '', '', 'none', NULL, 0, 1, 1
+                FROM known_words kw
+                WHERE TRIM(kw.lemma) != '';
+              ''');
+            }
             await _createIndexes();
           });
         },
@@ -142,7 +202,33 @@ class AppDatabase extends _$AppDatabase {
     await customStatement(
       'CREATE INDEX IF NOT EXISTS idx_vocab_contexts_book ON vocab_contexts(book_id);',
     );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_vocab_profiles_state ON vocab_profiles(profile_id, language, user_state);',
+    );
   }
+}
+
+/// Preserves a verifiable pre-upgrade backup copy (`lingfer_v2.sqlite.pre_v5.bak`)
+/// whenever an existing on-disk database has `user_version` in `1..4` (`L2`).
+void preservePreUpgradeDatabaseSnapshotIfNeeded(
+  File dbFile, {
+  int targetVersion = 5,
+}) {
+  if (!dbFile.existsSync() || dbFile.lengthSync() == 0) return;
+  final bakFile = File('${dbFile.path}.pre_v$targetVersion.bak');
+  if (bakFile.existsSync()) return;
+  try {
+    final probe = raw_sqlite.sqlite3.open(
+      dbFile.path,
+      mode: raw_sqlite.OpenMode.readOnly,
+    );
+    final rows = probe.select('PRAGMA user_version;');
+    final version = rows.isNotEmpty ? (rows.first.values.first as int? ?? 0) : 0;
+    probe.close();
+    if (version > 0 && version < targetVersion) {
+      dbFile.copySync(bakFile.path);
+    }
+  } catch (_) {}
 }
 
 LazyDatabase _openConnection() {
@@ -151,6 +237,7 @@ LazyDatabase _openConnection() {
     final dbDir = Directory(p.join(dir.path, 'LingferV2'));
     await dbDir.create(recursive: true);
     final file = File(p.join(dbDir.path, 'lingfer_v2.sqlite'));
+    preservePreUpgradeDatabaseSnapshotIfNeeded(file);
     return NativeDatabase.createInBackground(file);
   });
 }

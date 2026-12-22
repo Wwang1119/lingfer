@@ -1,12 +1,5 @@
-/**
- * Lingfer v2 CloudBase DeepSeek Proxy (`T0.2` + `T3.1`).
- *
- * - Enforces `X-App-Secret`, `X-Install-Id` UUID, per-device/IP daily limit,
- *   and global daily budget cap.
- * - Supports v2 structured `{task, promptVersion, input}` tasks (`sense`,
- *   `translate`, `ocr_cleanup`) with server-side prompts and JSON schema
- *   validation, while preserving v1 `{messages}` compatibility.
- */
+// Lingfer v2 ECS proxy. Keep the v2 prompt files and task wire format in sync
+// with the Flutter client. Only the HTTP adapter in http.js is exposed.
 
 'use strict';
 
@@ -25,10 +18,43 @@ const ALLOWED_TASKS = new Set([
   'passage_explain',
 ]);
 
-function loadPrompt(task, version = 'v1') {
-  const safeVersion = /^[a-z0-9_.-]+$/i.test(version) ? version : 'v1';
-  const promptPath = path.join(__dirname, 'prompts', `${task}.${safeVersion}.txt`);
-  return fs.readFileSync(promptPath, 'utf8').trim();
+const INPUT_FIELDS = {
+  sense: ['word', 'sentence'],
+  paragraph_sense: ['paragraph', 'words'],
+  translate: ['text'],
+  ocr_cleanup: ['text'],
+};
+const ENVELOPE_FIELDS = [
+  'bookPrefix', 'chapterPath', 'figureCaptions', 'termDefinitions', 'surroundingContext',
+  'targetPassage', 'style', 'lang',
+];
+const prompts = new Map([...ALLOWED_TASKS].map(task => [
+  task, fs.readFileSync(path.join(__dirname, 'prompts', task + '.v1.txt'), 'utf8').trim(),
+]));
+
+const digest = s => crypto.createHash('sha256').update(s).digest('hex');
+function clientDigest(env) {
+  if (env.APP_SECRET_SHA256) return env.APP_SECRET ? null : env.APP_SECRET_SHA256;
+  return typeof env.APP_SECRET === 'string' && /^[\x21-\x7e]{1,512}$/.test(env.APP_SECRET)
+    ? digest(env.APP_SECRET) : null;
+}
+
+function configured(env) {
+  const token = s => typeof s === 'string' && /^[\x21-\x7e]{1,512}$/.test(s);
+  const expected = clientDigest(env);
+  return /^[0-9a-f]{64}$/.test(expected) && token(env.DEEPSEEK_API_KEY)
+    && expected !== digest(env.DEEPSEEK_API_KEY)
+    && typeof env.DEEPSEEK_MODEL === 'string'
+    && /^deepseek-[a-z0-9.-]{1,64}$/.test(env.DEEPSEEK_MODEL)
+    && !['deepseek-chat', 'deepseek-reasoner'].includes(env.DEEPSEEK_MODEL);
+}
+
+function positiveInt(value, fallback) {
+  if (value == null || value === '') return fallback;
+  if (!/^[1-9][0-9]*$/.test(value) || !Number.isSafeInteger(Number(value))) {
+    throw new Error('Invalid limit');
+  }
+  return Number(value);
 }
 
 function headerValue(headers, key) {
@@ -38,14 +64,6 @@ function headerValue(headers, key) {
     if (k.toLowerCase() === lower) return String(headers[k] ?? '');
   }
   return '';
-}
-
-function extractClientIp(event, headers) {
-  const xff = headerValue(headers, 'x-forwarded-for');
-  if (xff && xff.split(',')[0].trim()) return xff.split(',')[0].trim();
-  const realIp = headerValue(headers, 'x-real-ip').trim();
-  if (realIp) return realIp;
-  return (event && event.requestContext && event.requestContext.sourceIp) || 'unknown';
 }
 
 function parseJsonBody(event) {
@@ -60,22 +78,30 @@ function parseJsonBody(event) {
   }
 }
 
+// Reserve all three buckets atomically in this process before starting a request.
 function createMemoryCounterStore() {
   const counts = new Map();
+  let day;
   return {
-    async get(key) {
-      return counts.get(key) || 0;
-    },
-    async increment(key) {
-      const next = (counts.get(key) || 0) + 1;
-      counts.set(key, next);
-      return next;
+    reserve(date, installId, ip, rateLimit, globalCap) {
+      if (day !== date) {
+        counts.clear();
+        day = date;
+      }
+      const clientKeys = ['install:' + installId.toLowerCase(), 'ip:' + ip];
+      const used = key => counts.get(key) || 0;
+      if (used('global') >= globalCap) return 503;
+      if (clientKeys.some(key => used(key) >= rateLimit)) return 429;
+      for (const key of ['global', ...clientKeys]) counts.set(key, used(key) + 1);
+      return 200;
     },
   };
 }
 
 function validateTaskInput(task, input) {
-  if (!input || typeof input !== 'object') return false;
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return false;
+  const allowed = INPUT_FIELDS[task] || ENVELOPE_FIELDS;
+  if (!Object.keys(input).every(k => allowed.includes(k))) return false;
   if (task === 'sense') {
     return typeof input.word === 'string'
       && input.word.trim().length > 0
@@ -112,6 +138,8 @@ function validateTaskInput(task, input) {
     const optStr = (v, max) => v == null || (typeof v === 'string' && v.length <= max);
     const validStyle = input.style == null || input.style === 'academic' || input.style === 'literary';
     return validStyle
+      && (input.lang == null || (optStr(input.lang, 32)
+          && /^[a-z]{2,8}(?:-[a-z0-9]{1,8})*$/i.test(input.lang)))
       && optStr(input.bookPrefix, 2600)
       && optStr(input.chapterPath, 400)
       && optStr(input.figureCaptions, 1000)
@@ -126,6 +154,7 @@ function buildTaskUserContent(task, input) {
     return JSON.stringify(input);
   }
   const style = input.style === 'literary' ? 'literary' : 'academic';
+  const lang = input.lang && input.lang !== 'en' ? ' lang="' + input.lang + '"' : '';
   const parts = [
     '<document_context>',
     `<book_overview>\n${input.bookPrefix || ''}\n</book_overview>`,
@@ -140,7 +169,7 @@ function buildTaskUserContent(task, input) {
   if (input.surroundingContext && input.surroundingContext.trim()) {
     parts.push(`<surrounding_paragraphs>\n${input.surroundingContext.trim()}\n</surrounding_paragraphs>`);
   }
-  parts.push('</document_context>', '', `<target_passage style="${style}">`, input.targetPassage.trim(), '</target_passage>');
+  parts.push('</document_context>', '', `<target_passage style="${style}"${lang}>`, input.targetPassage.trim(), '</target_passage>');
   return parts.join('\n');
 }
 
@@ -156,6 +185,10 @@ function validateAndExtractModelJson(task, rawUpstreamBody) {
     && parsedUpstream.choices[0]
     && parsedUpstream.choices[0].message
     && parsedUpstream.choices[0].message.content;
+  return validateModelContent(task, content);
+}
+
+function validateModelContent(task, content) {
   if (typeof content !== 'string') return null;
 
   let obj;
@@ -240,260 +273,210 @@ function validateAndExtractModelJson(task, rawUpstreamBody) {
   return null;
 }
 
-function deepSeekRequest(bodyObj, apiKey) {
-  return new Promise((resolve, reject) => {
-    const postData = JSON.stringify(bodyObj ?? {});
-    const req = https.request(
-      'https://api.deepseek.com/chat/completions',
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${apiKey}`,
-          'Content-Length': Buffer.byteLength(postData),
-        },
-        timeout: 25_000,
-      },
-      (res) => {
-        let data = '';
-        res.setEncoding('utf8');
-        res.on('data', (chunk) => (data += chunk));
-        res.on('end', () => resolve({ statusCode: res.statusCode || 500, body: data }));
-      },
-    );
-    req.on('timeout', () => req.destroy(new Error('Upstream timeout')));
-    req.on('error', reject);
-    req.write(postData);
-    req.end();
-  });
-}
+const MAX_UPSTREAM_BYTES = 512 * 1024;
+const TOKEN_COUNTS = [
+  'prompt_tokens', 'completion_tokens', 'total_tokens',
+  'prompt_cache_hit_tokens', 'prompt_cache_miss_tokens',
+];
 
-function deepSeekStreamRequest(bodyObj, apiKey, onSseChunk) {
-  return new Promise((resolve, reject) => {
-    const postData = JSON.stringify({
-      ...(bodyObj ?? {}),
-      stream: true,
-      stream_options: { include_usage: true },
-    });
-    const req = https.request(
-      'https://api.deepseek.com/chat/completions',
-      {
+// The transport is replaceable in local tests. Endpoints never come from the client.
+function createProviders(request = https.request) {
+  function send(payload, key, signal, onChunk, task) {
+    const streaming = payload.stream === true;
+    return new Promise((resolve, reject) => {
+      const data = JSON.stringify(payload);
+      const req = request('https://api.deepseek.com/chat/completions', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${apiKey}`,
-          'Content-Length': Buffer.byteLength(postData),
+          'Authorization': 'Bearer ' + key,
+          'Content-Length': Buffer.byteLength(data),
         },
-        timeout: 30_000,
-      },
-      (res) => {
+        signal,
+        timeout: streaming ? 25_000 : 13_000,
+      }, async res => {
         const statusCode = res.statusCode || 500;
         if (statusCode < 200 || statusCode >= 300) {
-          let errBody = '';
-          res.setEncoding('utf8');
-          res.on('data', (c) => (errBody += c));
-          res.on('end', () => resolve({ statusCode, body: errBody }));
+          res.destroy();
+          resolve({ statusCode, body: '' });
           return;
         }
-        res.setEncoding('utf8');
+        let bytes = 0;
         let buffer = '';
-        let sseOut = '';
-        const emitFrame = (frame) => {
-          sseOut += frame;
-          if (typeof onSseChunk === 'function') onSseChunk(frame);
+        let body = '';
+        let done = false;
+        let streamedText = '';
+        const emit = frame => {
+          if (onChunk) onChunk(frame);
+          else body += frame;
         };
-        res.on('data', (chunk) => {
-          buffer += chunk;
-          const lines = buffer.split('\n');
-          buffer = lines.pop() || '';
-          for (const rawLine of lines) {
-            const line = rawLine.trim();
-            if (!line.startsWith('data:')) continue;
-            const payloadStr = line.slice(5).trim();
-            if (payloadStr === '[DONE]') {
-              emitFrame('data: [DONE]\n\n');
-              continue;
+        const consume = rawLine => {
+          const line = rawLine.trim();
+          if (!line.startsWith('data:') || done) return;
+          const data = line.slice(5).trim();
+          if (data === '[DONE]') {
+            done = true;
+            return;
+          }
+          const frame = JSON.parse(data);
+          const choice = frame?.choices?.[0];
+          if (frame?.error || (choice?.finish_reason && choice.finish_reason !== 'stop')) {
+            throw new Error('Incomplete stream');
+          }
+          const delta = choice?.delta?.content;
+          if (typeof delta === 'string' && delta) {
+            streamedText += delta;
+            emit('data: ' + JSON.stringify({ delta }) + '\n\n');
+          }
+          if (frame?.usage) {
+            const usage = {};
+            for (const name of TOKEN_COUNTS) {
+              const value = frame.usage[name];
+              if (Number.isSafeInteger(value) && value >= 0) usage[name] = value;
             }
-            try {
-              const parsed = JSON.parse(payloadStr);
-              const delta = parsed?.choices?.[0]?.delta?.content;
-              if (typeof delta === 'string' && delta.length > 0) {
-                emitFrame(`data: ${JSON.stringify({ delta })}\n\n`);
-              }
-              if (parsed?.usage) {
-                emitFrame(`data: ${JSON.stringify({ usage: parsed.usage })}\n\n`);
-              }
-            } catch (_) {
-              // Ignore partial/keepalive comments
+            if (Object.keys(usage).length) emit('data: ' + JSON.stringify({ usage }) + '\n\n');
+          }
+        };
+        try {
+          res.setEncoding('utf8');
+          for await (const chunk of res) {
+            bytes += Buffer.byteLength(chunk);
+            if (bytes > MAX_UPSTREAM_BYTES) throw new Error('Response too large');
+            buffer += chunk;
+            if (streaming) {
+              const lines = buffer.split('\n');
+              buffer = lines.pop();
+              for (const line of lines) consume(line);
             }
           }
-        });
-        res.on('end', () => resolve({ statusCode: 200, body: sseOut }));
-      },
-    );
-    req.on('timeout', () => req.destroy(new Error('Upstream stream timeout')));
-    req.on('error', reject);
-    req.write(postData);
-    req.end();
-  });
+          if (streaming) {
+            if (buffer) consume(buffer);
+            // Preserve incremental display, but only signal success for usable JSON.
+            if (!done || !validateModelContent(task, streamedText)) {
+              throw new Error('Invalid or truncated stream');
+            }
+            emit('data: [DONE]\n\n');
+          } else {
+            body = buffer;
+          }
+          resolve({ statusCode, body });
+        } catch (error) {
+          res.destroy();
+          reject(error);
+        }
+      });
+      req.once('timeout', () => req.destroy(new Error('Upstream timeout')));
+      req.once('error', reject);
+      req.end(data);
+    });
+  }
+  return {
+    provider: (payload, key, signal) => send(payload, key, signal),
+    streamProvider: (payload, key, onChunk, signal, task) => send(
+      { ...payload, stream: true, stream_options: { include_usage: true } },
+      key, signal, onChunk, task,
+    ),
+  };
 }
+
+const defaults = createProviders();
 
 function createHandler({
   env = process.env,
-  provider = deepSeekRequest,
-  streamProvider = deepSeekStreamRequest,
+  provider = defaults.provider,
+  streamProvider = defaults.streamProvider,
   counterStore = null,
   now = () => new Date(),
 } = {}) {
   const store = counterStore || createMemoryCounterStore();
 
-  return async (event, context = {}) => {
-    const headers = (event && (event.headers || event.header)) || {};
-    const method = String((event && (event.httpMethod || event.method)) || 'POST').toUpperCase();
-    const corsHeaders = {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Headers': 'Content-Type, X-App-Secret, X-Install-Id',
-      'Access-Control-Allow-Methods': 'GET, HEAD, POST, OPTIONS',
-      'Content-Type': 'application/json; charset=utf-8',
-    };
+  const rateLimit = positiveInt(env.RATE_LIMIT_PER_DAY, 300);
+  const globalCap = positiveInt(env.GLOBAL_DAILY_CAP, 5000);
 
-    if (method === 'OPTIONS') return { statusCode: 204, headers: corsHeaders, body: '' };
-    if (method === 'GET' || method === 'HEAD') {
-      return {
-        statusCode: 200,
-        headers: corsHeaders,
-        body: method === 'HEAD'
-          ? ''
-          : JSON.stringify({
-              ok: true,
-              service: 'lingfer-reading-proxy',
-              version: 2,
-              modelReady: Boolean(env.DEEPSEEK_API_KEY && env.APP_SECRET),
-            }),
-      };
-    }
-    if (method !== 'POST') {
-      return { statusCode: 405, headers: corsHeaders, body: JSON.stringify({ error: 'Method not allowed' }) };
-    }
-    if (!env.DEEPSEEK_API_KEY) {
-      return { statusCode: 500, headers: corsHeaders, body: JSON.stringify({ error: 'Missing DEEPSEEK_API_KEY' }) };
-    }
+  return async (event, context = {}) => {
+    const headers = event.headers || {};
+    const jsonHeaders = { 'Content-Type': 'application/json; charset=utf-8' };
+    const fail = (statusCode, error) => ({
+      statusCode, headers: jsonHeaders, body: JSON.stringify({ error }),
+    });
+    if (!configured(env)) return fail(503, 'Service unavailable');
 
     const provided = headerValue(headers, 'X-App-Secret');
-    const expected = env.APP_SECRET || '';
-    const secretOk = expected
-      && provided
-      && Buffer.byteLength(expected) === Buffer.byteLength(provided)
-      && crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(provided));
+    const expected = clientDigest(env);
+    const secretOk = typeof provided === 'string' && provided.length > 0 && provided.length <= 512
+      && crypto.timingSafeEqual(Buffer.from(expected, 'hex'), Buffer.from(digest(provided), 'hex'));
     if (!secretOk) {
-      return { statusCode: 401, headers: corsHeaders, body: JSON.stringify({ error: 'Unauthorized' }) };
+      return fail(401, 'Unauthorized');
     }
 
     const installId = headerValue(headers, 'X-Install-Id').trim();
     if (!installId || !UUID_REGEX.test(installId)) {
-      return { statusCode: 400, headers: corsHeaders, body: JSON.stringify({ error: 'Invalid X-Install-Id' }) };
+      return fail(400, 'Invalid X-Install-Id');
     }
 
     const bodyObj = parseJsonBody(event);
     if (!bodyObj || typeof bodyObj !== 'object') {
-      return { statusCode: 400, headers: corsHeaders, body: JSON.stringify({ error: 'Invalid JSON body' }) };
+      return fail(400, 'Invalid JSON body');
     }
 
-    const isV2Task = Object.prototype.hasOwnProperty.call(bodyObj, 'task');
-    let systemPrompt = '';
-    if (isV2Task) {
-      if (!ALLOWED_TASKS.has(bodyObj.task) || !validateTaskInput(bodyObj.task, bodyObj.input)) {
-        return { statusCode: 400, headers: corsHeaders, body: JSON.stringify({ error: 'Invalid task or input' }) };
-      }
-      try {
-        systemPrompt = loadPrompt(bodyObj.task, bodyObj.promptVersion || 'v1');
-      } catch (_) {
-        return { statusCode: 400, headers: corsHeaders, body: JSON.stringify({ error: 'Unsupported promptVersion' }) };
-      }
-    } else if (
-      !Array.isArray(bodyObj.messages)
-      || bodyObj.messages.length === 0
-      || bodyObj.messages.length > 12
-      || JSON.stringify(bodyObj).length > 24000
-    ) {
-      return { statusCode: 400, headers: corsHeaders, body: JSON.stringify({ error: 'Invalid legacy messages' }) };
+    if (!ALLOWED_TASKS.has(bodyObj.task)
+        || !validateTaskInput(bodyObj.task, bodyObj.input)
+        || !Object.keys(bodyObj).every(k => ['task', 'promptVersion', 'input', 'stream'].includes(k))
+        || (bodyObj.promptVersion !== undefined && bodyObj.promptVersion !== 'v1')
+        || (bodyObj.stream !== undefined && typeof bodyObj.stream !== 'boolean')) {
+      return fail(400, 'Invalid task or input');
+    }
+    const wantsStream = bodyObj.stream === true;
+    if (wantsStream && !['contextual_translate', 'passage_explain'].includes(bodyObj.task)) {
+      return fail(400, 'Unsupported stream');
     }
 
-    // Rate limiting (`T0.2`)
-    const rateLimit = Math.max(1, Number(env.RATE_LIMIT_PER_DAY) || 300);
-    const globalCap = Math.max(1, Number(env.GLOBAL_DAILY_CAP) || 5000);
-    const dateKey = now().toISOString().slice(0, 10);
-    const ip = extractClientIp(event, headers);
-    const globalKey = `${dateKey}:global`;
-    const installKey = `${dateKey}:install:${installId.toLowerCase()}`;
-    const ipKey = `${dateKey}:ip:${ip}`;
-
-    if ((await store.get(globalKey)) >= globalCap) {
-      return { statusCode: 503, headers: corsHeaders, body: JSON.stringify({ error: 'Daily budget cap reached' }) };
-    }
-    if ((await store.get(installKey)) >= rateLimit || (await store.get(ipKey)) >= rateLimit) {
-      return { statusCode: 429, headers: corsHeaders, body: JSON.stringify({ error: 'Rate limit exceeded' }) };
-    }
-    if ((await store.increment(globalKey)) > globalCap) {
-      return { statusCode: 503, headers: corsHeaders, body: JSON.stringify({ error: 'Daily budget cap reached' }) };
-    }
-    const [nextInstall, nextIp] = await Promise.all([store.increment(installKey), store.increment(ipKey)]);
-    if (nextInstall > rateLimit || nextIp > rateLimit) {
-      return { statusCode: 429, headers: corsHeaders, body: JSON.stringify({ error: 'Rate limit exceeded' }) };
-    }
+    const date = now().toISOString().slice(0, 10);
+    const ip = event.requestContext?.sourceIp || 'unknown';
+    const status = store.reserve(date, installId, ip, rateLimit, globalCap);
+    if (status === 503) return fail(503, 'Daily budget cap reached');
+    if (status === 429) return fail(429, 'Rate limit exceeded');
 
     try {
-      const payload = isV2Task
-        ? {
-            model: 'deepseek-chat',
-            messages: [
-              { role: 'system', content: systemPrompt },
-              { role: 'user', content: buildTaskUserContent(bodyObj.task, bodyObj.input) },
-            ],
-            response_format: { type: 'json_object' },
-            temperature: 0.2,
-            max_tokens: 800,
-          }
-        : {
-            model: 'deepseek-chat',
-            messages: bodyObj.messages,
-            temperature: 0.2,
-            max_tokens: Math.max(1, Math.min(800, Number(bodyObj.max_tokens) || 800)),
-          };
-
-      const wantsStream = isV2Task
-        && Boolean(bodyObj.stream)
-        && (bodyObj.task === 'contextual_translate' || bodyObj.task === 'passage_explain');
+      const payload = {
+        model: env.DEEPSEEK_MODEL,
+        messages: [
+          { role: 'system', content: prompts.get(bodyObj.task) },
+          { role: 'user', content: buildTaskUserContent(bodyObj.task, bodyObj.input) },
+        ],
+        response_format: { type: 'json_object' },
+        thinking: { type: 'disabled' },
+        temperature: 0.2,
+        max_tokens: 800,
+      };
       if (wantsStream) {
         const sseHeaders = {
-          ...corsHeaders,
+          ...jsonHeaders,
           'Content-Type': 'text/event-stream; charset=utf-8',
           'Cache-Control': 'no-cache',
           'X-Accel-Buffering': 'no',
         };
-        const streamRes = await streamProvider(payload, env.DEEPSEEK_API_KEY, context?.onChunk);
+        const streamRes = await streamProvider(
+          payload, env.DEEPSEEK_API_KEY, context.onChunk, context.signal, bodyObj.task,
+        );
         if (streamRes.statusCode < 200 || streamRes.statusCode >= 300) {
-          return { statusCode: 502, headers: corsHeaders, body: JSON.stringify({ error: 'Upstream failure' }) };
+          return fail(502, 'Upstream failure');
         }
         return { statusCode: 200, headers: sseHeaders, body: streamRes.body };
       }
 
-      const upstream = await provider(payload, env.DEEPSEEK_API_KEY);
+      const upstream = await provider(payload, env.DEEPSEEK_API_KEY, context.signal);
       if (upstream.statusCode < 200 || upstream.statusCode >= 300) {
-        return { statusCode: 502, headers: corsHeaders, body: JSON.stringify({ error: 'Upstream failure' }) };
-      }
-
-      if (!isV2Task) {
-        return { statusCode: upstream.statusCode, headers: corsHeaders, body: upstream.body };
+        return fail(502, 'Upstream failure');
       }
 
       const validated = validateAndExtractModelJson(bodyObj.task, upstream.body);
       if (!validated) {
-        return { statusCode: 502, headers: corsHeaders, body: JSON.stringify({ error: 'Invalid model JSON output' }) };
+        return fail(502, 'Invalid model JSON output');
       }
-      return { statusCode: 200, headers: corsHeaders, body: JSON.stringify(validated) };
+      return { statusCode: 200, headers: jsonHeaders, body: JSON.stringify(validated) };
     } catch (_) {
-      return { statusCode: 502, headers: corsHeaders, body: JSON.stringify({ error: 'AI service unavailable' }) };
+      return fail(502, 'AI service unavailable');
     }
   };
 }
@@ -501,4 +484,6 @@ function createHandler({
 exports.createHandler = createHandler;
 exports.createMemoryCounterStore = createMemoryCounterStore;
 exports.buildTaskUserContent = buildTaskUserContent;
-exports.main_handler = createHandler();
+exports.configured = configured;
+exports.positiveInt = positiveInt;
+exports.createProviders = createProviders;

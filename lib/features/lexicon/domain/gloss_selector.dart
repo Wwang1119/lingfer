@@ -124,6 +124,7 @@ List<WordGloss> selectGlosses({
   required LexiconDataSource lexicon,
   bool glossEnabled = true,
   Set<String>? chapterSeenLemmas,
+  Set<String> personalBoostLemmas = const <String>{},
 }) {
   if (paragraph.trim().isEmpty) {
     return const <WordGloss>[];
@@ -183,10 +184,11 @@ List<WordGloss> selectGlosses({
       continue;
     }
 
-    // Rule 4: Filter by length, stopwords, knownLemmas, and userLevel
+    // Rule 4: Filter by length, stopwords, knownLemmas, and userLevel (or personal boost when adaptive is on)
+    final boosted = personalBoostLemmas.contains(lemma);
     if (surface.length < 3 ||
-        entry.level <= 0 ||
-        entry.level <= userLevel ||
+        (entry.level <= 0 && !boosted) ||
+        (entry.level <= userLevel && !boosted) ||
         entry.shortZh.isEmpty ||
         knownLemmas.contains(lemma) ||
         stopwords.contains(lemma)) {
