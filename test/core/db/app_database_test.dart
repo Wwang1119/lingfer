@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lingfer/app/strings.dart';
 import 'package:lingfer/core/db/app_database.dart';
 import 'package:lingfer/core/db/tables.dart';
+import 'package:lingfer/core/db/vocab_dao.dart';
 import 'package:lingfer/features/reader/domain/reading_mode.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart' as raw_sql;
@@ -432,5 +433,135 @@ void main() {
     final updatedPdf = (await upgraded.booksDao.getBookById('pdf1'))!;
     expect(ReadingMode.resolveForBook(updatedPdf), ReadingMode.parallel);
     expect(updatedPdf.showInlineZh, isFalse);
+  });
+
+  test('L3 schemaVersion 4 -> 5 migration preserves review repetitions & unknown provenance for window batch adaptive signals', () async {
+    final tmpDir = await Directory.systemTemp.createTemp('lingfer_v4_l3_mig_');
+    addTearDown(() async {
+      if (tmpDir.existsSync()) await tmpDir.delete(recursive: true);
+    });
+    final dbFile = File('${tmpDir.path}/lingfer.sqlite');
+
+    final raw = raw_sql.sqlite3.open(dbFile.path);
+    raw.execute('''
+      CREATE TABLE books (
+        id TEXT NOT NULL PRIMARY KEY,
+        title TEXT NOT NULL,
+        author TEXT NOT NULL DEFAULT '',
+        source_type TEXT NOT NULL,
+        file_path TEXT NOT NULL,
+        cover_path TEXT,
+        reading_mode TEXT,
+        show_inline_zh INTEGER,
+        added_at INTEGER NOT NULL,
+        last_opened_at INTEGER,
+        progress_paragraph_id TEXT,
+        progress_percent REAL NOT NULL DEFAULT 0.0,
+        content_hash TEXT
+      );
+      CREATE TABLE chapters (
+        id TEXT NOT NULL PRIMARY KEY,
+        book_id TEXT NOT NULL,
+        "index" INTEGER NOT NULL,
+        title TEXT NOT NULL
+      );
+      CREATE TABLE paragraphs (
+        id TEXT NOT NULL PRIMARY KEY,
+        book_id TEXT NOT NULL,
+        chapter_id TEXT NOT NULL,
+        "index" INTEGER NOT NULL,
+        content TEXT NOT NULL
+      );
+      CREATE TABLE known_words (
+        lemma TEXT NOT NULL PRIMARY KEY,
+        marked_at INTEGER NOT NULL
+      );
+      CREATE TABLE vocab_entries (
+        id TEXT NOT NULL PRIMARY KEY,
+        lemma TEXT NOT NULL,
+        surface TEXT NOT NULL,
+        sentence TEXT NOT NULL,
+        book_id TEXT NOT NULL,
+        paragraph_id TEXT NOT NULL,
+        dict_sense TEXT NOT NULL,
+        context_sense TEXT NOT NULL DEFAULT '',
+        sense_source TEXT NOT NULL DEFAULT 'dictionary',
+        status TEXT NOT NULL DEFAULT 'learning',
+        created_at INTEGER NOT NULL,
+        mastered_at INTEGER
+      );
+      CREATE TABLE vocab_contexts (
+        id TEXT NOT NULL PRIMARY KEY,
+        vocab_id TEXT NOT NULL,
+        surface TEXT NOT NULL,
+        sentence TEXT NOT NULL,
+        book_id TEXT NOT NULL DEFAULT '',
+        book_title_snapshot TEXT NOT NULL DEFAULT '',
+        paragraph_id TEXT NOT NULL DEFAULT '',
+        context_sense TEXT NOT NULL DEFAULT '',
+        sense_source TEXT NOT NULL DEFAULT 'dictionary',
+        is_primary INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE review_states (
+        vocab_id TEXT NOT NULL PRIMARY KEY,
+        ease REAL NOT NULL DEFAULT 2.5,
+        interval_days INTEGER NOT NULL DEFAULT 0,
+        repetitions INTEGER NOT NULL DEFAULT 0,
+        due_at INTEGER NOT NULL,
+        last_reviewed_at INTEGER
+      );
+      CREATE TABLE highlights (
+        id TEXT NOT NULL PRIMARY KEY,
+        book_id TEXT NOT NULL,
+        paragraph_id TEXT NOT NULL,
+        color TEXT NOT NULL DEFAULT 'amber',
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE ai_cache (
+        key TEXT NOT NULL PRIMARY KEY,
+        value TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE book_migrations (
+        book_id TEXT NOT NULL,
+        migration_id TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'completed',
+        note TEXT NOT NULL DEFAULT '',
+        applied_at INTEGER NOT NULL,
+        PRIMARY KEY (book_id, migration_id)
+      );
+      PRAGMA user_version = 4;
+    ''');
+    raw.execute('''
+      INSERT INTO books (id, title, author, source_type, file_path, added_at)
+      VALUES ('b1', 'Legacy Paper', 'Author', 'pdf', 'p.pdf', 1733000000);
+      INSERT INTO vocab_entries (id, lemma, surface, sentence, book_id, paragraph_id, dict_sense, status, created_at)
+      VALUES ('v_steady', 'scrutinize', 'scrutinized', 'Scholars scrutinized results.', 'b1', 'p1', 'v. 仔细审查', 'learning', 1733000100);
+      INSERT INTO review_states (vocab_id, ease, interval_days, repetitions, due_at, last_reviewed_at)
+      VALUES ('v_steady', 2.6, 8, 3, 1733600000, 1733100000);
+      INSERT INTO known_words (lemma, marked_at) VALUES ('ubiquitous', 1733000200);
+    ''');
+    raw.close();
+
+    preservePreUpgradeDatabaseSnapshotIfNeeded(dbFile);
+    expect(File('${dbFile.path}.pre_v5.bak').existsSync(), isTrue);
+
+    final upgraded = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase(dbFile),
+        closeStreamsSynchronously: true,
+      ),
+    );
+    addTearDown(upgraded.close);
+
+    final signals = await upgraded.vocabDao.getAdaptiveSignalsForLemmasBatch(
+      const <String>['scrutinize', 'ubiquitous'],
+    );
+    expect(signals['scrutinize'], isNotNull);
+    expect(signals['scrutinize']!.repetitions, 3);
+    expect(signals['scrutinize']!.stateSource, VocabStateSource.unknown);
+    expect(signals['ubiquitous'], isNotNull);
+    expect(signals['ubiquitous']!.stateSource, VocabStateSource.unknown);
   });
 }

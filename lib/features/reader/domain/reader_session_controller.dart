@@ -7,33 +7,12 @@ import '../../../core/ai/ai_client.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/db/books_dao.dart';
 import '../../../core/db/reader_dao.dart';
+import '../../../core/db/vocab_dao.dart';
 import '../../lexicon/domain/gloss_selector.dart';
 import '../../lexicon/domain/lexicon_models.dart';
+import 'reader_adaptive_cache.dart';
 
-@immutable
-class ReaderWindowData {
-  const ReaderWindowData({
-    required this.book,
-    required this.chapters,
-    required this.activeChapterIndex,
-    required this.windowParagraphs,
-    required this.totalBookParagraphs,
-    this.initialScrollIndex = 0,
-  });
-
-  final Book book;
-  final List<Chapter> chapters;
-  final int activeChapterIndex;
-  final List<Paragraph> windowParagraphs;
-  final int totalBookParagraphs;
-  final int initialScrollIndex;
-
-  ReaderWindowData copyWithBook(Book nextBook) => ReaderWindowData(
-        book: nextBook, chapters: chapters, activeChapterIndex: activeChapterIndex,
-        windowParagraphs: windowParagraphs, totalBookParagraphs: totalBookParagraphs,
-        initialScrollIndex: initialScrollIndex,
-      );
-}
+export 'reader_adaptive_cache.dart' show ReaderWindowData;
 
 /// Domain controller handling chapter-window loading, gloss memoization,
 /// scroll-stop DeepSeek contextual prefetching with anti-layout-shift (`Phase C1`),
@@ -42,26 +21,26 @@ class ReaderSessionHelper {
   ReaderSessionHelper({
     required BooksDao booksDao,
     required ReaderDao readerDao,
+    VocabDao? vocabDao,
     AiClient? aiClient,
   })  : _booksDao = booksDao,
         _readerDao = readerDao,
+        _vocabDao = vocabDao,
         _aiClient = aiClient;
 
   final BooksDao _booksDao;
   final ReaderDao _readerDao;
+  final VocabDao? _vocabDao;
   final AiClient? _aiClient;
   static const Uuid _uuid = Uuid();
 
-  final Map<String, List<WordGloss>> _glossCache = <String, List<WordGloss>>{};
-  final Map<String, Set<String>> _chapterSeenByChapterId =
-      <String, Set<String>>{};
+  final ReaderAdaptiveGlossCache _adaptiveCache = ReaderAdaptiveGlossCache();
   final Map<String, Map<String, String>> _activeContextualSenses =
       <String, Map<String, String>>{};
   final Map<String, Map<String, String>> _deferredContextualSenses =
       <String, Map<String, String>>{};
   final Set<String> _prefetchedParaIds = <String>{};
 
-  String _cacheSignature = '';
   Timer? _progressDebounce;
   Timer? _prefetchDebounce;
   bool _disposed = false;
@@ -128,6 +107,11 @@ class ReaderSessionHelper {
       }
     }
 
+    await _adaptiveCache.loadSignalsForParagraphWindow(
+      vocabDao: _vocabDao,
+      paragraphs: paragraphs,
+      forceUpdateVisible: true,
+    );
     await _booksDao.touchLastOpened(bookId, DateTime.now());
 
     return ReaderWindowData(
@@ -140,6 +124,25 @@ class ReaderSessionHelper {
     );
   }
 
+  Map<String, AdaptiveWordSignal> get windowAdaptiveSignals =>
+      _adaptiveCache.windowSignals;
+
+  void updateVisibleParagraphIds(Set<String> visibleIds) =>
+      _adaptiveCache.setVisibleParagraphIds(visibleIds);
+
+  void lockParagraphForLookup(String paragraphId) =>
+      _adaptiveCache.lockParagraphStability(paragraphId);
+
+  Future<void> refreshWindowAdaptiveSignals({
+    bool forceUpdateVisible = false,
+  }) async {
+    await _adaptiveCache.refreshCurrentWindowSignals(
+      vocabDao: _vocabDao,
+      forceUpdateVisible: forceUpdateVisible,
+    );
+    _prefetchedParaIds.clear();
+  }
+
   List<WordGloss> glossesForParagraph({
     required Paragraph paragraph,
     required int userLevel,
@@ -148,39 +151,51 @@ class ReaderSessionHelper {
     required Set<String> knownLemmas,
     required Set<String> vocabLemmas,
     required LexiconDataSource lexicon,
+    bool showInlineZh = true,
+    bool adaptiveEnabled = false,
     Set<String> personalBoostLemmas = const <String>{},
+    Map<String, AdaptiveWordSignal>? profileSignals,
   }) {
-    final sig = '$userLevel:${density.name}:$glossEnabled:'
-        '${Object.hashAllUnordered(knownLemmas)}:'
-        '${Object.hashAllUnordered(vocabLemmas)}:'
-        '${Object.hashAllUnordered(personalBoostLemmas)}';
-    if (sig != _cacheSignature) {
-      _glossCache.clear();
-      _chapterSeenByChapterId.clear();
-      _cacheSignature = sig;
+    final effectiveSignals = profileSignals ?? _adaptiveCache.windowSignals;
+    if (_adaptiveCache.reconcileSignatures(
+      userLevel: userLevel,
+      density: density,
+      glossEnabled: glossEnabled,
+      showInlineZh: showInlineZh,
+      adaptiveEnabled: adaptiveEnabled,
+      knownLemmas: knownLemmas,
+      vocabLemmas: vocabLemmas,
+      personalBoostLemmas: personalBoostLemmas,
+      effectiveSignals: effectiveSignals,
+    )) {
+      _prefetchedParaIds.clear();
     }
-    final existing = _glossCache[paragraph.id];
+    final existing = _adaptiveCache.lookupCached(paragraph.id);
     if (existing != null) return existing;
-    final chapterSeen = _chapterSeenByChapterId.putIfAbsent(
-      paragraph.chapterId, () => <String>{},
+    final chapterSeen = _adaptiveCache.chapterSeenByChapterId.putIfAbsent(
+      paragraph.chapterId,
+      () => <String>{},
     );
     final base = selectGlosses(
       paragraph: paragraph.content,
       userLevel: userLevel,
       density: density,
       glossEnabled: glossEnabled,
+      adaptiveEnabled: adaptiveEnabled,
+      allowLearningUpgradeToShortGloss: showInlineZh,
       knownLemmas: knownLemmas,
       vocabLemmas: vocabLemmas,
       lexicon: lexicon,
       chapterSeenLemmas: chapterSeen,
       personalBoostLemmas: personalBoostLemmas,
+      profileSignals: effectiveSignals,
     );
 
     final ctxOverrides = _activeContextualSenses[paragraph.id];
     final resolved = ctxOverrides == null
         ? base
-        : _applyContextualOverrides(base, ctxOverrides);
-    _glossCache[paragraph.id] = resolved;
+        : applyContextualSenseOverrides(base, ctxOverrides);
+    _adaptiveCache.glossCache[paragraph.id] = resolved;
     return resolved;
   }
 
@@ -190,8 +205,10 @@ class ReaderSessionHelper {
         _deferredContextualSenses[paragraphId]?[key];
   }
 
-  /// Promotes any deferred contextual senses for paragraphs that scrolled off-screen (`C1`).
+  /// Promotes deferred contextual senses & releases frozen paragraph locks once
+  /// paragraphs scroll off-screen (`C1` & `L3`).
   bool flushDeferredForOffscreenParagraphs(Set<String> currentlyVisibleIds) {
+    _adaptiveCache.setVisibleParagraphIds(currentlyVisibleIds);
     if (_deferredContextualSenses.isEmpty) {
       return false;
     }
@@ -203,7 +220,7 @@ class ReaderSessionHelper {
       final map = _deferredContextualSenses.remove(paraId);
       if (map != null) {
         _activeContextualSenses[paraId] = map;
-        _glossCache.remove(paraId);
+        _adaptiveCache.glossCache.remove(paraId);
         promoted = true;
       }
     }
@@ -231,7 +248,7 @@ class ReaderSessionHelper {
         if (_disposed || _prefetchedParaIds.contains(para.id)) {
           continue;
         }
-        final cachedGlosses = _glossCache[para.id];
+        final cachedGlosses = _adaptiveCache.lookupCached(para.id);
         if (cachedGlosses == null) {
           continue;
         }
@@ -255,10 +272,10 @@ class ReaderSessionHelper {
             continue;
           }
           final isVisible = visibleParagraphIds.contains(para.id);
-          if (!isVisible || _isWidthCompatible(cachedGlosses, senses)) {
+          if (!isVisible || isContextualWidthCompatible(cachedGlosses, senses)) {
             _activeContextualSenses[para.id] = senses;
-            _glossCache[para.id] =
-                _applyContextualOverrides(cachedGlosses, senses);
+            _adaptiveCache.glossCache[para.id] =
+                applyContextualSenseOverrides(cachedGlosses, senses);
             anyAppliedVisibleOrAhead = true;
           } else {
             // Defer width-changing updates on visible paragraphs to prevent layout jump.
@@ -274,45 +291,13 @@ class ReaderSessionHelper {
     });
   }
 
-  static bool _isWidthCompatible(
-    List<WordGloss> current,
-    Map<String, String> senses,
-  ) {
-    for (final g in current) {
-      if (g.kind != GlossKind.regular) continue;
-      final nextZh = senses[g.lemma];
-      if (nextZh != null &&
-          (nextZh.runes.length - g.shortZh.runes.length).abs() > 1) {
-        return false;
-      }
+  void invalidateGlossCache({bool includeVisible = true}) {
+    if (includeVisible) {
+      _adaptiveCache.clearAll();
+    } else {
+      _adaptiveCache.invalidateOffscreenOnly();
     }
-    return true;
-  }
-
-  static List<WordGloss> _applyContextualOverrides(
-    List<WordGloss> base,
-    Map<String, String> overrides,
-  ) {
-    return base.map((g) {
-      if (g.kind != GlossKind.regular) return g;
-      final ctx = overrides[g.lemma];
-      if (ctx == null || ctx.isEmpty) return g;
-      return WordGloss(
-        start: g.start,
-        end: g.end,
-        surface: g.surface,
-        lemma: g.lemma,
-        shortZh: ctx,
-        level: g.level,
-        frq: g.frq,
-        kind: g.kind,
-      );
-    }).toList(growable: false);
-  }
-
-  void invalidateGlossCache() {
-    _glossCache.clear();
-    _chapterSeenByChapterId.clear();
+    _prefetchedParaIds.clear();
   }
 
   void scheduleProgressSave({

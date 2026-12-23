@@ -8,6 +8,7 @@ import 'vocab_with_source.dart';
 
 export 'vocab_contexts_ops.dart';
 export 'vocab_profile_ops.dart';
+export 'vocab_window_batch_ops.dart';
 export 'vocab_with_source.dart';
 
 part 'vocab_dao.g.dart';

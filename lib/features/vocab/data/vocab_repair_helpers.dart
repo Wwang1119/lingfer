@@ -26,9 +26,7 @@ LookupVocabSaveState computeLookupVocabSaveState({
     paragraphId: paragraphId,
     sentence: sentence,
   )) {
-    return existing.isMastered
-        ? LookupVocabSaveState.notSaved
-        : LookupVocabSaveState.sameContextSaved;
+    return LookupVocabSaveState.sameContextSaved;
   }
   return LookupVocabSaveState.canAddContext;
 }

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,6 +27,13 @@ import 'reader_toolbar.dart';
 import 'reflow_paragraph_viewport.dart';
 
 export 'reader_sheets.dart' show openReaderWordLookupSheet;
+
+bool isNativePdfBookAvailable(ReaderWindowData? w) {
+  if (w == null || w.book.sourceType != 'pdf') return false;
+  if (!(Platform.isAndroid || Platform.isIOS)) return false;
+  final p = BookStoragePaths.resolvePath(w.book.filePath);
+  return p != null && File(p).existsSync();
+}
 
 Widget buildConfiguredReaderToolbar({
   required BuildContext context,
@@ -194,6 +203,17 @@ double? resolveAndScheduleTopProgress({
       positions.isEmpty ||
       window.windowParagraphs.isEmpty) {
     return null;
+  }
+  final liveVisibleIds = <String>{
+    for (final pos in positions)
+      if (pos.itemTrailingEdge > 0 &&
+          pos.itemLeadingEdge < 1 &&
+          pos.index >= 0 &&
+          pos.index < window.windowParagraphs.length)
+        window.windowParagraphs[pos.index].id,
+  };
+  if (liveVisibleIds.isNotEmpty) {
+    helper.updateVisibleParagraphIds(liveVisibleIds);
   }
   ItemPosition? topItem;
   for (final pos in positions) {

@@ -248,6 +248,7 @@ class LookupActionButtons extends StatelessWidget {
     required this.onSaveVocab,
     required this.onMarkKnown,
     this.isKnownWord = false,
+    this.isMasteredVocab = false,
     this.onUndoKnown,
     this.canAddAdditionalContext = false,
     this.onTranslateParagraph,
@@ -257,6 +258,7 @@ class LookupActionButtons extends StatelessWidget {
   final bool dictFirst;
   final bool isAlreadySaved;
   final bool isKnownWord;
+  final bool isMasteredVocab;
   final bool canAddAdditionalContext;
   final VoidCallback onSaveVocab;
   final VoidCallback onMarkKnown;
@@ -270,9 +272,12 @@ class LookupActionButtons extends StatelessWidget {
         : LingferStrings.addToVocab;
   }
 
-  String get _knownLabel => isKnownWord
-      ? LingferProfileStrings.undoKnownAction
-      : LingferStrings.markAsKnown;
+  String get _knownLabel {
+    if (!isKnownWord) return LingferStrings.markAsKnown;
+    return isMasteredVocab
+        ? LingferStrings.relearnAction
+        : LingferProfileStrings.undoKnownAction;
+  }
 
   VoidCallback get _knownAction =>
       isKnownWord ? (onUndoKnown ?? onMarkKnown) : onMarkKnown;

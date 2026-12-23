@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 import 'package:lingfer/core/ai/ai_client.dart';
 import 'package:lingfer/core/db/app_database.dart';
 import 'package:lingfer/core/db/tables.dart';
+import 'package:lingfer/core/db/vocab_dao.dart';
 import 'package:lingfer/features/lexicon/data/lexicon_repository.dart';
 import 'package:lingfer/features/lexicon/domain/gloss_selector.dart';
 import 'package:lingfer/features/lexicon/domain/lexicon_models.dart';
@@ -428,4 +429,140 @@ void main() {
     expect(afterRename, isNot(contains('guided')));
     expect(afterRename, contains('state'));
   });
+
+  test(
+    'L3 mastered word active re-lookup preserves manual/auto choice, offers relearn & polysemous new-usage saving, and batches window signals',
+    () async {
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
+
+      final svc = VocabService(
+        vocabDao: db.vocabDao,
+        aiClient: AiClient(vocabDao: db.vocabDao, proxyUrl: '', appSecret: ''),
+      );
+      final day1 = DateTime(2026, 12, 10, 10);
+      await db.into(db.books).insert(
+            BooksCompanion.insert(
+              id: 'b-l3',
+              title: 'Statistical Paper',
+              author: 'Lee',
+              sourceType: 'pdf',
+              filePath: '/tmp/stat.pdf',
+              addedAt: day1,
+            ),
+          );
+
+      // 1. Save Sense 1 ("统计显著") and graduate to auto-mastered (>= 21 days interval)
+      await svc.saveWordToVocab(
+        lemma: 'significant',
+        surface: 'significant',
+        sentence: 'The difference was statistically significant.',
+        bookId: 'b-l3',
+        paragraphId: 'p-stat',
+        dictSense: 'adj. 显著的；重要的',
+        contextSense: '统计显著的',
+        now: day1,
+      );
+      var item = (await db.vocabDao.getVocabWithSourceByLemma('significant'))!;
+      await db.vocabDao.upsertReviewState(
+        ReviewStatesCompanion.insert(
+          vocabId: item.entry.id,
+          ease: 2.6,
+          intervalDays: 10,
+          repetitions: 2,
+          dueAt: day1,
+        ),
+      );
+      item = (await db.vocabDao.getVocabWithSourceByLemma('significant'))!;
+      final gradSm2 = await svc.submitReviewGrade(
+        item: item,
+        grade: 5,
+        now: day1,
+      );
+      expect(gradSm2.intervalDays, greaterThanOrEqualTo(21));
+
+      item = (await db.vocabDao.getVocabWithSourceByLemma('significant'))!;
+      expect(item.isMastered, isTrue);
+      expect(await db.vocabDao.getKnownLemmas(), contains('significant'));
+
+      // 2. Actively look up `significant` across 2 distinct study days:
+      // MUST NOT silently overwrite `mastered` or remove from `known_words`!
+      await svc.recordActiveWordLookup(
+        lemma: 'significant',
+        surface: 'significant',
+        bookId: 'b-l3',
+        now: day1,
+      );
+      final day2 = DateTime(2026, 12, 11, 14);
+      await svc.recordActiveWordLookup(
+        lemma: 'significant',
+        surface: 'significant',
+        bookId: 'b-l3',
+        now: day2,
+      );
+      expect(
+        await db.vocabDao.getKnownLemmas(),
+        contains('significant'),
+        reason: 'Active lookup must never silently override mastered/known state',
+      );
+      final profileAfterLookups =
+          (await db.vocabDao.getVocabProfile('significant'))!;
+      expect(profileAfterLookups.userState, VocabProfileUserState.mastered);
+      expect(profileAfterLookups.stateSource, VocabStateSource.algorithm);
+
+      // 3. Same sentence offers `sameContextSaved` (paired with `重新学习` button),
+      // while a polysemous second usage ("重要的") offers `canAddContext` (`＋ 再存这个例句`)!
+      item = (await db.vocabDao.getVocabWithSourceByLemma('significant'))!;
+      expect(
+        VocabService.evaluateLookupSaveState(
+          existing: item,
+          bookId: 'b-l3',
+          paragraphId: 'p-stat',
+          sentence: 'The difference was statistically significant.',
+        ),
+        LookupVocabSaveState.sameContextSaved,
+      );
+      expect(
+        VocabService.evaluateLookupSaveState(
+          existing: item,
+          bookId: 'b-l3',
+          paragraphId: 'p-contrib',
+          sentence: 'She made a significant contribution.',
+        ),
+        LookupVocabSaveState.canAddContext,
+      );
+
+      // Saving the new usage preserves Context 1, adds Context 2, and moves back to `learning`
+      final addOutcome = await svc.saveWordToVocabChecked(
+        lemma: 'significant',
+        surface: 'significant',
+        sentence: 'She made a significant contribution.',
+        bookId: 'b-l3',
+        paragraphId: 'p-contrib',
+        dictSense: 'adj. 显著的；重要的',
+        contextSense: '重大的；重要的',
+        allowAdditionalContext: true,
+        now: day2,
+      );
+      expect(addOutcome, VocabSaveOutcome.contextAdded);
+
+      item = (await db.vocabDao.getVocabWithSourceByLemma('significant'))!;
+      expect(item.contexts, hasLength(2));
+      expect(item.isMastered, isFalse);
+      expect(await db.vocabDao.getKnownLemmas(), isNot(contains('significant')));
+
+      // 4. Window batch query loads candidate signals in one batched call without per-word reads
+      final candidates = extractWindowCandidateLemmasFromTexts(const <String>[
+        'Significant contributions reshaped methodologies.',
+      ]);
+      expect(candidates, contains('significant'));
+      final batchSignals = await db.vocabDao.getAdaptiveSignalsForLemmasBatch(
+        candidates,
+        asOf: day2,
+      );
+      expect(batchSignals['significant'], isNotNull);
+      expect(batchSignals['significant']!.lookupDays14d, 2);
+      expect(batchSignals['significant']!.needsExtraHelp, isTrue);
+    },
+  );
 }

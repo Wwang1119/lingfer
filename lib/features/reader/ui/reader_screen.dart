@@ -34,8 +34,7 @@ class ReaderScreen extends ConsumerStatefulWidget {
   });
 
   final String bookId;
-  final String? initialParagraphId;
-  final String? initialHighlightWord;
+  final String? initialParagraphId, initialHighlightWord;
   final Widget? Function(BuildContext context, Book book)?
       trailingToolbarActionBuilder;
 
@@ -45,20 +44,17 @@ class ReaderScreen extends ConsumerStatefulWidget {
 
 class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   final ItemScrollController _scrollController = ItemScrollController();
-  final ItemPositionsListener _positionsListener =
-      ItemPositionsListener.create();
+  final ItemPositionsListener _positionsListener = ItemPositionsListener.create();
   final PdfViewZoomBridge _pdfZoomBridge = PdfViewZoomBridge();
 
   ReaderSessionHelper? _helper;
   ParallelTranslationQueue? _parallelQueue;
   ReaderWindowData? _window;
-  bool _isLoading = true;
-  bool _toolbarVisible = false;
-  bool _pdfOriginalMode = true;
+  bool _isLoading = true, _toolbarVisible = false, _pdfOriginalMode = true;
+  bool _isActivelyScrolling = false, _pendingAdaptiveRefresh = false;
   int? _pdfJumpPage;
   double _liveProgress = 0;
-  String? _flashingParagraphId;
-  String? _flashingTargetWord;
+  String? _flashingParagraphId, _flashingTargetWord;
   Timer? _flashTimer;
   final Map<String, ParagraphTxState> _expandedTranslations =
       <String, ParagraphTxState>{};
@@ -76,6 +72,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final helper = ReaderSessionHelper(
       booksDao: ref.read(booksDaoProvider),
       readerDao: ref.read(readerDaoProvider),
+      vocabDao: ref.read(vocabDaoProvider),
       aiClient: ai,
     );
     _helper = helper;
@@ -109,33 +106,19 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _triggerPrefetchAroundViewport());
   }
 
-  bool _isNativePdfAvailable(ReaderWindowData? w) {
-    if (w == null || w.book.sourceType != 'pdf') return false;
-    if (!(Platform.isAndroid || Platform.isIOS)) return false;
-    final p = BookStoragePaths.resolvePath(w.book.filePath);
-    return p != null && File(p).existsSync();
-  }
-
   void _triggerPrefetchAroundViewport() {
-    if (_pdfOriginalMode && _isNativePdfAvailable(_window)) return;
+    if (_pdfOriginalMode && isNativePdfBookAvailable(_window)) return;
     dispatchViewportPrefetchAndParallel(
-      ref: ref,
-      window: _window,
-      helper: _helper,
-      parallelQueue: _parallelQueue,
+      ref: ref, window: _window, helper: _helper, parallelQueue: _parallelQueue,
       positions: _positionsListener.itemPositions.value,
       targetTranslations: _expandedTranslations,
-      onStateMutated: () {
-        if (mounted) setState(() {});
-      },
+      onStateMutated: () { if (mounted) setState(() {}); },
     );
   }
 
   void _onPositionsChanged() {
     final pct = resolveAndScheduleTopProgress(
-      bookId: widget.bookId,
-      window: _window,
-      helper: _helper,
+      bookId: widget.bookId, window: _window, helper: _helper,
       positions: _positionsListener.itemPositions.value,
     );
     if (pct != null && (pct - _liveProgress).abs() >= 0.01 && mounted) {
@@ -148,14 +131,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     if (helper == null) return;
     setState(() => _isLoading = true);
     final nextWindow = await helper.loadBookWindow(
-      bookId: widget.bookId,
-      targetChapterIndex: chapterIndex,
+      bookId: widget.bookId, targetChapterIndex: chapterIndex,
     );
     if (!mounted) return;
-    setState(() {
-      _window = nextWindow;
-      _isLoading = false;
-    });
+    setState(() { _window = nextWindow; _isLoading = false; });
     if (nextWindow != null &&
         nextWindow.windowParagraphs.isNotEmpty &&
         _scrollController.isAttached) {
@@ -172,31 +151,21 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       );
 
   Future<void> _jumpToFigure(ReaderWindowData w, String kind, int numVal) async {
-    final p = await resolvePdfFigureOrTablePage(
-      ref: ref, window: w, kind: kind, number: numVal,
-    );
-    if (mounted && p != null) {
-      setState(() {
-        _pdfJumpPage = p;
-        _pdfOriginalMode = true;
-      });
-    }
+    final p = await resolvePdfFigureOrTablePage(ref: ref, window: w, kind: kind, number: numVal);
+    if (mounted && p != null) setState(() { _pdfJumpPage = p; _pdfOriginalMode = true; });
   }
 
   Future<void> _translateParagraph(Paragraph para) =>
       translateSingleParagraphInline(
-        ref: ref, para: para,
-        manuallyTranslatedIds: _manuallyTranslatedIds,
+        ref: ref, para: para, manuallyTranslatedIds: _manuallyTranslatedIds,
         expandedTranslations: _expandedTranslations,
-        isMounted: () => mounted,
-        onStateMutated: () => setState(() {}),
+        isMounted: () => mounted, onStateMutated: () => setState(() {}),
       );
 
   Future<void> _setBookReadingMode(ReadingMode nextMode) async {
     final w = _window;
     if (w == null) return;
-    final nextW =
-        await persistBookReadingMode(ref: ref, window: w, nextMode: nextMode);
+    final nextW = await persistBookReadingMode(ref: ref, window: w, nextMode: nextMode);
     if (!mounted) return;
     setState(() {
       _window = nextW;
@@ -207,17 +176,31 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       }
     });
     if (nextMode == ReadingMode.parallel) {
-      WidgetsBinding.instance
-          .addPostFrameCallback((_) => _triggerPrefetchAroundViewport());
+      WidgetsBinding.instance.addPostFrameCallback((_) => _triggerPrefetchAroundViewport());
     }
   }
 
   Future<void> _toggleBookInlineZh(bool nextVal) async {
     final w = _window;
     if (w == null) return;
+    if (nextVal && !ref.read(readingPrefsProvider).glossEnabled) {
+      await ref.read(readingPrefsProvider.notifier).setGlossEnabled(true);
+    }
     final nextW =
         await persistBookInlineZh(ref: ref, window: w, nextVal: nextVal);
     if (mounted) setState(() => _window = nextW);
+  }
+
+  void _refreshAdaptiveWindowAfterMutation() {
+    final h = _helper;
+    if (h == null) return;
+    if (_isActivelyScrolling) {
+      _pendingAdaptiveRefresh = true;
+      return;
+    }
+    h.refreshWindowAdaptiveSignals(forceUpdateVisible: false).then((_) {
+      if (mounted && !_isActivelyScrolling) setState(() {});
+    });
   }
 
   @override
@@ -236,6 +219,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (ref.watch(readingPrefsProvider.select((p) => p.adaptiveGlossEnabled))) {
+      ref.listen<AsyncValue<int>>(readerAdaptiveMutationTickProvider, (_, _) {
+        _refreshAdaptiveWindowAfterMutation();
+      });
+    }
     final palette = LingferAppTheme.paletteOf(context);
     final window = _window;
 
@@ -273,14 +261,17 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       newBookDefaultOverride: ReadingMode.tryParse(prefs.newBookDefaultMode),
     );
     final showWordMarks = isEnglish && activeMode.showWordMarks;
-    final showInlineZh =
-        isEnglish && activeMode.resolveShowInlineZh(window.book.showInlineZh);
+    final showInlineZh = isEnglish &&
+        prefs.glossEnabled &&
+        activeMode.resolveShowInlineZh(window.book.showInlineZh);
     final resolvedPdfPath = BookStoragePaths.resolvePath(window.book.filePath);
     final isPdfBook = window.book.sourceType == 'pdf' &&
         (Platform.isAndroid || Platform.isIOS) &&
         resolvedPdfPath != null &&
         File(resolvedPdfPath).existsSync();
     final showNativePdf = isPdfBook && _pdfOriginalMode;
+    final nativePdfInlineZh =
+        isEnglish && prefs.glossEnabled && (window.book.showInlineZh ?? true);
 
     return Stack(
       children: <Widget>[
@@ -294,8 +285,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             fallbackParagraphs: window.windowParagraphs,
             userLevel: prefs.userLevel,
             density: prefs.glossDensity,
-            glossEnabled:
-                isEnglish && (window.book.showInlineZh ?? prefs.glossEnabled),
+            glossEnabled: nativePdfInlineZh,
+            adaptiveEnabled: prefs.adaptiveGlossEnabled,
+            vocabDao: ref.read(vocabDaoProvider),
             knownLemmas: known, vocabLemmas: vocab, personalBoostLemmas: boost,
             lexicon: lexicon,
             toolbarVisible: _toolbarVisible,
@@ -340,6 +332,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             flashingParagraphId: _flashingParagraphId,
             flashingTargetWord: _flashingTargetWord,
             expandedTranslations: _expandedTranslations,
+            onScrollActiveChanged: (scrolling) {
+              _isActivelyScrolling = scrolling;
+              if (!scrolling && _pendingAdaptiveRefresh) {
+                _pendingAdaptiveRefresh = false;
+                _refreshAdaptiveWindowAfterMutation();
+              }
+            },
             onScrollSettled: _triggerPrefetchAroundViewport,
             onToggleToolbar: () => setState(() => _toolbarVisible = !_toolbarVisible),
             onDismissToolbar: _dismissToolbarIfVisible,
@@ -368,9 +367,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           window: window,
           visible: _toolbarVisible,
           progressPercent: _liveProgress,
-          showInlineZh: showNativePdf
-              ? (window.book.showInlineZh ?? prefs.glossEnabled)
-              : showInlineZh,
+          showInlineZh: showNativePdf ? nativePdfInlineZh : showInlineZh,
           activeMode: activeMode,
           isPdfBook: isPdfBook,
           pdfOriginalMode: _pdfOriginalMode,
@@ -386,9 +383,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             _jumpToChapter(idx);
           },
           onToggleInlineZh: () => _toggleBookInlineZh(
-            !(showNativePdf
-                ? (window.book.showInlineZh ?? prefs.glossEnabled)
-                : showInlineZh),
+            !(showNativePdf ? nativePdfInlineZh : showInlineZh),
           ),
           trailingToolbarActionBuilder: widget.trailingToolbarActionBuilder,
         ),

@@ -1,5 +1,7 @@
+import 'adaptive_gloss_planner.dart';
 import 'lexicon_models.dart';
 
+export 'adaptive_gloss_planner.dart';
 export 'sentence_extractor.dart';
 
 final RegExp _wordTokenRegex = RegExp(r"[A-Za-z]+(?:['’-][A-Za-z]+)*");
@@ -114,7 +116,10 @@ Iterable<String> _generateSuffixCandidates(String word) sync* {
   }
 }
 
-/// Pure function implementing all 7 rules of `docs/PLAN.md` Section 4 (`T2.4`).
+/// Pure function implementing baseline + adaptive gloss selection (`T2.4` & `L3`),
+/// delegating candidate precedence, personal promotion, revisit-to-short-gloss
+/// upgrade, density capping, and single-occurrence deduplication to the shared
+/// [planAdaptiveGlossCandidates] engine.
 List<WordGloss> selectGlosses({
   required String paragraph,
   required int userLevel,
@@ -123,8 +128,12 @@ List<WordGloss> selectGlosses({
   required Set<String> vocabLemmas,
   required LexiconDataSource lexicon,
   bool glossEnabled = true,
+  bool adaptiveEnabled = false,
+  bool allowLearningUpgradeToShortGloss = true,
   Set<String>? chapterSeenLemmas,
   Set<String> personalBoostLemmas = const <String>{},
+  Map<String, AdaptiveWordSignal> profileSignals =
+      const <String, AdaptiveWordSignal>{},
 }) {
   if (paragraph.trim().isEmpty) {
     return const <WordGloss>[];
@@ -135,110 +144,51 @@ List<WordGloss> selectGlosses({
     return const <WordGloss>[];
   }
 
-  final stopwords = lexicon.stopwords;
-  final revisitGlosses = <WordGloss>[];
-  final regularCandidates = <WordGloss>[];
-  final seenInParagraph = <String>{};
-
-  for (var i = 0; i < matches.length; i++) {
-    final match = matches[i];
-    final surface = paragraph.substring(match.start, match.end);
-    final isSentenceStart = i == 0 ||
-        _isAfterSentenceBoundary(paragraph, matches[i - 1].end, match.start);
-
-    final resolved = resolveWordInLexicon(
-      surface: surface,
-      isSentenceStart: isSentenceStart,
-      lexicon: lexicon,
-    );
-    if (resolved == null) {
-      continue;
-    }
-
-    final lemma = resolved.lemma;
-    final entry = resolved.entry;
-
-    // Known/mastered words are never annotated or revisit-underlined (`A2`)
-    if (knownLemmas.contains(lemma)) {
-      continue;
-    }
-
-    // Rule 7: Active learning vocab words (`vocabLemmas`) bypass density limits and emit `revisit`
-    if (vocabLemmas.contains(lemma)) {
-      revisitGlosses.add(
-        WordGloss(
-          start: match.start,
-          end: match.end,
-          surface: surface,
-          lemma: lemma,
-          shortZh: entry.shortZh,
-          level: entry.level,
-          frq: entry.frq,
-          kind: GlossKind.revisit,
-        ),
-      );
-      continue;
-    }
-
-    if (!glossEnabled) {
-      continue;
-    }
-
-    // Rule 4: Filter by length, stopwords, knownLemmas, and userLevel (or personal boost when adaptive is on)
-    final boosted = personalBoostLemmas.contains(lemma);
-    if (surface.length < 3 ||
-        (entry.level <= 0 && !boosted) ||
-        (entry.level <= userLevel && !boosted) ||
-        entry.shortZh.isEmpty ||
-        knownLemmas.contains(lemma) ||
-        stopwords.contains(lemma)) {
-      continue;
-    }
-
-    // Rule 5: Under low & medium density, annotate a lemma only on first occurrence in chapter
-    if (density != GlossDensity.high) {
-      if (seenInParagraph.contains(lemma) ||
-          (chapterSeenLemmas != null && chapterSeenLemmas.contains(lemma))) {
-        continue;
-      }
-    }
-    seenInParagraph.add(lemma);
-
-    regularCandidates.add(
-      WordGloss(
-        start: match.start,
-        end: match.end,
-        surface: surface,
-        lemma: lemma,
-        shortZh: entry.shortZh,
-        level: entry.level,
-        frq: entry.frq,
-        kind: GlossKind.regular,
+  final tokens = <GlossInputToken>[
+    for (var i = 0; i < matches.length; i++)
+      GlossInputToken(
+        tokenIndex: i,
+        start: matches[i].start,
+        end: matches[i].end,
+        surface: paragraph.substring(matches[i].start, matches[i].end),
+        isSentenceStart: i == 0 ||
+            _isAfterSentenceBoundary(
+              paragraph,
+              matches[i - 1].end,
+              matches[i].start,
+            ),
       ),
-    );
-  }
+  ];
 
-  // Rule 5: Density cap + priority sort (higher level first, lower frequency / higher frq rank first)
-  final totalWords = matches.length;
-  final window = density.wordsPerGloss;
-  final maxRegular =
-      regularCandidates.isEmpty ? 0 : ((totalWords + window - 1) ~/ window);
+  final planned = planAdaptiveGlossCandidates(
+    tokens: tokens,
+    userLevel: userLevel,
+    density: density,
+    knownLemmas: knownLemmas,
+    vocabLemmas: vocabLemmas,
+    lexicon: lexicon,
+    glossEnabled: glossEnabled,
+    adaptiveEnabled: adaptiveEnabled || personalBoostLemmas.isNotEmpty,
+    allowLearningUpgradeToShortGloss: allowLearningUpgradeToShortGloss,
+    chapterSeenLemmas: chapterSeenLemmas,
+    personalBoostLemmas: personalBoostLemmas,
+    profileSignals: profileSignals,
+  );
 
-  regularCandidates.sort((a, b) {
-    final cmp = b.priorityScore.compareTo(a.priorityScore);
-    return cmp != 0 ? cmp : a.start.compareTo(b.start);
-  });
-
-  final selectedRegular = regularCandidates.take(maxRegular).toList();
-  if (chapterSeenLemmas != null && density != GlossDensity.high) {
-    for (final g in selectedRegular) {
-      chapterSeenLemmas.add(g.lemma);
-    }
-  }
-
-  final combined = <WordGloss>[...revisitGlosses, ...selectedRegular]
-    ..sort((a, b) => a.start.compareTo(b.start));
-  return combined;
+  return planned
+      .map(
+        (c) => WordGloss(
+          start: c.start,
+          end: c.end,
+          surface: c.surface,
+          lemma: c.lemma,
+          shortZh: c.shortZh,
+          level: c.entry.level,
+          frq: c.entry.frq,
+          kind: c.kind,
+        ),
+      )
+      .toList(growable: false);
 }
 
 bool _isAfterSentenceBoundary(String text, int prevEnd, int currentStart) {

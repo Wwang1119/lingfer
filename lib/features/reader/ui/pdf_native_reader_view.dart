@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../core/ai/ai_client.dart';
 import '../../../core/db/app_database.dart';
+import '../../../core/db/vocab_dao.dart';
 import '../../importer/data/pdf_importer.dart';
 import '../../importer/domain/pdf_page_layout.dart';
 import '../../lexicon/domain/lexicon_models.dart';
@@ -13,29 +14,23 @@ import '../domain/pdf_continuous_zoom_controller.dart';
 import '../domain/pdf_page_gloss_controller.dart';
 import 'pdf_page_overlay_painter.dart';
 import 'pdf_selection_overlay_widgets.dart';
+import 'reader_sheets.dart' show readerAdaptiveMutationTickProvider;
 
 /// Continuous document-wide zoom & vertical PDF stream (`V2.7.0`).
 class PdfNativeReaderView extends ConsumerStatefulWidget {
   const PdfNativeReaderView({
-    required this.pdfPath,
-    required this.initialProgressPercent,
-    required this.fallbackParagraphs,
-    required this.userLevel,
-    required this.density,
-    required this.glossEnabled,
-    required this.knownLemmas,
-    required this.vocabLemmas,
-    required this.lexicon,
-    required this.onProgressChanged,
-    required this.onCenterTap,
-    required this.onWordTap,
+    required this.pdfPath, required this.initialProgressPercent,
+    required this.fallbackParagraphs, required this.userLevel,
+    required this.density, required this.glossEnabled,
+    required this.knownLemmas, required this.vocabLemmas,
+    required this.lexicon, required this.onProgressChanged,
+    required this.onCenterTap, required this.onWordTap,
     required this.onPassageSelected,
-    this.toolbarVisible = false,
+    this.toolbarVisible = false, this.adaptiveEnabled = false,
+    this.vocabDao,
     this.personalBoostLemmas = const <String>{},
-    this.onDismissToolbar,
-    this.languageCode = 'en',
-    this.jumpToPageRequest,
-    this.zoomBridge,
+    this.onDismissToolbar, this.languageCode = 'en',
+    this.jumpToPageRequest, this.zoomBridge,
     super.key,
   });
 
@@ -45,8 +40,9 @@ class PdfNativeReaderView extends ConsumerStatefulWidget {
   final int userLevel;
   final int? jumpToPageRequest;
   final PdfViewZoomBridge? zoomBridge;
+  final VocabDao? vocabDao;
   final GlossDensity density;
-  final bool glossEnabled, toolbarVisible;
+  final bool glossEnabled, toolbarVisible, adaptiveEnabled;
   final Set<String> knownLemmas, vocabLemmas, personalBoostLemmas;
   final LexiconDataSource lexicon;
   final void Function(double progress, Paragraph? nearestParagraph)
@@ -121,6 +117,7 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
       pdfImporter: ref.read(pdfImporterProvider),
       fallbackParagraphs: widget.fallbackParagraphs,
       languageCode: widget.languageCode,
+      vocabDao: widget.vocabDao,
       aiClient: ref.read(aiClientProvider),
     );
     _ctrl = ctrl;
@@ -261,6 +258,13 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.adaptiveEnabled && widget.vocabDao != null) {
+      ref.listen<AsyncValue<int>>(readerAdaptiveMutationTickProvider, (_, _) {
+        _ctrl?.refreshWindowSignals(centerPage: _currentPage).then((_) {
+          if (mounted) setState(() {});
+        });
+      });
+    }
     final ctrl = _ctrl;
     if (_loadingDoc || ctrl == null) {
       return const Center(child: CupertinoActivityIndicator());
@@ -365,6 +369,7 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
         overlays: ctrl.buildOverlaysForPage(
           pageIndex: pageIdx, userLevel: widget.userLevel,
           density: widget.density, glossEnabled: widget.glossEnabled,
+          adaptiveEnabled: widget.adaptiveEnabled,
           knownLemmas: widget.knownLemmas, vocabLemmas: widget.vocabLemmas,
           lexicon: widget.lexicon, personalBoostLemmas: widget.personalBoostLemmas,
         ),

@@ -50,6 +50,7 @@ class ReflowParagraphViewport extends StatefulWidget {
     required this.onCollapseTranslation,
     this.flashingTargetWord,
     this.personalBoostLemmas = const <String>{},
+    this.onScrollActiveChanged,
     this.onDismissToolbar,
     this.onFigureCitationTap,
     super.key,
@@ -73,6 +74,7 @@ class ReflowParagraphViewport extends StatefulWidget {
   final String? flashingTargetWord;
   final Map<String, ParagraphTxState> expandedTranslations;
   final VoidCallback onScrollSettled;
+  final ValueChanged<bool>? onScrollActiveChanged;
   final VoidCallback onToggleToolbar;
   final VoidCallback? onDismissToolbar;
   final ValueChanged<TappedWordContext> onWordTap;
@@ -205,7 +207,10 @@ class _ReflowParagraphViewportState extends State<ReflowParagraphViewport> {
                     onTap: _handleEmptyMarginTap,
                     child: NotificationListener<ScrollNotification>(
                       onNotification: (notification) {
-                        if (notification is ScrollEndNotification) {
+                        if (notification is ScrollStartNotification) {
+                          widget.onScrollActiveChanged?.call(true);
+                        } else if (notification is ScrollEndNotification) {
+                          widget.onScrollActiveChanged?.call(false);
                           widget.onScrollSettled();
                         }
                         return false;
@@ -243,7 +248,9 @@ class _ReflowParagraphViewportState extends State<ReflowParagraphViewport> {
               paragraph: para,
               userLevel: widget.prefs.userLevel,
               density: widget.prefs.glossDensity,
-              glossEnabled: true,
+              glossEnabled: widget.prefs.glossEnabled,
+              showInlineZh: widget.showInlineZh,
+              adaptiveEnabled: widget.prefs.adaptiveGlossEnabled,
               knownLemmas: widget.known,
               vocabLemmas: widget.vocab,
               lexicon: widget.lexicon,

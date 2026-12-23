@@ -4,10 +4,12 @@ import 'dart:typed_data';
 
 import '../../../core/ai/ai_client.dart';
 import '../../../core/db/app_database.dart';
+import '../../../core/db/vocab_dao.dart';
 import '../../importer/data/pdf_importer.dart';
 import '../../importer/domain/pdf_page_layout.dart';
 import '../../lexicon/domain/gloss_selector.dart';
 import '../../lexicon/domain/lexicon_models.dart';
+import '../../vocab/domain/vocab_profile_explainer.dart';
 
 /// Annotated word overlay computed for a single native PDF page (`Phase F`).
 class PdfWordOverlayItem {
@@ -37,15 +39,18 @@ class PdfPageGlossController {
     required PdfImporter pdfImporter,
     required List<Paragraph> fallbackParagraphs,
     this.languageCode = 'en',
+    VocabDao? vocabDao,
     AiClient? aiClient,
   })  : _pdfImporter = pdfImporter,
         _fallbackParagraphs = fallbackParagraphs,
+        _vocabDao = vocabDao,
         _aiClient = aiClient;
 
   final String pdfPath;
   String languageCode;
   final PdfImporter _pdfImporter;
   final List<Paragraph> _fallbackParagraphs;
+  final VocabDao? _vocabDao;
   final AiClient? _aiClient;
 
   static const int _maxCachedBitmaps = 6;
@@ -59,6 +64,9 @@ class PdfPageGlossController {
   final Map<int, Map<String, String>> _contextualPageSenses =
       <int, Map<String, String>>{};
   final Set<int> _prefetchedPages = <int>{};
+  Map<String, AdaptiveWordSignal> _windowSignals =
+      const <String, AdaptiveWordSignal>{};
+  String _lastRuleAndProfileSig = '';
 
   List<PdfPageDimension> pageSizes = const <PdfPageDimension>[];
   Timer? _prefetchDebounce;
@@ -175,9 +183,30 @@ class PdfPageGlossController {
         _loadingLayoutPages.remove(pageIndex);
         if (_disposed) return;
         _layoutCache[pageIndex] = layout;
+        await refreshWindowSignals(centerPage: pageIndex);
         onUpdated();
       }());
     }
+  }
+
+  /// Batch-loads [AdaptiveWordSignal] records for the active PDF page window
+  /// (`[centerPage - 1 .. centerPage + 2]`) in a single SQLite query (`L3`).
+  Future<void> refreshWindowSignals({int? centerPage}) async {
+    final dao = _vocabDao;
+    if (dao == null || _layoutCache.isEmpty) return;
+    final pages = centerPage == null
+        ? _layoutCache.keys
+        : <int>[centerPage - 1, centerPage, centerPage + 1, centerPage + 2]
+            .where(_layoutCache.containsKey);
+    final texts = pages.map((p) => _layoutCache[p]!.pageText);
+    final candidates = extractWindowCandidateLemmasFromTexts(texts);
+    if (candidates.isEmpty) return;
+    _windowSignals = await dao.getAdaptiveSignalsForLemmasBatch(candidates);
+    invalidateAdaptiveCaches();
+  }
+
+  void invalidateAdaptiveCaches() {
+    _prefetchedPages.clear();
   }
 
   List<PdfWordOverlayItem> buildOverlaysForPage({
@@ -188,81 +217,70 @@ class PdfPageGlossController {
     required Set<String> knownLemmas,
     required Set<String> vocabLemmas,
     required LexiconDataSource lexicon,
+    bool adaptiveEnabled = false,
     Set<String> personalBoostLemmas = const <String>{},
+    Map<String, AdaptiveWordSignal>? profileSignals,
   }) {
     final layout = _layoutCache[pageIndex];
     if (layout == null || layout.words.isEmpty || languageCode != 'en') {
       return const <PdfWordOverlayItem>[];
     }
-    final contextual = _contextualPageSenses[pageIndex];
+    final effectiveSignals = profileSignals ?? _windowSignals;
+    final sig = '$kVocabProfileRuleVersion:$userLevel:${density.name}:'
+        '$glossEnabled:$adaptiveEnabled:'
+        '${Object.hashAllUnordered(knownLemmas)}:'
+        '${Object.hashAllUnordered(vocabLemmas)}:'
+        '${Object.hashAllUnordered(personalBoostLemmas)}:'
+        '${Object.hashAllUnordered(effectiveSignals.values.map((s) => s.signatureHash))}';
+    if (sig != _lastRuleAndProfileSig) {
+      _lastRuleAndProfileSig = sig;
+      _prefetchedPages.clear();
+    }
+
     final maxRegular =
         ((layout.words.length + density.wordsPerGloss - 1) ~/
                 density.wordsPerGloss)
             .clamp(1, 32);
-
-    final revisits = <PdfWordOverlayItem>[];
-    final regularCandidates = <PdfWordOverlayItem>[];
-    final seenLemmas = <String>{};
-
-    for (var i = 0; i < layout.words.length; i++) {
-      final box = layout.words[i];
-      final lower = box.surface.toLowerCase();
-      if (lower.length < 3) continue;
-      final resolved = resolveWordInLexicon(
-        surface: box.surface,
-        isSentenceStart: i == 0,
-        lexicon: lexicon,
-      );
-      final lemma = (resolved?.lemma ?? lexicon.lemmaOf(lower) ?? lower)
-          .toLowerCase();
-      if (knownLemmas.contains(lemma)) continue;
-
-      final entry = resolved?.entry ?? lexicon.lookup(lemma);
-      final rawShort =
-          (contextual?[lemma] ?? entry?.shortZh ?? '').trim();
-
-      if (vocabLemmas.contains(lemma)) {
-        revisits.add(
-          PdfWordOverlayItem(
-            wordIndex: i,
-            box: box,
-            lemma: lemma,
-            shortZh: rawShort,
-            kind: GlossKind.revisit,
-            priorityScore: 100000000,
-          ),
-        );
-        continue;
-      }
-
-      final boosted = personalBoostLemmas.contains(lemma);
-      if (!glossEnabled ||
-          entry == null ||
-          (entry.level <= userLevel && !boosted) ||
-          lexicon.stopwords.contains(lemma) ||
-          seenLemmas.contains(lemma) ||
-          rawShort.isEmpty) {
-        continue;
-      }
-      seenLemmas.add(lemma);
-      final rarity = entry.frq <= 0 ? 70000 : entry.frq;
-      regularCandidates.add(
-        PdfWordOverlayItem(
-          wordIndex: i,
-          box: box,
-          lemma: lemma,
-          shortZh: rawShort,
-          kind: GlossKind.regular,
-          priorityScore: entry.level * 1000000 + rarity,
+    final tokens = <GlossInputToken>[
+      for (var i = 0; i < layout.words.length; i++)
+        GlossInputToken(
+          tokenIndex: i,
+          start: i,
+          end: i + 1,
+          surface: layout.words[i].surface,
+          isSentenceStart: i == 0,
         ),
-      );
-    }
+    ];
 
-    regularCandidates.sort((a, b) => b.priorityScore.compareTo(a.priorityScore));
-    final keptRegular = regularCandidates.take(maxRegular).toList()
-      ..sort((a, b) => a.wordIndex.compareTo(b.wordIndex));
+    final planned = planAdaptiveGlossCandidates(
+      tokens: tokens,
+      userLevel: userLevel,
+      density: density,
+      knownLemmas: knownLemmas,
+      vocabLemmas: vocabLemmas,
+      lexicon: lexicon,
+      isEnglishLanguage: languageCode == 'en',
+      glossEnabled: glossEnabled,
+      adaptiveEnabled: adaptiveEnabled || personalBoostLemmas.isNotEmpty,
+      allowLearningUpgradeToShortGloss: glossEnabled,
+      personalBoostLemmas: personalBoostLemmas,
+      profileSignals: effectiveSignals,
+      contextualShortZh: _contextualPageSenses[pageIndex],
+      maxRegularOverride: maxRegular,
+    );
 
-    return <PdfWordOverlayItem>[...revisits, ...keptRegular];
+    return planned
+        .map(
+          (c) => PdfWordOverlayItem(
+            wordIndex: c.tokenIndex,
+            box: layout.words[c.tokenIndex],
+            lemma: c.lemma,
+            shortZh: c.shortZh,
+            kind: c.kind,
+            priorityScore: c.priorityScore,
+          ),
+        )
+        .toList(growable: false);
   }
 
   void schedulePrefetchAroundPage({
@@ -274,6 +292,7 @@ class PdfPageGlossController {
     required Set<String> vocabLemmas,
     required LexiconDataSource lexicon,
     required void Function() onUpdated,
+    bool adaptiveEnabled = false,
   }) {
     if (!glossEnabled || _aiClient == null || _disposed) return;
     _prefetchDebounce?.cancel();
@@ -290,6 +309,7 @@ class PdfPageGlossController {
           userLevel: userLevel,
           density: density,
           glossEnabled: true,
+          adaptiveEnabled: adaptiveEnabled,
           knownLemmas: knownLemmas,
           vocabLemmas: vocabLemmas,
           lexicon: lexicon,

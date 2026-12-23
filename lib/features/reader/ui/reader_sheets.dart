@@ -33,6 +33,10 @@ final readerPersonalBoostLemmasProvider = StreamProvider<Set<String>>(
   (ref) => ref.watch(vocabDaoProvider).watchAdaptiveBoostLemmas(DateTime.now),
 );
 
+final readerAdaptiveMutationTickProvider = StreamProvider<int>(
+  (ref) => ref.watch(vocabDaoProvider).watchAdaptiveProfileMutationTick(),
+);
+
 final readerHighlightsProvider = StreamProvider.family<Set<String>, String>(
   (ref, bookId) =>
       ref.watch(readerDaoProvider).watchHighlightedParagraphIds(bookId),
@@ -252,6 +256,9 @@ Future<void> openReaderWordLookupSheet({
 }) async {
   final vocabDao = ref.read(vocabDaoProvider);
   final vocabSvc = ref.read(vocabServiceProvider);
+  // Lock current paragraph layout BEFORE recording active lookup so crossing
+  // the 2-day lookup threshold never causes the current paragraph to jump lines (`L3`).
+  helper?.lockParagraphForLookup(wordCtx.paragraphId);
   await vocabSvc.recordActiveWordLookup(
     lemma: wordCtx.lemma,
     surface: wordCtx.surface,
@@ -269,9 +276,9 @@ Future<void> openReaderWordLookupSheet({
       break;
     }
   }
+  final isMasteredVocab = existingSource?.isMastered ?? false;
   final isKnown =
-      knownSet.contains(wordCtx.lemma.toLowerCase().trim()) ||
-      (existingSource?.isMastered ?? false);
+      knownSet.contains(wordCtx.lemma.toLowerCase().trim()) || isMasteredVocab;
   final saveState = VocabService.evaluateLookupSaveState(
     existing: existingSource,
     bookId: bookId,
@@ -295,6 +302,7 @@ Future<void> openReaderWordLookupSheet({
       contextInfo: wordCtx,
       initiallySaved: saveState == LookupVocabSaveState.sameContextSaved,
       initiallyKnown: isKnown,
+      initiallyMasteredVocab: isMasteredVocab,
       archiveReasonText: archiveReason,
       initialSaveState: saveState,
       closeOnSave: true,
@@ -308,20 +316,25 @@ Future<void> openReaderWordLookupSheet({
           showPriorBanner ? existingSource.displaySourceTitle : null,
       firstEncounterSentence:
           showPriorBanner ? existingSource.entry.sentence : null,
+      onVocabSaved: () =>
+          helper?.refreshWindowAdaptiveSignals(forceUpdateVisible: true),
       onMarkedKnown: () {
-        helper?.invalidateGlossCache();
+        helper?.refreshWindowAdaptiveSignals(forceUpdateVisible: true);
         if (context.mounted) {
           showMarkedKnownUndoSnackBar(
             context: context,
             displayWord: wordCtx.lemma,
             onUndo: () async {
               await vocabSvc.undoMarkWordKnown(wordCtx.lemma);
-              helper?.invalidateGlossCache();
+              await helper?.refreshWindowAdaptiveSignals(
+                forceUpdateVisible: true,
+              );
             },
           );
         }
       },
-      onUndidKnown: () => helper?.invalidateGlossCache(),
+      onUndidKnown: () =>
+          helper?.refreshWindowAdaptiveSignals(forceUpdateVisible: true),
     ),
   );
 }

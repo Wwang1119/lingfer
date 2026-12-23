@@ -24,7 +24,9 @@ class ConnectedWordLookupSheet extends ConsumerStatefulWidget {
     required this.initiallySaved,
     required this.onMarkedKnown,
     this.initiallyKnown = false,
+    this.initiallyMasteredVocab = false,
     this.onUndidKnown,
+    this.onVocabSaved,
     this.archiveReasonText,
     this.initialSaveState,
     this.closeOnSave = false,
@@ -40,10 +42,12 @@ class ConnectedWordLookupSheet extends ConsumerStatefulWidget {
   final TappedWordContext contextInfo;
   final bool initiallySaved;
   final bool initiallyKnown;
+  final bool initiallyMasteredVocab;
   final LookupVocabSaveState? initialSaveState;
   final bool closeOnSave;
   final VoidCallback onMarkedKnown;
   final VoidCallback? onUndidKnown;
+  final VoidCallback? onVocabSaved;
   final String? archiveReasonText;
   final ReadingMode readingMode;
   final VoidCallback? onTranslateParagraph;
@@ -180,6 +184,7 @@ class _ConnectedWordLookupSheetState
     }
     if (!mounted) return;
     HapticFeedback.lightImpact();
+    widget.onVocabSaved?.call();
     setState(() {
       _saveState = LookupVocabSaveState.sameContextSaved;
       _isKnown = false;
@@ -227,6 +232,7 @@ class _ConnectedWordLookupSheetState
       contextInfo: widget.contextInfo,
       isAlreadySaved: _saveState == LookupVocabSaveState.sameContextSaved,
       isKnownWord: _isKnown,
+      isMasteredVocab: widget.initiallyMasteredVocab && _isKnown,
       canAddAdditionalContext:
           _saveState == LookupVocabSaveState.canAddContext,
       archiveReasonText: widget.archiveReasonText,

@@ -157,13 +157,19 @@ WordProfileExplanation explainWordProfileAndGloss({
     reason = '当前已关闭正文中文词注，点选单词时再显示释义。';
   } else if (isKnownOrMastered) {
     reason = switch (src) {
-      VocabStateSource.manual => '你点过「我认识」，正文里不再自动标提示；点错了可随时撤销。',
+      VocabStateSource.manual =>
+        '你点过「我认识」，正文不再自动标提示；遇到别的意思仍可点词查看或收进生词本，点错了也能随时撤销。',
       VocabStateSource.algorithm =>
-        '背单词进度已达标（满 21 天），正文里不再自动标提示；需要时可点「重新学习」。',
-      _ => '之前已归入已掌握，正文里不再自动标提示；需要时可点「重新学习」。',
+        '背单词进度已达标，正文不再自动标提示；遇到新意思可单独存例句，忘了也能点「重新学习」。',
+      _ => '之前已归入已掌握，正文不再自动标提示；遇到新意思可单独存例句，也可点「重新学习」。',
     };
   } else if (isLearningInVocab) {
-    reason = '正在生词本里学习，正文会用虚线轻轻标出，不再重复标中文小字。';
+    final needsHelp = lookupDays14d >= 2 ||
+        lapses > 0 ||
+        profile?.lastReviewOutcome == VocabReviewOutcome.forgot;
+    reason = (prefs.adaptiveGlossEnabled && needsHelp)
+        ? '正在生词本里学习，因为最近反复查过或复习没答上来，正文会直接标上中文提示帮你记牢。'
+        : '正在生词本里学习，正文会用虚线轻轻标出，不再重复标中文小字。';
   } else if (prefs.adaptiveGlossEnabled && (lookupDays14d >= 2 || lapses > 0)) {
     reason = lookupDays14d >= 2
         ? '最近两周你有 $lookupDays14d 天查过它，正文里会自动帮你加上中文提示。'
