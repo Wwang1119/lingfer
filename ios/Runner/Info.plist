@@ -114,5 +114,7 @@
 	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>LingferDevChannelEnabled</key>
+	<false/>
 </dict>
 </plist>

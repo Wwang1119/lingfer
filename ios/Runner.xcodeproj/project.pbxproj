@@ -354,7 +354,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "/bin/sh \"$FLUTTER_ROOT/packages/flutter_tools/bin/xcode_backend.sh\" embed_and_thin";
+			shellScript = "/bin/sh \"$FLUTTER_ROOT/packages/flutter_tools/bin/xcode_backend.sh\" embed_and_thin\nPLIST=\"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\nif [ -f \"$PLIST\" ]; then\n  case \",${DART_DEFINES:-},\" in\n    *,TElOR0ZFUl9ERVZfQ0hBTk5FTD10cnVl,*) /usr/libexec/PlistBuddy -c \"Set :LingferDevChannelEnabled true\" \"$PLIST\" 2>/dev/null || /usr/libexec/PlistBuddy -c \"Add :LingferDevChannelEnabled bool true\" \"$PLIST\" ;;\n    *) /usr/libexec/PlistBuddy -c \"Set :LingferDevChannelEnabled false\" \"$PLIST\" 2>/dev/null || /usr/libexec/PlistBuddy -c \"Add :LingferDevChannelEnabled bool false\" \"$PLIST\" ;;\n  esac\nfi";
 		};
 		3D7E6C5B8F4A2D1900A1B2C3 /* Generate objective_c dSYM */ = {
 			isa = PBXShellScriptBuildPhase;

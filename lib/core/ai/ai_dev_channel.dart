@@ -6,72 +6,122 @@ import 'package:flutter/services.dart';
 const bool kEnableDevAiChannel =
     kDebugMode || bool.fromEnvironment('LINGFER_DEV_CHANNEL');
 
-/// Debug/developer secure credential helper (`Phase C3`).
-/// Never invoked or compiled into standard `--release` builds.
+/// Gateway wire protocol selectable in developer/internal test builds (`AI1`).
+enum DevGatewayProtocol {
+  auto,
+  v2Proxy,
+  legacyMessagesProxy,
+  directDeepSeek;
+
+  static DevGatewayProtocol fromStorage(String raw) {
+    for (final p in DevGatewayProtocol.values) {
+      if (p.name == raw.trim()) return p;
+    }
+    return DevGatewayProtocol.auto;
+  }
+}
+
+/// Snapshot of developer-configured AI credentials stored in Keychain / AndroidKeyStore.
+@immutable
+class DevAiCredentials {
+  const DevAiCredentials({
+    this.deepSeekApiKey = '',
+    this.customGateway = '',
+    this.proxyAppSecret = '',
+    this.modelName = '',
+    this.protocol = DevGatewayProtocol.auto,
+  });
+
+  final String deepSeekApiKey;
+  final String customGateway;
+  final String proxyAppSecret;
+  final String modelName;
+  final DevGatewayProtocol protocol;
+
+  String get effectiveModel =>
+      modelName.trim().isNotEmpty ? modelName.trim() : 'deepseek-chat';
+
+  bool get hasProxyOverride =>
+      customGateway.trim().isNotEmpty && proxyAppSecret.trim().isNotEmpty;
+
+  bool get hasDirectKey => deepSeekApiKey.trim().isNotEmpty;
+
+  bool get hasAnyActiveCredential => hasProxyOverride || hasDirectKey;
+}
+
+/// Debug/developer secure credential helper (`Phase C3` & `AI1`).
+/// Unified across Dart entry, settings sheet, iOS Keychain, and Android KeyStore.
+/// Never active in standard production `--release` builds (`!kEnableDevAiChannel`).
 class DebugAiCredentialStore {
   const DebugAiCredentialStore({MethodChannel? channel}) : _channel = channel;
 
   final MethodChannel? _channel;
-  static String _memoryKey = '';
-  static String _memoryGateway = '';
+  static final Map<String, String> _memoryCache = <String, String>{};
 
   MethodChannel get _devChannel =>
       _channel ?? const MethodChannel('lingfer/secure_dev_store');
 
-  Future<String> readDeepSeekKey() async {
+  Future<String> _readKey(String storageKey) async {
     if (!kEnableDevAiChannel) return '';
-    if (_memoryKey.isNotEmpty) return _memoryKey;
+    final mem = _memoryCache[storageKey];
+    if (mem != null && mem.isNotEmpty) return mem;
     try {
-      final res =
-          await _devChannel.invokeMethod<String>('readSecret', <String, dynamic>{
-        'key': 'dev_deepseek_api_key',
-      });
-      _memoryKey = (res ?? '').trim();
-      return _memoryKey;
+      final res = await _devChannel.invokeMethod<String>(
+        'readSecret',
+        <String, dynamic>{'key': storageKey},
+      );
+      final trimmed = (res ?? '').trim();
+      _memoryCache[storageKey] = trimmed;
+      return trimmed;
     } catch (_) {
-      return _memoryKey;
+      return _memoryCache[storageKey] ?? '';
     }
   }
 
-  Future<void> writeDeepSeekKey(String apiKey) async {
+  Future<void> _writeKey(String storageKey, String rawValue) async {
     if (!kEnableDevAiChannel) return;
-    _memoryKey = apiKey.trim();
+    final trimmed = rawValue.trim();
+    _memoryCache[storageKey] = trimmed;
     try {
-      await _devChannel.invokeMethod<void>('writeSecret', <String, dynamic>{
-        'key': 'dev_deepseek_api_key',
-        'value': _memoryKey,
-      });
+      await _devChannel.invokeMethod<void>(
+        'writeSecret',
+        <String, dynamic>{'key': storageKey, 'value': trimmed},
+      );
     } catch (_) {
-      // Fallback to in-memory session key when running headless tests.
+      // Fallback to in-memory session storage in headless tests.
     }
   }
 
-  Future<String> readCustomGateway() async {
-    if (!kEnableDevAiChannel) return '';
-    if (_memoryGateway.isNotEmpty) return _memoryGateway;
-    try {
-      final res =
-          await _devChannel.invokeMethod<String>('readSecret', <String, dynamic>{
-        'key': 'dev_custom_gateway',
-      });
-      _memoryGateway = (res ?? '').trim();
-      return _memoryGateway;
-    } catch (_) {
-      return _memoryGateway;
-    }
-  }
+  Future<String> readDeepSeekKey() => _readKey('dev_deepseek_api_key');
+  Future<void> writeDeepSeekKey(String apiKey) =>
+      _writeKey('dev_deepseek_api_key', apiKey);
 
-  Future<void> writeCustomGateway(String url) async {
-    if (!kEnableDevAiChannel) return;
-    _memoryGateway = url.trim();
-    try {
-      await _devChannel.invokeMethod<void>('writeSecret', <String, dynamic>{
-        'key': 'dev_custom_gateway',
-        'value': _memoryGateway,
-      });
-    } catch (_) {
-      // Fallback to in-memory session URL.
-    }
+  Future<String> readCustomGateway() => _readKey('dev_custom_gateway');
+  Future<void> writeCustomGateway(String url) =>
+      _writeKey('dev_custom_gateway', url);
+
+  Future<String> readProxyAppSecret() => _readKey('dev_proxy_app_secret');
+  Future<void> writeProxyAppSecret(String secret) =>
+      _writeKey('dev_proxy_app_secret', secret);
+
+  Future<String> readModelName() => _readKey('dev_deepseek_model');
+  Future<void> writeModelName(String model) =>
+      _writeKey('dev_deepseek_model', model);
+
+  Future<DevGatewayProtocol> readProtocol() async =>
+      DevGatewayProtocol.fromStorage(await _readKey('dev_gateway_protocol'));
+  Future<void> writeProtocol(DevGatewayProtocol protocol) =>
+      _writeKey('dev_gateway_protocol', protocol.name);
+
+  Future<DevAiCredentials> readAll() async {
+    if (!kEnableDevAiChannel) return const DevAiCredentials();
+    return DevAiCredentials(
+      deepSeekApiKey: await readDeepSeekKey(),
+      customGateway: await readCustomGateway(),
+      proxyAppSecret: await readProxyAppSecret(),
+      modelName: await readModelName(),
+      protocol: await readProtocol(),
+    );
   }
 
   static String systemPromptForTask(String task) {

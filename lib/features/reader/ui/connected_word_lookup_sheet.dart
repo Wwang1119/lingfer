@@ -66,6 +66,7 @@ class _ConnectedWordLookupSheetState
   String? _aiNote;
   String? _aiError;
   bool _isLoadingAi = false;
+  bool _canRetryAi = false;
   late LookupVocabSaveState _saveState;
   late bool _isKnown;
 
@@ -86,14 +87,24 @@ class _ConnectedWordLookupSheetState
 
   Future<void> _fetchContextSense() async {
     final ai = ref.read(aiClientProvider);
-    if (widget.contextInfo.sentence.trim().isEmpty ||
-        !(await ai.hasActiveEndpoint())) {
+    final precheckErr = await ai.diagnoseLookupAvailability(
+      sentence: widget.contextInfo.sentence,
+    );
+    if (precheckErr != null) {
+      if (mounted && _aiSense == null) {
+        setState(() {
+          _aiError = precheckErr.userMessage;
+          _canRetryAi = precheckErr.kind.isRecoverableAiError;
+          _isLoadingAi = false;
+        });
+      }
       return;
     }
     if (!mounted) return;
     setState(() {
       _isLoadingAi = _aiSense == null;
       _aiError = null;
+      _canRetryAi = false;
     });
     try {
       final res = await ai.sense(
@@ -106,6 +117,8 @@ class _ConnectedWordLookupSheetState
               ? '${res.pos} ${res.senseZh}'
               : res.senseZh;
           _aiNote = res.note;
+          _aiError = null;
+          _canRetryAi = false;
           _isLoadingAi = false;
         });
       }
@@ -114,13 +127,20 @@ class _ConnectedWordLookupSheetState
         setState(() {
           if (_aiSense == null) {
             _aiError = err.userMessage;
+            _canRetryAi = err.kind.isRecoverableAiError;
           }
           _isLoadingAi = false;
         });
       }
     } catch (_) {
       if (mounted) {
-        setState(() => _isLoadingAi = false);
+        setState(() {
+          if (_aiSense == null) {
+            _aiError = LingferStrings.contextSenseUnavailable;
+            _canRetryAi = true;
+          }
+          _isLoadingAi = false;
+        });
       }
     }
   }
@@ -246,6 +266,8 @@ class _ConnectedWordLookupSheetState
       aiContextNote: _aiNote,
       isAiLoading: _isLoadingAi,
       aiErrorText: _aiError,
+      onRetryAi: _canRetryAi ? _fetchContextSense : null,
+      initiallyExpandStudyContext: true,
       firstEncounterBookTitle: widget.firstEncounterBookTitle,
       firstEncounterSentence: widget.firstEncounterSentence,
       onMarkKnown: _handleMarkKnown,

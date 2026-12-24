@@ -229,6 +229,45 @@ class ComprehensionSkeleton extends StatelessWidget {
   }
 }
 
+class GuideResultBody extends StatelessWidget {
+  const GuideResultBody({
+    required this.result,
+    required this.roleTitle,
+    required this.palette,
+    super.key,
+  });
+
+  final PassageExplainResult result;
+  final String roleTitle;
+  final LingferPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        GuideSectionCard(
+          label: LingferStrings.guideSectionCore,
+          body: result.coreMeaning,
+          palette: palette,
+        ),
+        if (result.roleInContext.isNotEmpty) ...<Widget>[
+          const SizedBox(height: LingferTokens.space12),
+          GuideSectionCard(
+            label: roleTitle,
+            body: result.roleInContext,
+            palette: palette,
+          ),
+        ],
+        if (result.keyPoints.isNotEmpty) ...<Widget>[
+          const SizedBox(height: LingferTokens.space12),
+          GuideKeyPointsCard(points: result.keyPoints, palette: palette),
+        ],
+      ],
+    );
+  }
+}
+
 class ComprehensionErrorRetryBlock extends StatelessWidget {
   const ComprehensionErrorRetryBlock({
     required this.message,

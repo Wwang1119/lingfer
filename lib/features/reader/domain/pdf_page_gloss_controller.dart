@@ -300,6 +300,7 @@ class PdfPageGlossController {
       if (_disposed || !(await _aiClient.hasActiveEndpoint())) return;
       for (final p in <int>[currentPage, currentPage + 1]) {
         if (_disposed || p < 0 || p >= pageSizes.length) continue;
+        if (!(await _aiClient.hasActiveEndpoint())) break;
         if (_prefetchedPages.contains(p)) continue;
         final layout = _layoutCache[p];
         if (layout == null || layout.pageText.trim().isEmpty) continue;

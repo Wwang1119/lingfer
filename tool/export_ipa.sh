@@ -28,6 +28,7 @@ if [ "$APP_SECRET_VALUE" = "${DEEPSEEK_API_KEY:-}" ]; then
   echo "APP_SECRET 与 DEEPSEEK_API_KEY 必须分开设置。" >&2
   exit 1
 fi
+./tool/check_build_config.sh --mode=release
 unset DEEPSEEK_API_KEY
 
 mkdir -p "$(dirname "$ARCHIVE_PATH")" "$EXPORT_PATH"

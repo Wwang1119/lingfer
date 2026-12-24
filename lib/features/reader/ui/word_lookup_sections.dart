@@ -134,19 +134,15 @@ class WordLookupInlineCompactFontBar extends StatelessWidget {
 
 class WordLookupContextSenseSection extends StatelessWidget {
   const WordLookupContextSenseSection({
-    required this.typography,
-    this.aiContextSense,
-    this.aiContextNote,
-    this.isAiLoading = false,
-    this.aiErrorText,
+    required this.typography, this.aiContextSense, this.aiContextNote,
+    this.isAiLoading = false, this.aiErrorText, this.onRetryAi, this.onCollapse,
     super.key,
   });
 
   final ReaderTypographyScale typography;
-  final String? aiContextSense;
-  final String? aiContextNote;
+  final String? aiContextSense, aiContextNote, aiErrorText;
   final bool isAiLoading;
-  final String? aiErrorText;
+  final VoidCallback? onRetryAi, onCollapse;
 
   @override
   Widget build(BuildContext context) {
@@ -161,36 +157,46 @@ class WordLookupContextSenseSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Row(
-            children: <Widget>[
-              Text(
-                LingferStrings.senseInContextLabel,
-                style: TextStyle(
-                  color: palette.inkSecondary,
-                  fontSize: LingferTokens.fontSizeCaption,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              if (aiContextSense != null && aiContextSense!.isNotEmpty) ...<Widget>[
-                const SizedBox(width: LingferTokens.space8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: palette.surface,
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: palette.divider),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onCollapse,
+            child: Row(
+              children: <Widget>[
+                Text(
+                  LingferStrings.senseInContextLabel,
+                  style: TextStyle(
+                    color: palette.inkSecondary,
+                    fontSize: LingferTokens.fontSizeCaption,
+                    fontWeight: FontWeight.w600,
                   ),
-                  child: Text(
-                    LingferStrings.senseSourceAi,
-                    style: TextStyle(
-                      color: palette.inkSecondary,
-                      fontSize: LingferTokens.fontSizeCaption - 2,
-                      fontWeight: FontWeight.w600,
+                ),
+                if (aiContextSense != null &&
+                    aiContextSense!.isNotEmpty) ...<Widget>[
+                  const SizedBox(width: LingferTokens.space8),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: palette.surface,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: palette.divider),
+                    ),
+                    child: Text(
+                      LingferStrings.senseSourceAi,
+                      style: TextStyle(
+                        color: palette.inkSecondary,
+                        fontSize: LingferTokens.fontSizeCaption - 2,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                ),
+                ],
+                if (onCollapse != null) ...<Widget>[
+                  const Spacer(),
+                  Icon(CupertinoIcons.chevron_up, size: 14, color: palette.inkSecondary),
+                ],
               ],
-            ],
+            ),
           ),
           const SizedBox(height: LingferTokens.space8),
           if (aiContextSense != null && aiContextSense!.isNotEmpty) ...<Widget>[
@@ -227,14 +233,48 @@ class WordLookupContextSenseSection extends StatelessWidget {
               ),
             )
           else
-            Text(
-              aiErrorText ?? LingferStrings.contextSenseUnavailable,
-              key: const Key('word_lookup_context_fallback'),
-              style: TextStyle(
-                color: palette.inkSecondary,
-                fontSize: typography.secondarySenseFontSize,
-                height: 1.45,
-              ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    aiErrorText ?? LingferStrings.contextSenseUnavailable,
+                    key: const Key('word_lookup_context_fallback'),
+                    style: TextStyle(
+                      color: palette.inkSecondary,
+                      fontSize: typography.secondarySenseFontSize,
+                      height: 1.45,
+                    ),
+                  ),
+                ),
+                if (onRetryAi != null) ...<Widget>[
+                  const SizedBox(width: LingferTokens.space8),
+                  GestureDetector(
+                    key: const Key('word_lookup_ai_retry'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onRetryAi,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: palette.surface,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: palette.divider),
+                      ),
+                      child: Text(
+                        LingferStrings.retry,
+                        style: TextStyle(
+                          color: palette.brand,
+                          fontSize: LingferTokens.fontSizeCaption,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
         ],
       ),

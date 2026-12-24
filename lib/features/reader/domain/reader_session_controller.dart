@@ -248,6 +248,9 @@ class ReaderSessionHelper {
         if (_disposed || _prefetchedParaIds.contains(para.id)) {
           continue;
         }
+        if (!(await ai.hasActiveEndpoint())) {
+          break;
+        }
         final cachedGlosses = _adaptiveCache.lookupCached(para.id);
         if (cachedGlosses == null) {
           continue;

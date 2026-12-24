@@ -92,27 +92,36 @@ enum SecureAuthStoreBridge {
   }
 }
 
-/// `lingfer/secure_dev_store` — debug-only developer credential store, mirroring
-/// Android `SecureDevStore`. Never registered in Release builds.
+/// `lingfer/secure_dev_store` — developer credential store, mirroring Android
+/// `SecureDevStore` (`FLAG_DEBUGGABLE || R.bool.lingfer_dev_channel`).
+/// Enabled ONLY in Debug builds or explicit `LINGFER_DEV_CHANNEL=true` internal
+/// builds; never registered in standard production Release builds.
 enum SecureDevStoreBridge {
-  static func register(with registrar: FlutterPluginRegistrar) {
+  static var isEnabled: Bool {
     #if DEBUG
-      let store = KeychainStore(service: "com.wang.yudu.devstore")
-      let ch = FlutterMethodChannel(name: "lingfer/secure_dev_store", binaryMessenger: registrar.messenger())
-      ch.setMethodCallHandler { call, result in
-        let args = call.arguments as? [String: Any]
-        let key = (args?["key"] as? String) ?? ""
-        switch call.method {
-        case "readSecret":
-          result(key.isEmpty ? "" : store.read(key))
-        case "writeSecret":
-          if !key.isEmpty { store.write(key, value: (args?["value"] as? String) ?? "") }
-          result(nil)
-        default:
-          result(FlutterMethodNotImplemented)
-        }
-      }
+      return true
+    #else
+      return Bundle.main.object(forInfoDictionaryKey: "LingferDevChannelEnabled") as? Bool == true
     #endif
+  }
+
+  static func register(with registrar: FlutterPluginRegistrar) {
+    guard isEnabled else { return }
+    let store = KeychainStore(service: "com.wang.yudu.devstore")
+    let ch = FlutterMethodChannel(name: "lingfer/secure_dev_store", binaryMessenger: registrar.messenger())
+    ch.setMethodCallHandler { call, result in
+      let args = call.arguments as? [String: Any]
+      let key = (args?["key"] as? String) ?? ""
+      switch call.method {
+      case "readSecret":
+        result(key.isEmpty ? "" : store.read(key))
+      case "writeSecret":
+        if !key.isEmpty { store.write(key, value: (args?["value"] as? String) ?? "") }
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
   }
 }
 

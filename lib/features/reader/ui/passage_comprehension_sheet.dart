@@ -81,12 +81,17 @@ class _PassageComprehensionSheetState
 
   final Map<ComprehensionGuideStyle, String> _txByStyle =
       <ComprehensionGuideStyle, String>{};
+  final Map<ComprehensionGuideStyle, String> _txLivePartialByStyle =
+      <ComprehensionGuideStyle, String>{};
   final Map<ComprehensionGuideStyle, String?> _txErrByStyle =
       <ComprehensionGuideStyle, String?>{};
   final Set<ComprehensionGuideStyle> _txLoadingStyles =
       <ComprehensionGuideStyle>{};
 
   final Map<ComprehensionGuideStyle, PassageExplainResult> _guideByStyle =
+      <ComprehensionGuideStyle, PassageExplainResult>{};
+  final Map<ComprehensionGuideStyle, PassageExplainResult>
+      _guideLivePartialByStyle =
       <ComprehensionGuideStyle, PassageExplainResult>{};
   final Map<ComprehensionGuideStyle, String?> _guideErrByStyle =
       <ComprehensionGuideStyle, String?>{};
@@ -166,6 +171,7 @@ class _PassageComprehensionSheetState
     setState(() {
       _txLoadingStyles.add(style);
       _txErrByStyle.remove(style);
+      _txLivePartialByStyle.remove(style);
     });
     _txSub = ref
         .read(aiClientProvider)
@@ -174,14 +180,21 @@ class _PassageComprehensionSheetState
       (snap) {
         if (!mounted) return;
         setState(() {
-          _txByStyle[style] = snap.value;
-          if (snap.isDone) _txLoadingStyles.remove(style);
+          if (snap.isDone) {
+            _txByStyle[style] = snap.value;
+            _txLivePartialByStyle.remove(style);
+            _txLoadingStyles.remove(style);
+          } else {
+            _txLivePartialByStyle[style] = snap.value;
+          }
         });
       },
       onError: (Object err) {
         if (!mounted) return;
         setState(() {
           _txLoadingStyles.remove(style);
+          // Discard incomplete partial output so it is never mistaken for a finished result (`AI1`).
+          _txLivePartialByStyle.remove(style);
           _txErrByStyle[style] = err is LingferError
               ? err.userMessage
               : LingferStrings.paragraphTranslationFailed;
@@ -198,6 +211,7 @@ class _PassageComprehensionSheetState
     setState(() {
       _guideLoadingStyles.add(style);
       _guideErrByStyle.remove(style);
+      _guideLivePartialByStyle.remove(style);
     });
     _guideSub = ref
         .read(aiClientProvider)
@@ -206,14 +220,20 @@ class _PassageComprehensionSheetState
       (snap) {
         if (!mounted) return;
         setState(() {
-          _guideByStyle[style] = snap.value;
-          if (snap.isDone) _guideLoadingStyles.remove(style);
+          if (snap.isDone) {
+            _guideByStyle[style] = snap.value;
+            _guideLivePartialByStyle.remove(style);
+            _guideLoadingStyles.remove(style);
+          } else {
+            _guideLivePartialByStyle[style] = snap.value;
+          }
         });
       },
       onError: (Object err) {
         if (!mounted) return;
         setState(() {
           _guideLoadingStyles.remove(style);
+          _guideLivePartialByStyle.remove(style);
           _guideErrByStyle[style] = err is LingferError
               ? err.userMessage
               : LingferStrings.passageGuideFailed;
@@ -305,26 +325,28 @@ class _PassageComprehensionSheetState
   }
 
   Widget _buildTranslationPane(LingferPalette palette) {
-    final text = _txByStyle[_style] ?? '';
+    final completed = _txByStyle[_style];
+    final liveText = completed ?? _txLivePartialByStyle[_style] ?? '';
     final err = _txErrByStyle[_style];
     final loading = _txLoadingStyles.contains(_style);
 
-    if (err != null && text.isEmpty) {
+    if (err != null && completed == null) {
       return ComprehensionErrorRetryBlock(
         message: err,
         palette: palette,
         onRetry: () {
           _txByStyle.remove(_style);
+          _txLivePartialByStyle.remove(_style);
           _ensureTabLoaded(ComprehensionTab.translation, _style);
         },
       );
     }
-    if (text.isEmpty && loading) {
+    if (liveText.isEmpty && loading) {
       return ComprehensionSkeleton(palette: palette);
     }
     return SelectionArea(
       child: Text(
-        text,
+        liveText,
         style: TextStyle(
           color: palette.ink,
           fontSize: LingferTokens.fontSizeBody,
@@ -335,19 +357,21 @@ class _PassageComprehensionSheetState
   }
 
   Widget _buildGuidePane(LingferPalette palette) {
-    final res = _guideByStyle[_style];
+    final completed = _guideByStyle[_style];
+    final res = completed ?? _guideLivePartialByStyle[_style];
     final err = _guideErrByStyle[_style];
     final loading = _guideLoadingStyles.contains(_style);
     final roleTitle = _style == ComprehensionGuideStyle.academic
         ? LingferStrings.guideSectionArgumentRole
         : LingferStrings.guideSectionLiteraryRole;
 
-    if (err != null && (res == null || !res.hasAnyContent)) {
+    if (err != null && completed == null) {
       return ComprehensionErrorRetryBlock(
         message: err,
         palette: palette,
         onRetry: () {
           _guideByStyle.remove(_style);
+          _guideLivePartialByStyle.remove(_style);
           _ensureTabLoaded(ComprehensionTab.guide, _style);
         },
       );
@@ -356,28 +380,6 @@ class _PassageComprehensionSheetState
       return ComprehensionSkeleton(palette: palette);
     }
     if (res == null) return const SizedBox.shrink();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        GuideSectionCard(
-          label: LingferStrings.guideSectionCore,
-          body: res.coreMeaning,
-          palette: palette,
-        ),
-        if (res.roleInContext.isNotEmpty) ...<Widget>[
-          const SizedBox(height: LingferTokens.space12),
-          GuideSectionCard(
-            label: roleTitle,
-            body: res.roleInContext,
-            palette: palette,
-          ),
-        ],
-        if (res.keyPoints.isNotEmpty) ...<Widget>[
-          const SizedBox(height: LingferTokens.space12),
-          GuideKeyPointsCard(points: res.keyPoints, palette: palette),
-        ],
-      ],
-    );
+    return GuideResultBody(result: res, roleTitle: roleTitle, palette: palette);
   }
 }

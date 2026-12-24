@@ -61,6 +61,14 @@ class ParallelTranslationQueue {
 
       () async {
         try {
+          if (!(await _aiClient.hasActiveEndpoint())) {
+            if (!_disposed) {
+              targetMap.remove(next.id);
+              _queuedOrDoneIds.remove(next.id);
+              clearPending();
+            }
+            return;
+          }
           final zh = await _aiClient.translate(text: next.content);
           if (!_disposed) {
             targetMap[next.id] = ParagraphTxState(text: zh);

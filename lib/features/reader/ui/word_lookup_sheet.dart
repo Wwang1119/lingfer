@@ -34,6 +34,8 @@ class WordLookupSheet extends StatefulWidget {
     this.aiContextNote,
     this.isAiLoading = false,
     this.aiErrorText,
+    this.onRetryAi,
+    this.initiallyExpandStudyContext = false,
     this.firstEncounterBookTitle,
     this.firstEncounterSentence,
     super.key,
@@ -57,6 +59,8 @@ class WordLookupSheet extends StatefulWidget {
   final String? aiContextNote;
   final bool isAiLoading;
   final String? aiErrorText;
+  final VoidCallback? onRetryAi;
+  final bool initiallyExpandStudyContext;
   final String? firstEncounterBookTitle;
   final String? firstEncounterSentence;
 
@@ -66,8 +70,14 @@ class WordLookupSheet extends StatefulWidget {
 
 class _WordLookupSheetState extends State<WordLookupSheet> {
   bool? _dictExpandedOverride;
-  bool _studyContextExpanded = false;
+  late bool _studyContextExpanded;
   bool _compactFontBarOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _studyContextExpanded = widget.initiallyExpandStudyContext;
+  }
 
   bool get _isDictExpanded =>
       _dictExpandedOverride ??
@@ -203,34 +213,45 @@ class _WordLookupSheetState extends State<WordLookupSheet> {
         height: 1.45,
       ),
     );
-    final contextSection = WordLookupContextSenseSection(
-      typography: scale,
-      aiContextSense: widget.aiContextSense,
-      aiContextNote: widget.aiContextNote,
-      isAiLoading: widget.isAiLoading,
-      aiErrorText: widget.aiErrorText,
-    );
+    WordLookupContextSenseSection buildContextCard({VoidCallback? onCollapse}) =>
+        WordLookupContextSenseSection(
+          typography: scale,
+          aiContextSense: widget.aiContextSense,
+          aiContextNote: widget.aiContextNote,
+          isAiLoading: widget.isAiLoading,
+          aiErrorText: widget.aiErrorText,
+          onRetryAi: widget.onRetryAi,
+          onCollapse: onCollapse,
+        );
 
     if (widget.readingMode.dictionaryFirstInLookup) {
       return <Widget>[
-        dictWidget,
-        const SizedBox(height: LingferTokens.space12),
-        LookupCollapsibleToggleRow(
-          label: LingferStrings.senseInContextLabel,
-          expanded: _studyContextExpanded,
-          onTap: () => setState(
-            () => _studyContextExpanded = !_studyContextExpanded,
+        Text(
+          LingferStrings.dictionarySenseLabel,
+          style: TextStyle(
+            color: palette.inkSecondary,
+            fontSize: LingferTokens.fontSizeCaption,
+            fontWeight: FontWeight.w600,
           ),
         ),
-        if (_studyContextExpanded) ...<Widget>[
-          const SizedBox(height: LingferTokens.space8),
-          contextSection,
-        ],
+        const SizedBox(height: LingferTokens.space4),
+        dictWidget,
+        const SizedBox(height: LingferTokens.space12),
+        if (_studyContextExpanded)
+          buildContextCard(
+            onCollapse: () => setState(() => _studyContextExpanded = false),
+          )
+        else
+          LookupCollapsibleToggleRow(
+            label: LingferStrings.senseInContextLabel,
+            expanded: false,
+            onTap: () => setState(() => _studyContextExpanded = true),
+          ),
       ];
     }
 
     return <Widget>[
-      contextSection,
+      buildContextCard(),
       const SizedBox(height: LingferTokens.space12),
       LookupCollapsibleToggleRow(
         label: _isDictExpanded

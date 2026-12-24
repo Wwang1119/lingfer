@@ -4,7 +4,9 @@ import 'dart:math' as math;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 
+import '../../../app/ai_status_strings.dart';
 import '../../../app/theme/app_theme.dart';
+import '../../../app/theme/tokens.dart';
 import '../../importer/domain/pdf_page_layout.dart';
 import '../domain/pdf_page_gloss_controller.dart';
 import '../domain/pdf_selection_state.dart';
@@ -159,6 +161,11 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
   void _activateLongPressSelection(Offset localPos) {
     _suppressNextTapUp = true;
     final layout = widget.layout;
+    if (layout != null && layout.words.isEmpty) {
+      HapticFeedback.selectionClick();
+      _enterMarqueeArmed();
+      return;
+    }
     final hitIdx = (layout == null || layout.words.isEmpty)
         ? null
         : layout.hitTestWordIndex(localPos, widget.pageSize);
@@ -219,6 +226,40 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
             ),
           ),
         ),
+        if (!_sel.showArmedMarqueeBanner &&
+            !_sel.showSelectionCapsule &&
+            widget.layout != null &&
+            widget.layout!.words.isEmpty)
+          Positioned(
+            left: clampedLeft + 12,
+            width: math.max(100.0, availW - 24),
+            top: (widget.visibleTopInPage + 12.0)
+                .clamp(12.0, math.max(12.0, widget.pageSize.height - 52.0)),
+            child: Center(
+              child: GestureDetector(
+                key: const Key('pdf_no_text_layer_hint'),
+                behavior: HitTestBehavior.opaque,
+                onTap: _enterMarqueeArmed,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: palette.surface.withValues(alpha: 0.92),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: palette.divider),
+                  ),
+                  child: Text(
+                    LingferAiStatusStrings.pdfNoTextLayerHint,
+                    style: TextStyle(
+                      color: palette.inkSecondary,
+                      fontSize: LingferTokens.fontSizeCaption - 0.5,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         if (_sel.showArmedMarqueeBanner)
           Positioned(
             left: clampedLeft + 12,
