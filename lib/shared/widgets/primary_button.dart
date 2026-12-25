@@ -24,6 +24,10 @@ class LingferPrimaryButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
+    final isCompact = MediaQuery.sizeOf(context).width <
+        LingferTokens.compactOuterWidthBreakpoint;
+    final fontSize =
+        isCompact ? LingferTokens.fontSizeBody - 1.5 : LingferTokens.fontSizeBody;
     final enabled = onPressed != null && !isLoading;
     final content = Row(
       mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
@@ -35,19 +39,20 @@ class LingferPrimaryButton extends StatelessWidget {
         ] else if (icon != null) ...<Widget>[
           Icon(
             icon,
-            size: LingferTokens.fontSizeBody,
+            size: fontSize,
             color: palette.onBrand,
           ),
-          const SizedBox(width: LingferTokens.space8),
+          SizedBox(width: isCompact ? 6 : LingferTokens.space8),
         ],
         Flexible(
           child: Text(
             label,
             maxLines: 1,
+            softWrap: false,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: palette.onBrand,
-              fontSize: LingferTokens.fontSizeBody,
+              fontSize: fontSize,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -77,8 +82,8 @@ class LingferPrimaryButton extends StatelessWidget {
             minHeight: LingferTokens.primaryButtonHeight,
           ),
           child: CupertinoButton(
-            padding: const EdgeInsets.symmetric(
-              horizontal: LingferTokens.space16,
+            padding: EdgeInsets.symmetric(
+              horizontal: isCompact ? LingferTokens.space12 : LingferTokens.space16,
               vertical: LingferTokens.space12,
             ),
             minimumSize: const Size(

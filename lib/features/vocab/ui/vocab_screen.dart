@@ -124,8 +124,8 @@ class _VocabScreenState extends ConsumerState<VocabScreen> {
               maxWidth: LingferTokens.tabletPageMaxWidth,
             ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: LingferTokens.space24,
+              padding: EdgeInsets.symmetric(
+                horizontal: LingferTokens.pageHorizontalPadding(context),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,

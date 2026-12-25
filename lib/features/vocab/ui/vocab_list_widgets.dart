@@ -168,7 +168,11 @@ class VocabEntryTile extends ConsumerWidget {
     );
   }
 
-  Widget _buildTrailingBadge(WidgetRef ref, LingferPalette palette) {
+  Widget _buildtrailingSourceOrAction(
+    BuildContext context,
+    WidgetRef ref,
+    LingferPalette palette,
+  ) {
     if (item.isMastered) {
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -185,6 +189,8 @@ class VocabEntryTile extends ConsumerWidget {
           ),
           child: Text(
             LingferStrings.relearnAction,
+            maxLines: 1,
+            softWrap: false,
             style: TextStyle(
               color: palette.brand,
               fontSize: LingferTokens.fontSizeCaption - 1,
@@ -194,8 +200,10 @@ class VocabEntryTile extends ConsumerWidget {
         ),
       );
     }
+    final isCompact = MediaQuery.sizeOf(context).width <
+        LingferTokens.compactOuterWidthBreakpoint;
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 112),
+      constraints: BoxConstraints(maxWidth: isCompact ? 88 : 112),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
         decoration: BoxDecoration(
@@ -342,7 +350,7 @@ class VocabEntryTile extends ConsumerWidget {
               ),
             ),
             const SizedBox(width: LingferTokens.space8),
-            _buildTrailingBadge(ref, palette),
+            _buildtrailingSourceOrAction(context, ref, palette),
           ],
         ),
       ),

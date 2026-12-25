@@ -118,6 +118,16 @@ abstract final class LingferTokens {
 
   // Reader & iPad editorial max-width tokens
   static const double readerHorizontalPadding = 24;
+  static const double compactOuterWidthBreakpoint = 360;
+
+  /// Responsive horizontal page/sheet padding: keeps `24dp` on standard phones
+  /// (`>= 360dp`, e.g. iPhone & standard Android) and uses `16dp` on compact
+  /// outer foldable screens (`< 360dp`, e.g. Galaxy Z Fold outer `344dp`).
+  static double pageHorizontalPadding(BuildContext context) {
+    return MediaQuery.sizeOf(context).width < compactOuterWidthBreakpoint
+        ? space16
+        : space24;
+  }
   static const double readerMaxContentWidth = 640;
   static const double tabletPageMaxWidth = 720;
   static const double tabletShelfMaxWidth = 960;

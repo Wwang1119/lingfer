@@ -23,6 +23,10 @@ class LingferSecondaryButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
+    final isCompact = MediaQuery.sizeOf(context).width <
+        LingferTokens.compactOuterWidthBreakpoint;
+    final fontSize =
+        isCompact ? LingferTokens.fontSizeBody - 1.5 : LingferTokens.fontSizeBody;
     final fg = isDestructive ? palette.danger : palette.ink;
     final enabled = onPressed != null;
 
@@ -37,8 +41,8 @@ class LingferSecondaryButton extends StatelessWidget {
           constraints: const BoxConstraints(
             minHeight: LingferTokens.primaryButtonHeight,
           ),
-          padding: const EdgeInsets.symmetric(
-            horizontal: LingferTokens.space16,
+          padding: EdgeInsets.symmetric(
+            horizontal: isCompact ? LingferTokens.space12 : LingferTokens.space16,
             vertical: LingferTokens.space12,
           ),
           decoration: BoxDecoration(
@@ -64,17 +68,18 @@ class LingferSecondaryButton extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: <Widget>[
               if (icon != null) ...<Widget>[
-                Icon(icon, size: LingferTokens.fontSizeBody, color: fg),
-                const SizedBox(width: LingferTokens.space8),
+                Icon(icon, size: fontSize, color: fg),
+                SizedBox(width: isCompact ? 6 : LingferTokens.space8),
               ],
               Flexible(
                 child: Text(
                   label,
                   maxLines: 1,
+                  softWrap: false,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: fg,
-                    fontSize: LingferTokens.fontSizeBody,
+                    fontSize: fontSize,
                     fontWeight: FontWeight.w600,
                   ),
                 ),

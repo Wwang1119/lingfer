@@ -36,8 +36,14 @@ class LingferBottomSheetShell extends StatelessWidget {
     );
   }
 
-  Widget _buildSheetSurface(LingferPalette palette, bool isDark, bool isWide,
-      double bottomInset) {
+  Widget _buildSheetSurface(
+    BuildContext context,
+    LingferPalette palette,
+    bool isDark,
+    bool isWide,
+    double bottomInset,
+  ) {
+    final hPad = LingferTokens.pageHorizontalPadding(context);
     return Container(
       margin: isWide
           ? const EdgeInsets.only(bottom: LingferTokens.space16)
@@ -68,10 +74,10 @@ class LingferBottomSheetShell extends StatelessWidget {
         top: false,
         bottom: bottomInset == 0,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            LingferTokens.space24,
+          padding: EdgeInsets.fromLTRB(
+            hPad,
             LingferTokens.space12,
-            LingferTokens.space24,
+            hPad,
             LingferTokens.space24,
           ),
           child: Column(
@@ -153,7 +159,13 @@ class LingferBottomSheetShell extends StatelessWidget {
               child: GestureDetector(
                 behavior: HitTestBehavior.translucent,
                 onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-                child: _buildSheetSurface(palette, isDark, isWide, bottomInset),
+                child: _buildSheetSurface(
+                  context,
+                  palette,
+                  isDark,
+                  isWide,
+                  bottomInset,
+                ),
               ),
             ),
           ),

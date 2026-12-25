@@ -4,7 +4,7 @@
 
 ## 发布与维护
 
-- [iOS 更新、Android 最终验收、备案和维护清单](https://github.com/Wwang1119/lingfer/blob/main/docs/release/README.md)
+- [iOS 更新、Android 最终验收、备案和维护清单](https://github.com/Wwang1119/lingfer/blob/main/docs/release/README.md) · [v2 双端功能同步与旧版功能去向](v2_platform_parity_and_legacy_features.md)
 
 ## 架构与开发
 

@@ -7,6 +7,7 @@ import '../../../core/ai/ai_client.dart';
 import '../../../core/db/providers.dart';
 import '../../../core/db/tables.dart';
 import '../../../core/errors/app_error.dart';
+import '../../../shared/widgets/widgets.dart';
 import '../../lexicon/data/lexicon_repository.dart';
 import '../../lexicon/domain/lexicon_models.dart';
 import '../../settings/data/reading_prefs.dart';
@@ -168,25 +169,14 @@ class _ConnectedWordLookupSheetState
     );
     if (outcome == VocabSaveOutcome.suspectMerged) {
       if (!mounted) return;
-      final confirmed = await showCupertinoDialog<bool>(
+      final confirmed = await showLingferPlatformAlertDialog(
         context: context,
-        builder: (ctx) => CupertinoAlertDialog(
-          title: const Text(LingferStrings.suspectMergedTitle),
-          content: Text(
-            LingferStrings.suspectMergedSaveConfirm(widget.contextInfo.surface),
-          ),
-          actions: <Widget>[
-            CupertinoDialogAction(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text(LingferStrings.cancel),
-            ),
-            CupertinoDialogAction(
-              isDefaultAction: true,
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text(LingferStrings.stillSaveWord),
-            ),
-          ],
+        title: LingferStrings.suspectMergedTitle,
+        message: LingferStrings.suspectMergedSaveConfirm(
+          widget.contextInfo.surface,
         ),
+        cancelLabel: LingferStrings.cancel,
+        confirmLabel: LingferStrings.stillSaveWord,
       );
       if (confirmed != true || !mounted) return;
       await svc.saveWordToVocabChecked(

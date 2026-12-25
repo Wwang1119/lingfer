@@ -9,6 +9,7 @@ import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../core/ai/ai_dev_channel.dart';
+import '../../../core/platform/app_version_info.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../auth/ui/settings_account_card.dart';
 import '../../reader/ui/gloss_foreground_painter.dart';
@@ -69,6 +70,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final currentKind = ref.watch(themeKindProvider);
     final prefs = ref.watch(readingPrefsProvider);
     final showAccount = isSettingsAccountEntryVisible(ref);
+    final versionLabel = ref.watch(appVersionInfoProvider).asData?.value
+            .displayBadge() ??
+        fallbackAppVersionLabel();
 
     return Scaffold(
       backgroundColor: palette.background,
@@ -82,9 +86,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             child: ListView(
               primary: true,
               padding: EdgeInsets.fromLTRB(
+                LingferTokens.pageHorizontalPadding(context),
                 LingferTokens.space24,
-                LingferTokens.space24,
-                LingferTokens.space24,
+                LingferTokens.pageHorizontalPadding(context),
                 LingferTokens.floatingNavClearance(context),
               ),
               children: <Widget>[
@@ -110,6 +114,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 const SizedBox(height: LingferTokens.space16),
                 _SettingsFooterGroup(
                   palette: palette,
+                  versionLabel: versionLabel,
                   onReplayOnboarding: () =>
                       context.push(LingferRoutes.onboarding),
                   onOpenPrivacyDetail: () => _openPrivacyDetail(context),
@@ -133,12 +138,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 class _SettingsFooterGroup extends StatelessWidget {
   const _SettingsFooterGroup({
     required this.palette,
+    required this.versionLabel,
     required this.onReplayOnboarding,
     required this.onOpenPrivacyDetail,
     this.onVersionTap,
   });
 
   final LingferPalette palette;
+  final String versionLabel;
   final VoidCallback onReplayOnboarding;
   final VoidCallback onOpenPrivacyDetail;
   final VoidCallback? onVersionTap;
@@ -210,7 +217,8 @@ class _SettingsFooterGroup extends StatelessWidget {
                         behavior: HitTestBehavior.opaque,
                         onTap: onVersionTap,
                         child: Text(
-                          'v2.7.1',
+                          versionLabel,
+                          key: const Key('settings_version_badge_label'),
                           style: TextStyle(
                             color: palette.inkSecondary,
                             fontSize: LingferTokens.fontSizeCaption,

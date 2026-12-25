@@ -27,9 +27,11 @@ class ContinueReadingCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
     final pct = book.progressPercent.clamp(0.0, 1.0);
+    final isCompact = MediaQuery.sizeOf(context).width <
+        LingferTokens.compactOuterWidthBreakpoint;
 
     return LingferSurfaceCard(
-      padding: const EdgeInsets.all(18),
+      padding: EdgeInsets.all(isCompact ? 14 : 18),
       onTap: () {
         HapticFeedback.lightImpact();
         onOpenBook();
@@ -38,7 +40,7 @@ class ContinueReadingCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: <Widget>[
           SizedBox(
-            width: 78,
+            width: isCompact ? 68 : 78,
             child: GeneratedBookCover(
               title: book.title,
               author: book.author,
@@ -46,7 +48,7 @@ class ContinueReadingCard extends StatelessWidget {
               sourceType: book.sourceType,
             ),
           ),
-          const SizedBox(width: 18),
+          SizedBox(width: isCompact ? 14 : 18),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

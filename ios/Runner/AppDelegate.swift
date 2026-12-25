@@ -92,6 +92,27 @@ enum SecureAuthStoreBridge {
   }
 }
 
+/// `lingfer/app_metadata` — exposes the real installed `CFBundleShortVersionString`
+/// and `CFBundleVersion` (`P4 · 设置页读取真实版本和构建号`), mirroring Android
+/// `PackageManager.getPackageInfo`.
+enum AppMetadataBridge {
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let ch = FlutterMethodChannel(name: "lingfer/app_metadata", binaryMessenger: registrar.messenger())
+    ch.setMethodCallHandler { call, result in
+      guard call.method == "getVersionInfo" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      let version = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "2.7.1"
+      let build = (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String) ?? "44"
+      result([
+        "version": version,
+        "buildNumber": build,
+      ])
+    }
+  }
+}
+
 /// `lingfer/secure_dev_store` — developer credential store, mirroring Android
 /// `SecureDevStore` (`FLAG_DEBUGGABLE || R.bool.lingfer_dev_channel`).
 /// Enabled ONLY in Debug builds or explicit `LINGFER_DEV_CHANNEL=true` internal
@@ -289,6 +310,9 @@ enum IncomingFileBridge {
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "SecureAuthStoreBridge") {
       SecureAuthStoreBridge.register(with: registrar)
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AppMetadataBridge") {
+      AppMetadataBridge.register(with: registrar)
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "SecureDevStoreBridge") {
       SecureDevStoreBridge.register(with: registrar)

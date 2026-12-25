@@ -6,6 +6,7 @@ export 'generated_book_cover.dart';
 export 'ios_native_bottom_bar.dart';
 export 'ios_pull_down_menu.dart';
 export 'level_badge.dart';
+export 'platform_alert_dialog.dart';
 export 'primary_button.dart';
 export 'secondary_button.dart';
 export 'surface_card.dart';

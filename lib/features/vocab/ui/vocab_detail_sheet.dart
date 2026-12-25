@@ -82,12 +82,15 @@ class _VocabDetailSheetState extends ConsumerState<VocabDetailSheet> {
     return LingferBottomSheetShell(
       title: entry.lemma,
       maxHeightFactor: 0.86,
-      trailing: contexts.length >= 2
-          ? LingferLevelBadge(
-              label: LingferStrings.contextsCountBadge(contexts.length),
-              highlighted: true,
-            )
-          : LingferLevelBadge(label: liveItem.displaySourceTitle),
+      trailing: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 148),
+        child: contexts.length >= 2
+            ? LingferLevelBadge(
+                label: LingferStrings.contextsCountBadge(contexts.length),
+                highlighted: true,
+              )
+            : LingferLevelBadge(label: liveItem.displaySourceTitle),
+      ),
       child: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

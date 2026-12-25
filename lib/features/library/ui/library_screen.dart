@@ -238,28 +238,18 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
   }
 
-  void _confirmDeleteBook(BuildContext context, Book book) {
-    showCupertinoDialog<void>(
+  Future<void> _confirmDeleteBook(BuildContext context, Book book) async {
+    final confirmed = await showLingferPlatformAlertDialog(
       context: context,
-      builder: (dlgCtx) => CupertinoAlertDialog(
-        title: const Text(LingferStrings.deleteBookTitle),
-        content: Text('《${book.title}》\n${LingferStrings.deleteBookMessage}'),
-        actions: <CupertinoDialogAction>[
-          CupertinoDialogAction(
-            onPressed: () => Navigator.of(dlgCtx).pop(),
-            child: const Text(LingferStrings.cancel),
-          ),
-          CupertinoDialogAction(
-            isDestructiveAction: true,
-            onPressed: () async {
-              Navigator.of(dlgCtx).pop();
-              await ref.read(importServiceProvider).deleteBookAndFiles(book);
-            },
-            child: const Text(LingferStrings.delete),
-          ),
-        ],
-      ),
+      title: LingferStrings.deleteBookTitle,
+      message: '《${book.title}》\n${LingferStrings.deleteBookMessage}',
+      cancelLabel: LingferStrings.cancel,
+      confirmLabel: LingferStrings.delete,
+      isDestructive: true,
     );
+    if (confirmed == true && mounted) {
+      await ref.read(importServiceProvider).deleteBookAndFiles(book);
+    }
   }
 
   void _cycleSort() {
@@ -291,8 +281,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               maxWidth: LingferTokens.tabletShelfMaxWidth,
             ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: LingferTokens.space24,
+              padding: EdgeInsets.symmetric(
+                horizontal: LingferTokens.pageHorizontalPadding(context),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,

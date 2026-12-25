@@ -2,10 +2,12 @@ package com.wang.lingfer
 
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import com.google.mlkit.vision.common.InputImage
@@ -23,7 +25,8 @@ import java.util.Collections
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
-    private val worker = Executors.newCachedThreadPool()
+    private val ioWorker = Executors.newCachedThreadPool()
+    private val pdfWorker = Executors.newFixedThreadPool(2)
     private val pendingIncomingEvents =
         Collections.synchronizedList(mutableListOf<Map<String, Any?>>())
     private var incomingChannel: MethodChannel? = null
@@ -48,6 +51,12 @@ class MainActivity : FlutterActivity() {
         setIntent(intent)
         captureSeedKeyIfAllowed(intent)
         captureIncomingIntentIfPresent(intent)
+    }
+
+    override fun onDestroy() {
+        pdfWorker.shutdownNow()
+        ioWorker.shutdownNow()
+        super.onDestroy()
     }
 
     private fun captureSeedKeyIfAllowed(incoming: Intent?) {
@@ -81,6 +90,44 @@ class MainActivity : FlutterActivity() {
                     }
                 }
         }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lingfer/app_metadata")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "getVersionInfo") {
+                    try {
+                        val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            packageManager.getPackageInfo(
+                                packageName,
+                                PackageManager.PackageInfoFlags.of(0),
+                            )
+                        } else {
+                            @Suppress("DEPRECATION")
+                            packageManager.getPackageInfo(packageName, 0)
+                        }
+                        val buildCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            pkgInfo.longVersionCode
+                        } else {
+                            @Suppress("DEPRECATION")
+                            pkgInfo.versionCode.toLong()
+                        }
+                        result.success(
+                            mapOf(
+                                "version" to (pkgInfo.versionName ?: "2.7.1"),
+                                "buildNumber" to buildCode.toString(),
+                            ),
+                        )
+                    } catch (_: Exception) {
+                        result.success(
+                            mapOf(
+                                "version" to "2.7.1",
+                                "buildNumber" to "44",
+                            ),
+                        )
+                    }
+                } else {
+                    result.notImplemented()
+                }
+            }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lingfer/secure_auth_store")
             .setMethodCallHandler { call, result ->
@@ -150,7 +197,7 @@ class MainActivity : FlutterActivity() {
                     "extractPagesText" -> extractPdfText(path, result)
                     "getPageCount" -> getPdfPageCount(path, result)
                     "getDocumentPageSizes" -> {
-                        worker.execute {
+                        pdfWorker.execute {
                             try {
                                 val sizes = PdfPageLayoutExtractor.getDocumentPageSizes(path)
                                 runOnUiThread { result.success(sizes) }
@@ -162,7 +209,7 @@ class MainActivity : FlutterActivity() {
                     "extractPageWords" -> {
                         val pageIndex = call.argument<Int>("pageIndex") ?: 0
                         val language = call.argument<String>("language") ?: "en"
-                        worker.execute {
+                        pdfWorker.execute {
                             try {
                                 val data = PdfPageLayoutExtractor.extractPageWords(path, pageIndex, language)
                                 runOnUiThread { result.success(data) }
@@ -184,11 +231,13 @@ class MainActivity : FlutterActivity() {
     private fun captureIncomingIntentIfPresent(incoming: Intent?) {
         val uri = IncomingFileInbox.extractUri(incoming) ?: return
         val mimeHint = incoming?.type
-        // Clear action so configuration changes do not re-import the same Intent
+        // Clear action/stream/clipData so Fold/rotation configuration changes do not re-import
         incoming?.action = Intent.ACTION_MAIN
         incoming?.data = null
+        incoming?.removeExtra(Intent.EXTRA_STREAM)
+        incoming?.clipData = null
 
-        worker.execute {
+        ioWorker.execute {
             val event = IncomingFileInbox.stageAndValidate(applicationContext, uri, mimeHint)
             runOnUiThread {
                 val ch = incomingChannel
@@ -220,7 +269,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun extractPdfText(path: String, result: MethodChannel.Result) {
-        worker.execute {
+        pdfWorker.execute {
             try {
                 PDDocument.load(File(path)).use { doc ->
                     val stripper = PDFTextStripper()
@@ -245,14 +294,17 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun getPdfPageCount(path: String, result: MethodChannel.Result) {
-        try {
-            ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-                PdfRenderer(pfd).use { renderer ->
-                    result.success(renderer.pageCount)
+        pdfWorker.execute {
+            try {
+                ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                    PdfRenderer(pfd).use { renderer ->
+                        val count = renderer.pageCount
+                        runOnUiThread { result.success(count) }
+                    }
                 }
+            } catch (err: Exception) {
+                runOnUiThread { result.error("invalid_pdf", err.localizedMessage, null) }
             }
-        } catch (err: Exception) {
-            result.error("invalid_pdf", err.localizedMessage, null)
         }
     }
 
@@ -262,7 +314,7 @@ class MainActivity : FlutterActivity() {
         targetWidth: Int,
         result: MethodChannel.Result,
     ) {
-        worker.execute {
+        pdfWorker.execute {
             try {
                 ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
                     PdfRenderer(pfd).use { renderer ->

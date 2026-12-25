@@ -19,6 +19,16 @@ APP_SECRET_VALUE="${APP_SECRET:-}"
 AUTH_URL="${AUTH_BASE_URL:-}"
 DEV_CHANNEL="${LINGFER_DEV_CHANNEL:-false}"
 EXPECT_ONLINE_AI="${EXPECT_ONLINE_AI:-true}"
+MIN_FREE_DISK_MB="${MIN_FREE_DISK_MB:-4096}"
+
+FREE_DISK_MB="$(df -Pk . | awk 'NR==2 {print int($4 / 1024)}')"
+if [ -n "$FREE_DISK_MB" ] && [ "$FREE_DISK_MB" -lt "$MIN_FREE_DISK_MB" ]; then
+  echo "打包检查失败：当前可用磁盘仅 ${FREE_DISK_MB} MB（至少需要 ${MIN_FREE_DISK_MB} MB），请先清理旧构建缓存再出包。" >&2
+  exit 1
+fi
+
+PUBSPEC_VERSION="$(awk '/^version:[[:space:]]*/ {print $2; exit}' pubspec.yaml 2>/dev/null || echo unknown)"
+GIT_SHORT_SHA="$(git rev-parse --short=7 HEAD 2>/dev/null || echo unknown)"
 
 if [ "$MODE" = "release" ] && [ "$DEV_CHANNEL" = "true" ]; then
   echo "打包检查失败：正式发布包必须关闭 LINGFER_DEV_CHANNEL 调试入口。" >&2
@@ -68,4 +78,4 @@ case "$AUTH_URL" in
     fi ;;
 esac
 
-echo "打包配置检查通过（mode=${MODE}, proxy=${PROXY_URL:-none}, auth=${AUTH_URL:-hidden}, devChannel=${DEV_CHANNEL}）。"
+echo "打包配置检查通过（mode=${MODE}, version=${PUBSPEC_VERSION}, commit=${GIT_SHORT_SHA}, freeDisk=${FREE_DISK_MB}MB, proxy=${PROXY_URL:-none}, auth=${AUTH_URL:-hidden}, devChannel=${DEV_CHANNEL}）。"

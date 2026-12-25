@@ -68,6 +68,9 @@ class LingferLevelBadge extends StatelessWidget {
       ),
       child: Text(
         label,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
         style: TextStyle(
           color: fg,
           fontSize: LingferTokens.fontSizeCaption,
