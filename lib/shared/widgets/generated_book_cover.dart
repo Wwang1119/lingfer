@@ -157,6 +157,40 @@ class GeneratedBookCover extends StatelessWidget {
 class _ClothboundTypographicCover extends StatelessWidget {
   const _ClothboundTypographicCover({required this.title, this.author});
 
+  static const _ink = TextStyle(
+    inherit: false,
+    letterSpacing: 0,
+    fontFamily: LingferTokens.bodySerifFamily,
+    fontFamilyFallback: LingferTokens.displaySerifFallback,
+    fontWeight: FontWeight.w600,
+    color: LingferTokens.coverInk,
+    height: 1.25,
+  );
+
+  // Typeset the decorative jacket independently of the accessible title below.
+  // Long Latin words should move as a unit. Use the imprint for titles that
+  // cannot fit at even the smallest readable cover size.
+  double? _jacketFont(String name, double available, double initial) {
+    final runs = RegExp(r"[a-zA-ZÀ-ÿ0-9’'-]+").allMatches(name);
+    final painter = TextPainter(textDirection: TextDirection.ltr, maxLines: 1);
+    var widest = 0.0;
+    try {
+      for (final run in runs) {
+        painter.text = TextSpan(
+          text: run.group(0),
+          style: _ink.copyWith(fontSize: initial),
+        );
+        painter.layout();
+        if (painter.width > widest) widest = painter.width;
+      }
+      if (widest <= available - 2) return initial;
+      final scaled = initial * (available - 2) / widest;
+      return scaled < 8.5 ? null : scaled;
+    } finally {
+      painter.dispose();
+    }
+  }
+
   final String title;
   final String? author;
 
@@ -176,10 +210,26 @@ class _ClothboundTypographicCover extends StatelessWidget {
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          if (constraints.maxWidth < 76 || constraints.maxHeight < 108) {
+          if (constraints.maxWidth < 80 || constraints.maxHeight < 108) {
             return _MiniBinding(title: title);
           }
           final compact = constraints.maxWidth < 92;
+          final available = constraints.maxWidth - (compact ? 21 : 29);
+          final name = title.trim().characters.take(140).toString();
+          final size = _jacketFont(
+            name,
+            available,
+            compact ? 10.5 : LingferTokens.fontSizeCaption + 1,
+          );
+          if (size == null) return _MiniBinding(title: name);
+          final byline = author?.trim() ?? '';
+          final authorSize = compact ? 9.2 : 10.8;
+          final surname = byline.split(RegExp(r'\s+')).last;
+          final shortByline =
+              byline.length * authorSize * .6 > available &&
+                  surname.characters.length >= 3
+              ? surname
+              : byline;
           return Padding(
             padding: EdgeInsets.fromLTRB(
               compact ? 13 : 17,
@@ -201,31 +251,25 @@ class _ClothboundTypographicCover extends StatelessWidget {
                 SizedBox(height: compact ? 5 : 8),
                 Expanded(
                   child: Text(
-                    title,
+                    name,
+                    textScaler: TextScaler.noScaling,
                     maxLines: 4,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: LingferTokens.bodySerifFamily,
-                      fontFamilyFallback: LingferTokens.displaySerifFallback,
-                      color: LingferTokens.coverInk,
-                      fontSize: compact
-                          ? 10.5
-                          : LingferTokens.fontSizeCaption + 1,
-                      fontWeight: FontWeight.w600,
-                      height: 1.25,
-                    ),
+                    style: _ink.copyWith(fontSize: size),
                   ),
                 ),
-                if (author != null && author!.trim().isNotEmpty) ...<Widget>[
+                if (byline.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 4),
                   Text(
-                    author!,
+                    shortByline,
+                    textScaler: TextScaler.noScaling,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontFamily: LingferTokens.bodySerifFamily,
+                      fontFamilyFallback: LingferTokens.displaySerifFallback,
                       color: LingferTokens.coverInkMuted,
-                      fontSize: compact ? 9.2 : 10.8,
+                      fontSize: authorSize,
                       letterSpacing: 0.15,
                     ),
                   ),
@@ -295,6 +339,7 @@ class _MiniBinding extends StatelessWidget {
                   fontSize: 18,
                   fontWeight: FontWeight.w600,
                   fontFamily: LingferTokens.bodySerifFamily,
+                  fontFamilyFallback: LingferTokens.displaySerifFallback,
                   color: LingferTokens.coverInk,
                 ),
               ),

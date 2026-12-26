@@ -312,29 +312,35 @@ class _MainTabScaffold extends ConsumerWidget {
               vocabBadgeCount: badgeCount,
               onTap: (idx) => _handleTabTap(ref, idx),
             ),
+          // Keep the branch route's modal barrier from suppressing the
+          // preceding rail in the accessibility tree on large Android screens.
           Expanded(
-            child: Stack(
-              children: <Widget>[
-                Positioned.fill(child: navigationShell),
-                if (!isAndroidWideRail)
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: isAndroid
-                        ? AndroidM3BottomNavBar(
-                            currentIndex: navigationShell.currentIndex,
-                            vocabBadgeCount: badgeCount,
-                            onTap: (idx) => _handleTabTap(ref, idx),
-                          )
-                        : IosNativeBottomBar(
-                            mode: iosBarMode,
-                            currentIndex: navigationShell.currentIndex,
-                            vocabBadgeCount: badgeCount,
-                            onTap: (idx) => _handleTabTap(ref, idx),
-                          ),
-                  ),
-              ],
+            child: Semantics(
+              container: true,
+              explicitChildNodes: true,
+              child: Stack(
+                children: <Widget>[
+                  Positioned.fill(child: navigationShell),
+                  if (!isAndroidWideRail)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: isAndroid
+                          ? AndroidM3BottomNavBar(
+                              currentIndex: navigationShell.currentIndex,
+                              vocabBadgeCount: badgeCount,
+                              onTap: (idx) => _handleTabTap(ref, idx),
+                            )
+                          : IosNativeBottomBar(
+                              mode: iosBarMode,
+                              currentIndex: navigationShell.currentIndex,
+                              vocabBadgeCount: badgeCount,
+                              onTap: (idx) => _handleTabTap(ref, idx),
+                            ),
+                    ),
+                ],
+              ),
             ),
           ),
         ],

@@ -6,12 +6,8 @@ import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../shared/widgets/widgets.dart';
 
-/// Adaptive due-review summary card (`P4 · 双端与折叠屏外屏对齐`):
-/// - Keeps icon + `今天待复习 X 个` + `[按来源] [开始复习]` on one horizontal row
-///   whenever there is ample room (standard iPhone / Android phone / Fold inner);
-/// - Automatically drops the action buttons onto a balanced second row on narrow
-///   Fold outer cover screens (`~309dp`) or enlarged system font sizes so the
-///   heading `今天待复习 X 个` NEVER wraps into a vertical single-character column.
+/// Keep the exact due count visible at large font sizes. On narrow screens
+/// let the actions move below the heading or to two full-width rows.
 class VocabDueReviewHeaderCard extends StatelessWidget {
   const VocabDueReviewHeaderCard({
     required this.dueCount,
@@ -24,55 +20,22 @@ class VocabDueReviewHeaderCard extends StatelessWidget {
   final VoidCallback? onStartReview;
   final VoidCallback? onReviewBySource;
 
-  bool _fitsSingleRow({
-    required BuildContext context,
-    required double maxWidth,
-    required String titleText,
-    required TextStyle titleStyle,
-    required bool showBySource,
-    required bool showStart,
-  }) {
-    if (!showBySource && !showStart) return true;
-    final scaler = MediaQuery.textScalerOf(context);
-    final titleTp = TextPainter(
-      text: TextSpan(text: titleText, style: titleStyle),
-      textDirection: TextDirection.ltr,
-      textScaler: scaler,
+  double _widthOf(BuildContext context, String text, TextStyle style) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: DefaultTextStyle.of(context).style.merge(style),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
       maxLines: 1,
-    )..layout();
-
-    const btnStyle = TextStyle(
-      fontSize: LingferTokens.fontSizeCaption + 0.5,
-      fontWeight: FontWeight.w600,
     );
-    double buttonsW = 0;
-    if (showBySource) {
-      final tp = TextPainter(
-        text: const TextSpan(
-          text: LingferStrings.reviewBySourceAction,
-          style: btnStyle,
-        ),
-        textDirection: TextDirection.ltr,
-        textScaler: scaler,
-        maxLines: 1,
-      )..layout();
-      buttonsW += LingferTokens.space8 + tp.width + 24;
+    try {
+      painter.layout();
+      return painter.width.ceilToDouble();
+    } finally {
+      painter.dispose();
     }
-    if (showStart) {
-      final tp = TextPainter(
-        text: const TextSpan(
-          text: LingferStrings.startReview,
-          style: btnStyle,
-        ),
-        textDirection: TextDirection.ltr,
-        textScaler: scaler,
-        maxLines: 1,
-      )..layout();
-      buttonsW += LingferTokens.space8 + tp.width + 28;
-    }
-
-    final requiredW = 32.0 + 38.0 + 12.0 + titleTp.width + 12.0 + buttonsW;
-    return requiredW <= maxWidth;
   }
 
   Widget _buildBySourceButton(LingferPalette palette) {
@@ -84,7 +47,7 @@ class VocabDueReviewHeaderCard extends StatelessWidget {
         onReviewBySource!();
       },
       child: Container(
-        constraints: const BoxConstraints(minHeight: 38),
+        constraints: const BoxConstraints(minHeight: 46),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         alignment: Alignment.center,
         decoration: BoxDecoration(
@@ -119,7 +82,7 @@ class VocabDueReviewHeaderCard extends StatelessWidget {
             }
           : null,
       child: Container(
-        constraints: const BoxConstraints(minHeight: 38),
+        constraints: const BoxConstraints(minHeight: 46),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         alignment: Alignment.center,
         decoration: BoxDecoration(
@@ -156,8 +119,7 @@ class VocabDueReviewHeaderCard extends StatelessWidget {
     final isDark = palette.brightness == Brightness.dark;
     final hasDue = dueCount > 0;
     final showBySource = onReviewBySource != null;
-    final iconBg =
-        hasDue ? LingferTokens.amberTint : LingferTokens.successTint;
+    final iconBg = hasDue ? LingferTokens.amberTint : LingferTokens.successTint;
     final iconColor = hasDue ? palette.revisit : palette.success;
     final titleText = LingferStrings.dueReviewHeader(dueCount);
     final titleStyle = TextStyle(
@@ -169,34 +131,46 @@ class VocabDueReviewHeaderCard extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final singleRow = _fitsSingleRow(
-          context: context,
-          maxWidth:
-              constraints.maxWidth.isFinite ? constraints.maxWidth : 360.0,
-          titleText: titleText,
-          titleStyle: titleStyle,
-          showBySource: showBySource,
-          showStart: hasDue,
+        const buttonStyle = TextStyle(
+          fontSize: LingferTokens.fontSizeCaption + .5,
+          fontWeight: FontWeight.w600,
         );
-
+        final width = constraints.maxWidth - 34;
+        final titleWidth = _widthOf(context, titleText, titleStyle);
+        final bySource = showBySource
+            ? _widthOf(
+                    context,
+                    LingferStrings.reviewBySourceAction,
+                    buttonStyle,
+                  ) +
+                  30
+            : 0.0;
+        final start = hasDue
+            ? _widthOf(context, LingferStrings.startReview, buttonStyle) + 34
+            : 0.0;
+        final canShowIcon = width >= titleWidth + 52;
+        final singleRow = width >= titleWidth + 52 + bySource + start + 24;
+        final stackButtons = bySource + start + 10 > width;
         final headerRow = Row(
           children: <Widget>[
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: isDark ? iconBg.withValues(alpha: 0.25) : iconBg,
-                borderRadius: BorderRadius.circular(11),
+            if (canShowIcon) ...[
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: isDark ? iconBg.withValues(alpha: 0.25) : iconBg,
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Icon(
+                  hasDue
+                      ? CupertinoIcons.sparkles
+                      : CupertinoIcons.checkmark_seal,
+                  size: 19,
+                  color: iconColor,
+                ),
               ),
-              child: Icon(
-                hasDue
-                    ? CupertinoIcons.sparkles
-                    : CupertinoIcons.checkmark_seal,
-                size: 19,
-                color: iconColor,
-              ),
-            ),
-            const SizedBox(width: 12),
+              const SizedBox(width: 12),
+            ],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -204,17 +178,12 @@ class VocabDueReviewHeaderCard extends StatelessWidget {
                   Text(
                     titleText,
                     key: const Key('vocab_due_review_header_title'),
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
                     style: titleStyle,
                   ),
                   if (!hasDue) ...<Widget>[
                     const SizedBox(height: 2.5),
                     Text(
                       LingferStrings.noReviewDueSubtitle,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: palette.inkSecondary,
                         fontSize: LingferTokens.fontSizeCaption - 0.5,
@@ -239,29 +208,33 @@ class VocabDueReviewHeaderCard extends StatelessWidget {
 
         return LingferSurfaceCard(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: singleRow
+          child: singleRow || (!showBySource && !hasDue)
               ? headerRow
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
                     headerRow,
                     const SizedBox(height: 12),
-                    Row(
-                      children: <Widget>[
-                        if (showBySource)
-                          Expanded(
-                            flex: hasDue ? 2 : 1,
-                            child: _buildBySourceButton(palette),
-                          ),
-                        if (showBySource && hasDue)
-                          const SizedBox(width: 10),
-                        if (hasDue)
-                          Expanded(
-                            flex: 3,
-                            child: _buildStartReviewButton(palette),
-                          ),
-                      ],
-                    ),
+                    if (stackButtons) ...[
+                      if (hasDue) _buildStartReviewButton(palette),
+                      if (hasDue && showBySource) const SizedBox(height: 8),
+                      if (showBySource) _buildBySourceButton(palette),
+                    ] else
+                      Row(
+                        children: <Widget>[
+                          if (showBySource)
+                            Expanded(
+                              flex: bySource.ceil(),
+                              child: _buildBySourceButton(palette),
+                            ),
+                          if (showBySource && hasDue) const SizedBox(width: 10),
+                          if (hasDue)
+                            Expanded(
+                              flex: start.ceil(),
+                              child: _buildStartReviewButton(palette),
+                            ),
+                        ],
+                      ),
                   ],
                 ),
         );

@@ -27,7 +27,9 @@ class ContinueReadingCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
     final pct = book.progressPercent.clamp(0.0, 1.0);
-    final isCompact = MediaQuery.sizeOf(context).width <
+    final largeText = MediaQuery.textScalerOf(context).scale(16) >= 22;
+    final isCompact =
+        MediaQuery.sizeOf(context).width <
         LingferTokens.compactOuterWidthBreakpoint;
 
     return LingferSurfaceCard(
@@ -39,16 +41,20 @@ class ContinueReadingCard extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: <Widget>[
-          SizedBox(
-            width: isCompact ? 68 : 78,
-            child: GeneratedBookCover(
-              title: book.title,
-              author: book.author,
-              coverPath: book.coverPath,
-              sourceType: book.sourceType,
+          if (!largeText || MediaQuery.sizeOf(context).width >= 530) ...[
+            ExcludeSemantics(
+              child: SizedBox(
+                width: isCompact ? 68 : 78,
+                child: GeneratedBookCover(
+                  title: book.title,
+                  author: book.author,
+                  coverPath: book.coverPath,
+                  sourceType: book.sourceType,
+                ),
+              ),
             ),
-          ),
-          SizedBox(width: isCompact ? 14 : 18),
+            SizedBox(width: isCompact ? 14 : 18),
+          ],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -93,7 +99,9 @@ class ContinueReadingCard extends StatelessWidget {
                             onOpenReview();
                           },
                           child: LingferLevelBadge(
-                            label: LingferStrings.dueReviewBadge(dueReviewCount),
+                            label: LingferStrings.dueReviewBadge(
+                              dueReviewCount,
+                            ),
                             highlighted: true,
                           ),
                         ),
@@ -103,7 +111,7 @@ class ContinueReadingCard extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(
                   book.title,
-                  maxLines: 2,
+                  maxLines: largeText ? 3 : 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontFamily: LingferTokens.bodySerifFamily,
@@ -122,6 +130,7 @@ class ContinueReadingCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontFamily: LingferTokens.bodySerifFamily,
+                    fontFamilyFallback: LingferTokens.displaySerifFallback,
                     color: palette.inkSecondary,
                     fontSize: LingferTokens.fontSizeCaption,
                     letterSpacing: 0.1,

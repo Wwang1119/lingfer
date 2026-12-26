@@ -47,13 +47,14 @@ class _AndroidM3BottomNavBarState extends State<AndroidM3BottomNavBar>
     _fromPos = init;
     _toPos = init;
     _lastReported = widget.currentIndex.clamp(0, 2);
-    _ctrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 220),
-    )..addListener(() {
-        final t = Curves.easeOutCubic.transform(_ctrl.value);
-        setState(() => _slotPos = lerpDouble(_fromPos, _toPos, t) ?? _toPos);
-      });
+    _ctrl =
+        AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 220),
+        )..addListener(() {
+          final t = Curves.easeOutCubic.transform(_ctrl.value);
+          setState(() => _slotPos = lerpDouble(_fromPos, _toPos, t) ?? _toPos);
+        });
   }
 
   @override
@@ -106,10 +107,12 @@ class _AndroidM3BottomNavBarState extends State<AndroidM3BottomNavBar>
     final palette = LingferAppTheme.paletteOf(context);
     final isDark = palette.brightness == Brightness.dark;
     final safeBottom = MediaQuery.paddingOf(context).bottom;
-    final highContrast = MediaQuery.highContrastOf(context) ||
+    final highContrast =
+        MediaQuery.highContrastOf(context) ||
         MediaQuery.accessibleNavigationOf(context);
-    final pillFill =
-        isDark ? LingferTokens.brandPillDark : LingferTokens.brandPillLight;
+    final pillFill = isDark
+        ? LingferTokens.brandPillDark
+        : LingferTokens.brandPillLight;
     final activeIdx = widget.currentIndex.clamp(0, 2);
 
     return Container(
@@ -136,7 +139,10 @@ class _AndroidM3BottomNavBarState extends State<AndroidM3BottomNavBar>
                 _ctrl.stop();
               },
               onHorizontalDragUpdate: (d) {
-                final pos = ((d.localPosition.dx / slotW) - 0.5).clamp(0.0, 2.0);
+                final pos = ((d.localPosition.dx / slotW) - 0.5).clamp(
+                  0.0,
+                  2.0,
+                );
                 setState(() => _slotPos = pos);
                 final nearest = pos.round().clamp(0, 2);
                 if (nearest != _lastReported) {
@@ -237,13 +243,14 @@ class _AndroidM3NavRailState extends State<AndroidM3NavRail>
     _slotPos = init;
     _fromPos = init;
     _toPos = init;
-    _ctrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 220),
-    )..addListener(() {
-        final t = Curves.easeOutCubic.transform(_ctrl.value);
-        setState(() => _slotPos = lerpDouble(_fromPos, _toPos, t) ?? _toPos);
-      });
+    _ctrl =
+        AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 220),
+        )..addListener(() {
+          final t = Curves.easeOutCubic.transform(_ctrl.value);
+          setState(() => _slotPos = lerpDouble(_fromPos, _toPos, t) ?? _toPos);
+        });
   }
 
   @override
@@ -273,8 +280,9 @@ class _AndroidM3NavRailState extends State<AndroidM3NavRail>
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
     final isDark = palette.brightness == Brightness.dark;
-    final pillFill =
-        isDark ? LingferTokens.brandPillDark : LingferTokens.brandPillLight;
+    final pillFill = isDark
+        ? LingferTokens.brandPillDark
+        : LingferTokens.brandPillLight;
     final activeIdx = widget.currentIndex.clamp(0, 2);
     const slotH = 74.0;
     const pillW = 56.0;
@@ -289,8 +297,9 @@ class _AndroidM3NavRailState extends State<AndroidM3NavRail>
         right: false,
         child: SizedBox(
           width: LingferTokens.androidM3NavRailWidth,
-          child: Padding(
-            padding: const EdgeInsets.only(top: LingferTokens.space24),
+          height: double.infinity,
+          child: _RailViewport(
+            contentHeight: slotH * 3,
             child: Stack(
               children: <Widget>[
                 Positioned(
@@ -358,6 +367,31 @@ class _AndroidM3NavRailState extends State<AndroidM3NavRail>
           ),
         ),
       ),
+    );
+  }
+}
+
+class _RailViewport extends StatelessWidget {
+  const _RailViewport({required this.contentHeight, required this.child});
+  final double contentHeight;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        if (bounds.maxHeight < contentHeight) {
+          return SingleChildScrollView(primary: false, child: child);
+        }
+        final space = (bounds.maxHeight - contentHeight).clamp(
+          0.0,
+          LingferTokens.space24,
+        );
+        return Padding(
+          padding: EdgeInsets.only(top: space),
+          child: child,
+        );
+      },
     );
   }
 }

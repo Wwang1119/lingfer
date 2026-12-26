@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../../app/strings.dart';
 import '../../app/theme/app_theme.dart';
 import '../../app/theme/tokens.dart';
 
@@ -21,12 +22,80 @@ class NavReviewBadgePill extends StatelessWidget {
       ),
       child: Text(
         count > 99 ? '99+' : '$count',
+        textScaler: TextScaler.noScaling,
         style: const TextStyle(
           color: LingferTokens.coverInk,
           fontSize: 9,
           fontWeight: FontWeight.w700,
           height: 1.1,
           fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
+        ),
+      ),
+    );
+  }
+}
+
+/// A single focus stop. The decorative badge may read 99+ visually, while
+/// VoiceOver and TalkBack receive the full number and the selected state.
+class _TabAction extends StatelessWidget {
+  const _TabAction({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    required this.badgeCount,
+    required this.child,
+  });
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final int badgeCount;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      container: true,
+      selected: selected,
+      excludeSemantics: true,
+      inMutuallyExclusiveGroup: true,
+      onTap: onTap,
+      label: badgeCount > 0
+          ? '$label，${LingferStrings.dueReviewBadge(badgeCount)}'
+          : label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: child,
+      ),
+    );
+  }
+}
+
+class _TabLabel extends StatelessWidget {
+  const _TabLabel(this.label, this.selected, this.fg, this.size);
+  final String label;
+  final bool selected;
+  final Color fg;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Flexible(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            label,
+            maxLines: 1,
+            softWrap: false,
+            style: TextStyle(
+              color: fg,
+              fontSize: size,
+              height: 1.2,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            ),
+          ),
         ),
       ),
     );
@@ -58,8 +127,10 @@ class CapsuleTabDestination extends StatelessWidget {
     final fg = selected ? palette.brand : palette.inkSecondary;
 
     return Expanded(
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: _TabAction(
+        label: label,
+        selected: selected,
+        badgeCount: badgeCount,
         onTap: onTap,
         child: SizedBox(
           height: LingferTokens.primaryButtonHeight,
@@ -86,16 +157,7 @@ class CapsuleTabDestination extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 2.5),
-              Text(
-                label,
-                maxLines: 1,
-                style: TextStyle(
-                  color: fg,
-                  fontSize: LingferTokens.fontSizeGloss,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                  letterSpacing: 0.25,
-                ),
-              ),
+              _TabLabel(label, selected, fg, LingferTokens.fontSizeGloss),
             ],
           ),
         ),
@@ -130,12 +192,14 @@ class M3NavDestination extends StatelessWidget {
     final palette = LingferAppTheme.paletteOf(context);
     final fg = selected ? palette.brand : palette.inkSecondary;
 
-    final body = GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    final body = _TabAction(
+      label: label,
+      selected: selected,
+      badgeCount: badgeCount,
       onTap: onTap,
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
         children: <Widget>[
+          SizedBox(height: expandRow ? 11 : 10),
           SizedBox(
             height: 32,
             child: Center(
@@ -154,19 +218,8 @@ class M3NavDestination extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 4),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: fg,
-                fontSize: 12,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-              ),
-            ),
-          ),
+          _TabLabel(label, selected, fg, 12),
+          const SizedBox(height: 3),
         ],
       ),
     );

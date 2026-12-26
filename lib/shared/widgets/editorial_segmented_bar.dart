@@ -130,6 +130,10 @@ class _EditorialSegmentedBarState<T extends Object>
     return LayoutBuilder(
       builder: (context, constraints) {
         const inset = 3.0;
+        final labelSize = MediaQuery.textScalerOf(
+          context,
+        ).scale(LingferTokens.fontSizeCaption + .5);
+        final minHeight = labelSize * 1.35 + 14;
         final totalW = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : 280.0;
@@ -148,7 +152,7 @@ class _EditorialSegmentedBarState<T extends Object>
             onHorizontalDragEnd: (_) => _finishPreview(commit: true),
             onHorizontalDragCancel: () => _finishPreview(commit: false),
             child: Container(
-              height: widget.height,
+              height: widget.height > minHeight ? widget.height : minHeight,
               decoration: BoxDecoration(
                 color: LingferTokens.segmentedTrackColor(palette),
                 borderRadius: BorderRadius.circular(12),
@@ -181,10 +185,13 @@ class _EditorialSegmentedBarState<T extends Object>
                               behavior: HitTestBehavior.opaque,
                               onTap: () => _selectIndex(i),
                               child: Center(
-                                child: _SegmentLabelContent(
-                                  item: items[i],
-                                  selected: i == activeIdx,
-                                  palette: palette,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: _SegmentLabelContent(
+                                    item: items[i],
+                                    selected: i == activeIdx,
+                                    palette: palette,
+                                  ),
                                 ),
                               ),
                             ),

@@ -25,6 +25,9 @@ Future<void> preparePreviewFonts() async {
       '.SF Pro Text',
       '.SF UI Text',
       'CupertinoSystemText',
+      'CupertinoSystemDisplay',
+      '.SF Pro Display',
+      '.SF UI Display',
       'Roboto',
       'Ahem',
     ])

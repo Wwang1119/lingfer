@@ -17,7 +17,8 @@ import 'vocab_profile_widgets.dart';
 export 'vocab_profile_widgets.dart' show EmptyVocabPlaceholderCard;
 export 'vocab_source_picker_sheet.dart' show VocabDueReviewHeaderCard;
 
-class GroupedVocabList extends ConsumerWidget {
+/// A lazy sliver sharing the same viewport as the review and filter controls.
+class GroupedVocabList extends StatelessWidget {
   const GroupedVocabList({
     required this.items,
     this.standaloneKnownProfiles = const <VocabProfile>[],
@@ -35,120 +36,122 @@ class GroupedVocabList extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
-    final bottomPad = LingferTokens.floatingNavClearance(context);
-    final isWide = MediaQuery.sizeOf(context).width >= 600;
+    final size = MediaQuery.textScalerOf(context).scale(16);
     final totalCount = items.length + standaloneKnownProfiles.length;
 
-    if (isWide) {
-      return GridView.builder(
-        primary: true,
-        padding: EdgeInsets.only(bottom: bottomPad),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
-          mainAxisSpacing: LingferTokens.space12,
-          crossAxisSpacing: LingferTokens.space16,
-          mainAxisExtent: 88,
-        ),
-        itemCount: totalCount,
-        itemBuilder: (context, index) => index < items.length
-            ? VocabEntryTile(item: items[index])
-            : KnownWordEntryTile(
-                profile: standaloneKnownProfiles[index - items.length],
-              ),
-      );
-    }
-
-    return ListView.builder(
-      primary: true,
-      padding: EdgeInsets.only(bottom: bottomPad),
-      itemCount: totalCount,
-      itemBuilder: (context, index) {
-        if (index >= items.length) {
-          final kp = standaloneKnownProfiles[index - items.length];
-          final showKnownHeader = index == items.length;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              if (showKnownHeader)
-                Padding(
-                  padding: const EdgeInsets.only(
-                    top: LingferTokens.space12,
-                    bottom: LingferTokens.space8,
+    return SliverLayoutBuilder(
+      builder: (context, bounds) {
+        if (bounds.crossAxisExtent >= 640 && size <= 19) {
+          return SliverGrid.builder(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              mainAxisSpacing: LingferTokens.space12,
+              crossAxisSpacing: LingferTokens.space16,
+              mainAxisExtent: 100 + (size - 16).clamp(0, 3) * 3,
+            ),
+            itemCount: totalCount,
+            itemBuilder: (context, index) => index < items.length
+                ? VocabEntryTile(item: items[index])
+                : KnownWordEntryTile(
+                    profile: standaloneKnownProfiles[index - items.length],
                   ),
-                  child: Row(
-                    children: <Widget>[
-                      Text(
-                        '已标认识',
-                        style: TextStyle(
-                          color: palette.inkSecondary,
-                          fontSize: LingferTokens.fontSizeCaption - 1,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Container(
-                          height: 0.75,
-                          color: palette.divider.withValues(alpha: 0.75),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: LingferTokens.space8),
-                child: KnownWordEntryTile(profile: kp),
-              ),
-            ],
           );
         }
 
-        final item = items[index];
-        final dateLabel = _formatDate(item.entry.createdAt);
-        final prevDate =
-            index > 0 ? _formatDate(items[index - 1].entry.createdAt) : null;
-        final showHeader = dateLabel != prevDate;
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            if (showHeader)
-              Padding(
-                padding: const EdgeInsets.only(
-                  top: LingferTokens.space12,
-                  bottom: LingferTokens.space8,
-                ),
-                child: Row(
-                  children: <Widget>[
-                    Text(
-                      dateLabel,
-                      style: TextStyle(
-                        color: palette.inkSecondary,
-                        fontSize: LingferTokens.fontSizeCaption - 1,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.4,
-                        fontFeatures: const <FontFeature>[
-                          FontFeature.tabularFigures(),
+        return SliverList.builder(
+          itemCount: totalCount,
+          itemBuilder: (context, index) {
+            if (index >= items.length) {
+              final kp = standaloneKnownProfiles[index - items.length];
+              final showKnownHeader = index == items.length;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  if (showKnownHeader)
+                    Padding(
+                      padding: const EdgeInsets.only(
+                        top: LingferTokens.space12,
+                        bottom: LingferTokens.space8,
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Text(
+                            '已标认识',
+                            style: TextStyle(
+                              color: palette.inkSecondary,
+                              fontSize: LingferTokens.fontSizeCaption - 1,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Container(
+                              height: 0.75,
+                              color: palette.divider.withValues(alpha: 0.75),
+                            ),
+                          ),
                         ],
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Container(
-                        height: 0.75,
-                        color: palette.divider.withValues(alpha: 0.75),
-                      ),
+                  Padding(
+                    padding: const EdgeInsets.only(
+                      bottom: LingferTokens.space8,
                     ),
-                  ],
+                    child: KnownWordEntryTile(profile: kp),
+                  ),
+                ],
+              );
+            }
+
+            final item = items[index];
+            final dateLabel = _formatDate(item.entry.createdAt);
+            final prevDate = index > 0
+                ? _formatDate(items[index - 1].entry.createdAt)
+                : null;
+            final showHeader = dateLabel != prevDate;
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                if (showHeader)
+                  Padding(
+                    padding: const EdgeInsets.only(
+                      top: LingferTokens.space12,
+                      bottom: LingferTokens.space8,
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        Text(
+                          dateLabel,
+                          style: TextStyle(
+                            color: palette.inkSecondary,
+                            fontSize: LingferTokens.fontSizeCaption - 1,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.4,
+                            fontFeatures: const <FontFeature>[
+                              FontFeature.tabularFigures(),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Container(
+                            height: 0.75,
+                            color: palette.divider.withValues(alpha: 0.75),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: LingferTokens.space8),
+                  child: VocabEntryTile(item: item),
                 ),
-              ),
-            Padding(
-              padding: const EdgeInsets.only(bottom: LingferTokens.space8),
-              child: VocabEntryTile(item: item),
-            ),
-          ],
+              ],
+            );
+          },
         );
       },
     );
@@ -200,7 +203,8 @@ class VocabEntryTile extends ConsumerWidget {
         ),
       );
     }
-    final isCompact = MediaQuery.sizeOf(context).width <
+    final isCompact =
+        MediaQuery.sizeOf(context).width <
         LingferTokens.compactOuterWidthBreakpoint;
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: isCompact ? 88 : 112),
@@ -317,8 +321,10 @@ class VocabEntryTile extends ConsumerWidget {
                           decoration: BoxDecoration(
                             color: palette.background,
                             borderRadius: BorderRadius.circular(6),
-                            border:
-                                Border.all(color: palette.divider, width: 0.65),
+                            border: Border.all(
+                              color: palette.divider,
+                              width: 0.65,
+                            ),
                           ),
                           child: Text(
                             provenanceBadgeLabel(

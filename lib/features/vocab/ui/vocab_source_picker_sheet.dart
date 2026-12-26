@@ -34,7 +34,8 @@ List<VocabSourceBucket> buildVocabSourceBuckets(
 
   for (final item in items) {
     final isLearning = !item.isMastered;
-    final isDue = isLearning &&
+    final isDue =
+        isLearning &&
         (item.reviewState == null || !item.reviewState!.dueAt.isAfter(cutoff));
 
     final seenKeysForWord = <String>{};
@@ -106,63 +107,81 @@ class VocabSourceFilterStrip extends StatelessWidget {
       required bool active,
       required VoidCallback onTap,
     }) {
-      return GestureDetector(
-        key: chipKey,
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          HapticFeedback.selectionClick();
-          onTap();
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            color: active
-                ? palette.brand.withValues(alpha: 0.12)
-                : palette.surface,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: active
-                  ? palette.brand.withValues(alpha: 0.45)
-                  : palette.divider,
+      return Semantics(
+        button: true,
+        selected: active,
+        inMutuallyExclusiveGroup: true,
+        child: GestureDetector(
+          key: chipKey,
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onTap();
+          },
+          child: Container(
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.sizeOf(context).width * .82,
             ),
-          ),
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: active ? palette.brand : palette.inkSecondary,
-              fontSize: LingferTokens.fontSizeCaption - 1,
-              fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: active
+                  ? palette.brand.withValues(alpha: 0.12)
+                  : palette.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: active
+                    ? palette.brand.withValues(alpha: 0.45)
+                    : palette.divider,
+              ),
+            ),
+            child: Center(
+              widthFactor: 1,
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: active ? palette.brand : palette.inkSecondary,
+                  fontSize: LingferTokens.fontSizeCaption - 1,
+                  height: 1.32,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                ),
+              ),
             ),
           ),
         ),
       );
     }
 
+    final scaled = MediaQuery.textScalerOf(
+      context,
+    ).scale(LingferTokens.fontSizeCaption - 1);
     return SizedBox(
-      height: 32,
-      child: ListView(
+      height: (scaled * 1.32 + 18).clamp(44, double.infinity),
+      child: ListView.separated(
+        primary: false,
         scrollDirection: Axis.horizontal,
-        children: <Widget>[
-          buildChip(
-            chipKey: const Key('vocab_source_chip_all'),
-            label: LingferStrings.reviewAllSourcesFilter,
-            active: selectedSourceKey == null,
-            onTap: () => onSelectSource(null),
-          ),
-          for (final b in buckets) ...<Widget>[
-            const SizedBox(width: LingferTokens.space8),
-            buildChip(
-              chipKey: ValueKey<String>('vocab_source_chip_${b.sourceKey}'),
-              label: '${b.title} · ${b.totalCount}',
-              active: selectedSourceKey == b.sourceKey,
-              onTap: () => onSelectSource(
-                selectedSourceKey == b.sourceKey ? null : b.sourceKey,
-              ),
+        separatorBuilder: (_, _) => const SizedBox(width: LingferTokens.space8),
+        itemCount: buckets.length + 1,
+        itemBuilder: (context, index) {
+          if (index == 0) {
+            return buildChip(
+              chipKey: const Key('vocab_source_chip_all'),
+              label: LingferStrings.reviewAllSourcesFilter,
+              active: selectedSourceKey == null,
+              onTap: () => onSelectSource(null),
+            );
+          }
+          final b = buckets[index - 1];
+          return buildChip(
+            chipKey: ValueKey<String>('vocab_source_chip_${b.sourceKey}'),
+            label: '${b.title} · ${b.totalCount}',
+            active: selectedSourceKey == b.sourceKey,
+            onTap: () => onSelectSource(
+              selectedSourceKey == b.sourceKey ? null : b.sourceKey,
             ),
-          ],
-        ],
+          );
+        },
       ),
     );
   }
@@ -182,8 +201,9 @@ class VocabSourcePickerSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
-    final reviewable =
-        buckets.where((b) => b.learningCount > 0).toList(growable: false);
+    final reviewable = buckets
+        .where((b) => b.learningCount > 0)
+        .toList(growable: false);
 
     return LingferBottomSheetShell(
       title: LingferStrings.reviewSourcePickerTitle,
