@@ -1,3 +1,4 @@
+export 'onboarding_strings.dart';
 export 'vocab_profile_strings.dart';
 
 /// Centralized user-facing UI strings for Lingfer v2 (`docs/PLAN.md` Rule 7).
@@ -40,10 +41,10 @@ abstract final class LingferStrings {
   static const String densityHighHint = '平均每 10 词标 1 处且重复出现也标注，适合密集精读';
 
   static String glossDensityHint(String name) => switch (name) {
-        'low' => densityLowHint,
-        'high' => densityHighHint,
-        _ => densityMediumHint,
-      };
+    'low' => densityLowHint,
+    'high' => densityHighHint,
+    _ => densityMediumHint,
+  };
 
   // Library & Bookshelf
   static const String continueReading = '继续阅读';
@@ -63,8 +64,7 @@ abstract final class LingferStrings {
   static const String emptyFilterBrowseCatalogAction = '浏览精选原著';
   static const String emptyFilterAddImportAction = '导入文件或拍照识字';
   static const String addReadingContentTitle = '添加阅读内容';
-  static const String addReadingContentSubtitle =
-      '也可在微信或系统文件长按文档，选择「用语渡打开」';
+  static const String addReadingContentSubtitle = '也可在微信或系统文件长按文档，选择「用语渡打开」';
   static const String addDocCardTitle = '导入本地文档';
   static const String addDocCardDesc = '支持 PDF 学术论文、EPUB 电子书与 TXT 文本';
   static const String addOcrCardTitle = '拍照或相册识字';
@@ -91,7 +91,8 @@ abstract final class LingferStrings {
   static const String emptyFilterMessage = '该分类下暂无书籍';
   static const String pdfCornerBadge = 'PDF';
   static const String emptyLibraryTitle = '书架还没有书';
-  static const String emptyLibrarySubtitle = '从下方推荐公版英文书开始，或点击右上角“+”导入你自己的书籍与论文。';
+  static const String emptyLibrarySubtitle =
+      '从下方推荐公版英文书开始，或点击右上角“+”导入你自己的书籍与论文。';
   static const String unsupportedIncomingTitle = '不支持此格式';
   static const String unsupportedIncomingMessage =
       '语渡目前仅支持打开 PDF、EPUB 与 TXT 文档。';
@@ -152,16 +153,15 @@ abstract final class LingferStrings {
   static const String newBookDefaultModeLabel = '默认阅读模式';
   static const String modeAutoHint = '精选原著用学习模式，导入文件用阅读模式';
   static const String modeStudyHint = '在超纲难词上方浮出中文小字，适合精读与积累词汇';
-  static const String modeReadingHint =
-      '隐藏行内中文，仅保留淡蓝难词标记，需要时点词查看语境释义';
+  static const String modeReadingHint = '隐藏行内中文，仅保留淡蓝难词标记，需要时点词查看语境释义';
   static const String modeParallelHint = '隐去单词标记，在每段原文下方直接附上整段中文译文';
 
   static String readingModeHint(String modeKey) => switch (modeKey) {
-        'study' => modeStudyHint,
-        'reading' => modeReadingHint,
-        'parallel' => modeParallelHint,
-        _ => modeAutoHint,
-      };
+    'study' => modeStudyHint,
+    'reading' => modeReadingHint,
+    'parallel' => modeParallelHint,
+    _ => modeAutoHint,
+  };
   static const String translateWholeParagraph = '整段译文';
   static const String aiPassageGuide = '导读';
   static const String passageTranslationTab = '译文';
@@ -219,7 +219,8 @@ abstract final class LingferStrings {
   static const String noVocabTitle = '生词本还是空的';
   static const String noVocabSubtitle = '阅读英文原文时点任意单词，即可查看语境释义并连同原句一键收藏。';
   static const String noMasteredVocabTitle = '还没有已掌握的词';
-  static const String noMasteredVocabSubtitle = '在查词卡点“我认识”或复习连续达标后，单词会归入这里且不再在正文中画虚线打扰。';
+  static const String noMasteredVocabSubtitle =
+      '在查词卡点“我认识”或复习连续达标后，单词会归入这里且不再在正文中画虚线打扰。';
   static const String noReviewDue = '今天待复习 0 个，继续去读书吧';
   static const String noReviewDueSubtitle = '继续去读书吧，遇到好词随手收藏';
   static const String vocabTabLearningLabel = '学习中';
@@ -243,27 +244,26 @@ abstract final class LingferStrings {
   static const String backToVocab = '返回生词本';
 
   // Onboarding
-  static const String onboardingLangTitle = '你平时主要读哪种语言？';
-  static const String onboardingLangSubtitle =
-      '语渡可将外文段落译注为中文；阅读英语时，还会按你的词汇量提供轻注释。';
+  static const String onboardingLangTitle = '你常读哪种语言？';
+  static const String onboardingLangSubtitle = '英语支持离线查词和分级注释。选段翻译与解读需开启在线释义。';
   static const String langEnglish = '英语';
-  static const String langEnglishDesc = '原著与学术论文 · 支持词汇分级轻注释与段落导读';
+  static const String langEnglishDesc = '原著与论文，可在难词上方显示中文';
   static const String langJapanese = '日语';
-  static const String langJapaneseDesc = '文献与读物 · 纯净阅读，支持选段译文与导读';
+  static const String langJapaneseDesc = '保留日文原文，可选段翻译';
   static const String langEuropean = '法 / 德 / 西';
-  static const String langEuropeanDesc = '欧洲拉丁语系 · 纯净阅读，支持选段译文与导读';
+  static const String langEuropeanDesc = '法语、德语和西班牙语，可选段翻译';
   static const String langChinese = '中文与古籍';
-  static const String langChineseDesc = '论文与古文 · 支持白话通俗释读与脉络导读';
+  static const String langChineseDesc = '古文与论文，可选段查看白话解读';
   static const String langOther = '其他外语';
-  static const String langOtherDesc = '俄语、韩语等 · 纯净阅读，支持选段译文与导读';
+  static const String langOtherDesc = '俄语、韩语等，可选段翻译';
   static const String onboardingStep1Title = '你在准备什么？';
-  static const String onboardingStep1Subtitle = '语渡只会为超出你当前水平的难词标上中文小字注释。';
+  static const String onboardingStep1Subtitle = '按你的目标优先标注难词，之后可在设置中调整。';
   static const String onboardingStep2Title = '选个舒服的注释密度';
-  static const String onboardingStep2Subtitle = '随时可以调整或一键关掉，不打断你的阅读节奏。';
-  static const String onboardingDensityLiveHint =
-      '点选文中单词也可查词，阅读时觉得太密可随时调低或关掉';
-  static const String onboardingStep3Title = '挑一本书马上开读';
-  static const String onboardingStep3Subtitle = '从一篇完整的英文短篇开始，离线也能查词。';
+  static const String onboardingStep2Subtitle = '试着点一个英文单词。这里的查词和收藏不会写入学习记录。';
+  static const String onboardingDensityLiveHint = '阅读中可随时调整或关闭注释';
+  static const String onboardingStep3Title = '选一篇短篇试读';
+  static const String onboardingStep3Subtitle =
+      '点选即可加入书架，全文离线可读。也可以到书架导入自己的文件。';
   static const String nextStep = '下一步';
   static const String startReadingNow = '开始阅读';
 
@@ -305,8 +305,7 @@ abstract final class LingferStrings {
   static const String emailLoginAction = '登录';
   static const String accountStatusActive = '已登录';
   static const String accountStatusRestoring = '正在校验会话…';
-  static const String accountSignedInSubtitle =
-      '书籍和学习记录仍在本机 · 轻触管理账号';
+  static const String accountSignedInSubtitle = '书籍和学习记录仍在本机 · 轻触管理账号';
   static const String emailLoginSheetTitle = '邮箱验证码登录';
   static const String emailLoginSheetIntro = '首次验证后自动创建账号';
   static const String emailInputPlaceholder = '输入常用邮箱（支持 QQ、163 等）';
@@ -324,8 +323,7 @@ abstract final class LingferStrings {
   static const String accountSheetTitle = '语渡账号';
   static const String accountDataBoundaryTitle = '云端账号与本机数据边界';
   static const String accountCloudDataTitle = '云端账号数据';
-  static const String accountCloudDataDesc =
-      '仅保存你的脱敏邮箱绑定与登录会话凭据，用于识别你的语渡账号身份。';
+  static const String accountCloudDataDesc = '仅保存你的脱敏邮箱绑定与登录会话凭据，用于识别你的语渡账号身份。';
   static const String accountDeviceDataTitle = '设备上的书籍与学习数据';
   static const String accountDeviceDataDesc =
       '导入的 PDF/EPUB/TXT 文档、阅读进度、生词本、复习状态与批注均保存在本机。';
@@ -349,8 +347,7 @@ abstract final class LingferStrings {
   static String vocabTabLearning(int count) => '学习中 ($count)';
   static String vocabTabMastered(int count) => '已掌握 ($count)';
   static String reviewFromBook(String title) => '来自《$title》';
-  static String firstEncounteredIn(String bookTitle) =>
-      '你在《$bookTitle》里第一次遇到它';
+  static String firstEncounteredIn(String bookTitle) => '你在《$bookTitle》里第一次遇到它';
   static String migratedBooksBanner(int count) => '已为你迁移 $count 本书';
   static String onboardingDensityHint(int count) =>
       '当前档位在此段标注 $count 处难词（点选单词也可直接查词）';
@@ -374,7 +371,8 @@ abstract final class LingferStrings {
   static const String editContextAndWord = '编辑词形与例句';
   static const String removeSavedCard = '删除生词卡';
   static String removeCardTitle(String lemma) => '删除“$lemma”的生词卡？';
-  static String removeCardDetails(bool mastered) => '将删除这张卡的例句和复习计划。原书会保留。'
+  static String removeCardDetails(bool mastered) =>
+      '将删除这张卡的例句和复习计划。原书会保留。'
       '${mastered ? '这个词仍标为认识，可在“已掌握”中撤销。' : ''}';
   static const String vocabUpdateFailed = '未能更新生词';
   static const String vocabLocalWriteFailed = '未能保存这次修改，请稍后重试。';
@@ -392,7 +390,6 @@ abstract final class LingferStrings {
       '原文件已移除或尚未在此设备导入，已保存的词义、例句与复习记录完好保留。';
   static const String relinkLocalSourceFile = '在本机选择原文';
   static const String continueReviewAction = '继续复习';
-  static const String relinkNoReliableMatch =
-      '所选文档中未找到与这句原文可靠匹配的位置，已保留原有记录。';
+  static const String relinkNoReliableMatch = '所选文档中未找到与这句原文可靠匹配的位置，已保留原有记录。';
   static String contextsCountBadge(int count) => '$count 处语境';
 }

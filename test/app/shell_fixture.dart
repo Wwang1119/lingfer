@@ -12,7 +12,11 @@ import 'package:lingfer/features/importer/data/import_service.dart';
 import 'package:lingfer/features/importer/data/v1_migration_service.dart';
 import 'package:lingfer/features/importer/domain/parsed_document.dart';
 import 'package:lingfer/features/library/data/booklist_repository.dart';
+import 'package:lingfer/features/lexicon/data/lexicon_repository.dart';
+import 'package:lingfer/features/lexicon/domain/lexicon_models.dart';
+import 'package:lingfer/features/onboarding/domain/onboarding_samples.dart';
 import 'package:lingfer/features/vocab/data/vocab_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _InitialTheme extends ThemeKindNotifier {
   _InitialTheme(this.kind);
@@ -98,6 +102,8 @@ Future<void> showShell(
   required LingferThemeKind theme,
   GlobalKey? boundary,
   bool empty = false,
+  bool welcome = false,
+  bool catalog = false,
 }) async {
   final db = AppDatabase.inMemory();
   debugDefaultTargetPlatformOverride = platform;
@@ -115,7 +121,20 @@ Future<void> showShell(
     debugDefaultTargetPlatformOverride = null;
     await db.close();
   });
-  if (!empty) await tester.runAsync(() => populateShell(db));
+  if (!empty && !welcome) await tester.runAsync(() => populateShell(db));
+  SharedPreferences? prefs;
+  if (welcome) {
+    SharedPreferences.setMockInitialValues({});
+    prefs = await tester.runAsync(SharedPreferences.getInstance);
+  }
+  List<BooklistItem> items = const [];
+  if (catalog) {
+    final repo = BooklistRepository(
+      importService: ImportService(booksDao: db.booksDao),
+    );
+    addTearDown(repo.dispose);
+    items = (await tester.runAsync(repo.loadCatalog))!;
+  }
   await tester.pumpWidget(
     RepaintBoundary(
       key: boundary,
@@ -124,9 +143,17 @@ Future<void> showShell(
           appDatabaseProvider.overrideWithValue(db),
           themeKindProvider.overrideWith(() => _InitialTheme(theme)),
           v1MigrationBannerProvider.overrideWith((_) async => 0),
-          booklistCatalogProvider.overrideWith(
-            (_) async => const <BooklistItem>[],
-          ),
+          if (prefs != null) sharedPreferencesProvider.overrideWithValue(prefs),
+          if (welcome)
+            lexiconDataSourceProvider.overrideWith(
+              (_) async => InMemoryLexiconDataSource(
+                entries: Map<String, LexiconEntry>.of(
+                  onboardingFallbackEntries,
+                ),
+                forms: Map<String, String>.of(onboardingFallbackForms),
+              ),
+            ),
+          booklistCatalogProvider.overrideWith((_) async => items),
         ],
         child: const LingferApp(),
       ),

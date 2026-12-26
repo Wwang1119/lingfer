@@ -349,11 +349,17 @@ class ReadingPrefsNotifier extends Notifier<ReadingPrefs> {
         ?.setBool(_kTypographyHintShownKey, true);
   }
 
-  Future<void> setOnboardingCompleted(bool completed) async {
+  /// Reading and opening incoming files must work even if preferences fail.
+  /// The current session can continue, but the next launch may show onboarding.
+  Future<bool> setOnboardingCompleted(bool completed) async {
     state = state.copyWith(onboardingCompleted: completed);
-    await ref
-        .read(sharedPreferencesProvider)
-        ?.setBool(_kOnboardingDoneKey, completed);
+    try {
+      final prefs = ref.read(sharedPreferencesProvider);
+      return prefs != null &&
+          await prefs.setBool(_kOnboardingDoneKey, completed);
+    } catch (_) {
+      return false;
+    }
   }
 
   bool get isV1MigrationDone =>
