@@ -9,6 +9,7 @@ import '../../../core/db/providers.dart';
 import '../../../core/db/tables.dart';
 import '../../../core/db/vocab_dao.dart';
 import '../../lexicon/domain/lexicon_models.dart';
+import '../domain/review_timing.dart';
 import '../domain/sm2.dart';
 import 'vocab_repair_helpers.dart';
 
@@ -35,7 +36,7 @@ class VocabService {
   final AiClient _aiClient;
   static const Uuid _uuid = Uuid();
 
-  static const int graduationIntervalDays = 21;
+  static const int graduationIntervalDays = ReviewTiming.graduationIntervalDays;
 
   static LookupVocabSaveState evaluateLookupSaveState({
     required VocabWithSource? existing,
@@ -293,13 +294,13 @@ class VocabService {
         await vocabDao.deleteVocabEntry(expected.entry.id);
       });
 
-  Future<void> toggleSavedCard(VocabWithSource expected) =>
+  Future<void> toggleSavedCard(VocabWithSource expected, {DateTime? now}) =>
       vocabDao.transaction(() async {
         await _checkSavedCard(expected, checkExamples: false);
         if (expected.isMastered) {
-          await relearnVocabEntry(expected.entry);
+          await relearnVocabEntry(expected.entry, now: now);
         } else {
-          await markWordKnownOrMastered(expected.entry.lemma);
+          await markWordKnownOrMastered(expected.entry.lemma, now: now);
         }
       });
 

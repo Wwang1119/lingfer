@@ -36,4 +36,28 @@ abstract final class LingferVocabStrings {
   static const anotherEdition = '另选原文';
   static const back = '返回';
   static const localExample = '手动添加';
+  static String dictionaryReference(String text) => '词典参考  $text';
+  static const reviewReadError = '读取失败，点此重试';
+  static const reviewChanged = '这道题的词义或例句已更新，请重新作答。';
+  static const reviewRemoved = '这张卡已移除或进度已变化，已跳过。';
+  static const reviewFailed = '本题还没有保存。请检查可用空间后重试。';
+  static const reviewEarly = '本次为提前练习，原复习计划不变';
+  static const reviewPractice = '本轮已计分，巩固练习不会重复计分。';
+  static const reviewGraduates = '继续后将自动标为已掌握';
+  static const reviewSelfPrompt = '回想词义，再自行判断是否记得。';
+  static const reviewNoContext = '这条例句未记录专属释义，请结合原句自评。';
+  static const reviewSelfCheck = '查看词形并自评';
+  static const reviewWordChoice = '选出这个词的释义';
+  static const reviewRemember = '记得';
+  static const reviewForgot = '没记住，稍后再试';
+  static const reviewBlank = '填空';
+  static const reviewCorrect = '正确答案';
+  static const didRemember = '答对了';
+  static String youSelected(String text) => '你选了“$text”';
+  static const reviewWrong = '回答错误';
+  static const retryThisWord = '再练一次';
+  static const noReviewsFromSource = '这个来源暂时没有可复习的词。';
+  static String reviewProgress(int current, int total) =>
+      '第 $current 题，共 $total 题';
+  static String answerIs(String sense) => '正确答案是$sense';
 }

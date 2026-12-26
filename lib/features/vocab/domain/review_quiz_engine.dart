@@ -17,32 +17,21 @@ class QuizChoice {
   final bool isCorrect;
 }
 
-/// Normalizes any dictionary or contextual Chinese gloss to a uniform `<= 5`
-/// character phrase without POS prefixes or parenthetical hints (`A4`).
+typedef QuizFeedback = ({String answer, QuizChoice? picked});
+
+/// Pick a whole gloss of at most five characters, or request self-assessment.
 String normalizeChoiceSense(String raw) {
-  if (raw.trim().isEmpty) {
-    return '';
+  // A long explanation is safer as a self-check than a clipped definition.
+  // Prefer an entire short sense when the dictionary gives alternatives.
+  String? fallback;
+  for (final line
+      in raw.replaceAll(_parensRe, ' ').split(RegExp(r'[\r\n;；,，、/]+'))) {
+    final candidate = line.replaceFirst(_posPrefixRe, '').trim();
+    if (candidate.isEmpty || candidate.runes.length > 5) continue;
+    if (_hanCharRe.hasMatch(candidate)) return candidate;
+    fallback ??= candidate;
   }
-  final cleaned = raw.replaceAll(_parensRe, ' ');
-  final lines = cleaned.split(RegExp(r'[\r\n]+'));
-  for (final line in lines) {
-    final strippedPos = line.replaceFirst(_posPrefixRe, '').trim();
-    final parts = strippedPos.split(RegExp(r'[;；,，、/]+'));
-    for (final p in parts) {
-      final cand = p.replaceFirst(_posPrefixRe, '').trim();
-      if (_hanCharRe.hasMatch(cand)) {
-        final runes = cand.runes.toList(growable: false);
-        return runes.length <= 5
-            ? cand
-            : String.fromCharCodes(runes.sublist(0, 5));
-      }
-    }
-  }
-  final fallback = cleaned.replaceFirst(_posPrefixRe, '').trim();
-  final runes = fallback.runes.toList(growable: false);
-  return runes.length <= 5
-      ? fallback
-      : String.fromCharCodes(runes.sublist(0, 5));
+  return fallback ?? '';
 }
 
 /// Extracts coarse POS category (`n`, `v`, `adj`, `adv`) from dictionary entry.
@@ -103,19 +92,27 @@ List<QuizChoice> buildReviewQuizChoices({
   required String dictSense,
   required LexiconDataSource lexicon,
   int? randomSeed,
+  bool allowDictionaryFallback = true,
 }) {
   final lexEntry = lexicon.lookup(lemma);
-  final rawCorrect = contextSense.trim().isNotEmpty
-      ? contextSense
-      : (dictSense.trim().isNotEmpty
-            ? dictSense
-            : (lexEntry?.shortZh.trim().isNotEmpty == true
-                  ? lexEntry!.shortZh
-                  : lexEntry?.fullZh ?? ''));
-  final normalizedCorrect = normalizeChoiceSense(rawCorrect);
-  if (normalizedCorrect.isEmpty) return const <QuizChoice>[];
-  final correctText = normalizedCorrect;
-
+  // A contextual explanation may span several clauses. A meaning-only
+  // question can fall back to a complete dictionary answer instead.
+  final contextual = contextSense.trim().isNotEmpty;
+  final qualified = RegExp(
+    r'[，,、；;\n/]',
+  ).hasMatch(contextSense.replaceAll(_parensRe, ''));
+  var correctText = qualified ? '' : normalizeChoiceSense(contextSense);
+  if (correctText.isEmpty && (!contextual || allowDictionaryFallback)) {
+    for (final raw in [
+      dictSense,
+      lexEntry?.shortZh ?? '',
+      lexEntry?.fullZh ?? '',
+    ]) {
+      correctText = normalizeChoiceSense(raw);
+      if (correctText.isNotEmpty) break;
+    }
+  }
+  if (correctText.isEmpty) return const [];
   final targetLevel = lexEntry?.level ?? 4;
   final targetPos = extractCoarsePos(
     dictSense.isNotEmpty ? dictSense : (lexEntry?.fullZh ?? ''),
@@ -174,6 +171,7 @@ List<QuizChoice> buildReviewQuizChoices({
     }
   }
 
+  if (distractors.length != 3) return const [];
   final choices = <QuizChoice>[
     QuizChoice(text: correctText, isCorrect: true),
     for (final d in distractors) QuizChoice(text: d, isCorrect: false),
@@ -328,14 +326,31 @@ class ReviewSessionQueue<T> {
   final String Function(T item) _idOf;
   final Set<String> _firstAttemptScoredIds = <String>{};
   final Set<String> _completedIds = <String>{};
-  int _cursor = 0;
+  int _skipped = 0;
   int _firstAttemptCorrectCount = 0;
 
-  int get totalUnique => _initialCount;
+  int get totalUnique => _initialCount - _skipped;
+  int get pendingCount => _queue.length;
   int get completedUniqueCount => _completedIds.length;
   int get firstAttemptRememberedCount => _firstAttemptCorrectCount;
-  bool get isFinished => _cursor >= _queue.length;
-  T get current => _queue[_cursor];
+  bool get isFinished => _queue.isEmpty;
+  T get current => _queue.first;
+
+  void replaceCurrent(T updated) {
+    if (_idOf(current) != _idOf(updated)) {
+      throw StateError('Different review card');
+    }
+    _queue[0] = updated;
+  }
+
+  void discardCurrent() {
+    final id = _idOf(_queue.removeAt(0));
+    if (_firstAttemptScoredIds.contains(id)) {
+      _completedIds.add(id);
+    } else {
+      _skipped++;
+    }
+  }
 
   bool get isCurrentRequeued =>
       !isFinished && _firstAttemptScoredIds.contains(_idOf(current));
@@ -349,7 +364,7 @@ class ReviewSessionQueue<T> {
     sm2Grade: isCorrect ? (markMastered ? 5 : 4) : 1,
   );
 
-  /// Records an answer for [current], advances cursor, and re-queues 3–4 items
+  /// Records an answer for [current], removes it, and re-queues 3–4 items
   /// later if wrong. `shouldWriteSm2` is `true` ONLY on the first attempt.
   ({bool shouldWriteSm2, int sm2Grade}) submitCurrentAnswer({
     required bool isCorrect,
@@ -362,20 +377,18 @@ class ReviewSessionQueue<T> {
       markMastered: markMastered,
     );
     _firstAttemptScoredIds.add(id);
+    _queue.removeAt(0);
 
     if (isCorrect) {
       _completedIds.add(id);
       if (result.shouldWriteSm2) {
         _firstAttemptCorrectCount++;
       }
-      _cursor++;
       return result;
     }
 
-    // Wrong or skipped: insert 3~4 questions after current (`_cursor + 4`)
-    final insertIndex = (_cursor + 4).clamp(_cursor + 1, _queue.length);
-    _queue.insert(insertIndex, item);
-    _cursor++;
+    // Place after up to three remaining cards. No completed questions accumulate.
+    _queue.insert(math.min(3, _queue.length), item);
     return result;
   }
 }

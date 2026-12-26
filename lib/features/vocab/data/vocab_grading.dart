@@ -8,11 +8,13 @@ extension _VocabGrading on VocabService {
     required bool forceMastered,
     required DateTime timestamp,
   }) async {
-    final prev = item.reviewState;
-    // Early source practice or a change of time zone must not score a round twice.
-    if (prev != null &&
-        prev.lastReviewedAt != null &&
-        prev.dueAt.isAfter(timestamp)) {
+    final timing = ReviewTiming.compute(
+      item.reviewState,
+      grade: grade,
+      now: timestamp,
+    );
+    final nextSm2 = timing.state;
+    if (timing.isEarly) {
       if (forceMastered && !item.isMastered) {
         await vocabDao.markWordKnown(
           item.entry.lemma,
@@ -22,31 +24,8 @@ extension _VocabGrading on VocabService {
           bookTitle: item.displaySourceTitle,
         );
       }
-      return Sm2State(
-        ease: prev.ease,
-        intervalDays: prev.intervalDays,
-        repetitions: prev.repetitions,
-        dueAt: prev.dueAt,
-        lastReviewedAt: prev.lastReviewedAt,
-      );
+      return nextSm2;
     }
-
-    final currentSm2 = prev != null
-        ? Sm2State(
-            ease: prev.ease,
-            intervalDays: prev.intervalDays,
-            repetitions: prev.repetitions,
-            dueAt: prev.dueAt,
-            lastReviewedAt: prev.lastReviewedAt,
-          )
-        : Sm2State.initial(timestamp);
-
-    final nextSm2 = Sm2State.next(
-      state: currentSm2,
-      grade: grade,
-      now: timestamp,
-    );
-
     await vocabDao.upsertReviewState(
       ReviewStatesCompanion.insert(
         vocabId: item.entry.id,
@@ -59,9 +38,7 @@ extension _VocabGrading on VocabService {
     );
 
     final remembered = grade >= 3;
-    final graduates =
-        forceMastered ||
-        nextSm2.intervalDays >= VocabService.graduationIntervalDays;
+    final graduates = forceMastered || timing.graduates;
     await vocabDao.syncProfileLifecycle(
       lemma: item.entry.lemma,
       surface: item.entry.surface,

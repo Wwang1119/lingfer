@@ -140,7 +140,7 @@ Future<void> navigateToVerifiedVocabSource({
     wordOffset: result.wordOffset,
   );
   onBeforePushReader?.call();
-  router.push(location);
+  await router.push<void>(location);
 }
 
 class MissingSourceRecoverySheet extends ConsumerStatefulWidget {
