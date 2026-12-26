@@ -9,6 +9,8 @@ import '../../lexicon/domain/lexicon_models.dart';
 const String _kUserLevelKey = 'lingfer.v2.user_level';
 const String _kGlossDensityKey = 'lingfer.v2.gloss_density';
 const String _kGlossEnabledKey = 'lingfer.v2.gloss_enabled';
+const _lineSpacingKey = 'lingfer.v2.reader_line_spacing';
+const _readingMarginKey = 'lingfer.v2.reader_margin';
 const String _kReaderFontSizeKey = 'lingfer.v2.reader_font_size';
 const String _kOnboardingDoneKey = 'lingfer.v2.onboarding_done';
 const String _kMigrationDoneKey = 'lingfer.v2.v1_migrated';
@@ -120,6 +122,8 @@ class ReadingPrefs {
     this.glossDensity = GlossDensity.medium,
     this.glossEnabled = true,
     this.readerFontSize = LingferTokens.defaultReaderFontSize,
+    this.spacingStep = 0,
+    this.marginStep = 0,
     this.onboardingCompleted = false,
     this.newBookDefaultMode,
     this.typographyHintShown = false,
@@ -132,11 +136,18 @@ class ReadingPrefs {
   final GlossDensity glossDensity;
   final bool glossEnabled;
   final double readerFontSize;
+  final int spacingStep, marginStep;
+
+  double get readerMargin =>
+      LingferTokens.readerHorizontalPadding + marginStep * 8;
+  double get lineSpacingDelta => spacingStep * 0.18;
   final bool onboardingCompleted;
+
   /// `null` = auto-derive by `sourceType` (`catalog` -> `study`, else `reading`).
   final String? newBookDefaultMode;
   final bool typographyHintShown;
   final IosBottomBarMode iosBottomBarMode;
+
   /// Preserves original level-based grading by default (`false`) for existing
   /// users; opt-in toggle in Settings enables personal profile promotion (`L2`).
   final bool adaptiveGlossEnabled;
@@ -150,6 +161,8 @@ class ReadingPrefs {
     GlossDensity? glossDensity,
     bool? glossEnabled,
     double? readerFontSize,
+    int? spacingStep,
+    int? marginStep,
     bool? onboardingCompleted,
     String? Function()? newBookDefaultMode,
     bool? typographyHintShown,
@@ -162,6 +175,8 @@ class ReadingPrefs {
       glossDensity: glossDensity ?? this.glossDensity,
       glossEnabled: glossEnabled ?? this.glossEnabled,
       readerFontSize: readerFontSize ?? this.readerFontSize,
+      spacingStep: spacingStep ?? this.spacingStep,
+      marginStep: marginStep ?? this.marginStep,
       onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
       newBookDefaultMode: newBookDefaultMode != null
           ? newBookDefaultMode()
@@ -185,8 +200,10 @@ class ReadingPrefsNotifier extends Notifier<ReadingPrefs> {
             prefs.getString('companion_level_v1'),
           )
         : null;
-    final level =
-        (prefs.getInt(_kUserLevelKey) ?? inheritedV1Level ?? 3).clamp(1, 7);
+    final level = (prefs.getInt(_kUserLevelKey) ?? inheritedV1Level ?? 3).clamp(
+      1,
+      7,
+    );
     final rawDensity = prefs.getString(_kGlossDensityKey);
     final density = GlossDensity.values.firstWhere(
       (d) => d.name == rawDensity,
@@ -194,14 +211,17 @@ class ReadingPrefsNotifier extends Notifier<ReadingPrefs> {
     );
     final enabled = prefs.getBool(_kGlossEnabledKey) ?? true;
     final rawSize =
-        prefs.getDouble(_kReaderFontSizeKey) ?? LingferTokens.defaultReaderFontSize;
+        prefs.getDouble(_kReaderFontSizeKey) ??
+        LingferTokens.defaultReaderFontSize;
     final size = LingferTokens.readerFontSizes.contains(rawSize)
         ? rawSize
         : LingferTokens.defaultReaderFontSize;
-    final hasLegacyV1UserData = prefs.containsKey('lens_shelf_v2') ||
+    final hasLegacyV1UserData =
+        prefs.containsKey('lens_shelf_v2') ||
         prefs.containsKey('companion_level_v1') ||
         prefs.containsKey('companion_saved_v1');
-    final onboardingDone = prefs.getBool(_kOnboardingDoneKey) ?? hasLegacyV1UserData;
+    final onboardingDone =
+        prefs.getBool(_kOnboardingDoneKey) ?? hasLegacyV1UserData;
     final rawNewMode = prefs.getString(_kNewBookModeKey);
     final lang = ReadingLanguage.fromCode(
       prefs.getString(_kReadingLanguageKey),
@@ -218,9 +238,12 @@ class ReadingPrefsNotifier extends Notifier<ReadingPrefs> {
       glossDensity: density,
       glossEnabled: enabled,
       readerFontSize: size,
+      spacingStep: (prefs.getInt(_lineSpacingKey) ?? 0).clamp(-1, 1),
+      marginStep: (prefs.getInt(_readingMarginKey) ?? 0).clamp(-1, 1),
       onboardingCompleted: onboardingDone,
-      newBookDefaultMode:
-          (rawNewMode != null && rawNewMode.isNotEmpty) ? rawNewMode : null,
+      newBookDefaultMode: (rawNewMode != null && rawNewMode.isNotEmpty)
+          ? rawNewMode
+          : null,
       typographyHintShown: hintShown,
       iosBottomBarMode: barMode,
       adaptiveGlossEnabled: adaptiveEnabled,
@@ -273,7 +296,30 @@ class ReadingPrefsNotifier extends Notifier<ReadingPrefs> {
 
   Future<void> setGlossEnabled(bool enabled) async {
     state = state.copyWith(glossEnabled: enabled);
-    await ref.read(sharedPreferencesProvider)?.setBool(_kGlossEnabledKey, enabled);
+    await ref
+        .read(sharedPreferencesProvider)
+        ?.setBool(_kGlossEnabledKey, enabled);
+  }
+
+  Future<void> setPageLayout({
+    int? spacing,
+    int? margin,
+    bool reset = false,
+  }) async {
+    final prefs = ref.read(sharedPreferencesProvider);
+    state = state.copyWith(
+      spacingStep: reset ? 0 : spacing?.clamp(-1, 1),
+      marginStep: reset ? 0 : margin?.clamp(-1, 1),
+      readerFontSize: reset ? LingferTokens.defaultReaderFontSize : null,
+    );
+    await Future.wait([
+      if (prefs != null && (spacing != null || reset))
+        prefs.setInt(_lineSpacingKey, state.spacingStep),
+      if (prefs != null && (margin != null || reset))
+        prefs.setInt(_readingMarginKey, state.marginStep),
+      if (prefs != null && reset)
+        prefs.setDouble(_kReaderFontSizeKey, state.readerFontSize),
+    ]);
   }
 
   Future<void> setReaderFontSize(double fontSize) async {
@@ -314,11 +360,13 @@ class ReadingPrefsNotifier extends Notifier<ReadingPrefs> {
       ref.read(sharedPreferencesProvider)?.getBool(_kMigrationDoneKey) ?? false;
 
   Future<void> markV1MigrationDone() async {
-    await ref.read(sharedPreferencesProvider)?.setBool(_kMigrationDoneKey, true);
+    await ref
+        .read(sharedPreferencesProvider)
+        ?.setBool(_kMigrationDoneKey, true);
   }
 }
 
 final readingPrefsProvider =
     NotifierProvider<ReadingPrefsNotifier, ReadingPrefs>(
-  ReadingPrefsNotifier.new,
-);
+      ReadingPrefsNotifier.new,
+    );

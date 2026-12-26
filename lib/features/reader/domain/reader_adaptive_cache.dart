@@ -24,6 +24,10 @@ class ReaderWindowData {
   final int totalBookParagraphs;
   final int initialScrollIndex;
 
+  bool get canPageHorizontally =>
+      const {'txt', 'epub', 'catalog'}.contains(book.sourceType);
+  bool get horizontal => canPageHorizontally && book.horizontalPaging == true;
+
   bool get isImageOnlyPdf =>
       book.sourceType == 'pdf' &&
       windowParagraphs.isNotEmpty &&

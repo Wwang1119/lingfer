@@ -37,6 +37,20 @@ bool isNativePdfBookAvailable(ReaderWindowData? w) {
   return p != null && File(p).existsSync();
 }
 
+/// Direct reader links may have no prior route on the navigation stack.
+void leaveReader(BuildContext context) {
+  final router = GoRouter.maybeOf(context);
+  if (router != null) {
+    if (router.canPop()) {
+      router.pop();
+    } else {
+      router.go('/library');
+    }
+    return;
+  }
+  Navigator.maybeOf(context)?.maybePop();
+}
+
 Widget buildConfiguredReaderToolbar({
   required BuildContext context,
   required ReaderWindowData window,
@@ -49,6 +63,7 @@ Widget buildConfiguredReaderToolbar({
   required ValueChanged<bool> onPdfModeChanged,
   required ValueChanged<ReadingMode> onReadingModeChanged,
   required ValueChanged<int> onJumpChapter,
+  required ValueChanged<bool> onPagingChanged,
   required ReaderLocation location,
   required ValueChanged<ReadingBookmark> onBookmark,
   VoidCallback? onReturn,
@@ -65,7 +80,10 @@ Widget buildConfiguredReaderToolbar({
     glossEnabled: showInlineZh,
     readingMode: activeMode,
     isNativePdfView: isNativePdf,
-    showGlossToggle: isEnglishLanguage && !window.isImageOnlyPdf,
+    showGlossToggle:
+        isEnglishLanguage &&
+        !window.isImageOnlyPdf &&
+        (isNativePdf || activeMode.showWordMarks),
     isEnglishLanguage: isEnglishLanguage,
     onReadingModeChanged: onReadingModeChanged,
     trailingAction: isPdfBook && !window.isImageOnlyPdf
@@ -74,7 +92,7 @@ Widget buildConfiguredReaderToolbar({
             onChanged: onPdfModeChanged,
           )
         : trailingToolbarActionBuilder?.call(context, window.book),
-    onBack: () => context.pop(),
+    onBack: () => leaveReader(context),
     onOpenToc: () => LingferBottomSheetShell.show<void>(
       context: context,
       builder: (_) => ReaderContentsSheet(
@@ -91,6 +109,9 @@ Widget buildConfiguredReaderToolbar({
       builder: (_) => ReaderTypographySheet(
         isNativePdfView: isNativePdf,
         pdfZoomBridge: pdfZoomBridge,
+        horizontalPaging: window.horizontal,
+        onPagingChanged: window.canPageHorizontally ? onPagingChanged : null,
+        preview: location.excerpt,
         onSwitchToReflow: isNativePdf && !window.isImageOnlyPdf
             ? () => onPdfModeChanged(false)
             : null,

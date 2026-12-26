@@ -80,11 +80,12 @@ class _FontStepButton extends StatelessWidget {
       enabled: enabled,
       label: semanticsLabel,
       excludeSemantics: true,
+      onTap: onTap,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 38, minHeight: 34),
+          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             child: Center(
@@ -127,11 +128,12 @@ class WordLookupCompactAaButton extends StatelessWidget {
       toggled: expanded,
       label: LingferStrings.adjustFontSizeSemantics,
       excludeSemantics: true,
+      onTap: onTap,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Container(
-          constraints: const BoxConstraints(minWidth: 38, minHeight: 34),
+          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
             color: expanded
@@ -175,12 +177,13 @@ class WordLookupCloseButton extends StatelessWidget {
       button: true,
       label: LingferStrings.close,
       excludeSemantics: true,
+      onTap: onClose,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onClose,
         child: Container(
-          width: 34,
-          height: 34,
+          width: 44,
+          height: 44,
           decoration: BoxDecoration(
             color: palette.surface,
             shape: BoxShape.circle,
@@ -230,7 +233,9 @@ class LookupCollapsibleToggleRow extends StatelessWidget {
               ),
             ),
             Icon(
-              expanded ? CupertinoIcons.chevron_up : CupertinoIcons.chevron_down,
+              expanded
+                  ? CupertinoIcons.chevron_up
+                  : CupertinoIcons.chevron_down,
               size: 14,
               color: palette.inkSecondary,
             ),
@@ -309,8 +314,8 @@ class LookupActionButtons extends StatelessWidget {
                   icon: _saveDisabled
                       ? CupertinoIcons.checkmark_alt
                       : (canAddAdditionalContext
-                          ? CupertinoIcons.plus_circle
-                          : CupertinoIcons.bookmark),
+                            ? CupertinoIcons.plus_circle
+                            : CupertinoIcons.bookmark),
                   onPressed: _saveDisabled ? null : onSaveVocab,
                 ),
               ),
@@ -338,8 +343,8 @@ class LookupActionButtons extends StatelessWidget {
             icon: _saveDisabled
                 ? CupertinoIcons.checkmark_alt
                 : (canAddAdditionalContext
-                    ? CupertinoIcons.plus_circle_fill
-                    : CupertinoIcons.bookmark_fill),
+                      ? CupertinoIcons.plus_circle_fill
+                      : CupertinoIcons.bookmark_fill),
             onPressed: _saveDisabled ? null : onSaveVocab,
           ),
         ),

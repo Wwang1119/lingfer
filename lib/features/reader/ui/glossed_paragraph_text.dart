@@ -7,6 +7,7 @@ import '../../lexicon/domain/gloss_selector.dart';
 import '../../lexicon/domain/lexicon_models.dart';
 import '../domain/gloss_layout_resolver.dart';
 import 'gloss_foreground_painter.dart';
+import 'reader_body_style.dart';
 
 final RegExp _tapWordRegex = RegExp(r"[A-Za-z]+(?:['’-][A-Za-z]+)*");
 final RegExp _figureCitationRegex = RegExp(
@@ -24,6 +25,11 @@ class GlossedParagraphText extends StatelessWidget {
     required this.text,
     required this.glosses,
     required this.fontSize,
+    this.lineSpacingDelta = 0,
+    this.sourceText,
+    this.sourceOffset = 0,
+    this.reserveGlossSpace = false,
+    this.bodyKey,
     required this.glossEnabled,
     required this.lexicon,
     this.showWordMarks = true,
@@ -41,9 +47,15 @@ class GlossedParagraphText extends StatelessWidget {
   final String paragraphId;
   final String text;
   final List<WordGloss> glosses;
-  final double fontSize;
+  final double fontSize, lineSpacingDelta;
+  final String? sourceText;
+  final int sourceOffset;
+  final bool reserveGlossSpace;
+  final Key? bodyKey;
+
   /// Controls whether inline Chinese ruby glosses are painted above words (`showInlineZh`).
   final bool glossEnabled;
+
   /// Controls whether word marks (soft tint / underline / revisit dots) are painted (`Stage G1`).
   final bool showWordMarks;
   final LexiconDataSource lexicon;
@@ -60,19 +72,15 @@ class GlossedParagraphText extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
     final activeGlosses = showWordMarks ? glosses : const <WordGloss>[];
-    final hasRegularGloss = glossEnabled &&
-        activeGlosses.any((g) => g.kind == GlossKind.regular);
-    final lineHeight = hasRegularGloss
-        ? LingferTokens.readerLineHeightGlossed
-        : LingferTokens.readerLineHeightPlain;
-
-    final bodyStyle = TextStyle(
-      fontFamily: LingferTokens.bodySerifFamily,
+    final hasRegularGloss =
+        glossEnabled &&
+        (reserveGlossSpace ||
+            activeGlosses.any((g) => g.kind == GlossKind.regular));
+    final bodyStyle = readerBodyStyle(
+      context,
       fontSize: fontSize,
-      height: lineHeight,
-      letterSpacing: 0.0,
-      wordSpacing: 0.0,
-      color: palette.ink,
+      lineSpacingDelta: lineSpacingDelta,
+      glossed: hasRegularGloss,
     );
     final glossStyle = TextStyle(
       fontFamily: LingferTokens.glossFontFamily,
@@ -94,6 +102,12 @@ class GlossedParagraphText extends StatelessWidget {
             paragraphId: paragraphId,
             text: text,
             bodyStyle: bodyStyle,
+            sourceText: sourceText ?? text,
+            sourceOffset: sourceOffset,
+            bodyKey: bodyKey,
+            reserveTop: reserveGlossSpace && glossEnabled
+                ? readerGlossHeadroom(MediaQuery.textScalerOf(context))
+                : 0,
             glossStyle: glossStyle,
             heightBehavior: kUnifiedParagraphHeightBehavior,
             revisitColor: palette.revisit,
@@ -136,6 +150,10 @@ class _InteractiveParagraphCanvas extends StatelessWidget {
     required this.paragraphId,
     required this.text,
     required this.bodyStyle,
+    required this.sourceText,
+    required this.sourceOffset,
+    required this.reserveTop,
+    this.bodyKey,
     required this.glossStyle,
     required this.heightBehavior,
     required this.revisitColor,
@@ -154,6 +172,10 @@ class _InteractiveParagraphCanvas extends StatelessWidget {
   final String paragraphId;
   final String text;
   final TextStyle bodyStyle;
+  final String sourceText;
+  final int sourceOffset;
+  final double reserveTop;
+  final Key? bodyKey;
   final TextStyle glossStyle;
   final TextHeightBehavior heightBehavior;
   final Color revisitColor;
@@ -172,14 +194,7 @@ class _InteractiveParagraphCanvas extends StatelessWidget {
   Widget build(BuildContext context) {
     final textScaler = MediaQuery.textScalerOf(context);
     final locale = Localizations.maybeLocaleOf(context);
-    var effectiveBodyStyle = DefaultTextStyle.of(context)
-        .style
-        .merge(bodyStyle)
-        .copyWith(letterSpacing: 0.0, wordSpacing: 0.0);
-    if (MediaQuery.boldTextOf(context)) {
-      effectiveBodyStyle =
-          effectiveBodyStyle.copyWith(fontWeight: FontWeight.bold);
-    }
+    final effectiveBodyStyle = bodyStyle;
 
     final plan = computeGlossParagraphLayout(
       text: text,
@@ -193,42 +208,48 @@ class _InteractiveParagraphCanvas extends StatelessWidget {
       showInlineZh: showInlineZh,
     );
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onLongPress: onLongPress,
-      onTapUp: (details) => _handleTap(
-        localPosition: details.localPosition,
-        effectiveBodyStyle: effectiveBodyStyle,
-        textScaler: textScaler,
-        locale: locale,
-        plan: plan,
+    return Padding(
+      padding: EdgeInsets.only(
+        top: (reserveTop - plan.firstLineTopPad).clamp(0.0, reserveTop),
       ),
-      child: CustomPaint(
-        foregroundPainter: GlossForegroundPainter(
-          text: text,
-          bodyStyle: effectiveBodyStyle,
-          glossStyle: glossStyle,
-          heightBehavior: heightBehavior,
-          revisitColor: revisitColor,
-          glosses: glosses,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onLongPress: onLongPress,
+        onTapUp: (details) => _handleTap(
+          localPosition: details.localPosition,
+          effectiveBodyStyle: effectiveBodyStyle,
           textScaler: textScaler,
           locale: locale,
-          showInlineZh: showInlineZh,
-          flashingTargetWord: flashingTargetWord,
-          showDebugMetrics: showDebugMetrics,
-          layoutPlan: plan,
+          plan: plan,
         ),
-        child: Padding(
-          padding: EdgeInsets.only(top: plan.firstLineTopPad),
-          child: Text(
-            text,
-            style: effectiveBodyStyle,
-            textAlign: TextAlign.left,
-            textDirection: TextDirection.ltr,
+        child: CustomPaint(
+          foregroundPainter: GlossForegroundPainter(
+            text: text,
+            bodyStyle: effectiveBodyStyle,
+            glossStyle: glossStyle,
+            heightBehavior: heightBehavior,
+            revisitColor: revisitColor,
+            glosses: glosses,
             textScaler: textScaler,
             locale: locale,
-            textWidthBasis: TextWidthBasis.parent,
-            textHeightBehavior: heightBehavior,
+            showInlineZh: showInlineZh,
+            flashingTargetWord: flashingTargetWord,
+            showDebugMetrics: showDebugMetrics,
+            layoutPlan: plan,
+          ),
+          child: Padding(
+            padding: EdgeInsets.only(top: plan.firstLineTopPad),
+            child: Text(
+              text,
+              key: bodyKey,
+              style: effectiveBodyStyle,
+              textAlign: TextAlign.left,
+              textDirection: TextDirection.ltr,
+              textScaler: textScaler,
+              locale: locale,
+              textWidthBasis: TextWidthBasis.parent,
+              textHeightBehavior: heightBehavior,
+            ),
           ),
         ),
       ),
@@ -237,16 +258,31 @@ class _InteractiveParagraphCanvas extends StatelessWidget {
 
   void _emitTappedWord(String surface, int wordStart) {
     if (onWordTap == null) return;
+    var absolute = sourceOffset + wordStart;
+    if (sourceText.length != text.length &&
+        (wordStart == 0 || wordStart + surface.length == text.length)) {
+      final from = (absolute - 80).clamp(0, sourceText.length);
+      final to = (absolute + surface.length + 80).clamp(0, sourceText.length);
+      for (final word in _tapWordRegex.allMatches(
+        sourceText.substring(from, to),
+      )) {
+        if (word.start + from <= absolute && word.end + from > absolute) {
+          absolute = word.start + from;
+          surface = word.group(0)!;
+          break;
+        }
+      }
+    }
     final resolved = resolveWordInLexicon(
       surface: surface,
-      isSentenceStart: wordStart == 0,
+      isSentenceStart: absolute == 0,
       lexicon: lexicon,
     );
     onWordTap!(
       TappedWordContext(
         surface: surface,
         lemma: resolved?.lemma ?? surface.toLowerCase(),
-        sentence: extractSentenceAroundOffset(text, wordStart),
+        sentence: extractSentenceAroundOffset(sourceText, absolute),
         paragraphId: paragraphId,
         entry: resolved?.entry,
       ),

@@ -39,7 +39,8 @@ const LexiconEntry _kLongSignificantEntry = LexiconEntry(
   level: 4,
   frq: 1120,
   shortZh: '显著的',
-  fullZh: 'adj. 统计显著的；有重大意义的；相当数量的；值得注意的；\n'
+  fullZh:
+      'adj. 统计显著的；有重大意义的；相当数量的；值得注意的；\n'
       '意味深长的；非偶然的；重要的；显著体现特征的；\n'
       '（在实验或抽样检验中）不太可能仅由随机误差导致的；\n'
       'n. 有意义的事物；象征性的符号与标记；\n'
@@ -177,21 +178,27 @@ void main() {
           isButton: true,
           hasEnabledState: true,
           isEnabled: true,
+          hasTapAction: true,
         ),
       );
 
-      final sense16Size =
-          tester.getSize(find.byKey(const Key('word_lookup_context_sense')));
-      final note16Size =
-          tester.getSize(find.byKey(const Key('word_lookup_context_note')));
-      final dict16Size =
-          tester.getSize(find.byKey(const Key('word_lookup_dict_text')));
-      final sent16Size =
-          tester.getSize(find.byKey(const Key('word_lookup_sentence_text')));
+      final sense16Size = tester.getSize(
+        find.byKey(const Key('word_lookup_context_sense')),
+      );
+      final note16Size = tester.getSize(
+        find.byKey(const Key('word_lookup_context_note')),
+      );
+      final dict16Size = tester.getSize(
+        find.byKey(const Key('word_lookup_dict_text')),
+      );
+      final sent16Size = tester.getSize(
+        find.byKey(const Key('word_lookup_sentence_text')),
+      );
 
       // Verify exact style sizes at 16 (`s = 16`, secondary = `14`) and zero truncation
-      final dictWidget16 =
-          tester.widget<Text>(find.byKey(const Key('word_lookup_dict_text')));
+      final dictWidget16 = tester.widget<Text>(
+        find.byKey(const Key('word_lookup_dict_text')),
+      );
       expect(dictWidget16.style?.fontSize, 16.0);
       expect(dictWidget16.maxLines, isNull);
       final dictRender16 = tester.renderObject<RenderParagraph>(
@@ -220,24 +227,31 @@ void main() {
         ),
       );
 
-      final dictWidget22 =
-          tester.widget<Text>(find.byKey(const Key('word_lookup_dict_text')));
-      final senseWidget22 = tester
-          .widget<Text>(find.byKey(const Key('word_lookup_context_sense')));
-      final noteWidget22 =
-          tester.widget<Text>(find.byKey(const Key('word_lookup_context_note')));
+      final dictWidget22 = tester.widget<Text>(
+        find.byKey(const Key('word_lookup_dict_text')),
+      );
+      final senseWidget22 = tester.widget<Text>(
+        find.byKey(const Key('word_lookup_context_sense')),
+      );
+      final noteWidget22 = tester.widget<Text>(
+        find.byKey(const Key('word_lookup_context_note')),
+      );
       expect(dictWidget22.style?.fontSize, 22.0);
       expect(senseWidget22.style?.fontSize, 22.0);
       expect(noteWidget22.style?.fontSize, 20.0);
 
-      final sense22Size =
-          tester.getSize(find.byKey(const Key('word_lookup_context_sense')));
-      final note22Size =
-          tester.getSize(find.byKey(const Key('word_lookup_context_note')));
-      final dict22Size =
-          tester.getSize(find.byKey(const Key('word_lookup_dict_text')));
-      final sent22Size =
-          tester.getSize(find.byKey(const Key('word_lookup_sentence_text')));
+      final sense22Size = tester.getSize(
+        find.byKey(const Key('word_lookup_context_sense')),
+      );
+      final note22Size = tester.getSize(
+        find.byKey(const Key('word_lookup_context_note')),
+      );
+      final dict22Size = tester.getSize(
+        find.byKey(const Key('word_lookup_dict_text')),
+      );
+      final sent22Size = tester.getSize(
+        find.byKey(const Key('word_lookup_sentence_text')),
+      );
 
       expect(sense22Size.height, greaterThan(sense16Size.height));
       expect(note22Size.height, greaterThan(note16Size.height));
@@ -275,9 +289,7 @@ void main() {
       expect(find.byType(WordLookupSheet), findsNothing);
 
       // Parallel translation block in background also updated to `s - 1 = 19`!
-      final txText = tester.widget<Text>(
-        find.text('在重复双盲试验中，这一差异具有统计显著性。'),
-      );
+      final txText = tester.widget<Text>(find.text('在重复双盲试验中，这一差异具有统计显著性。'));
       expect(txText.style?.fontSize, 19.0);
 
       await tester.tap(find.byKey(const Key('open_lookup_btn')));
@@ -355,8 +367,9 @@ void main() {
                           ),
                           isAlreadySaved: false,
                           readingMode: mode,
-                          typography:
-                              ReaderTypographyScale.fromFontSize(currentSize),
+                          typography: ReaderTypographyScale.fromFontSize(
+                            currentSize,
+                          ),
                           onFontSizeChanged: (next) =>
                               setLocal(() => fontSize = next),
                           onSaveVocab: () => savedCount += 1,
@@ -378,11 +391,7 @@ void main() {
 
       // Study mode + AI loading + narrow screen -> shows `Aa` instead of inline `A−/A＋`
       await tester.pumpWidget(
-        buildHarness(
-          fontSize: 18,
-          mode: ReadingMode.study,
-          isLoading: true,
-        ),
+        buildHarness(fontSize: 18, mode: ReadingMode.study, isLoading: true),
       );
       await tester.pumpAndSettle();
 
@@ -535,15 +544,18 @@ void main() {
                                       key: const Key('open_pdf_aa'),
                                       onPressed: () =>
                                           LingferBottomSheetShell.show<void>(
-                                        context: innerContext,
-                                        builder: (_) => ReaderTypographySheet(
-                                          isNativePdfView: pdfOriginal,
-                                          pdfZoomBridge: zoomBridge,
-                                          onSwitchToReflow: () => setHostState(
-                                            () => pdfOriginal = false,
+                                            context: innerContext,
+                                            builder: (_) =>
+                                                ReaderTypographySheet(
+                                                  isNativePdfView: pdfOriginal,
+                                                  pdfZoomBridge: zoomBridge,
+                                                  onSwitchToReflow: () =>
+                                                      setHostState(
+                                                        () =>
+                                                            pdfOriginal = false,
+                                                      ),
+                                                ),
                                           ),
-                                        ),
-                                      ),
                                       child: const Text('PDF Aa'),
                                     ),
                                   ),
@@ -594,8 +606,9 @@ void main() {
             16.0,
           );
 
-          final paraHeight16 =
-              tester.getSize(find.byKey(const Key('rewrap_paragraph'))).height;
+          final paraHeight16 = tester
+              .getSize(find.byKey(const Key('rewrap_paragraph')))
+              .height;
 
           // 2) Open Original PDF Aa panel -> shows `页面缩放`, `切换重排`, and `释义字号`
           pdfOriginal = true;
@@ -628,8 +641,9 @@ void main() {
           await tester.pumpAndSettle();
           expect(pdfOriginal, isFalse);
 
-          final paraHeight22 =
-              tester.getSize(find.byKey(const Key('rewrap_paragraph'))).height;
+          final paraHeight22 = tester
+              .getSize(find.byKey(const Key('rewrap_paragraph')))
+              .height;
           expect(paraHeight22, greaterThan(paraHeight16));
 
           // Re-open Aa panel now in Reflow mode -> shows `阅读字号` and one-time gentle hint!
@@ -674,8 +688,7 @@ void main() {
               )
               .first
               .toRect();
-          final globalWordCenter =
-              renderPara.localToGlobal(wordBox.center);
+          final globalWordCenter = renderPara.localToGlobal(wordBox.center);
           lastTappedWord = null;
           await tester.tapAt(globalWordCenter);
           await tester.pumpAndSettle();

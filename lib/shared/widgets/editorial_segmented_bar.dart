@@ -23,7 +23,7 @@ class EditorialSegmentItem<T extends Object> {
 ///
 /// Features a warm recessed paper track, zero harsh pipe dividers, a continuous
 /// gliding elevated thumb, horizontal thumb-scrubbing, and Taptic feedback.
-class LingferEditorialSegmentedBar<T extends Object> extends StatelessWidget {
+class LingferEditorialSegmentedBar<T extends Object> extends StatefulWidget {
   const LingferEditorialSegmentedBar({
     required this.value,
     required this.items,
@@ -37,6 +37,34 @@ class LingferEditorialSegmentedBar<T extends Object> extends StatelessWidget {
   final ValueChanged<T> onChanged;
   final double height;
 
+  @override
+  State<LingferEditorialSegmentedBar<T>> createState() =>
+      _EditorialSegmentedBarState<T>();
+}
+
+class _EditorialSegmentedBarState<T extends Object>
+    extends State<LingferEditorialSegmentedBar<T>> {
+  List<EditorialSegmentItem<T>> get items => widget.items;
+  T get value => widget.value;
+  int? _dragIndex;
+
+  // A drag previews the selection. Committing it just once on release avoids
+  // popping more than one route when a picker dismisses itself on selection.
+  void _preview(Offset position, double inset, double slotWidth) {
+    final index = ((position.dx - inset) ~/ slotWidth).clamp(
+      0,
+      items.length - 1,
+    );
+    if (_dragIndex != index) setState(() => _dragIndex = index);
+  }
+
+  void _finishPreview({required bool commit}) {
+    final index = _dragIndex;
+    if (index == null) return;
+    setState(() => _dragIndex = null);
+    if (commit) _selectIndex(index);
+  }
+
   int get _selectedIndex {
     for (var i = 0; i < items.length; i++) {
       if (items[i].value == value) return i;
@@ -49,7 +77,7 @@ class LingferEditorialSegmentedBar<T extends Object> extends StatelessWidget {
     final next = items[index].value;
     if (next == value) return;
     HapticFeedback.selectionClick();
-    onChanged(next);
+    widget.onChanged(next);
   }
 
   Widget _buildSlidingThumb({
@@ -61,8 +89,9 @@ class LingferEditorialSegmentedBar<T extends Object> extends StatelessWidget {
     required double inset,
   }) {
     return AnimatedPositioned(
-      duration:
-          reduceMotion ? Duration.zero : const Duration(milliseconds: 220),
+      duration: reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 220),
       curve: Curves.easeOutCubic,
       left: thumbLeft,
       top: inset,
@@ -80,8 +109,7 @@ class LingferEditorialSegmentedBar<T extends Object> extends StatelessWidget {
           ),
           boxShadow: <BoxShadow>[
             BoxShadow(
-              color:
-                  isDark ? const Color(0x40000000) : const Color(0x12162841),
+              color: isDark ? const Color(0x40000000) : const Color(0x12162841),
               blurRadius: 8,
               offset: const Offset(0, 2),
             ),
@@ -97,64 +125,75 @@ class LingferEditorialSegmentedBar<T extends Object> extends StatelessWidget {
     final palette = LingferAppTheme.paletteOf(context);
     final isDark = palette.brightness == Brightness.dark;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final activeIdx = _selectedIndex;
+    final activeIdx = _dragIndex?.clamp(0, items.length - 1) ?? _selectedIndex;
 
     return LayoutBuilder(
       builder: (context, constraints) {
         const inset = 3.0;
-        final totalW =
-            constraints.maxWidth.isFinite ? constraints.maxWidth : 280.0;
-        final slotW = (totalW - inset * 2).clamp(24.0, double.infinity) /
-            items.length;
+        final totalW = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : 280.0;
+        final slotW =
+            (totalW - inset * 2).clamp(24.0, double.infinity) / items.length;
 
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onHorizontalDragUpdate: (details) {
-            final idx = ((details.localPosition.dx - inset) ~/ slotW)
-                .clamp(0, items.length - 1);
-            _selectIndex(idx);
-          },
-          child: Container(
-            height: height,
-            decoration: BoxDecoration(
-              color: LingferTokens.segmentedTrackColor(palette),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: isDark
-                    ? LingferTokens.darkSubtleBorder
-                    : palette.divider.withValues(alpha: 0.75),
-                width: 0.8,
-              ),
-            ),
-            child: Stack(
-              children: <Widget>[
-                _buildSlidingThumb(
-                  palette: palette,
-                  isDark: isDark,
-                  reduceMotion: reduceMotion,
-                  thumbLeft: inset + activeIdx * slotW,
-                  slotW: slotW,
-                  inset: inset,
+        // The framework may report drag end after a pointer cancellation.
+        return Listener(
+          onPointerCancel: (_) => _finishPreview(commit: false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onHorizontalDragStart: (d) =>
+                _preview(d.localPosition, inset, slotW),
+            onHorizontalDragUpdate: (d) =>
+                _preview(d.localPosition, inset, slotW),
+            onHorizontalDragEnd: (_) => _finishPreview(commit: true),
+            onHorizontalDragCancel: () => _finishPreview(commit: false),
+            child: Container(
+              height: widget.height,
+              decoration: BoxDecoration(
+                color: LingferTokens.segmentedTrackColor(palette),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: isDark
+                      ? LingferTokens.darkSubtleBorder
+                      : palette.divider.withValues(alpha: 0.75),
+                  width: 0.8,
                 ),
-                Row(
-                  children: <Widget>[
-                    for (var i = 0; i < items.length; i++)
-                      Expanded(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => _selectIndex(i),
-                          child: Center(
-                            child: _SegmentLabelContent(
-                              item: items[i],
-                              selected: i == activeIdx,
-                              palette: palette,
+              ),
+              child: Stack(
+                children: <Widget>[
+                  _buildSlidingThumb(
+                    palette: palette,
+                    isDark: isDark,
+                    reduceMotion: reduceMotion,
+                    thumbLeft: inset + activeIdx * slotW,
+                    slotW: slotW,
+                    inset: inset,
+                  ),
+                  Row(
+                    children: <Widget>[
+                      for (var i = 0; i < items.length; i++)
+                        Expanded(
+                          child: Semantics(
+                            button: true,
+                            selected: items[i].value == value,
+                            inMutuallyExclusiveGroup: true,
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => _selectIndex(i),
+                              child: Center(
+                                child: _SegmentLabelContent(
+                                  item: items[i],
+                                  selected: i == activeIdx,
+                                  palette: palette,
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         );
@@ -234,9 +273,7 @@ class _SegmentLabelContent<T extends Object> extends StatelessWidget {
                 color: selected ? palette.brand : palette.inkSecondary,
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
-                fontFeatures: const <FontFeature>[
-                  FontFeature.tabularFigures(),
-                ],
+                fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
               ),
             ),
           ),

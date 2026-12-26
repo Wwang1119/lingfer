@@ -1,7 +1,8 @@
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart' show ScaffoldMessenger, SnackBar, SnackBarBehavior;
+import 'package:flutter/material.dart'
+    show ScaffoldMessenger, SnackBar, SnackBarBehavior;
 import 'package:flutter/services.dart';
 
 import '../../../app/strings.dart';
@@ -59,7 +60,8 @@ class SelectionFloatingCapsule extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
     final isDark = palette.brightness == Brightness.dark;
-    final solidFallback = MediaQuery.highContrastOf(context) ||
+    final solidFallback =
+        MediaQuery.highContrastOf(context) ||
         MediaQuery.accessibleNavigationOf(context);
     final bg = switch (palette.kind) {
       LingferThemeKind.light => LingferTokens.navSurfaceLightFallback,
@@ -77,7 +79,7 @@ class SelectionFloatingCapsule extends StatelessWidget {
     bool solidFallback,
   ) {
     final body = Container(
-      height: 44,
+      height: 46,
       padding: const EdgeInsets.symmetric(horizontal: 6),
       decoration: BoxDecoration(
         color: bg,
@@ -101,7 +103,13 @@ class SelectionFloatingCapsule extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: isRecognizing
             ? _buildRecognizingChildren(palette)
-            : _buildActionChildren(context, palette),
+            : [
+                for (final item in _buildActionChildren(context, palette))
+                  if (item is _CapsuleActionBtn)
+                    Flexible(flex: item.label.length.clamp(2, 4), child: item)
+                  else
+                    item,
+              ],
       ),
     );
     if (solidFallback) return body;
@@ -152,10 +160,7 @@ class SelectionFloatingCapsule extends StatelessWidget {
         primary: true,
       ),
       _VerticalHairline(color: palette.divider),
-      _CapsuleActionBtn(
-        label: LingferStrings.aiPassageGuide,
-        onTap: onExplain,
-      ),
+      _CapsuleActionBtn(label: LingferStrings.aiPassageGuide, onTap: onExplain),
       _VerticalHairline(color: palette.divider),
       _CapsuleActionBtn(
         label: LingferStrings.copyText,
@@ -163,11 +168,7 @@ class SelectionFloatingCapsule extends StatelessWidget {
       ),
       if (isBoxSelectMode && onDismiss != null) ...<Widget>[
         _VerticalHairline(color: palette.divider),
-        _CapsuleActionBtn(
-          label: '×',
-          onTap: onDismiss!,
-          muted: true,
-        ),
+        _CapsuleActionBtn(label: '×', onTap: onDismiss!, muted: true),
       ] else if (onEnterBoxSelect != null) ...<Widget>[
         _VerticalHairline(color: palette.divider),
         _CapsuleActionBtn(
@@ -206,19 +207,34 @@ class _CapsuleActionBtn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return Semantics(
+      button: true,
+      label: label == '×' ? '关闭' : label,
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: primary
-                ? palette.brand
-                : (muted ? palette.inkSecondary : palette.ink),
-            fontSize: LingferTokens.fontSizeCaption + 1,
-            fontWeight: primary ? FontWeight.w700 : FontWeight.w600,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          child: Center(
+            widthFactor: 1,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  color: primary
+                      ? palette.brand
+                      : (muted ? palette.inkSecondary : palette.ink),
+                  fontSize: LingferTokens.fontSizeCaption + 1,
+                  fontWeight: primary ? FontWeight.w700 : FontWeight.w600,
+                ),
+              ),
+            ),
           ),
         ),
       ),

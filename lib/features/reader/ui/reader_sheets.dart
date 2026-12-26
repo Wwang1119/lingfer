@@ -78,22 +78,29 @@ void showReaderParagraphActionSheet({
 }
 
 class EmptyReaderFallback extends StatelessWidget {
-  const EmptyReaderFallback({required this.onBack, super.key});
+  const EmptyReaderFallback({
+    required this.onBack,
+    required this.onRetry,
+    required this.loadFailed,
+    super.key,
+  });
 
-  final VoidCallback onBack;
+  final VoidCallback onBack, onRetry;
+  final bool loadFailed;
 
   @override
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
     return SafeArea(
       child: Center(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(LingferTokens.space24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Text(
-                LingferStrings.emptyLibraryTitle,
+                loadFailed ? '暂时无法打开这本书' : '未找到这本书的正文',
+                textAlign: TextAlign.center,
                 style: TextStyle(
                   color: palette.ink,
                   fontSize: LingferTokens.fontSizeCardTitle,
@@ -101,10 +108,19 @@ class EmptyReaderFallback extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: LingferTokens.space16),
-              CupertinoButton(
-                onPressed: onBack,
-                child: const Text(LingferStrings.close),
+              Text(
+                loadFailed
+                    ? '请重试。如果问题仍然存在，可以回到书架打开其他书。'
+                    : '请回到书架检查书籍是否还在，或重新导入原文件。',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: palette.inkSecondary),
               ),
+              const SizedBox(height: LingferTokens.space16),
+              CupertinoButton.filled(
+                onPressed: onRetry,
+                child: const Text('重试'),
+              ),
+              CupertinoButton(onPressed: onBack, child: const Text('返回')),
             ],
           ),
         ),

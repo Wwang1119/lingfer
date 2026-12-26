@@ -8,7 +8,11 @@ import '../../lexicon/domain/lexicon_models.dart';
 import '../../settings/data/reading_prefs.dart';
 import '../domain/reader_session_controller.dart';
 import '../domain/paragraph_translation.dart';
+import '../domain/reader_location.dart';
 import 'glossed_paragraph_text.dart';
+import 'paged_reader.dart';
+import 'reader_page_layout.dart';
+import 'vertical_text_anchors.dart';
 import 'paragraph_translation_block.dart';
 import 'selection_floating_capsule.dart';
 
@@ -29,6 +33,9 @@ class ReflowParagraphViewport extends StatefulWidget {
     required this.vocab,
     required this.highlights,
     required this.positionsListener,
+    required this.location,
+    required this.anchors,
+    required this.onPage,
     required this.helper,
     required this.flashingParagraphId,
     required this.expandedTranslations,
@@ -58,6 +65,9 @@ class ReflowParagraphViewport extends StatefulWidget {
   final Set<String> personalBoostLemmas;
   final Set<String> highlights;
   final ItemPositionsListener positionsListener;
+  final ReaderLocation location;
+  final VerticalTextAnchors anchors;
+  final ValueChanged<ReaderPage> onPage;
   final ReaderSessionHelper? helper;
   final String? flashingParagraphId;
   final String? flashingTargetWord;
@@ -88,6 +98,26 @@ class _ReflowParagraphViewportState extends State<ReflowParagraphViewport> {
   SelectedContent? _selectedContent;
   Paragraph? _activePara;
   bool _hadSelectionAtPointerDown = false;
+  Object? _layout;
+  void _restoreOnResize() {
+    if (widget.window.horizontal) return;
+    final current = (
+      MediaQuery.sizeOf(context),
+      MediaQuery.textScalerOf(context),
+      widget.prefs.readerFontSize,
+      widget.prefs.spacingStep,
+      widget.prefs.marginStep,
+      widget.showInlineZh,
+    );
+    if (_layout == current) return;
+    final first = _layout == null;
+    _layout = current;
+    final anchor = widget.location;
+    if (first && anchor.offset == 0) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _layout == current) widget.anchors.restore(anchor);
+    });
+  }
 
   bool get _hasActiveSelection =>
       (_selectedContent?.plainText.trim().isNotEmpty ?? false);
@@ -175,6 +205,7 @@ class _ReflowParagraphViewportState extends State<ReflowParagraphViewport> {
 
   @override
   Widget build(BuildContext context) {
+    _restoreOnResize();
     final mediaSize = MediaQuery.sizeOf(context);
     final isLandscape = mediaSize.width > mediaSize.height;
     final safeBottom = MediaQuery.paddingOf(context).bottom;
@@ -194,7 +225,7 @@ class _ReflowParagraphViewportState extends State<ReflowParagraphViewport> {
           behavior: HitTestBehavior.translucent,
           onTap: _handleEmptyMarginTap,
           child: SafeArea(
-            bottom: false,
+            bottom: widget.window.horizontal,
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(
@@ -204,46 +235,66 @@ class _ReflowParagraphViewportState extends State<ReflowParagraphViewport> {
                   key: _selectionAreaKey,
                   onSelectionChanged: _handleSelectionChanged,
                   contextMenuBuilder: _buildSelectionToolbar,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    onTap: _handleEmptyMarginTap,
-                    child: NotificationListener<ScrollNotification>(
-                      onNotification: (notification) {
-                        if (notification is ScrollStartNotification) {
-                          widget.onScrollActiveChanged?.call(true);
-                        } else if (notification is ScrollEndNotification) {
-                          widget.onScrollActiveChanged?.call(false);
-                          widget.onScrollSettled();
-                        }
-                        return false;
-                      },
-                      child: ScrollablePositionedList.builder(
-                        itemPositionsListener: widget.positionsListener,
-                        initialScrollIndex:
-                            widget.window.firstIndex +
-                            widget.window.initialScrollIndex,
-                        padding: EdgeInsets.fromLTRB(
-                          LingferTokens.readerHorizontalPadding,
-                          topChapterMargin,
-                          LingferTokens.readerHorizontalPadding,
-                          bottomChapterMargin,
-                        ),
-                        itemCount: widget.window.totalBookParagraphs,
-                        itemBuilder: (context, index) {
-                          final paragraph = widget.window.at(index);
-                          if (paragraph == null) {
-                            return const SizedBox(
-                              height: 92,
-                              child: Center(
-                                child: CircularProgressIndicator.adaptive(),
+                  child: widget.window.horizontal
+                      ? PagedReader(
+                          window: widget.window,
+                          prefs: widget.prefs,
+                          showInlineZh: widget.showInlineZh,
+                          location: widget.location,
+                          selectionActive: _hasActiveSelection,
+                          onPage: widget.onPage,
+                          buildSlice: (slice) => _buildParagraphItem(
+                            context,
+                            slice.paragraph,
+                            slice: slice,
+                          ),
+                          onCenter: _handleEmptyMarginTap,
+                          onDrag: widget.onScrollActiveChanged,
+                          onDismissToolbar: widget.onDismissToolbar,
+                        )
+                      : GestureDetector(
+                          key: widget.anchors.viewport,
+                          behavior: HitTestBehavior.translucent,
+                          onTap: _handleEmptyMarginTap,
+                          child: NotificationListener<ScrollNotification>(
+                            onNotification: (notification) {
+                              if (notification is ScrollStartNotification) {
+                                widget.onScrollActiveChanged?.call(true);
+                              } else if (notification
+                                  is ScrollEndNotification) {
+                                widget.onScrollActiveChanged?.call(false);
+                                widget.onScrollSettled();
+                              }
+                              return false;
+                            },
+                            child: ScrollablePositionedList.builder(
+                              itemPositionsListener: widget.positionsListener,
+                              initialScrollIndex:
+                                  widget.window.firstIndex +
+                                  widget.window.initialScrollIndex,
+                              padding: EdgeInsets.fromLTRB(
+                                widget.prefs.readerMargin,
+                                topChapterMargin,
+                                widget.prefs.readerMargin,
+                                bottomChapterMargin,
                               ),
-                            );
-                          }
-                          return _buildParagraphItem(context, paragraph);
-                        },
-                      ),
-                    ),
-                  ),
+                              itemCount: widget.window.totalBookParagraphs,
+                              itemBuilder: (context, index) {
+                                final paragraph = widget.window.at(index);
+                                if (paragraph == null) {
+                                  return const SizedBox(
+                                    height: 92,
+                                    child: Center(
+                                      child:
+                                          CircularProgressIndicator.adaptive(),
+                                    ),
+                                  );
+                                }
+                                return _buildParagraphItem(context, paragraph);
+                              },
+                            ),
+                          ),
+                        ),
                 ),
               ),
             ),
@@ -253,7 +304,11 @@ class _ReflowParagraphViewportState extends State<ReflowParagraphViewport> {
     );
   }
 
-  Widget _buildParagraphItem(BuildContext context, Paragraph para) {
+  Widget _buildParagraphItem(
+    BuildContext context,
+    Paragraph para, {
+    ReaderSlice? slice,
+  }) {
     final glosses = widget.showWordMarks
         ? (widget.helper?.glossesForParagraph(
                 paragraph: para,
@@ -271,19 +326,28 @@ class _ReflowParagraphViewportState extends State<ReflowParagraphViewport> {
         : const <WordGloss>[];
     final showTx =
         widget.isParallelMode || widget.manuallyTranslatedIds.contains(para.id);
-    final tx = showTx ? widget.expandedTranslations[para.id] : null;
+    final tx = showTx && (slice == null || slice.isLast)
+        ? widget.expandedTranslations[para.id]
+        : null;
 
     return Listener(
       onPointerDown: (_) => _activePara = para,
       child: Padding(
-        padding: const EdgeInsets.only(bottom: LingferTokens.space16),
+        padding: slice != null
+            ? EdgeInsets.zero
+            : const EdgeInsets.only(bottom: LingferTokens.space16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             GlossedParagraphText(
               paragraphId: para.id,
-              text: para.content,
-              glosses: glosses,
+              text: slice?.text ?? para.content,
+              bodyKey: slice == null ? widget.anchors.keyFor(para.id) : null,
+              sourceText: para.content,
+              sourceOffset: slice?.start ?? 0,
+              reserveGlossSpace: slice != null,
+              lineSpacingDelta: widget.prefs.lineSpacingDelta,
+              glosses: slice?.glosses(glosses) ?? glosses,
               fontSize: widget.prefs.readerFontSize,
               glossEnabled: widget.showInlineZh,
               showWordMarks: widget.showWordMarks,

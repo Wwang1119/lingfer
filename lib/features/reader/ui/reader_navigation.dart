@@ -8,9 +8,57 @@ extension _ReaderNavigation on _ReaderScreenState {
       ..showSnackBar(SnackBar(content: Text(text)));
   }
 
+  Future<void> _setBookPaging(bool enabled) async {
+    final here = _location;
+    if (here == null ||
+        _isLoading ||
+        _window?.canPageHorizontally != true ||
+        _window?.horizontal == enabled) {
+      return;
+    }
+    try {
+      await ref
+          .read(booksDaoProvider)
+          .setHorizontalPaging(widget.bookId, enabled);
+      if (!mounted) return;
+      await _navigate(
+        paragraph: here.paragraph.id,
+        offset: here.offset,
+        remember: false,
+      );
+    } catch (_) {
+      _notice('无法保存阅读方式，请稍后重试。');
+    }
+  }
+
+  void _onReadingPage(ReaderPage page) {
+    final w = _window;
+    if (!mounted || _isLoading || w == null || !w.horizontal) return;
+    final first = page.slices.first;
+    final n = first.paragraph.content.length;
+    final fraction = n > 0 ? first.start / n : 0.0;
+    _pageIndices = page.slices.map((s) => s.paragraph.index).toList();
+    _helper?.updateVisibleParagraphIds(
+      page.slices.map((s) => s.paragraph.id).toSet(),
+    );
+    _recordLocation(
+      ReaderLocation(first.paragraph, offset: first.start),
+      page.isLast(w.totalBookParagraphs)
+          ? 1
+          : (first.paragraph.index + fraction) / w.totalBookParagraphs,
+    );
+    _triggerPrefetchAroundViewport();
+    final last = page.slices.last.paragraph.index;
+    if ((first.paragraph.index - w.firstIndex < 12 && w.firstIndex > 0) ||
+        (w.lastIndex - last < 12 && w.lastIndex + 1 < w.totalBookParagraphs)) {
+      unawaited(_moveWindow(w, (first.paragraph.index + last) ~/ 2));
+    }
+  }
+
   void _onPositionsChanged() {
     final w = _window;
     if (w == null ||
+        w.horizontal ||
         _isLoading ||
         !mounted ||
         (_pdfOriginalMode && isNativePdfBookAvailable(w))) {
@@ -36,9 +84,14 @@ extension _ReaderNavigation on _ReaderScreenState {
         if (w.at(item.index) case final p?) p.id,
     });
     if (paragraph != null) {
+      final offset = _anchors.offsetFor(paragraph);
       _recordLocation(
-        ReaderLocation(paragraph),
-        w.totalBookParagraphs <= 1 ? 1 : first / (w.totalBookParagraphs - 1),
+        ReaderLocation(paragraph, offset: offset),
+        visible.last.index == w.totalBookParagraphs - 1 &&
+                visible.last.itemTrailingEdge <= 1
+            ? 1
+            : (first + (offset / paragraph.content.length.clamp(1, 1 << 30))) /
+                  w.totalBookParagraphs,
       );
     }
     final left = first - w.firstIndex;
@@ -61,6 +114,7 @@ extension _ReaderNavigation on _ReaderScreenState {
         final ids = data.windowParagraphs.map((p) => p.id).toSet();
         _expandedTranslations.removeWhere((id, _) => !ids.contains(id));
         _manuallyTranslatedIds.retainAll(ids);
+        _anchors.retain(ids);
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || epoch != _navigationEpoch) return;
@@ -115,6 +169,8 @@ extension _ReaderNavigation on _ReaderScreenState {
   }
 
   void _resetPositionListener() {
+    _anchors = VerticalTextAnchors();
+    _pageIndices = const [];
     _positionsListener.itemPositions.removeListener(_onPositionsChanged);
     _positionsListener = ItemPositionsListener.create();
     _positionsListener.itemPositions.addListener(_onPositionsChanged);

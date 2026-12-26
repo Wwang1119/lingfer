@@ -26,7 +26,7 @@ class PdfModeTogglePill extends StatelessWidget {
       child: SizedBox(
         width: 112,
         child: LingferEditorialSegmentedBar<bool>(
-          height: 32,
+          height: 44,
           value: isOriginalLayout,
           items: const <EditorialSegmentItem<bool>>[
             EditorialSegmentItem<bool>(
@@ -61,8 +61,8 @@ class ReadingModeCapsuleButton extends StatelessWidget {
 
   ReadingMode get _effectiveMode =>
       (!allowStudyMode && mode == ReadingMode.study)
-          ? ReadingMode.reading
-          : mode;
+      ? ReadingMode.reading
+      : mode;
 
   @override
   Widget build(BuildContext context) {
@@ -73,32 +73,49 @@ class ReadingModeCapsuleButton extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.only(right: LingferTokens.space4),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          HapticFeedback.selectionClick();
-          _showModeSheet(context);
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Text(
-                _effectiveMode.labelZh,
-                style: TextStyle(
-                  color: palette.brand,
-                  fontSize: LingferTokens.fontSizeCaption,
-                  fontWeight: FontWeight.w600,
+      child: Semantics(
+        button: true,
+        label: '选择阅读模式',
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            HapticFeedback.selectionClick();
+            _showModeSheet(context);
+          },
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Center(
+              widthFactor: 1,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: bg,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      _effectiveMode.labelZh,
+                      style: TextStyle(
+                        color: palette.brand,
+                        fontSize: LingferTokens.fontSizeCaption,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(width: 3),
+                    Icon(
+                      CupertinoIcons.chevron_down,
+                      size: 11,
+                      color: palette.brand,
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 3),
-              Icon(CupertinoIcons.chevron_down, size: 11, color: palette.brand),
-            ],
+            ),
           ),
         ),
       ),
@@ -117,68 +134,75 @@ class ReadingModeCapsuleButton extends StatelessWidget {
         final p = LingferAppTheme.paletteOf(sheetCtx);
         return LingferBottomSheetShell(
           title: '选择阅读模式',
-          maxHeightFactor: 0.56,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              LingferEditorialSegmentedBar<ReadingMode>(
-                value: _effectiveMode,
-                items: <EditorialSegmentItem<ReadingMode>>[
-                  for (final m in modes)
-                    EditorialSegmentItem<ReadingMode>(
-                      value: m,
-                      label: m.labelZh,
+          maxHeightFactor: 0.82,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                LingferEditorialSegmentedBar<ReadingMode>(
+                  value: _effectiveMode,
+                  items: <EditorialSegmentItem<ReadingMode>>[
+                    for (final m in modes)
+                      EditorialSegmentItem<ReadingMode>(
+                        value: m,
+                        label: m.labelZh,
+                      ),
+                  ],
+                  onChanged: (next) {
+                    Navigator.of(sheetCtx).pop();
+                    onSelected(next);
+                  },
+                ),
+                const SizedBox(height: LingferTokens.space16),
+                for (final m in modes)
+                  Padding(
+                    padding: const EdgeInsets.only(
+                      bottom: LingferTokens.space8,
                     ),
-                ],
-                onChanged: (next) {
-                  Navigator.of(sheetCtx).pop();
-                  onSelected(next);
-                },
-              ),
-              const SizedBox(height: LingferTokens.space16),
-              for (final m in modes)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: LingferTokens.space8),
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      Navigator.of(sheetCtx).pop();
-                      onSelected(m);
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: LingferTokens.space12,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: m == _effectiveMode
-                            ? p.brand.withValues(alpha: 0.08)
-                            : p.background,
-                        borderRadius:
-                            BorderRadius.circular(LingferTokens.space8),
-                        border: Border.all(
-                          color: m == _effectiveMode
-                              ? p.brand.withValues(alpha: 0.35)
-                              : p.divider,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        Navigator.of(sheetCtx).pop();
+                        onSelected(m);
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: LingferTokens.space12,
+                          vertical: 10,
                         ),
-                      ),
-                      child: Text(
-                        '${m.labelZh}：${LingferStrings.readingModeHint(m.storageKey)}',
-                        style: TextStyle(
-                          color: m == _effectiveMode ? p.brand : p.inkSecondary,
-                          fontSize: LingferTokens.fontSizeCaption,
-                          fontWeight: m == _effectiveMode
-                              ? FontWeight.w600
-                              : FontWeight.w400,
-                          height: 1.4,
+                        decoration: BoxDecoration(
+                          color: m == _effectiveMode
+                              ? p.brand.withValues(alpha: 0.08)
+                              : p.background,
+                          borderRadius: BorderRadius.circular(
+                            LingferTokens.space8,
+                          ),
+                          border: Border.all(
+                            color: m == _effectiveMode
+                                ? p.brand.withValues(alpha: 0.35)
+                                : p.divider,
+                          ),
+                        ),
+                        child: Text(
+                          '${m.labelZh}：${LingferStrings.readingModeHint(m.storageKey)}',
+                          style: TextStyle(
+                            color: m == _effectiveMode
+                                ? p.brand
+                                : p.inkSecondary,
+                            fontSize: LingferTokens.fontSizeCaption,
+                            fontWeight: m == _effectiveMode
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                            height: 1.4,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         );
       },

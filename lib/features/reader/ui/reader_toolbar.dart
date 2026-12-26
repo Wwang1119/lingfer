@@ -13,8 +13,9 @@ import 'reader_toolbar_pills.dart';
 export 'reader_toolbar_pills.dart'
     show PdfModeTogglePill, ReadingModeCapsuleButton;
 
-const MethodChannel _kReaderIosAccChannel =
-    MethodChannel('lingfer/ios_accessibility');
+const MethodChannel _kReaderIosAccChannel = MethodChannel(
+  'lingfer/ios_accessibility',
+);
 
 /// Floating reader top and bottom toolbars (`P3 · 阅读时让工具退到内容之后`).
 ///
@@ -73,13 +74,14 @@ class _ReaderToolbarOverlayState extends State<ReaderToolbarOverlay>
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(
-      vsync: this,
-      duration: LingferTokens.animationDuration,
-      value: widget.visible ? 1.0 : 0.0,
-    )..addStatusListener((_) {
-        if (mounted) setState(() {});
-      });
+    _ctrl =
+        AnimationController(
+          vsync: this,
+          duration: LingferTokens.animationDuration,
+          value: widget.visible ? 1.0 : 0.0,
+        )..addStatusListener((_) {
+          if (mounted) setState(() {});
+        });
     final curved = CurvedAnimation(
       parent: _ctrl,
       curve: LingferTokens.animationCurve,
@@ -100,8 +102,9 @@ class _ReaderToolbarOverlayState extends State<ReaderToolbarOverlay>
   Future<void> _queryIosReduceTransparency() async {
     if (defaultTargetPlatform != TargetPlatform.iOS) return;
     try {
-      final res = await _kReaderIosAccChannel
-          .invokeMethod<bool>('isReduceTransparencyEnabled');
+      final res = await _kReaderIosAccChannel.invokeMethod<bool>(
+        'isReduceTransparencyEnabled',
+      );
       if (mounted && res != null && res != _iosReduceTransparency) {
         setState(() => _iosReduceTransparency = res);
       }
@@ -136,64 +139,92 @@ class _ReaderToolbarOverlayState extends State<ReaderToolbarOverlay>
     bool solidFallback,
     bool isLandscape,
   ) {
+    final actions = <Widget>[
+      if (!widget.isNativePdfView && widget.onReadingModeChanged != null)
+        ReadingModeCapsuleButton(
+          mode: widget.readingMode,
+          allowStudyMode: widget.isEnglishLanguage,
+          onSelected: widget.onReadingModeChanged!,
+        ),
+      ?widget.trailingAction,
+    ];
+    final padding = MediaQuery.paddingOf(context);
+    final available = MediaQuery.sizeOf(context).width - padding.horizontal;
+    final split =
+        actions.length > 1 &&
+        available < (385 + MediaQuery.textScalerOf(context).scale(18) * 2);
     return _RestrainedMaterialBar(
       key: const Key('reader_top_toolbar_surface'),
       backdropColor: surfaceColor,
       solidFallback: solidFallback,
-      borderSide: Border(bottom: BorderSide(color: palette.divider, width: 0.8)),
+      borderSide: Border(
+        bottom: BorderSide(color: palette.divider, width: 0.8),
+      ),
       child: SafeArea(
         bottom: false,
         child: Padding(
           padding: EdgeInsets.symmetric(
             horizontal: LingferTokens.space16,
-            vertical: isLandscape ? 4 : LingferTokens.space8,
+            vertical: isLandscape ? 0 : 4,
           ),
-          child: Row(
-            children: <Widget>[
-              CupertinoButton(
-                key: const Key('reader_toolbar_back_button'),
-                padding: EdgeInsets.zero,
-                minimumSize: const Size(44, 40),
-                onPressed: () {
-                  HapticFeedback.selectionClick();
-                  widget.onBack();
-                },
-                child: Icon(CupertinoIcons.chevron_back, color: palette.ink),
-              ),
-              const SizedBox(width: LingferTokens.space8),
-              Expanded(
-                child: Text(
-                  widget.bookTitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily:
-                        LingferTokens.editorialHeadingFontFor(widget.bookTitle),
-                    fontFamilyFallback: LingferTokens.displaySerifFallback,
-                    color: palette.ink,
-                    fontSize: LingferTokens.fontSizeCardTitle,
-                    fontWeight: FontWeight.w600,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: <Widget>[
+                  CupertinoButton(
+                    key: const Key('reader_toolbar_back_button'),
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(48, 48),
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      widget.onBack();
+                    },
+                    child: Icon(
+                      CupertinoIcons.chevron_back,
+                      semanticLabel: '返回',
+                      color: palette.ink,
+                    ),
                   ),
-                ),
+                  const SizedBox(width: LingferTokens.space8),
+                  Expanded(
+                    child: Text(
+                      widget.bookTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: LingferTokens.editorialHeadingFontFor(
+                          widget.bookTitle,
+                        ),
+                        fontFamilyFallback: LingferTokens.displaySerifFallback,
+                        color: palette.ink,
+                        fontSize: LingferTokens.fontSizeCardTitle,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (!split) ...actions,
+                  CupertinoButton(
+                    key: const Key('reader_toolbar_toc_button'),
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(48, 48),
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      widget.onOpenToc();
+                    },
+                    child: Icon(
+                      CupertinoIcons.list_bullet,
+                      semanticLabel: '目录与书签',
+                      color: palette.ink,
+                    ),
+                  ),
+                ],
               ),
-              if (!widget.isNativePdfView &&
-                  widget.onReadingModeChanged != null)
-                ReadingModeCapsuleButton(
-                  mode: widget.readingMode,
-                  allowStudyMode: widget.isEnglishLanguage,
-                  onSelected: widget.onReadingModeChanged!,
+              if (split)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: actions,
                 ),
-              ?widget.trailingAction,
-              CupertinoButton(
-                key: const Key('reader_toolbar_toc_button'),
-                padding: EdgeInsets.zero,
-                minimumSize: const Size(44, 40),
-                onPressed: () {
-                  HapticFeedback.selectionClick();
-                  widget.onOpenToc();
-                },
-                child: Icon(CupertinoIcons.list_bullet, color: palette.ink),
-              ),
             ],
           ),
         ),
@@ -218,7 +249,7 @@ class _ReaderToolbarOverlayState extends State<ReaderToolbarOverlay>
         child: Padding(
           padding: EdgeInsets.symmetric(
             horizontal: LingferTokens.space24,
-            vertical: isLandscape ? 6 : 10,
+            vertical: isLandscape ? 2 : 6,
           ),
           child: Row(
             children: <Widget>[
@@ -226,10 +257,11 @@ class _ReaderToolbarOverlayState extends State<ReaderToolbarOverlay>
                 button: true,
                 label: LingferStrings.typographyPanelTitle,
                 excludeSemantics: true,
+                onTap: widget.onOpenTypography,
                 child: CupertinoButton(
                   key: const Key('reader_toolbar_typography_button'),
                   padding: EdgeInsets.zero,
-                  minimumSize: const Size(44, 40),
+                  minimumSize: const Size(48, 48),
                   onPressed: () {
                     HapticFeedback.selectionClick();
                     widget.onOpenTypography();
@@ -259,8 +291,9 @@ class _ReaderToolbarOverlayState extends State<ReaderToolbarOverlay>
                       child: DecoratedBox(
                         decoration: BoxDecoration(
                           color: palette.brand,
-                          borderRadius:
-                              BorderRadius.circular(LingferTokens.space4),
+                          borderRadius: BorderRadius.circular(
+                            LingferTokens.space4,
+                          ),
                         ),
                       ),
                     ),
@@ -284,7 +317,7 @@ class _ReaderToolbarOverlayState extends State<ReaderToolbarOverlay>
                 CupertinoButton(
                   key: const Key('reader_toolbar_gloss_button'),
                   padding: EdgeInsets.zero,
-                  minimumSize: const Size(44, 40),
+                  minimumSize: const Size(48, 48),
                   onPressed: () {
                     HapticFeedback.selectionClick();
                     widget.onToggleGloss();
@@ -293,6 +326,7 @@ class _ReaderToolbarOverlayState extends State<ReaderToolbarOverlay>
                     widget.glossEnabled
                         ? CupertinoIcons.captions_bubble_fill
                         : CupertinoIcons.captions_bubble,
+                    semanticLabel: widget.glossEnabled ? '隐藏轻注释' : '显示轻注释',
                     color: widget.glossEnabled
                         ? palette.brand
                         : palette.inkSecondary,
@@ -316,7 +350,8 @@ class _ReaderToolbarOverlayState extends State<ReaderToolbarOverlay>
     final mqSize = MediaQuery.sizeOf(context);
     final isLandscape = mqSize.width > mqSize.height && mqSize.height < 480;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final solidFallback = _iosReduceTransparency ||
+    final solidFallback =
+        _iosReduceTransparency ||
         MediaQuery.highContrastOf(context) ||
         MediaQuery.accessibleNavigationOf(context);
     final surfaceColor = LingferTokens.readerToolbarSurface(
@@ -324,10 +359,18 @@ class _ReaderToolbarOverlayState extends State<ReaderToolbarOverlay>
       solidFallback: solidFallback,
     );
 
-    final topBar =
-        _buildTopBar(palette, surfaceColor, solidFallback, isLandscape);
-    final bottomBar =
-        _buildBottomBar(palette, surfaceColor, solidFallback, isLandscape);
+    final topBar = _buildTopBar(
+      palette,
+      surfaceColor,
+      solidFallback,
+      isLandscape,
+    );
+    final bottomBar = _buildBottomBar(
+      palette,
+      surfaceColor,
+      solidFallback,
+      isLandscape,
+    );
 
     return ExcludeSemantics(
       excluding: !widget.visible,
