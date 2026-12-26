@@ -140,7 +140,8 @@ class PdfImporter {
         <String, dynamic>{'path': path},
       );
       if (raw == null || raw.isEmpty) {
-        final count = await getPageCount(path);
+        final count = await verifiedPageCount(path);
+        if (count == null) return const [];
         return List<PdfPageDimension>.filled(
           count,
           const PdfPageDimension(width: 595, height: 842),
@@ -149,14 +150,20 @@ class PdfImporter {
       return raw
           .map((item) {
             final map = item is Map ? item : const <dynamic, dynamic>{};
-            return PdfPageDimension(
-              width: (map['width'] as num?)?.toDouble() ?? 595,
-              height: (map['height'] as num?)?.toDouble() ?? 842,
-            );
+            final width = (map['width'] as num?)?.toDouble() ?? 0;
+            final height = (map['height'] as num?)?.toDouble() ?? 0;
+            if (!width.isFinite ||
+                !height.isFinite ||
+                width <= 0 ||
+                height <= 0) {
+              return const PdfPageDimension(width: 595, height: 842);
+            }
+            return PdfPageDimension(width: width, height: height);
           })
           .toList(growable: false);
     } catch (_) {
-      final count = await getPageCount(path);
+      final count = await verifiedPageCount(path);
+      if (count == null) return const [];
       return List<PdfPageDimension>.filled(
         count,
         const PdfPageDimension(width: 595, height: 842),

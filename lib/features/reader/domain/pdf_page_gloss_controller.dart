@@ -1,15 +1,13 @@
-import 'dart:async';
 import 'dart:collection';
 import 'dart:typed_data';
 
-import '../../../core/ai/ai_client.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/db/vocab_dao.dart';
 import '../../importer/data/pdf_importer.dart';
 import '../../importer/domain/pdf_page_layout.dart';
 import '../../lexicon/domain/gloss_selector.dart';
 import '../../lexicon/domain/lexicon_models.dart';
-import '../../vocab/domain/vocab_profile_explainer.dart';
+import 'pdf_page_queue.dart';
 import 'pdf_source_anchor.dart';
 
 /// Annotated word overlay computed for a single native PDF page (`Phase F`).
@@ -31,9 +29,8 @@ class PdfWordOverlayItem {
   final int priorityScore;
 }
 
-/// Manages bounded LRU page raster caching, word coordinate extraction,
-/// ultra-syllabus grading, and DeepSeek `paragraph_sense` prefetching for
-/// native layout PDF reading (`Phase F`).
+/// Keeps rendered pages, word geometry and local study marks near the
+/// viewport. Only the explicit word and passage sheets request online help.
 class PdfPageGlossController {
   PdfPageGlossController({
     required this.pdfPath,
@@ -42,11 +39,9 @@ class PdfPageGlossController {
     this.loadParagraphs,
     this.languageCode = 'en',
     VocabDao? vocabDao,
-    AiClient? aiClient,
   }) : _pdfImporter = pdfImporter,
        _fallbackParagraphs = fallbackParagraphs,
-       _vocabDao = vocabDao,
-       _aiClient = aiClient;
+       _vocabDao = vocabDao;
 
   final String pdfPath;
   String languageCode;
@@ -58,21 +53,18 @@ class PdfPageGlossController {
   bool failedToRender(int page) => _failedBitmaps.contains(page);
   void retryPage(int page) => _failedBitmaps.remove(page);
   final VocabDao? _vocabDao;
-  final AiClient? _aiClient;
-
-  int _visibleFirst = -1, _visibleLast = -1;
+  final _jobs = PdfPageQueue();
+  final _marks = <int, (Object, List<PdfWordOverlayItem>)>{};
 
   /// Pin the visible region (including the sliver cache) so tall windows
   /// showing many landscape slides don't continually evict each other.
   void setDisplayRange(int first, int last) {
-    if (_visibleFirst == first && _visibleLast == last) return;
-    _visibleFirst = first;
-    _visibleLast = last;
+    _jobs.display(first, last);
     _trimCaches();
   }
 
   void _trimCaches() {
-    bool outside(int p) => p < _visibleFirst || p > _visibleLast;
+    bool outside(int p) => !_jobs.visible(p);
     while (_bitmapLru.length > 6) {
       final key = _bitmapLru.keys.where(outside).firstOrNull;
       if (key == null) break;
@@ -84,8 +76,7 @@ class PdfPageGlossController {
       _layoutCache.remove(key);
       _pageParagraphs.remove(key);
       _lastPageWord.remove(key);
-      _contextualPageSenses.remove(key);
-      _prefetchedPages.remove(key);
+      _marks.remove(key);
     }
   }
 
@@ -93,23 +84,17 @@ class PdfPageGlossController {
 
   final LinkedHashMap<int, Uint8List> _bitmapLru =
       LinkedHashMap<int, Uint8List>();
-  final Set<int> _loadingBitmapPages = <int>{};
   final Map<int, PdfPageLayoutData> _layoutCache = <int, PdfPageLayoutData>{};
-  final Set<int> _loadingLayoutPages = <int>{};
-  final Map<int, Map<String, String>> _contextualPageSenses =
-      <int, Map<String, String>>{};
-  final Set<int> _prefetchedPages = <int>{};
   Map<String, AdaptiveWordSignal> _windowSignals =
       const <String, AdaptiveWordSignal>{};
-  String _lastRuleAndProfileSig = '';
 
   List<PdfPageDimension> pageSizes = const <PdfPageDimension>[];
-  Timer? _prefetchDebounce;
   bool _disposed = false;
 
   void dispose() {
     _disposed = true;
-    _prefetchDebounce?.cancel();
+    _jobs.dispose();
+    _marks.clear();
     _bitmapLru.clear();
     _layoutCache.clear();
     _pageParagraphs.clear();
@@ -134,32 +119,15 @@ class PdfPageGlossController {
     languageCode = nextCode;
     _layoutEpoch++;
     _profileEpoch++;
-    _prefetchDebounce?.cancel();
+    _jobs.resetLanguage();
+    _marks.clear();
     _windowSignals = const {};
     _pageParagraphs.clear();
     _lastPageWord.clear();
     _layoutCache.clear();
-    _loadingLayoutPages.clear();
-    _contextualPageSenses.clear();
-    _prefetchedPages.clear();
   }
 
   PdfPageLayoutData? cachedPageLayout(int pageIndex) => _layoutCache[pageIndex];
-
-  String? prefetchedSenseForPage(int pageIndex, String lemma) {
-    // A page-level dictionary cannot distinguish two senses of the same word.
-    final layout = _layoutCache[pageIndex];
-    if (layout == null ||
-        layout.words
-                .where(
-                  (box) => box.surface.toLowerCase() == lemma.toLowerCase(),
-                )
-                .length !=
-            1) {
-      return null;
-    }
-    return _contextualPageSenses[pageIndex]?[lemma.toLowerCase()];
-  }
 
   TappedWordContext buildTappedWordContext({
     required int pageIndex,
@@ -224,70 +192,74 @@ class PdfPageGlossController {
     if (_disposed || pageIndex < 0 || pageIndex >= pageSizes.length) return;
 
     if (!_failedBitmaps.contains(pageIndex) &&
-        !_bitmapLru.containsKey(pageIndex) &&
-        !_loadingBitmapPages.contains(pageIndex)) {
-      _loadingBitmapPages.add(pageIndex);
-      unawaited(() async {
-        try {
-          final bytes = await _pdfImporter.renderPagePng(
-            path: pdfPath,
-            pageIndex: pageIndex,
-            width: _renderWidthPx,
-          );
-          if (_disposed) return;
-          if (bytes == null || bytes.isEmpty) {
-            _failedBitmaps.add(pageIndex);
-          } else {
-            _bitmapLru[pageIndex] = bytes;
-            _trimCaches();
-          }
-        } catch (_) {
-          if (_disposed) return;
-          _failedBitmaps.add(pageIndex);
-        } finally {
-          _loadingBitmapPages.remove(pageIndex);
-        }
-        onUpdated();
-      }());
+        !_bitmapLru.containsKey(pageIndex)) {
+      _jobs.schedule(pageIndex, () => _loadBitmap(pageIndex, onUpdated));
     }
+    if (!_layoutCache.containsKey(pageIndex)) {
+      final epoch = _layoutEpoch;
+      _jobs.schedule(
+        pageIndex,
+        () => _loadLayout(pageIndex, epoch, onUpdated),
+        layoutEpoch: epoch,
+      );
+    }
+  }
 
-    if (!_layoutCache.containsKey(pageIndex) &&
-        !_loadingLayoutPages.contains(pageIndex)) {
-      _loadingLayoutPages.add(pageIndex);
-      unawaited(() async {
-        final epoch = _layoutEpoch;
-        try {
-          final layout = await _pdfImporter.extractPageLayout(
-            path: pdfPath,
-            pageIndex: pageIndex,
-            languageCode: languageCode,
-          );
-          if (_disposed || epoch != _layoutEpoch) return;
-          final source = await loadParagraphs?.call(pageIndex);
-          if (_disposed || epoch != _layoutEpoch) return;
-          if (source != null && source.isNotEmpty) {
-            _pageParagraphs[pageIndex] = source;
-          }
-          _layoutCache[pageIndex] = layout;
-          _trimCaches();
-          await refreshWindowSignals(centerPage: pageIndex);
-        } catch (_) {
-          if (_disposed || epoch != _layoutEpoch) return;
-          _layoutCache.putIfAbsent(
-            pageIndex,
-            () => PdfPageLayoutData(
-              pageIndex: pageIndex,
-              pageText: '',
-              words: const [],
-            ),
-          );
-          _trimCaches();
-        } finally {
-          if (epoch == _layoutEpoch) _loadingLayoutPages.remove(pageIndex);
-        }
-        if (!_disposed && epoch == _layoutEpoch) onUpdated();
-      }());
+  Future<void> _loadBitmap(int page, void Function() onUpdated) async {
+    Uint8List? bytes;
+    try {
+      bytes = await _pdfImporter.renderPagePng(
+        path: pdfPath,
+        pageIndex: page,
+        width: _renderWidthPx,
+      );
+    } catch (_) {
+      // The slot offers an explicit page retry, including channel failures.
     }
+    if (!_jobs.accepts(page)) return;
+    if (bytes == null || bytes.isEmpty) {
+      _failedBitmaps.add(page);
+    } else {
+      _bitmapLru[page] = bytes;
+      _trimCaches();
+    }
+    onUpdated();
+  }
+
+  Future<void> _loadLayout(
+    int page,
+    int epoch,
+    void Function() onUpdated,
+  ) async {
+    bool active() => epoch == _layoutEpoch && _jobs.accepts(page);
+    PdfPageLayoutData layout;
+    try {
+      layout = await _pdfImporter.extractPageLayout(
+        path: pdfPath,
+        pageIndex: page,
+        languageCode: languageCode,
+      );
+    } catch (_) {
+      layout = PdfPageLayoutData(
+        pageIndex: page,
+        pageText: '',
+        words: const [],
+      );
+    }
+    if (!active()) return;
+    try {
+      final source = await loadParagraphs?.call(page);
+      if (!active()) return;
+      if (source != null && source.isNotEmpty) _pageParagraphs[page] = source;
+    } catch (_) {
+      // Losing the optional reflow anchor must not disable local word taps.
+      if (!active()) return;
+    }
+    _layoutCache[page] = layout;
+    _trimCaches();
+    onUpdated();
+    await refreshWindowSignals(centerPage: page);
+    if (active() && _vocabDao != null) onUpdated();
   }
 
   /// Batch-loads [AdaptiveWordSignal] records for the active PDF page window
@@ -307,14 +279,13 @@ class PdfPageGlossController {
     final candidates = extractWindowCandidateLemmasFromTexts(texts);
     if (candidates.isEmpty) return;
     final epoch = ++_profileEpoch;
-    final next = await dao.getAdaptiveSignalsForLemmasBatch(candidates);
-    if (_disposed || epoch != _profileEpoch) return;
-    _windowSignals = next;
-    invalidateAdaptiveCaches();
-  }
-
-  void invalidateAdaptiveCaches() {
-    _prefetchedPages.clear();
+    try {
+      final next = await dao.getAdaptiveSignalsForLemmasBatch(candidates);
+      if (_disposed || epoch != _profileEpoch) return;
+      _windowSignals = next;
+    } catch (_) {
+      // Keep the current hints when the optional learning profile is busy.
+    }
   }
 
   List<PdfWordOverlayItem> buildOverlaysForPage({
@@ -334,17 +305,22 @@ class PdfPageGlossController {
       return const <PdfWordOverlayItem>[];
     }
     final effectiveSignals = profileSignals ?? _windowSignals;
-    final sig =
-        '$kVocabProfileRuleVersion:$userLevel:${density.name}:'
-        '$glossEnabled:$adaptiveEnabled:'
-        '${Object.hashAllUnordered(knownLemmas)}:'
-        '${Object.hashAllUnordered(vocabLemmas)}:'
-        '${Object.hashAllUnordered(personalBoostLemmas)}:'
-        '${Object.hashAllUnordered(effectiveSignals.values.map((s) => s.signatureHash))}';
-    if (sig != _lastRuleAndProfileSig) {
-      _lastRuleAndProfileSig = sig;
-      _prefetchedPages.clear();
-    }
+    // Providers emit new sets and maps for each learning change. While
+    // panning or zooming the same immutable inputs can reuse the plan.
+    final inputs = (
+      layout,
+      userLevel,
+      density,
+      glossEnabled,
+      adaptiveEnabled,
+      lexicon,
+      knownLemmas,
+      vocabLemmas,
+      personalBoostLemmas,
+      effectiveSignals,
+    );
+    final hit = _marks[pageIndex];
+    if (hit != null && hit.$1 == inputs) return hit.$2;
 
     final maxRegular =
         ((layout.words.length + density.wordsPerGloss - 1) ~/
@@ -374,11 +350,10 @@ class PdfPageGlossController {
       allowLearningUpgradeToShortGloss: glossEnabled,
       personalBoostLemmas: personalBoostLemmas,
       profileSignals: effectiveSignals,
-      contextualShortZh: _contextualPageSenses[pageIndex],
       maxRegularOverride: maxRegular,
     );
 
-    return planned
+    final result = planned
         .map(
           (c) => PdfWordOverlayItem(
             wordIndex: c.tokenIndex,
@@ -390,63 +365,7 @@ class PdfPageGlossController {
           ),
         )
         .toList(growable: false);
-  }
-
-  void schedulePrefetchAroundPage({
-    required int currentPage,
-    required int userLevel,
-    required GlossDensity density,
-    required bool glossEnabled,
-    required Set<String> knownLemmas,
-    required Set<String> vocabLemmas,
-    required LexiconDataSource lexicon,
-    required void Function() onUpdated,
-    bool adaptiveEnabled = false,
-  }) {
-    if (!glossEnabled || _aiClient == null || _disposed) return;
-    _prefetchDebounce?.cancel();
-    _prefetchDebounce = Timer(const Duration(milliseconds: 350), () async {
-      if (_disposed || !(await _aiClient.hasActiveEndpoint())) return;
-      for (final p in <int>[currentPage, currentPage + 1]) {
-        if (_disposed || p < 0 || p >= pageSizes.length) continue;
-        if (!(await _aiClient.hasActiveEndpoint())) break;
-        if (_prefetchedPages.contains(p)) continue;
-        final layout = _layoutCache[p];
-        if (layout == null || layout.pageText.trim().isEmpty) continue;
-
-        final overlays = buildOverlaysForPage(
-          pageIndex: p,
-          userLevel: userLevel,
-          density: density,
-          glossEnabled: true,
-          adaptiveEnabled: adaptiveEnabled,
-          knownLemmas: knownLemmas,
-          vocabLemmas: vocabLemmas,
-          lexicon: lexicon,
-        );
-        final targetLemmas = overlays
-            .map((o) => o.lemma)
-            .toSet()
-            .take(12)
-            .toList(growable: false);
-        _prefetchedPages.add(p);
-        if (targetLemmas.isEmpty) continue;
-
-        final excerpt = layout.pageText.length > 1600
-            ? layout.pageText.substring(0, 1600)
-            : layout.pageText;
-        try {
-          final refined = await _aiClient.paragraphSense(
-            paragraph: excerpt,
-            words: targetLemmas,
-          );
-          if (_disposed || refined.isEmpty) continue;
-          _contextualPageSenses[p] = refined;
-          onUpdated();
-        } catch (_) {
-          // Offline or rate-limited: silently retain dictionary glosses.
-        }
-      }
-    });
+    _marks[pageIndex] = (inputs, result);
+    return result;
   }
 }

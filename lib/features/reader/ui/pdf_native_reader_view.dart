@@ -3,8 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
-import '../../../core/ai/ai_client.dart';
+import '../../../app/theme/tokens.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/db/vocab_dao.dart';
 import '../../../core/db/providers.dart';
@@ -16,6 +17,9 @@ import '../domain/pdf_page_gloss_controller.dart';
 import 'pdf_page_overlay_painter.dart';
 import 'pdf_selection_overlay_widgets.dart';
 import 'reader_sheets.dart' show readerAdaptiveMutationTickProvider;
+
+part 'pdf_reader_gestures.dart';
+part 'pdf_reader_viewport.dart';
 
 /// Continuous document-wide zoom & vertical PDF stream (`V2.7.0`).
 class PdfNativeReaderView extends ConsumerStatefulWidget {
@@ -43,6 +47,8 @@ class PdfNativeReaderView extends ConsumerStatefulWidget {
     this.zoomBridge,
     this.initialPageFraction = 0,
     this.onLocationChanged,
+    this.onExit,
+    this.onReflow,
     super.key,
   });
 
@@ -67,7 +73,7 @@ class PdfNativeReaderView extends ConsumerStatefulWidget {
   final void Function(double progress, Paragraph? nearestParagraph)?
   onProgressChanged;
   final VoidCallback onCenterTap;
-  final VoidCallback? onDismissToolbar;
+  final VoidCallback? onDismissToolbar, onExit, onReflow;
   final void Function(TappedWordContext, String?) onWordTap;
   final void Function(String, int, {required bool openGuideTab})
   onPassageSelected;
@@ -79,7 +85,7 @@ class PdfNativeReaderView extends ConsumerStatefulWidget {
 
 class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
   final ScrollController _scrollCtrl = ScrollController();
-  final PdfContinuousZoomController _zoom = PdfContinuousZoomController();
+  PdfContinuousZoomController _zoom = PdfContinuousZoomController();
   int _maxGesturePointers = 1, _currentPage = 0;
   bool _pendingInitialJump = true,
       _draggingSelection = false,
@@ -87,6 +93,10 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
   PdfPageGlossController? _ctrl;
   int? _selectedPage, _selectedWordIdx, _activeSelectionPage;
   VoidCallback? _activeSelectionClearer;
+
+  void _update(VoidCallback change) {
+    if (mounted) setState(change);
+  }
 
   void _updateActiveSelection(int pageIdx, bool active, VoidCallback clearer) {
     if (active) {
@@ -128,6 +138,11 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
       oldWidget.zoomBridge?.unbind(_handleExternalScaleRequest);
       _bindZoomBridge();
     }
+    if (widget.pdfPath != oldWidget.pdfPath ||
+        widget.vocabDao != oldWidget.vocabDao) {
+      _startDocument();
+      return;
+    }
     if (widget.languageCode != oldWidget.languageCode && _ctrl != null) {
       _ctrl!.updateLanguageCode(widget.languageCode);
       _loadWindowAround(_currentPage);
@@ -142,6 +157,18 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
       _loadWindowAround(req);
       _jumpToPageIndex(req);
     }
+  }
+
+  void _startDocument() {
+    _ctrl?.dispose();
+    _loadingDoc = true;
+    _pendingInitialJump = true;
+    _selectedPage = _selectedWordIdx = _activeSelectionPage = null;
+    _activeSelectionClearer = null;
+    _draggingSelection = false;
+    _zoom = PdfContinuousZoomController();
+    _bindZoomBridge();
+    _initController();
   }
 
   Future<void> _initController() async {
@@ -159,11 +186,18 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
                 ),
       languageCode: widget.languageCode,
       vocabDao: widget.vocabDao,
-      aiClient: ref.read(aiClientProvider),
     );
     _ctrl = ctrl;
-    await ctrl.initDocumentSizes();
-    if (!mounted) return;
+    try {
+      await ctrl.initDocumentSizes();
+    } catch (_) {
+      // Let the reader retry the native channel or continue in reflow.
+    }
+    if (!mounted || _ctrl != ctrl) return;
+    if (ctrl.pageSizes.isEmpty) {
+      setState(() => _loadingDoc = false);
+      return;
+    }
     final total = ctrl.pageSizes.length;
     final maxPage = math.max<int>(0, total - 1);
     final int startPage = widget.jumpToPageRequest != null
@@ -178,6 +212,7 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
       _loadingDoc = false;
       _pendingInitialJump = startPage > 0 || widget.initialPageFraction > 0;
     });
+    ctrl.setDisplayRange(startPage, startPage);
     _loadWindowAround(startPage);
   }
 
@@ -253,100 +288,6 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
     }
   }
 
-  void _onDocScaleStart(ScaleStartDetails d) {
-    if (_scrollCtrl.hasClients) _scrollCtrl.jumpTo(_scrollCtrl.offset);
-    _zoom.pinchBaseScale = _zoom.scale;
-    _maxGesturePointers = d.pointerCount;
-  }
-
-  void _onDocScaleUpdate(ScaleUpdateDetails d) {
-    if (d.pointerCount > _maxGesturePointers) {
-      _maxGesturePointers = d.pointerCount;
-    }
-    if (_draggingSelection || _zoom.baseHeights.isEmpty) return;
-
-    if (d.pointerCount >= 2 || (d.scale - 1.0).abs() > 0.004) {
-      if (widget.toolbarVisible) widget.onDismissToolbar?.call();
-      final nextScroll = _zoom.applyPinchUpdate(
-        gestureScale: d.scale,
-        focal: d.localFocalPoint,
-        focalDelta: d.focalPointDelta,
-        currentScrollOffset: _scrollCtrl.hasClients ? _scrollCtrl.offset : 0.0,
-      );
-      widget.zoomBridge?.reportLiveScale(_zoom.scale);
-      setState(() {});
-      if (_scrollCtrl.hasClients) _scrollCtrl.jumpTo(nextScroll);
-      return;
-    }
-
-    if (_scrollCtrl.hasClients && d.focalPointDelta.dy != 0) {
-      final nextY = (_scrollCtrl.offset - d.focalPointDelta.dy).clamp(
-        0.0,
-        _zoom.computedMaxScroll(),
-      );
-      if ((nextY - _scrollCtrl.offset).abs() > 0.1) _scrollCtrl.jumpTo(nextY);
-    }
-    if (_zoom.canPanHorizontally && d.focalPointDelta.dx != 0) {
-      final nextX = _zoom.clampPanX(_zoom.panX + d.focalPointDelta.dx);
-      if ((nextX - _zoom.panX).abs() > 0.1) setState(() => _zoom.panX = nextX);
-    }
-  }
-
-  void _onDocScaleEnd(ScaleEndDetails d) {
-    final canFling = !_draggingSelection && _maxGesturePointers <= 1;
-    _maxGesturePointers = 1;
-    if (!canFling || !_scrollCtrl.hasClients) return;
-    final fling = _zoom.computeFling(
-      currentOffset: _scrollCtrl.offset,
-      velocityY: d.velocity.pixelsPerSecond.dy,
-    );
-    if (fling != null) {
-      _scrollCtrl.animateTo(
-        fling.target,
-        duration: fling.duration,
-        curve: Curves.decelerate,
-      );
-    }
-  }
-
-  void _handleBackgroundTap() {
-    if (_activeSelectionClearer != null) {
-      _activeSelectionClearer!.call();
-      return;
-    }
-    if (_selectedPage != null || _selectedWordIdx != null) {
-      setState(() {
-        _selectedPage = null;
-        _selectedWordIdx = null;
-      });
-    }
-    widget.onCenterTap();
-  }
-
-  void _handlePageDoubleTap(int pageIdx, Offset localInScaledPage) {
-    if (_zoom.baseHeights.isEmpty) return;
-    final nextScroll = _zoom.applyDoubleTap(
-      pageIdx: pageIdx,
-      localInScaledPage: localInScaledPage,
-      currentScrollOffset: _scrollCtrl.hasClients ? _scrollCtrl.offset : 0.0,
-    );
-    widget.zoomBridge?.reportLiveScale(_zoom.scale);
-    setState(() {});
-    if (_scrollCtrl.hasClients) _scrollCtrl.jumpTo(nextScroll);
-  }
-
-  void _handleExternalScaleRequest(double targetScale) {
-    if (!mounted) return;
-    final nextScroll = _zoom.applyExplicitScale(
-      targetScale: targetScale,
-      currentScrollOffset: _scrollCtrl.hasClients ? _scrollCtrl.offset : 0.0,
-    );
-    setState(() {});
-    if (_scrollCtrl.hasClients && _zoom.baseHeights.isNotEmpty) {
-      _scrollCtrl.jumpTo(nextScroll);
-    }
-  }
-
   void _loadWindowAround(int centerPage) {
     final ctrl = _ctrl;
     if (ctrl == null) return;
@@ -378,7 +319,13 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
       return const Center(child: CupertinoActivityIndicator());
     }
     final totalPages = ctrl.pageSizes.length;
-    if (totalPages == 0) return const SizedBox.shrink();
+    if (totalPages == 0) {
+      return _PdfOpenFailure(
+        retry: () => setState(_startDocument),
+        onReflow: widget.onReflow,
+        onExit: widget.onExit ?? () => Navigator.maybePop(context),
+      );
+    }
     final palette = LingferAppTheme.paletteOf(context);
 
     return PopScope(
@@ -393,176 +340,11 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
           bottom: false,
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final anchorPage =
-                  _scrollCtrl.hasClients && _zoom.baseHeights.isNotEmpty
-                  ? _zoom
-                        .binarySearchPage(_scrollCtrl.offset + 1)
-                        .clamp(0, totalPages - 1)
-                  : _currentPage.clamp(0, totalPages - 1);
-              final anchorFrac = _scrollCtrl.hasClients
-                  ? _zoom.capturePageAnchorFraction(
-                      anchorPage,
-                      _scrollCtrl.offset,
-                    )
-                  : 0.0;
-              final updated = _zoom.ensureBaseGeometry(
-                viewW: constraints.maxWidth,
-                viewH: constraints.maxHeight,
-                dims: ctrl.pageSizes,
-              );
-              _updatePageCache(
-                ctrl,
-                _scrollCtrl.hasClients ? _scrollCtrl.offset : 0,
-              );
-              if (updated) {
-                final initJump = _pendingInitialJump;
-                _pendingInitialJump = false;
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (!mounted || !_scrollCtrl.hasClients) return;
-                  if (initJump) {
-                    _scrollCtrl.jumpTo(
-                      _zoom.reanchoredOffsetForPage(
-                        anchorPage,
-                        widget.initialPageFraction,
-                      ),
-                    );
-                  } else if (_scrollCtrl.hasClients) {
-                    _scrollCtrl.jumpTo(
-                      _zoom.reanchoredOffsetForPage(anchorPage, anchorFrac),
-                    );
-                  }
-                  _reportLocation();
-                });
-              }
-              return Stack(
-                children: <Widget>[
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _handleBackgroundTap,
-                    onScaleStart: _onDocScaleStart,
-                    onScaleUpdate: _onDocScaleUpdate,
-                    onScaleEnd: _onDocScaleEnd,
-                    child: ListView.builder(
-                      controller: _scrollCtrl,
-                      physics: const NeverScrollableScrollPhysics(),
-                      cacheExtent: _cacheExtent,
-                      padding: EdgeInsets.only(
-                        top: PdfContinuousZoomController.topPad,
-                        bottom:
-                            PdfContinuousZoomController.bottomPad +
-                            MediaQuery.paddingOf(context).bottom,
-                      ),
-                      itemCount: totalPages,
-                      itemExtentBuilder: (i, _) => _zoom.itemExtent(i),
-                      itemBuilder: (_, i) =>
-                          _buildPageSlot(ctrl, i, totalPages),
-                    ),
-                  ),
-                  PdfCornerPageIndicator(
-                    currentPage: _currentPage,
-                    totalPages: totalPages,
-                    palette: palette,
-                    toolbarVisible: widget.toolbarVisible,
-                  ),
-                ],
-              );
+              return _buildPageWindow(context, constraints, ctrl, palette);
             },
           ),
         ),
       ),
     );
-  }
-
-  Widget _buildPageSlot(
-    PdfPageGlossController ctrl,
-    int pageIdx,
-    int totalPages,
-  ) {
-    ctrl.ensurePageLoaded(pageIdx, onUpdated: _pageReady);
-    final scaledW = _zoom.basePageWidth * _zoom.scale,
-        scaledH = _zoom.baseHeights[pageIdx] * _zoom.scale;
-    final effPanX = _zoom.effectivePanX;
-    final layout = ctrl.cachedPageLayout(pageIdx);
-    final bottomGap = pageIdx + 1 < totalPages
-        ? PdfContinuousZoomController.pageGap
-        : 0.0;
-    final scrollY = _scrollCtrl.hasClients ? _scrollCtrl.offset : 0.0;
-    return PdfZoomedPageSlot(
-      viewportWidth: _zoom.viewportWidth,
-      scaledWidth: scaledW,
-      scaledHeight: scaledH,
-      effectivePanX: effPanX,
-      bottomGap: bottomGap,
-      child: ctrl.failedToRender(pageIdx)
-          ? Center(
-              child: CupertinoButton(
-                onPressed: () => setState(() => ctrl.retryPage(pageIdx)),
-                child: Text('第 ${pageIdx + 1} 页加载失败，点此重试'),
-              ),
-            )
-          : PdfInteractivePageSurface(
-              pageIndex: pageIdx,
-              totalPages: totalPages,
-              pageSize: Size(scaledW, scaledH),
-              visibleLeftInPage: math.max(0.0, -effPanX),
-              visibleTopInPage: _zoom.visibleTopInPage(pageIdx, scrollY),
-              visibleWidth: _zoom.viewportWidth,
-              pngBytes: ctrl.cachedPagePng(pageIdx),
-              layout: layout,
-              overlays: ctrl.buildOverlaysForPage(
-                pageIndex: pageIdx,
-                userLevel: widget.userLevel,
-                density: widget.density,
-                glossEnabled: widget.glossEnabled,
-                adaptiveEnabled: widget.adaptiveEnabled,
-                knownLemmas: widget.knownLemmas,
-                vocabLemmas: widget.vocabLemmas,
-                lexicon: widget.lexicon,
-                personalBoostLemmas: widget.personalBoostLemmas,
-              ),
-              selectedWordIndex: _selectedPage == pageIdx
-                  ? _selectedWordIdx
-                  : null,
-              onSelectionDragChanged: (d) => _draggingSelection = d,
-              onActiveSelectionChanged: (a, c) =>
-                  _updateActiveSelection(pageIdx, a, c),
-              onDoubleTapLocal: (pos) => _handlePageDoubleTap(pageIdx, pos),
-              onTapLocal: (pos, sz) =>
-                  _handlePageTap(ctrl, pageIdx, layout, pos, sz),
-              onPassageSelected: (txt, {required openGuideTab}) => widget
-                  .onPassageSelected(txt, pageIdx, openGuideTab: openGuideTab),
-            ),
-    );
-  }
-
-  void _handlePageTap(
-    PdfPageGlossController ctrl,
-    int pageIdx,
-    PdfPageLayoutData? layout,
-    Offset localPos,
-    Size renderedSize,
-  ) {
-    final hitIdx = widget.languageCode == 'en'
-        ? layout?.hitTestWordIndex(localPos, renderedSize)
-        : null;
-    if (layout == null || hitIdx == null) {
-      setState(() {
-        _selectedPage = null;
-        _selectedWordIdx = null;
-      });
-      widget.onCenterTap();
-      return;
-    }
-    setState(() {
-      _selectedPage = pageIdx;
-      _selectedWordIdx = hitIdx;
-    });
-    final ctx = ctrl.buildTappedWordContext(
-      pageIndex: pageIdx,
-      layout: layout,
-      wordIndex: hitIdx,
-      lexicon: widget.lexicon,
-    );
-    widget.onWordTap(ctx, ctrl.prefetchedSenseForPage(pageIdx, ctx.lemma));
   }
 }

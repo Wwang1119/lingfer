@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lingfer/app/strings.dart';
 import 'package:lingfer/app/theme/app_theme.dart';
 import 'package:lingfer/app/theme/tokens.dart';
 import 'package:lingfer/features/importer/data/pdf_importer.dart';
@@ -19,10 +20,13 @@ class _Importer extends PdfImporter {
   final layouts = <String, Completer<PdfPageLayoutData>>{};
   int renders = 0;
   bool fail = false;
+  bool failDocument = false;
 
   @override
   Future<List<PdfPageDimension>> getDocumentPageSizes(String path) async =>
-      List.filled(200, const PdfPageDimension(width: 600, height: 850));
+      failDocument
+      ? throw StateError('unavailable')
+      : List.filled(200, const PdfPageDimension(width: 600, height: 850));
 
   @override
   Future<Uint8List?> renderPagePng({
@@ -129,6 +133,91 @@ void main() {
       }
       ctrl.setDisplayRange(40, 42);
       expect(ctrl.cachedPagePng(16), isNull);
+    },
+  );
+
+  test('missing native dimensions require a verified page count', () async {
+    const channel = MethodChannel('lingfer/test_sizes_fallback');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const importer = PdfImporter(
+      channel: channel,
+      forceNativeChannelForTesting: true,
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    int? count;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'getPageCount') return count;
+      throw PlatformException(code: 'NOT_OPEN');
+    });
+    expect(await importer.getDocumentPageSizes('broken.pdf'), isEmpty);
+    count = 11;
+    expect(await importer.getDocumentPageSizes('legacy.pdf'), hasLength(11));
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async => [
+        {'width': double.nan, 'height': 12},
+        {'width': 720, 'height': 540},
+      ],
+    );
+    final dimensions = await importer.getDocumentPageSizes('legacy.pdf');
+    expect(dimensions.first.aspectRatio.isFinite, isTrue);
+    expect(dimensions.last.aspectRatio, closeTo(4 / 3, .001));
+  });
+
+  testWidgets(
+    'failed document has no phantom progress, retry preserves original page and fraction',
+    (tester) async {
+      final importer = _Importer()..failDocument = true;
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(680, 310);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final locations = <(int, double)>[];
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [pdfImporterProvider.overrideWithValue(importer)],
+          child: MaterialApp(
+            theme: LingferAppTheme.buildMaterialTheme(LingferThemeKind.light),
+            home: Scaffold(
+              body: PdfNativeReaderView(
+                pdfPath: 'test.pdf',
+                initialProgressPercent: .25,
+                jumpToPageRequest: 93,
+                initialPageFraction: .36,
+                fallbackParagraphs: const [],
+                userLevel: 3,
+                density: GlossDensity.medium,
+                glossEnabled: true,
+                knownLemmas: const {},
+                vocabLemmas: const {},
+                lexicon: InMemoryLexiconDataSource(),
+                onLocationChanged: (i, f, _, _) => locations.add((i, f)),
+                onCenterTap: () {},
+                onWordTap: (_, _) {},
+                onPassageSelected: (_, _, {required openGuideTab}) {},
+                onReflow: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(locations, isEmpty);
+      expect(find.text(LingferReaderStrings.cannotOpenPdf), findsOneWidget);
+      expect(find.text(LingferStrings.pdfSwitchToReflow), findsOneWidget);
+      expect(find.text(LingferReaderStrings.returnToShelf), findsOneWidget);
+      importer.failDocument = false;
+      await tester.ensureVisible(find.text(LingferStrings.retry));
+      await tester.tap(find.text(LingferStrings.retry));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(locations, isNotEmpty);
+      for (final current in locations) {
+        expect(current.$1, 93);
+        expect(current.$2, closeTo(.36, .005));
+      }
     },
   );
 

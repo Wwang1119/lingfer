@@ -44,7 +44,7 @@ extension _ReaderBody on _ReaderScreenState {
                 const Text('这本书是扫描件，原版 PDF 已不可用。请从书架重新导入原文件。'),
                 CupertinoButton(
                   onPressed: () => leaveReader(context),
-                  child: const Text('回到书架'),
+                  child: const Text(LingferReaderStrings.returnToShelf),
                 ),
               ],
             ),
@@ -62,6 +62,10 @@ extension _ReaderBody on _ReaderScreenState {
           PdfNativeReaderView(
             key: ValueKey(_navigationEpoch),
             pdfPath: resolvedPdfPath,
+            onExit: () => leaveReader(context),
+            onReflow: window.isImageOnlyPdf
+                ? null
+                : () => _switchPdfMode(false),
             initialPageFraction: _pdfFraction,
             languageCode: prefs.readingLanguage.code,
             initialProgressPercent: _liveProgress,

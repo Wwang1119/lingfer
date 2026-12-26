@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
+import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../core/ai/ai_client.dart';
 import '../../../core/db/app_database.dart';
