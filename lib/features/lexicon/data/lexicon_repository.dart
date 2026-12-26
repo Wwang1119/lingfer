@@ -225,4 +225,4 @@ final lexiconDataSourceProvider = FutureProvider<LexiconDataSource>((
     ref.onDispose(repo.close);
   }
   return repo;
-});
+}, retry: (_, _) => null);

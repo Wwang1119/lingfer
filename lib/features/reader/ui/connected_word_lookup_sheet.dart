@@ -82,11 +82,16 @@ class _ConnectedWordLookupSheetState
   LookupMemory? _memory;
   bool _busy = false;
   bool _missing = false;
+  late final VocabService _owner;
+  bool get _active =>
+      mounted &&
+      identical(_owner.vocabDao, ref.read(vocabServiceProvider).vocabDao);
   String? _message;
 
   @override
   void initState() {
     super.initState();
+    _owner = ref.read(vocabServiceProvider);
     _memory = widget.lookupMemory;
     _missing = widget.memoryUnavailable;
     _isKnown = widget.initiallyKnown;
@@ -110,7 +115,7 @@ class _ConnectedWordLookupSheetState
 
   Future<void> _openConsent() async {
     await SettingsPrivacySheet.showForReading(context);
-    if (mounted && ref.read(aiClientProvider).aliyunAllowed) {
+    if (_active && ref.read(aiClientProvider).aliyunAllowed) {
       await _fetchContextSense();
     }
   }
@@ -133,7 +138,7 @@ class _ConnectedWordLookupSheetState
         word: widget.contextInfo.surface,
         sentence: widget.contextInfo.sentence,
       );
-      if (mounted && !request.isCancelled) {
+      if (_active && !request.isCancelled) {
         setState(() {
           _aiSense = res.pos.isNotEmpty
               ? '${res.pos} ${res.senseZh}'
@@ -145,7 +150,7 @@ class _ConnectedWordLookupSheetState
         });
       }
     } on LingferError catch (err) {
-      if (mounted && !request.isCancelled) {
+      if (_active && !request.isCancelled) {
         setState(() {
           if (_aiSense == null) {
             _aiError = err.userMessage;
@@ -159,7 +164,7 @@ class _ConnectedWordLookupSheetState
         });
       }
     } catch (_) {
-      if (mounted && !request.isCancelled) {
+      if (_active && !request.isCancelled) {
         setState(() {
           if (_aiSense == null) {
             _aiError = LingferStrings.contextSenseUnavailable;
@@ -188,17 +193,15 @@ class _ConnectedWordLookupSheetState
 
   Future<void> _reload({String? message}) async {
     try {
-      final memory = await ref
-          .read(vocabServiceProvider)
-          .lookupMemory(widget.contextInfo.lemma);
-      if (mounted) _accept(memory, message: message);
+      final memory = await _owner.lookupMemory(widget.contextInfo.lemma);
+      if (_active) _accept(memory, message: message);
     } catch (_) {
       if (mounted) setState(() => _missing = true);
     }
   }
 
   Future<void> _act(Future<void> Function() action) async {
-    if (_busy || !mounted) return;
+    if (_busy || !_active) return;
     setState(() {
       _busy = true;
       _message = null;
@@ -242,11 +245,12 @@ class _ConnectedWordLookupSheetState
       );
       if (confirmed != true ||
           !mounted ||
+          !_active ||
           ModalRoute.of(context)?.isCurrent != true) {
         return;
       }
     }
-    final svc = ref.read(vocabServiceProvider);
+    final svc = _owner;
     final saved = await svc.writeLookup(
       lemma: ctx.lemma,
       expected: _memory,
@@ -264,7 +268,7 @@ class _ConnectedWordLookupSheetState
             _saveState == LookupVocabSaveState.canAddContext,
       ),
     );
-    if (!mounted) return;
+    if (!_active) return;
     _accept(saved.after);
     if (saved.result == VocabSaveOutcome.duplicate &&
         _saveState != LookupVocabSaveState.sameContextSaved) {
@@ -278,7 +282,7 @@ class _ConnectedWordLookupSheetState
 
   Future<void> _known(bool mark) async {
     if (_missing) return;
-    final service = ref.read(vocabServiceProvider);
+    final service = _owner;
     final ctx = widget.contextInfo;
     final committed = await service.writeLookup(
       lemma: ctx.lemma,
@@ -293,7 +297,7 @@ class _ConnectedWordLookupSheetState
             )
           : service.undoMarkWordKnown(ctx.lemma),
     );
-    if (!mounted) return;
+    if (!_active) return;
     _accept(committed.after);
     HapticFeedback.selectionClick();
     if (mark) {

@@ -17,6 +17,7 @@ import '../domain/reader_session_controller.dart';
 import '../domain/reading_mode.dart';
 import 'connected_word_lookup_sheet.dart';
 import 'selection_floating_capsule.dart';
+import 'word_lookup_loader.dart';
 
 export 'reader_typography_sheet.dart';
 
@@ -200,108 +201,123 @@ Future<void> openReaderWordLookupSheet({
   required ValueChanged<Paragraph> onTranslateParagraphFromLookup,
   String? overridePrefetchedSense,
 }) async {
+  if (ModalRoute.of(context)?.isCurrent != true) return;
   final vocabSvc = ref.read(vocabServiceProvider);
+  bool sameProfile() =>
+      context.mounted &&
+      identical(vocabSvc.vocabDao, ref.read(vocabServiceProvider).vocabDao);
   // Lock current paragraph layout BEFORE recording active lookup so crossing
   // the 2-day lookup threshold never causes the current paragraph to jump lines (`L3`).
   helper?.lockParagraphForLookup(wordCtx.paragraphId);
-  final record = await vocabSvc.openWord(
-    lemma: wordCtx.lemma,
-    surface: wordCtx.surface,
-    bookId: bookId,
-  );
-  final existingSource = record.memory?.stored;
-  final profile = record.profile;
-  if (!context.mounted || ModalRoute.of(context)?.isCurrent != true) return;
-  Paragraph? hostPara;
-  for (final p in paragraphs) {
-    if (p.id == wordCtx.paragraphId) {
-      hostPara = p;
-      break;
-    }
-  }
-  if (hostPara == null && wordCtx.paragraphId.isNotEmpty) {
-    try {
-      final fromStorage = await ref
-          .read(readerDaoProvider)
-          .getParagraphById(wordCtx.paragraphId);
-      if (!context.mounted) return;
-      if (fromStorage?.bookId == bookId) hostPara = fromStorage;
-    } catch (_) {
-      // Source lookup is optional, e.g. a damaged or removed PDF.
-    }
-  }
-  if (!context.mounted || ModalRoute.of(context)?.isCurrent != true) return;
-  final isMasteredVocab = existingSource?.isMastered ?? false;
-  final isKnown = record.memory?.isKnown ?? false;
-  final saveState = VocabService.evaluateLookupSaveState(
-    existing: existingSource,
-    bookId: bookId,
-    paragraphId: wordCtx.paragraphId,
-    sentence: wordCtx.sentence,
-  );
-  final showPriorBanner =
-      existingSource != null && saveState == LookupVocabSaveState.canAddContext;
-  final archiveReason = buildLookupSheetArchiveReason(
-    profile: profile,
-    isKnown: isKnown,
-    isLearningInVocab: savedVocabLemmas.contains(wordCtx.lemma),
-    wordLevel: wordCtx.entry?.level ?? 0,
-    prefs: ref.read(readingPrefsProvider),
-  );
-
   await LingferBottomSheetShell.show<void>(
     context: context,
-    builder: (_) => ConnectedWordLookupSheet(
-      bookId: bookId,
-      contextInfo: wordCtx,
-      lookupMemory: record.memory,
-      memoryUnavailable: record.memory == null,
-      historySaved: record.historySaved,
-      initiallySaved: saveState == LookupVocabSaveState.sameContextSaved,
-      initiallyKnown: isKnown,
-      initiallyMasteredVocab: isMasteredVocab,
-      archiveReasonText: archiveReason,
-      initialSaveState: saveState,
-      closeOnSave: true,
-      readingMode: activeMode,
-      onTranslateParagraph: hostPara != null
-          ? () => onTranslateParagraphFromLookup(hostPara!)
-          : null,
-      prefetchedSense:
-          overridePrefetchedSense ??
-          helper?.prefetchedContextSense(wordCtx.paragraphId, wordCtx.lemma),
-      firstEncounterBookTitle: showPriorBanner
-          ? existingSource.displaySourceTitle
-          : null,
-      firstEncounterSentence: showPriorBanner
-          ? existingSource.entry.sentence
-          : null,
-      onVocabSaved: () =>
-          helper?.refreshWindowAdaptiveSignals(forceUpdateVisible: true),
-      onMarkedKnown: () =>
-          helper?.refreshWindowAdaptiveSignals(forceUpdateVisible: true),
-      onKnownCommitted: (committed) {
-        if (!context.mounted) return;
-        showMarkedKnownUndoSnackBar(
-          context: context,
-          displayWord: wordCtx.lemma,
-          onUndo: () async {
-            if (!context.mounted) return;
-            await vocabSvc.writeLookup(
-              lemma: wordCtx.lemma,
-              expected: committed,
-              write: () => vocabSvc.undoMarkWordKnown(wordCtx.lemma),
+    builder: (_) => WordLookupLoader(
+      word: wordCtx,
+      owner: vocabSvc,
+      prepare: (wordCtx, current) async {
+        if (!sameProfile()) return null;
+        final record = await vocabSvc.openWord(
+          lemma: wordCtx.lemma,
+          surface: wordCtx.surface,
+          bookId: bookId,
+        );
+        final existingSource = record.memory?.stored;
+        final profile = record.profile;
+        if (!current() || !sameProfile()) return null;
+        Paragraph? hostPara;
+        for (final p in paragraphs) {
+          if (p.id == wordCtx.paragraphId) {
+            hostPara = p;
+            break;
+          }
+        }
+        if (hostPara == null && wordCtx.paragraphId.isNotEmpty) {
+          try {
+            final fromStorage = await ref
+                .read(readerDaoProvider)
+                .getParagraphById(wordCtx.paragraphId);
+            if (!current() || !sameProfile()) return null;
+            if (fromStorage?.bookId == bookId) hostPara = fromStorage;
+          } catch (_) {
+            // Source lookup is optional, e.g. a damaged or removed PDF.
+          }
+        }
+        if (!current() || !sameProfile()) return null;
+        final isMasteredVocab = existingSource?.isMastered ?? false;
+        final isKnown = record.memory?.isKnown ?? false;
+        final saveState = VocabService.evaluateLookupSaveState(
+          existing: existingSource,
+          bookId: bookId,
+          paragraphId: wordCtx.paragraphId,
+          sentence: wordCtx.sentence,
+        );
+        final showPriorBanner =
+            existingSource != null &&
+            saveState == LookupVocabSaveState.canAddContext;
+        final archiveReason = buildLookupSheetArchiveReason(
+          profile: profile,
+          isKnown: isKnown,
+          isLearningInVocab: savedVocabLemmas.contains(wordCtx.lemma),
+          wordLevel: wordCtx.entry?.level ?? 0,
+          prefs: ref.read(readingPrefsProvider),
+        );
+
+        return ConnectedWordLookupSheet(
+          bookId: bookId,
+          contextInfo: wordCtx,
+          lookupMemory: record.memory,
+          memoryUnavailable: record.memory == null,
+          historySaved: record.historySaved,
+          initiallySaved: saveState == LookupVocabSaveState.sameContextSaved,
+          initiallyKnown: isKnown,
+          initiallyMasteredVocab: isMasteredVocab,
+          archiveReasonText: archiveReason,
+          initialSaveState: saveState,
+          closeOnSave: true,
+          readingMode: activeMode,
+          onTranslateParagraph: hostPara != null
+              ? () => onTranslateParagraphFromLookup(hostPara!)
+              : null,
+          prefetchedSense:
+              overridePrefetchedSense ??
+              helper?.prefetchedContextSense(
+                wordCtx.paragraphId,
+                wordCtx.lemma,
+              ),
+          firstEncounterBookTitle: showPriorBanner
+              ? existingSource.displaySourceTitle
+              : null,
+          firstEncounterSentence: showPriorBanner
+              ? existingSource.entry.sentence
+              : null,
+          onVocabSaved: () =>
+              helper?.refreshWindowAdaptiveSignals(forceUpdateVisible: true),
+          onMarkedKnown: () =>
+              helper?.refreshWindowAdaptiveSignals(forceUpdateVisible: true),
+          onKnownCommitted: (committed) {
+            if (!sameProfile()) return;
+            showMarkedKnownUndoSnackBar(
+              context: context,
+              displayWord: wordCtx.lemma,
+              onUndo: () async {
+                if (!sameProfile()) return;
+                await vocabSvc.writeLookup(
+                  lemma: wordCtx.lemma,
+                  expected: committed,
+                  write: () => vocabSvc.undoMarkWordKnown(wordCtx.lemma),
+                );
+                if (sameProfile()) {
+                  await helper?.refreshWindowAdaptiveSignals(
+                    forceUpdateVisible: true,
+                  );
+                }
+              },
             );
-            if (context.mounted) {
-              await helper?.refreshWindowAdaptiveSignals(
-                forceUpdateVisible: true,
-              );
-            }
           },
+          onUndidKnown: () =>
+              helper?.refreshWindowAdaptiveSignals(forceUpdateVisible: true),
         );
       },
-      onUndidKnown: () =>
-          helper?.refreshWindowAdaptiveSignals(forceUpdateVisible: true),
     ),
   );
 }

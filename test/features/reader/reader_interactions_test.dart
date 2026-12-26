@@ -229,6 +229,7 @@ void main() {
           )
           .contextInfo;
       expect(tapped.paragraphId, page.paragraphId);
+      expect(tapped.entry?.fullZh, isNotEmpty);
       expect(
         tapped.sentence,
         extractSentenceAroundOffset(

@@ -140,8 +140,13 @@ class PdfPageGlossController {
     required LexiconDataSource lexicon,
   }) {
     final box = layout.words[wordIndex];
-    final lower = box.surface.toLowerCase();
-    final lemma = (lexicon.lemmaOf(lower) ?? lower).toLowerCase();
+    final resolved = resolveWordInLexicon(
+      surface: box.surface,
+      isSentenceStart:
+          wordIndex == 0 || layout.words[wordIndex - 1].endsSentence,
+      lexicon: lexicon,
+    );
+    final lemma = resolved?.lemma ?? box.surface.toLowerCase();
     final sentence = layout.extractSentenceForWord(wordIndex);
     final paragraph = resolvePdfSource(
       page: pageIndex,
@@ -153,7 +158,7 @@ class PdfPageGlossController {
       lemma: lemma,
       sentence: sentence,
       paragraphId: paragraph?.id ?? 'pdf_page_$pageIndex',
-      entry: lexicon.lookup(lemma) ?? lexicon.lookup(lower),
+      entry: resolved?.entry,
       suspectMerged: box.suspectMerged,
     );
   }

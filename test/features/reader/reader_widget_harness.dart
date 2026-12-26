@@ -8,6 +8,7 @@ import 'package:lingfer/core/ai/ai_client.dart';
 import 'package:lingfer/core/db/providers.dart';
 import 'package:lingfer/features/importer/data/import_service.dart';
 import 'package:lingfer/features/importer/domain/parsed_document.dart';
+import 'package:lingfer/features/lexicon/data/lexicon_repository.dart';
 import 'package:lingfer/features/reader/ui/glossed_paragraph_text.dart';
 import 'package:lingfer/features/reader/ui/reader_screen.dart';
 
@@ -56,6 +57,15 @@ Future<void> open(
     ProviderScope(
       overrides: [
         appDatabaseProvider.overrideWithValue(db),
+        // Exercise the shipped dictionary even without path_provider in a widget test.
+        lexiconDataSourceProvider.overrideWith((ref) async {
+          final lexicon = SqliteLexiconRepository.openFile(
+            dbPath: 'assets/lexicon/lexicon.db',
+            stopwords: const {'the', 'on', 'she'},
+          );
+          ref.onDispose(lexicon.close);
+          return lexicon;
+        }),
         if (ai != null) aiClientProvider.overrideWithValue(ai),
       ],
       child: MaterialApp(
