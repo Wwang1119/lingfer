@@ -69,13 +69,17 @@ class VocabContextCard extends ConsumerWidget {
                 GestureDetector(
                   key: ValueKey<String>('set_primary_ctx_${contextRow.id}'),
                   behavior: HitTestBehavior.opaque,
-                  onTap: () => ref.read(vocabServiceProvider).setPrimaryContext(
+                  onTap: () => ref
+                      .read(vocabServiceProvider)
+                      .setPrimaryContext(
                         vocabId: item.entry.id,
                         contextId: contextRow.id,
                       ),
                   child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
                       color: palette.surface,
                       borderRadius: BorderRadius.circular(8),
@@ -176,11 +180,12 @@ class VocabContextCard extends ConsumerWidget {
                 key: ValueKey<String>('delete_ctx_${contextRow.id}'),
                 padding: const EdgeInsets.only(left: 4),
                 minimumSize: const Size(36, 28),
-                onPressed: () =>
-                    ref.read(vocabServiceProvider).deleteSingleContext(
-                          vocabId: item.entry.id,
-                          contextId: contextRow.id,
-                        ),
+                onPressed: () => ref
+                    .read(vocabServiceProvider)
+                    .deleteSingleContext(
+                      vocabId: item.entry.id,
+                      contextId: contextRow.id,
+                    ),
                 child: Text(
                   LingferStrings.deleteSingleContext,
                   style: TextStyle(
@@ -250,13 +255,15 @@ class _VocabContextEditSheetState extends ConsumerState<VocabContextEditSheet> {
   late final TextEditingController _senseCtrl;
   late final TextEditingController _sentenceCtrl;
   bool _saving = false;
+  String? _error;
 
   @override
   void initState() {
     super.initState();
     final ctx = widget.targetContext;
-    _wordCtrl =
-        TextEditingController(text: ctx?.surface ?? widget.entry.surface);
+    _wordCtrl = TextEditingController(
+      text: ctx?.surface ?? widget.entry.surface,
+    );
     _senseCtrl = TextEditingController(
       text: ctx?.contextSense ?? widget.entry.contextSense,
     );
@@ -276,18 +283,29 @@ class _VocabContextEditSheetState extends ConsumerState<VocabContextEditSheet> {
   Future<void> _save() async {
     if (_saving) return;
     setState(() => _saving = true);
-    final lexicon = ref.read(lexiconDataSourceProvider).asData?.value ??
+    final lexicon =
+        ref.read(lexiconDataSourceProvider).asData?.value ??
         InMemoryLexiconDataSource();
-    await ref.read(vocabServiceProvider).editContextAndWord(
-          entry: widget.entry,
-          contextId: widget.targetContext?.id,
-          correctedWord: _wordCtrl.text,
-          sentence: _sentenceCtrl.text,
-          contextSense: _senseCtrl.text,
-          lexicon: lexicon,
-        );
-    if (mounted) {
-      Navigator.of(context).pop(true);
+    try {
+      await ref
+          .read(vocabServiceProvider)
+          .editContextAndWord(
+            entry: widget.entry,
+            contextId: widget.targetContext?.id,
+            correctedWord: _wordCtrl.text,
+            sentence: _sentenceCtrl.text,
+            contextSense: _senseCtrl.text,
+            lexicon: lexicon,
+          );
+      if (mounted) {
+        Navigator.of(context).pop(true);
+      }
+    } on VocabEditConflict {
+      if (mounted) setState(() => _error = '词条已变化或词形重复。原记录已保留，请检查后重试。');
+    } catch (_) {
+      if (mounted) setState(() => _error = '修改未保存，原记录已保留，请重试。');
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -341,6 +359,8 @@ class _VocabContextEditSheetState extends ConsumerState<VocabContextEditSheet> {
               ),
             ),
             const SizedBox(height: LingferTokens.space24),
+            if (_error != null)
+              Text(_error!, style: TextStyle(color: palette.ink)),
             LingferPrimaryButton(
               key: const Key('vocab_edit_save_button'),
               label: LingferStrings.saveChanges,

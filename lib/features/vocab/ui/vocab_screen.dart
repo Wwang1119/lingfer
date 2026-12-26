@@ -44,13 +44,18 @@ class _VocabScreenState extends ConsumerState<VocabScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(vocabServiceProvider).repairEmptySentences();
+      if (!mounted) return;
+      ref
+          .read(vocabServiceProvider)
+          .repairEmptySentences()
+          .catchError((Object _) => 0);
     });
   }
 
   void _handleReviewBySource(List<VocabSourceBucket> buckets) {
-    final reviewable =
-        buckets.where((b) => b.learningCount > 0).toList(growable: false);
+    final reviewable = buckets
+        .where((b) => b.learningCount > 0)
+        .toList(growable: false);
     if (reviewable.isEmpty) return;
 
     if (_selectedSourceKey != null) {
@@ -90,29 +95,30 @@ class _VocabScreenState extends ConsumerState<VocabScreen> {
     final allItems = vocabAsync.asData?.value ?? const <VocabWithSource>[];
     final standaloneKnown =
         ref.watch(standaloneKnownProfilesProvider).asData?.value ??
-            const <VocabProfile>[];
+        const <VocabProfile>[];
     final sourceBuckets = buildVocabSourceBuckets(allItems);
-    final hasReviewableSources =
-        sourceBuckets.any((b) => b.learningCount > 0);
+    final hasReviewableSources = sourceBuckets.any((b) => b.learningCount > 0);
 
-    final learningItems =
-        allItems.where((e) => !e.isMastered).toList(growable: false);
-    final masteredItems =
-        allItems.where((e) => e.isMastered).toList(growable: false);
+    final learningItems = allItems
+        .where((e) => !e.isMastered)
+        .toList(growable: false);
+    final masteredItems = allItems
+        .where((e) => e.isMastered)
+        .toList(growable: false);
     final isMasteredTab = _activeStatus == VocabStatus.mastered;
     final statusItems = isMasteredTab ? masteredItems : learningItems;
     final visibleItems = _selectedSourceKey == null
         ? statusItems
         : statusItems
-            .where((e) => e.allSourceKeys.contains(_selectedSourceKey))
-            .toList(growable: false);
+              .where((e) => e.allSourceKeys.contains(_selectedSourceKey))
+              .toList(growable: false);
     final visibleStandaloneKnown = !isMasteredTab
         ? const <VocabProfile>[]
         : (_selectedSourceKey == null
-            ? standaloneKnown
-            : standaloneKnown
-                .where((k) => k.lastBookId == _selectedSourceKey)
-                .toList(growable: false));
+              ? standaloneKnown
+              : standaloneKnown
+                    .where((k) => k.lastBookId == _selectedSourceKey)
+                    .toList(growable: false));
 
     return Scaffold(
       backgroundColor: palette.background,
@@ -176,20 +182,22 @@ class _VocabScreenState extends ConsumerState<VocabScreen> {
                   Expanded(
                     child: vocabAsync.isLoading
                         ? const Center(child: CupertinoActivityIndicator())
-                        : (visibleItems.isEmpty && visibleStandaloneKnown.isEmpty)
-                            ? Padding(
-                                padding: EdgeInsets.only(
-                                  bottom:
-                                      LingferTokens.floatingNavClearance(context),
-                                ),
-                                child: EmptyVocabPlaceholderCard(
-                                  isMasteredTab: isMasteredTab,
-                                ),
-                              )
-                            : GroupedVocabList(
-                                items: visibleItems,
-                                standaloneKnownProfiles: visibleStandaloneKnown,
+                        : (visibleItems.isEmpty &&
+                              visibleStandaloneKnown.isEmpty)
+                        ? Padding(
+                            padding: EdgeInsets.only(
+                              bottom: LingferTokens.floatingNavClearance(
+                                context,
                               ),
+                            ),
+                            child: EmptyVocabPlaceholderCard(
+                              isMasteredTab: isMasteredTab,
+                            ),
+                          )
+                        : GroupedVocabList(
+                            items: visibleItems,
+                            standaloneKnownProfiles: visibleStandaloneKnown,
+                          ),
                   ),
                 ],
               ),

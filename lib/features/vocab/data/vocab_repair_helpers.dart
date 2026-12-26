@@ -7,11 +7,7 @@ import '../../lexicon/domain/lexicon_models.dart';
 import '../domain/review_quiz_engine.dart';
 import 'vocab_service.dart';
 
-enum LookupVocabSaveState {
-  notSaved,
-  sameContextSaved,
-  canAddContext,
-}
+enum LookupVocabSaveState { notSaved, sameContextSaved, canAddContext }
 
 LookupVocabSaveState computeLookupVocabSaveState({
   required VocabWithSource? existing,
@@ -47,7 +43,9 @@ Future<String> resolveSavedVocabSentence({
         surface: surface,
         lemma: lemma,
       );
-      resolved = extractSentenceAroundOffset(paraText, span?.$1 ?? 0);
+      if (span != null) {
+        resolved = extractSentenceAroundOffset(paraText, span.$1);
+      }
     }
   }
   return resolved;
@@ -63,7 +61,10 @@ bool hasMatchingSavedContext({
   required String sentence,
 }) {
   final normTarget = normalizeVocabContextComparisonKey(sentence);
+  bool sameSource(String id, String paragraph) =>
+      bookId.trim() == id.trim() && paragraphId.trim() == paragraph.trim();
   for (final ctx in existing.contexts) {
+    if (!sameSource(ctx.bookId, ctx.paragraphId)) continue;
     final normCtx = normalizeVocabContextComparisonKey(ctx.sentence);
     if (normTarget.isNotEmpty && normCtx == normTarget) return true;
     if (normTarget.isEmpty &&
@@ -75,7 +76,11 @@ bool hasMatchingSavedContext({
     }
   }
   final normEntry = normalizeVocabContextComparisonKey(existing.entry.sentence);
-  if (normTarget.isNotEmpty && normEntry == normTarget) return true;
+  if (normTarget.isNotEmpty &&
+      normEntry == normTarget &&
+      sameSource(existing.entry.bookId, existing.entry.paragraphId)) {
+    return true;
+  }
   return false;
 }
 
@@ -113,8 +118,8 @@ bool checkIsSuspectMergedWord({
 }
 
 extension VocabRepairOps on VocabService {
-  Future<int> repairEmptySentences() async {
-    final all = await vocabDao.getAllVocabWithSource();
+  Future<int> repairEmptySentences({List<VocabWithSource>? batch}) async {
+    final all = batch ?? await vocabDao.getAllVocabWithSource();
     var repaired = 0;
     for (final item in all) {
       final e = item.entry;
@@ -129,7 +134,8 @@ extension VocabRepairOps on VocabService {
         surface: e.surface,
         lemma: e.lemma,
       );
-      final extracted = extractSentenceAroundOffset(paraText, span?.$1 ?? 0);
+      if (span == null) continue;
+      final extracted = extractSentenceAroundOffset(paraText, span.$1);
       if (extracted.isNotEmpty && extracted != e.sentence) {
         await vocabDao.updateVocabSentence(vocabId: e.id, sentence: extracted);
         repaired++;
@@ -161,8 +167,9 @@ extension VocabRepairOps on VocabService {
       surface: cleanWord.isEmpty ? entry.surface : cleanWord,
       sentence: normalizeExtractedSentence(sentence),
       contextSense: contextSense.trim(),
-      senseSource:
-          hasUserRevision ? VocabSenseSource.user : VocabSenseSource.dictionary,
+      senseSource: hasUserRevision
+          ? VocabSenseSource.user
+          : VocabSenseSource.dictionary,
     );
   }
 
@@ -177,16 +184,19 @@ extension VocabRepairOps on VocabService {
     final lower = clean.toLowerCase();
     final lemma = (lexicon.lemmaOf(lower) ?? lower).toLowerCase();
     final lexEntry = lexicon.lookup(lemma) ?? lexicon.lookup(lower);
-    await vocabDao.deleteVocabEntry(oldEntry.id);
-    return saveWordToVocab(
-      lemma: lemma,
+    final current = await vocabDao.getVocabWithSourceById(oldEntry.id);
+    if (current == null || current.entry.lemma != oldEntry.lemma) return false;
+    await vocabDao.updateVocabContextAndWord(
+      vocabId: oldEntry.id,
+      contextId: current.primaryContext?.id,
+      nextLemma: lemma,
+      nextDictSense: lexEntry?.fullZh ?? '',
       surface: clean,
-      sentence: oldEntry.sentence,
-      bookId: oldEntry.bookId,
-      paragraphId: oldEntry.paragraphId,
-      dictSense: lexEntry?.fullZh ?? '',
-      now: now,
+      sentence: current.entry.sentence,
+      contextSense: current.entry.contextSense,
+      senseSource: current.entry.senseSource,
     );
+    return true;
   }
 
   Future<int> splitVocabEntry({
@@ -201,24 +211,47 @@ extension VocabRepairOps on VocabService {
         .where((s) => s.isNotEmpty)
         .toList();
     if (parts.length < 2) return 0;
-    await vocabDao.deleteVocabEntry(oldEntry.id);
-    var savedCount = 0;
-    for (final part in parts) {
-      final lower = part.toLowerCase();
-      final lemma = (lexicon.lemmaOf(lower) ?? lower).toLowerCase();
-      final lexEntry = lexicon.lookup(lemma) ?? lexicon.lookup(lower);
-      final ok = await saveWordToVocab(
-        lemma: lemma,
-        surface: part,
-        sentence: oldEntry.sentence,
-        bookId: oldEntry.bookId,
-        paragraphId: oldEntry.paragraphId,
-        dictSense: lexEntry?.fullZh ?? '',
-        now: now,
-      );
-      if (ok) savedCount++;
-    }
-    return savedCount;
+    return vocabDao.transaction(() async {
+      final original = await vocabDao.getVocabWithSourceById(oldEntry.id);
+      if (original == null || original.entry.lemma != oldEntry.lemma) return 0;
+      final used = <String>{};
+      final known = await vocabDao.getKnownLemmas();
+      for (final part in parts) {
+        final lower = part.toLowerCase();
+        final lemma = (lexicon.lemmaOf(lower) ?? lower).toLowerCase();
+        if (!used.add(lemma) ||
+            await vocabDao.getVocabByLemma(lemma) != null ||
+            known.contains(lemma)) {
+          throw const VocabEditConflict();
+        }
+        final lexEntry = lexicon.lookup(lemma) ?? lexicon.lookup(lower);
+        if (!await saveWordToVocab(
+          lemma: lemma,
+          surface: part,
+          sentence: original.entry.sentence,
+          bookId: original.entry.bookId,
+          paragraphId: original.entry.paragraphId,
+          dictSense: lexEntry?.fullZh ?? '',
+          now: now,
+        )) {
+          throw const VocabEditConflict();
+        }
+        for (final ctx in original.contexts.where((c) => !c.isPrimary)) {
+          await saveWordToVocab(
+            lemma: lemma,
+            surface: part,
+            sentence: ctx.sentence,
+            bookId: ctx.bookId,
+            paragraphId: ctx.paragraphId,
+            dictSense: lexEntry?.fullZh ?? '',
+            allowAdditionalContext: true,
+            now: now,
+          );
+        }
+      }
+      await vocabDao.deleteVocabEntry(oldEntry.id);
+      return used.length;
+    });
   }
 
   /// Records an active user word tap in Reader (excluded from prefetch,
@@ -229,14 +262,13 @@ extension VocabRepairOps on VocabService {
     String bookId = '',
     String bookTitle = '',
     DateTime? now,
-  }) =>
-      vocabDao.upsertActiveLookupProfile(
-        lemma: lemma,
-        surface: surface,
-        bookId: bookId,
-        bookTitle: bookTitle,
-        now: now,
-      );
+  }) => vocabDao.upsertActiveLookupProfile(
+    lemma: lemma,
+    surface: surface,
+    bookId: bookId,
+    bookTitle: bookTitle,
+    now: now,
+  );
 
   /// Undoes a manual `我认识` decision (`L2`: `「认识」可以撤销`).
   /// If the word was a saved vocab entry, transitions it back to `learning`;
@@ -264,17 +296,19 @@ Future<String?> performBackfillContextSense({
   VocabContext? targetContext,
   bool allowOnlineAi = true,
 }) async {
-  final activeSense =
-      targetContext != null ? targetContext.contextSense : entry.contextSense;
-  final activeSource =
-      targetContext != null ? targetContext.senseSource : entry.senseSource;
+  final activeSense = targetContext != null
+      ? targetContext.contextSense
+      : entry.contextSense;
+  final activeSource = targetContext != null
+      ? targetContext.senseSource
+      : entry.senseSource;
   if (activeSource == VocabSenseSource.user || activeSense.trim().isNotEmpty) {
     return activeSense.trim().isNotEmpty ? activeSense : null;
   }
-  final sentence =
-      targetContext != null ? targetContext.sentence : entry.sentence;
-  final surface =
-      targetContext != null ? targetContext.surface : entry.surface;
+  final sentence = targetContext != null
+      ? targetContext.sentence
+      : entry.sentence;
+  final surface = targetContext != null ? targetContext.surface : entry.surface;
   if (!allowOnlineAi ||
       sentence.trim().isEmpty ||
       !(await aiClient.hasActiveEndpoint())) {
@@ -286,21 +320,39 @@ Future<String?> performBackfillContextSense({
       sentence: sentence,
     );
     if (res.senseZh.isNotEmpty) {
-      if (targetContext != null) {
-        await vocabDao.updateSingleContextSense(
-          vocabId: entry.id,
-          contextId: targetContext.id,
-          contextSense: res.senseZh,
-          senseSource: VocabSenseSource.ai,
-        );
-      } else {
-        await vocabDao.updateContextSense(
-          vocabId: entry.id,
-          contextSense: res.senseZh,
-          senseSource: VocabSenseSource.ai,
-        );
-      }
-      return res.senseZh;
+      return await vocabDao.transaction(() async {
+        final fresh = await vocabDao.getVocabWithSourceById(entry.id);
+        if (fresh == null || fresh.entry.lemma != entry.lemma) return null;
+        final latest = targetContext == null
+            ? fresh.primaryContext
+            : fresh.contexts.where((c) => c.id == targetContext.id).firstOrNull;
+        if (targetContext != null && latest == null) return null;
+        if ((latest?.sentence ?? fresh.entry.sentence) != sentence ||
+            (latest?.surface ?? fresh.entry.surface) != surface) {
+          return null;
+        }
+        final stored = latest?.contextSense ?? fresh.entry.contextSense;
+        if (stored.trim().isNotEmpty) return stored;
+        if ((latest?.senseSource ?? fresh.entry.senseSource) ==
+            VocabSenseSource.user) {
+          return null;
+        }
+        if (targetContext != null) {
+          await vocabDao.updateSingleContextSense(
+            vocabId: entry.id,
+            contextId: targetContext.id,
+            contextSense: res.senseZh,
+            senseSource: VocabSenseSource.ai,
+          );
+        } else {
+          await vocabDao.updateContextSense(
+            vocabId: entry.id,
+            contextSense: res.senseZh,
+            senseSource: VocabSenseSource.ai,
+          );
+        }
+        return res.senseZh;
+      });
     }
   } catch (_) {}
   return null;

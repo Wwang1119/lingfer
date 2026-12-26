@@ -61,17 +61,22 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
       _failedToLoad = false;
     });
     try {
-      await ref.read(vocabServiceProvider).repairEmptySentences();
-      if (!mounted) return;
+      final service = ref.read(vocabServiceProvider);
       final dao = ref.read(vocabDaoProvider);
       final srcKey = widget.sourceFilterKey;
-      final items = (srcKey != null && srcKey.trim().isNotEmpty)
+      Future<List<VocabWithSource>> fetch() async =>
+          (srcKey != null && srcKey.trim().isNotEmpty)
           ? await dao.getReviewsBySource(
               sourceKey: srcKey.trim(),
               asOf: DateTime.now(),
               limit: 30,
             )
           : await dao.getDueReviews(asOf: DateTime.now(), limit: 20);
+      var items = await fetch();
+      if (!mounted) return;
+      if (await service.repairEmptySentences(batch: items) > 0) {
+        items = await fetch();
+      }
       if (!mounted) return;
       final queue = ReviewSessionQueue<VocabWithSource>(
         initialItems: items,

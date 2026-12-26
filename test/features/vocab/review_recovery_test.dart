@@ -7,8 +7,8 @@ import 'package:lingfer/app/theme/tokens.dart';
 import 'package:lingfer/core/ai/ai_client.dart';
 import 'package:lingfer/core/db/app_database.dart';
 import 'package:lingfer/core/db/providers.dart';
+import 'package:lingfer/core/db/vocab_dao.dart';
 import 'package:lingfer/features/lexicon/data/lexicon_repository.dart';
-import 'package:lingfer/features/lexicon/domain/lexicon_models.dart';
 import 'package:lingfer/features/vocab/data/vocab_service.dart';
 import 'package:lingfer/features/vocab/domain/vocab_profile_explainer.dart';
 import 'package:lingfer/features/vocab/ui/review_screen.dart';
@@ -99,6 +99,115 @@ void main() {
           '2026-02-29,2026-13-01,2026-01-01,2026-01-01,2026-3-6,garbage',
         ),
         ['2026-01-01'],
+      );
+    },
+  );
+
+  test(
+    'concurrent saves deduplicate one usage but keep the same sentence from another book',
+    () async {
+      Future<bool> add(String title) => service.saveWordToVocab(
+        lemma: 'bank',
+        surface: 'bank',
+        sentence: 'We sat on the bank.',
+        bookId: title,
+        paragraphId: 'p1',
+        dictSense: '岸',
+        allowAdditionalContext: true,
+        now: date,
+      );
+      final results = await Future.wait([add('book-a'), add('book-a')]);
+      expect(results.where((ok) => ok), hasLength(1));
+      expect(await add('book-b'), isTrue);
+      final current = (await db.vocabDao.getVocabWithSourceByLemma('bank'))!;
+      expect(current.contexts, hasLength(2));
+      for (final id in ['book-a', 'book-b']) {
+        final source = await db.vocabDao.getReviewsBySource(
+          sourceKey: id,
+          asOf: date,
+        );
+        expect(source.single.entry.id, current.entry.id);
+      }
+    },
+  );
+
+  test(
+    'a collision while splitting leaves the full original and no partial cards',
+    () async {
+      final original = (await db.vocabDao.getVocabWithSourceByLemma(
+        'lingfer',
+      ))!;
+      await service.saveWordToVocab(
+        lemma: 'fer',
+        surface: 'fer',
+        sentence: '',
+        bookId: '',
+        paragraphId: '',
+        dictSense: '铁',
+      );
+      await expectLater(
+        service.splitVocabEntry(
+          oldEntry: original.entry,
+          spaceSeparatedWords: 'ling fer',
+          lexicon: InMemoryLexiconDataSource(),
+        ),
+        throwsA(isA<VocabEditConflict>()),
+      );
+      expect(await db.vocabDao.getVocabByLemma('ling'), isNull);
+      expect(await db.vocabDao.getVocabByLemma('lingfer'), original.entry);
+      await expectLater(
+        service.replaceVocabWord(
+          oldEntry: original.entry,
+          correctedWord: 'fer',
+          lexicon: InMemoryLexiconDataSource(),
+        ),
+        throwsA(isA<VocabEditConflict>()),
+      );
+      expect((await db.select(db.vocabEntries).get()), hasLength(2));
+    },
+  );
+
+  test(
+    'a spelling correction keeps the local card, review, alternate sources and current definition',
+    () async {
+      for (final id in ['alpha', 'beta']) {
+        await service.saveWordToVocab(
+          lemma: 'wordd',
+          surface: 'wordd',
+          sentence: 'A wordd in this book.',
+          bookId: id,
+          paragraphId: 'p1',
+          dictSense: '单词',
+          contextSense: id == 'alpha' ? '用户订正' : null,
+          senseSource: id == 'alpha' ? 'user' : null,
+          allowAdditionalContext: true,
+          now: date,
+        );
+      }
+      final original = (await db.vocabDao.getVocabWithSourceByLemma('wordd'))!;
+      await service.submitReviewGrade(item: original, grade: 4, now: date);
+      final graded = (await db.vocabDao.getVocabWithSourceByLemma('wordd'))!;
+      expect(
+        await service.replaceVocabWord(
+          oldEntry: graded.entry,
+          correctedWord: 'word',
+          lexicon: InMemoryLexiconDataSource(),
+        ),
+        isTrue,
+      );
+      final updated = (await db.vocabDao.getVocabWithSourceByLemma('word'))!;
+      expect(updated.entry.id, original.entry.id);
+      expect(updated.reviewState, graded.reviewState);
+      expect(updated.contexts, hasLength(2));
+      expect(updated.entry.contextSense, '用户订正');
+      expect(updated.profile?.lemma, 'word');
+      await service.setPrimaryContext(
+        vocabId: updated.entry.id,
+        contextId: updated.contexts.last.id,
+      );
+      expect(
+        (await db.vocabDao.getVocabByLemma('word'))!.contextSense,
+        isEmpty,
       );
     },
   );

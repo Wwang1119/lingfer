@@ -134,7 +134,7 @@ class VocabService {
     String? senseSource,
     required bool allowAdditionalContext,
     DateTime? now,
-  }) async {
+  }) => vocabDao.transaction(() async {
     final normalizedLemma = lemma.toLowerCase().trim();
     if (normalizedLemma.isEmpty) return VocabSaveOutcome.duplicate;
     final timestamp = now ?? DateTime.now();
@@ -252,7 +252,7 @@ class VocabService {
           : null,
     );
     return VocabSaveOutcome.saved;
-  }
+  });
 
   Future<void> markWordKnownOrMastered(String lemma, {DateTime? now}) =>
       vocabDao.markWordKnown(lemma, now ?? DateTime.now());
