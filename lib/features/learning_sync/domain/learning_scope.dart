@@ -2,7 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../app/theme/app_theme.dart';
+import '../../../core/storage/app_preferences.dart';
+import '../../../core/storage/preference_write.dart';
 import '../../../core/storage/book_storage_paths.dart';
 import '../../auth/data/auth_api_client.dart';
 import '../../auth/domain/auth_controller.dart';
@@ -60,7 +61,7 @@ class ActiveProfile extends Notifier<String?> {
     );
     if (owner == null) return null;
     final prefs = ref.watch(sharedPreferencesProvider);
-    return prefs?.getBool(_key(owner)) == true ? owner : null;
+    return prefs?.stored<bool>(_key(owner)) == true ? owner : null;
   }
 
   Future<void> activate(String owner) async {
@@ -72,7 +73,12 @@ class ActiveProfile extends Notifier<String?> {
         !ref.read(learningProfilesProvider).exists(owner)) {
       throw SyncFailure.stopped;
     }
-    if (!await prefs.setBool(_key(owner), true)) {
+    try {
+      await writePreferenceChecked(
+        prefs,
+        () => prefs.setBool(_key(owner), true),
+      );
+    } catch (_) {
       throw const SyncFailure('storage', '无法记住本机账号，请检查剩余空间。');
     }
     if (!ref.mounted || ref.read(learningIdentityProvider) != identity) {

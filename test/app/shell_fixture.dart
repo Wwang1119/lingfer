@@ -104,6 +104,7 @@ Future<void> showShell(
   bool empty = false,
   bool welcome = false,
   bool catalog = false,
+  SharedPreferences? preferences,
 }) async {
   final db = AppDatabase.inMemory();
   debugDefaultTargetPlatformOverride = platform;
@@ -122,7 +123,7 @@ Future<void> showShell(
     await db.close();
   });
   if (!empty && !welcome) await tester.runAsync(() => populateShell(db));
-  SharedPreferences? prefs;
+  SharedPreferences? prefs = preferences;
   if (welcome) {
     SharedPreferences.setMockInitialValues({});
     prefs = await tester.runAsync(SharedPreferences.getInstance);
@@ -143,6 +144,10 @@ Future<void> showShell(
           appDatabaseProvider.overrideWithValue(db),
           themeKindProvider.overrideWith(() => _InitialTheme(theme)),
           v1MigrationBannerProvider.overrideWith((_) async => 0),
+          if (preferences != null)
+            v1MigrationReportProvider.overrideWith(
+              (_) async => const V1MigrationReport(),
+            ),
           if (prefs != null) sharedPreferencesProvider.overrideWithValue(prefs),
           if (welcome)
             lexiconDataSourceProvider.overrideWith(

@@ -5,12 +5,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/storage/app_preferences.dart';
 import '../features/auth/domain/auth_controller.dart';
 import '../features/importer/data/incoming_file_service.dart';
 import '../features/learning_sync/domain/learning_controller.dart';
 import '../features/learning_sync/domain/learning_scope.dart';
 import '../features/settings/data/reading_prefs.dart';
 import '../shared/widgets/widgets.dart';
+import 'launch_surface.dart';
 import 'router.dart';
 import 'strings.dart';
 import 'theme/app_theme.dart';
@@ -45,6 +47,49 @@ class _LingferAppState extends ConsumerState<LingferApp>
           .read(learningControllerProvider)
           ?.foreground(state == AppLifecycleState.resumed);
     }
+  }
+
+  ScaffoldMessengerState? _noticeHost;
+  bool _noticeVisible = false;
+
+  void _onUnsaved(int? previous, int next) {
+    if (next == 0) {
+      final host = _noticeHost;
+      if (_noticeVisible && host != null && host.mounted) {
+        host.hideCurrentSnackBar();
+      }
+      return;
+    }
+    if (previous != 0 || (_noticeHost?.mounted ?? false)) return;
+    final navigator = ref.read(routerProvider).routerDelegate.navigatorKey;
+    final nav = navigator.currentContext;
+    if (nav == null || !nav.mounted) return;
+    final host = ScaffoldMessenger.maybeOf(nav);
+    if (host == null) return;
+    _noticeHost = host;
+    _noticeVisible = false;
+    final bar = host.showSnackBar(
+      SnackBar(
+        content: const Text(LaunchStrings.notSaved),
+        onVisible: () {
+          if (!mounted || !identical(host, _noticeHost)) return;
+          _noticeVisible = true;
+          if (ref.read(settingWritesProvider) == 0) host.hideCurrentSnackBar();
+        },
+        action: SnackBarAction(
+          label: LingferStrings.retry,
+          onPressed: () {
+            if (mounted) ref.read(settingWritesProvider.notifier).retry();
+          },
+        ),
+      ),
+    );
+    bar.closed.then((_) {
+      if (identical(host, _noticeHost)) {
+        _noticeVisible = false;
+        _noticeHost = null;
+      }
+    });
   }
 
   StreamSubscription<IncomingFileOutcome>? _incomingSub;
@@ -102,15 +147,13 @@ class _LingferAppState extends ConsumerState<LingferApp>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(settingWritesProvider, _onUnsaved);
     final pilot = ref.watch(learningPilotProvider);
     if (pilot &&
         ref.watch(authControllerProvider.select((s) => s.status)) ==
             AuthStatus.initializing) {
       // Do not drain native imports into the guest shelf during session restore.
-      return const ColoredBox(
-        color: Color(0xFFF5F3ED),
-        child: Center(child: CircularProgressIndicator.adaptive()),
-      );
+      return const LaunchSurface();
     }
     if (pilot) {
       final runtime = ref.watch(learningControllerProvider);

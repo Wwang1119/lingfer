@@ -1,11 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
+import '../../../core/storage/app_preferences.dart';
 import '../../../core/storage/preference_write.dart';
 import '../../importer/data/v1_vocab_migrator.dart';
 import '../../lexicon/domain/lexicon_models.dart';
+import '../../reader/domain/reading_mode.dart';
 
 const String _kUserLevelKey = 'lingfer.v2.user_level';
 const String _kGlossDensityKey = 'lingfer.v2.gloss_density';
@@ -196,23 +197,22 @@ class ReadingPrefsNotifier extends Notifier<ReadingPrefs> {
     if (prefs == null) {
       return const ReadingPrefs();
     }
-    final inheritedV1Level = !prefs.containsKey(_kUserLevelKey)
-        ? V1LegacyStateMigrator.mapV1VocabularyLevel(
-            prefs.getString('companion_level_v1'),
-          )
-        : null;
-    final level = (prefs.getInt(_kUserLevelKey) ?? inheritedV1Level ?? 3).clamp(
-      1,
-      7,
-    );
-    final rawDensity = prefs.getString(_kGlossDensityKey);
+    final storedLevel = prefs.stored<int>(_kUserLevelKey);
+    final level =
+        (storedLevel ??
+                V1LegacyStateMigrator.mapV1VocabularyLevel(
+                  prefs.stored<String>('companion_level_v1'),
+                ) ??
+                3)
+            .clamp(1, 7);
+    final rawDensity = prefs.stored<String>(_kGlossDensityKey);
     final density = GlossDensity.values.firstWhere(
       (d) => d.name == rawDensity,
       orElse: () => GlossDensity.medium,
     );
-    final enabled = prefs.getBool(_kGlossEnabledKey) ?? true;
+    final enabled = prefs.stored<bool>(_kGlossEnabledKey) ?? true;
     final rawSize =
-        prefs.getDouble(_kReaderFontSizeKey) ??
+        prefs.stored<num>(_kReaderFontSizeKey)?.toDouble() ??
         LingferTokens.defaultReaderFontSize;
     final size = LingferTokens.readerFontSizes.contains(rawSize)
         ? rawSize
@@ -222,16 +222,16 @@ class ReadingPrefsNotifier extends Notifier<ReadingPrefs> {
         prefs.containsKey('companion_level_v1') ||
         prefs.containsKey('companion_saved_v1');
     final onboardingDone =
-        prefs.getBool(_kOnboardingDoneKey) ?? hasLegacyV1UserData;
-    final rawNewMode = prefs.getString(_kNewBookModeKey);
+        prefs.stored<bool>(_kOnboardingDoneKey) ?? hasLegacyV1UserData;
+    final rawNewMode = prefs.stored<String>(_kNewBookModeKey);
     final lang = ReadingLanguage.fromCode(
-      prefs.getString(_kReadingLanguageKey),
+      prefs.stored<String>(_kReadingLanguageKey),
     );
-    final hintShown = prefs.getBool(_kTypographyHintShownKey) ?? false;
+    final hintShown = prefs.stored<bool>(_kTypographyHintShownKey) ?? false;
     final barMode = IosBottomBarMode.fromCode(
-      prefs.getString(_kIosBottomBarModeKey),
+      prefs.stored<String>(_kIosBottomBarModeKey),
     );
-    final adaptiveEnabled = prefs.getBool(_kAdaptiveGlossKey) ?? false;
+    final adaptiveEnabled = prefs.stored<bool>(_kAdaptiveGlossKey) ?? false;
 
     return ReadingPrefs(
       readingLanguage: lang,
@@ -239,67 +239,54 @@ class ReadingPrefsNotifier extends Notifier<ReadingPrefs> {
       glossDensity: density,
       glossEnabled: enabled,
       readerFontSize: size,
-      spacingStep: (prefs.getInt(_lineSpacingKey) ?? 0).clamp(-1, 1),
-      marginStep: (prefs.getInt(_readingMarginKey) ?? 0).clamp(-1, 1),
+      spacingStep: (prefs.stored<int>(_lineSpacingKey) ?? 0).clamp(-1, 1),
+      marginStep: (prefs.stored<int>(_readingMarginKey) ?? 0).clamp(-1, 1),
       onboardingCompleted: onboardingDone,
-      newBookDefaultMode: (rawNewMode != null && rawNewMode.isNotEmpty)
-          ? rawNewMode
-          : null,
+      newBookDefaultMode: ReadingMode.tryParse(rawNewMode)?.storageKey,
       typographyHintShown: hintShown,
       iosBottomBarMode: barMode,
       adaptiveGlossEnabled: adaptiveEnabled,
     );
   }
 
+  Future<void> _save(String key, Object? value) =>
+      ref.read(settingWritesProvider.notifier).put(key, value);
+
   Future<void> setAdaptiveGlossEnabled(bool enabled) async {
     state = state.copyWith(adaptiveGlossEnabled: enabled);
-    await ref
-        .read(sharedPreferencesProvider)
-        ?.setBool(_kAdaptiveGlossKey, enabled);
+    await _save(_kAdaptiveGlossKey, enabled);
   }
 
   Future<void> setIosBottomBarMode(IosBottomBarMode mode) async {
     state = state.copyWith(iosBottomBarMode: mode);
-    await ref
-        .read(sharedPreferencesProvider)
-        ?.setString(_kIosBottomBarModeKey, mode.code);
+    await _save(_kIosBottomBarModeKey, mode.code);
   }
 
   Future<void> setReadingLanguage(ReadingLanguage language) async {
     state = state.copyWith(readingLanguage: language);
-    await ref
-        .read(sharedPreferencesProvider)
-        ?.setString(_kReadingLanguageKey, language.code);
+    await _save(_kReadingLanguageKey, language.code);
   }
 
   Future<void> setNewBookDefaultMode(String? mode) async {
-    state = state.copyWith(newBookDefaultMode: () => mode);
-    final prefs = ref.read(sharedPreferencesProvider);
-    if (mode == null || mode.isEmpty) {
-      await prefs?.remove(_kNewBookModeKey);
-    } else {
-      await prefs?.setString(_kNewBookModeKey, mode);
-    }
+    final valid = ReadingMode.tryParse(mode)?.storageKey;
+    state = state.copyWith(newBookDefaultMode: () => valid);
+    await _save(_kNewBookModeKey, valid);
   }
 
   Future<void> setUserLevel(int level) async {
     final clamped = level.clamp(1, 7);
     state = state.copyWith(userLevel: clamped);
-    await ref.read(sharedPreferencesProvider)?.setInt(_kUserLevelKey, clamped);
+    await _save(_kUserLevelKey, clamped);
   }
 
   Future<void> setGlossDensity(GlossDensity density) async {
     state = state.copyWith(glossDensity: density);
-    await ref
-        .read(sharedPreferencesProvider)
-        ?.setString(_kGlossDensityKey, density.name);
+    await _save(_kGlossDensityKey, density.name);
   }
 
   Future<void> setGlossEnabled(bool enabled) async {
     state = state.copyWith(glossEnabled: enabled);
-    await ref
-        .read(sharedPreferencesProvider)
-        ?.setBool(_kGlossEnabledKey, enabled);
+    await _save(_kGlossEnabledKey, enabled);
   }
 
   Future<void> setPageLayout({
@@ -307,19 +294,15 @@ class ReadingPrefsNotifier extends Notifier<ReadingPrefs> {
     int? margin,
     bool reset = false,
   }) async {
-    final prefs = ref.read(sharedPreferencesProvider);
     state = state.copyWith(
       spacingStep: reset ? 0 : spacing?.clamp(-1, 1),
       marginStep: reset ? 0 : margin?.clamp(-1, 1),
       readerFontSize: reset ? LingferTokens.defaultReaderFontSize : null,
     );
     await Future.wait([
-      if (prefs != null && (spacing != null || reset))
-        prefs.setInt(_lineSpacingKey, state.spacingStep),
-      if (prefs != null && (margin != null || reset))
-        prefs.setInt(_readingMarginKey, state.marginStep),
-      if (prefs != null && reset)
-        prefs.setDouble(_kReaderFontSizeKey, state.readerFontSize),
+      if (spacing != null || reset) _save(_lineSpacingKey, state.spacingStep),
+      if (margin != null || reset) _save(_readingMarginKey, state.marginStep),
+      if (reset) _save(_kReaderFontSizeKey, state.readerFontSize),
     ]);
   }
 
@@ -328,9 +311,7 @@ class ReadingPrefsNotifier extends Notifier<ReadingPrefs> {
       return;
     }
     state = state.copyWith(readerFontSize: fontSize);
-    await ref
-        .read(sharedPreferencesProvider)
-        ?.setDouble(_kReaderFontSizeKey, fontSize);
+    await _save(_kReaderFontSizeKey, fontSize);
   }
 
   Future<void> stepReaderFontSize(int delta) async {
@@ -345,9 +326,7 @@ class ReadingPrefsNotifier extends Notifier<ReadingPrefs> {
   Future<void> markTypographyHintShown() async {
     if (state.typographyHintShown) return;
     state = state.copyWith(typographyHintShown: true);
-    await ref
-        .read(sharedPreferencesProvider)
-        ?.setBool(_kTypographyHintShownKey, true);
+    await _save(_kTypographyHintShownKey, true);
   }
 
   /// Reading and opening incoming files must work even if preferences fail.
@@ -364,7 +343,8 @@ class ReadingPrefsNotifier extends Notifier<ReadingPrefs> {
   }
 
   bool get isV1MigrationDone =>
-      ref.read(sharedPreferencesProvider)?.get(_kMigrationDoneKey) == true;
+      ref.read(sharedPreferencesProvider)?.stored<bool>(_kMigrationDoneKey) ==
+      true;
 
   Future<void> markV1MigrationDone() async {
     final prefs = ref.read(sharedPreferencesProvider);

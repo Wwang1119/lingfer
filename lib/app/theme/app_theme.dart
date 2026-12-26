@@ -2,21 +2,20 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/storage/app_preferences.dart';
 import 'tokens.dart';
 
-const String _kThemePrefKey = 'lingfer.v2.theme_kind';
+export '../../core/storage/app_preferences.dart' show sharedPreferencesProvider;
 
-/// SharedPreferences provider overridden at app bootstrap or in tests.
-final sharedPreferencesProvider = Provider<SharedPreferences?>((ref) => null);
+const String _kThemePrefKey = 'lingfer.v2.theme_kind';
 
 /// Controller managing the active [LingferThemeKind].
 class ThemeKindNotifier extends Notifier<LingferThemeKind> {
   @override
   LingferThemeKind build() {
     final prefs = ref.watch(sharedPreferencesProvider);
-    final raw = prefs?.getString(_kThemePrefKey);
+    final raw = prefs?.stored<String>(_kThemePrefKey);
     for (final kind in LingferThemeKind.values) {
       if (kind.name == raw) {
         return kind;
@@ -27,8 +26,7 @@ class ThemeKindNotifier extends Notifier<LingferThemeKind> {
 
   Future<void> setTheme(LingferThemeKind kind) async {
     state = kind;
-    final prefs = ref.read(sharedPreferencesProvider);
-    await prefs?.setString(_kThemePrefKey, kind.name);
+    await ref.read(settingWritesProvider.notifier).put(_kThemePrefKey,kind.name);
   }
 }
 

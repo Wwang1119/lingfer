@@ -1,5 +1,6 @@
 import 'auth_strings.dart';
 export 'auth_strings.dart';
+export 'launch_strings.dart';
 export 'library_strings.dart';
 export 'lookup_strings.dart';
 export 'onboarding_strings.dart';
@@ -13,7 +14,6 @@ abstract final class LingferStrings {
   static const String appName = '语渡';
   static const String appFullTitle = '语渡 Lingfer';
 
-  // Bottom navigation tabs
   static const String tabLibrary = '书架';
   static const String tabVocab = '生词';
   static const String tabSettings = '设置';

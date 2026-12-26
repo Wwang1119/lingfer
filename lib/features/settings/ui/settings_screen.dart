@@ -21,6 +21,7 @@ import 'dev_ai_config_sheet.dart';
 import 'settings_cards.dart';
 import 'settings_language_sheet.dart';
 import 'settings_privacy_sheet.dart';
+import 'settings_save_alert.dart';
 import 'settings_vocab_profile_card.dart';
 
 /// Settings screen (`R3 · 设置只解释选择的后果`):
@@ -99,6 +100,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   style: LingferTokens.largeDisplayTitleStyle(palette),
                 ),
                 const SizedBox(height: LingferTokens.space24),
+                const SettingsSaveAlert(),
                 if (showAccount) ...<Widget>[
                   const SettingsAccountCard(),
                   const SizedBox(height: LingferTokens.space16),
