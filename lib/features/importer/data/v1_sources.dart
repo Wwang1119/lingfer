@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'legacy_scan_manifest.dart';
 import 'v1_migration_history.dart';
 import 'v1_migration_models.dart';
 
@@ -13,13 +14,73 @@ class V1Sources {
     this.candidates,
     this.linked,
     this.assets,
-    this.ambiguousKeys,
+    this._owners,
+    this._inferred,
   );
 
   final Map<String, File> candidates;
   final Map<String, List<V1LegacyShelfEntry>> linked;
   final List<V1LegacyShelfEntry> assets;
-  final Set<String> ambiguousKeys;
+  final Map<String, Set<String>> _owners;
+  final Map<String, String?> _inferred;
+
+  static String _title(String value) =>
+      value.trim().replaceAll(RegExp(r'\s+'), ' ');
+
+  /// A locator explicitly listed by 1.2.9 owns its keys even when its file
+  /// is temporarily missing. A filename can only supply an unclaimed key.
+  List<String> keysFor(
+    String path,
+    String title,
+    List<V1LegacyShelfEntry> entries,
+  ) {
+    if (entries.isNotEmpty) {
+      return {
+        for (final entry in entries)
+          for (final key in entry.stableKeys)
+            if (_owners[key]?.length == 1 &&
+                _owners[key]!.contains(entry.locator))
+              key,
+      }.toList();
+    }
+    if (title.isEmpty || _inferred[_title(title)] != path) return const [];
+    return legacyKeysForTitle(title).toList();
+  }
+
+  /// Resolve title collisions before restoring anything, independent of the
+  /// order returned by Directory.list. This also covers previously imported
+  /// and subsequently removed books when retrying a partially failed upgrade.
+  static Future<Map<String, String?>> _inferTitles(
+    Map<String, File> files,
+    Map<String, List<V1LegacyShelfEntry>> linked,
+    List<V1LegacyShelfEntry> shelf,
+  ) async {
+    // A reader may have changed their exam level since saving their place.
+    final paths = <String, String?>{
+      for (final item in shelf) _title(item.title): null,
+    };
+    for (final entry in files.entries) {
+      final path = entry.key;
+      if (linked.containsKey(path)) continue;
+      final String title;
+      if (supportedExts.contains(p.extension(path).toLowerCase())) {
+        title = stripLegacyHashPrefix(p.basenameWithoutExtension(path));
+      } else if (path.toLowerCase().endsWith('.lingfer_scan.json')) {
+        try {
+          title = (await LegacyScanManifest.load(entry.value)).title;
+        } catch (_) {
+          // A broken manifest could own any key. The normal importer will
+          // still report it and preserve a retry, and linked books still work.
+          return const {};
+        }
+      } else {
+        continue;
+      }
+      if (title.isEmpty) continue;
+      paths.update(_title(title), (_) => null, ifAbsent: () => path);
+    }
+    return paths;
+  }
 
   static final RegExp _v1HashPrefixRegex = RegExp(r'^[0-9a-fA-F]{8}_(.+)$');
   static const Set<String> supportedExts = <String>{'.epub', '.txt', '.pdf'};
@@ -83,9 +144,6 @@ class V1Sources {
         (owners[key] ??= {}).add(entry.locator);
       }
     }
-    final ambiguousKeys = owners.keys
-        .where((key) => owners[key]!.length > 1)
-        .toSet();
     final shelfByPath = <String, List<V1LegacyShelfEntry>>{};
     final assetEntries = <V1LegacyShelfEntry>[];
 
@@ -129,7 +187,27 @@ class V1Sources {
     }
 
     _moveLedgerKeys(candidateFiles, ledger);
-    return V1Sources(candidateFiles, shelfByPath, assetEntries, ambiguousKeys);
+    final needsInference =
+        candidateFiles.length > shelfByPath.length &&
+        !ledger.retryableFailures.keys.any(
+          (key) => key == shelfProblem || key.startsWith('legacy-folder:'),
+        ) &&
+        (prefs?.getKeys().any(
+              (key) =>
+                  key.startsWith('bookmark') ||
+                  key.startsWith('progress_') ||
+                  key.startsWith('highlights_'),
+            ) ??
+            false);
+    return V1Sources(
+      candidateFiles,
+      shelfByPath,
+      assetEntries,
+      owners,
+      needsInference
+          ? await _inferTitles(candidateFiles, shelfByPath, shelfEntries)
+          : const {},
+    );
   }
 
   /// Only reconcile a missing path with the unique matching relative path in

@@ -337,22 +337,14 @@ File? resolveV1RelocatedFile(String locator, List<Directory> searchDirs) {
       return null;
     }
     final exact = <String, File>{};
-    final possible = <String, File>{};
+    final suffix = marker.substring(0, marker.length - 1);
     for (final dir in searchDirs) {
+      final root = p.normalize(dir.path).replaceAll(r'\', '/');
+      if (!root.endsWith(suffix)) continue;
       final candidate = File(p.join(dir.path, rel));
-      if (regular(candidate, dir)) {
-        final normalized = p.normalize(dir.path).replaceAll(r'\', '/');
-        final matches = normalized.endsWith(
-          marker.substring(0, marker.length - 1),
-        );
-        (matches ? exact : possible)[candidate.absolute.path] = candidate;
-      }
-      final byName = File(p.join(dir.path, p.basename(rel)));
-      if (regular(byName, dir)) possible[byName.absolute.path] = byName;
+      if (regular(candidate, dir)) exact[candidate.absolute.path] = candidate;
     }
-    if (exact.length == 1) return exact.values.single;
-    if (possible.length == 1) return possible.values.single;
-    return null;
+    return exact.length == 1 ? exact.values.single : null;
   }
   return null;
 }

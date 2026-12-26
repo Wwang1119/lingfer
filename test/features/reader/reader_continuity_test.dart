@@ -156,11 +156,13 @@ void main() {
             'title': 'Notes',
             'level': 'cet4',
             'source': 'localFile',
-            'locator': '/old/notes.pdf',
+            // A container UUID may change. Only the path inside the same
+            // app folder establishes that this is still the same document.
+            'locator': '/old/Documents/notes.pdf',
           },
         ]),
         kV1MigrationLedgerPrefsKey: jsonEncode({
-          'succeededBooks': {'/new/notes.pdf': 'paper'},
+          'succeededBooks': {'/new/Documents/notes.pdf': 'paper'},
         }),
         'bookmark_page_Notes_四级': 7,
         'progress_topChunk_Notes_四级': 2,

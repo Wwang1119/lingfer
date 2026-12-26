@@ -135,7 +135,6 @@ class V1MigrationService {
 
     final dirs = await _legacyDirsProvider();
     final sources = await V1Sources.collect(_prefs, dirs, ledger, history);
-    final ambiguousKeys = sources.ambiguousKeys;
 
     await ledger.save(_prefs);
     var newlyMigrated = 0;
@@ -145,7 +144,7 @@ class V1MigrationService {
       isBookVerifiedInDb: _isBookVerifiedInDb,
       assetBytesLoader: _assetBytesLoader,
       stateMigrator: stateMigrator,
-      ambiguousKeys: ambiguousKeys,
+      sources: sources,
     );
 
     for (final entry in sources.candidates.entries) {
@@ -187,7 +186,7 @@ class V1MigrationService {
           linkedShelf: linkedShelf,
           ledger: ledger,
           stateMigrator: stateMigrator,
-          ambiguousKeys: ambiguousKeys,
+          sources: sources,
           onNewBook: () => newlyMigrated++,
           onHighlightsRestored: (c) => migratedHighlights += c,
         );
@@ -284,7 +283,7 @@ class V1MigrationService {
     required List<V1LegacyShelfEntry> linkedShelf,
     required V1MigrationLedger ledger,
     required V1LegacyStateMigrator? stateMigrator,
-    required Set<String> ambiguousKeys,
+    required V1Sources sources,
     required void Function() onNewBook,
     required void Function(int) onHighlightsRestored,
   }) async {
@@ -312,11 +311,7 @@ class V1MigrationService {
         );
       }
       if (stateMigrator != null) {
-        final keys = V1ScanAndAssetMigrator.candidateStableKeys(
-          cleanTitle,
-          linkedShelf,
-        );
-        keys.removeWhere(ambiguousKeys.contains);
+        final keys = sources.keysFor(canonicalKey, cleanTitle, linkedShelf);
         final hl = await stateMigrator.restoreBookProgressAndMarks(
           prefs: _prefs,
           bookId: bookId,

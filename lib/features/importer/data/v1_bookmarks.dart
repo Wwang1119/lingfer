@@ -1,13 +1,13 @@
 import 'dart:convert';
 
 import 'package:drift/drift.dart' show Value;
-import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/db/app_database.dart';
 import '../../../core/db/books_dao.dart';
 import '../../../core/db/reader_dao.dart';
 import '../../../core/storage/preference_write.dart';
+import 'v1_migration_history.dart';
 import 'v1_migration_models.dart';
 import 'v1_text_anchors.dart';
 
@@ -129,22 +129,22 @@ Future<void> backfillCompletedBookmarks({
         entry.stableKey,
   };
   final sources = <String, Set<String>>{};
+  final keysBySource = <String, Set<String>>{};
   for (final item in shelf) {
+    final source = item.source == 'asset'
+        ? 'asset:${item.locator}'
+        : V1MigrationHistory.source(item.locator);
+    (keysBySource[source] ??= {}).addAll(item.stableKeys);
     for (final key in item.stableKeys) {
       (sources[key] ??= {}).add(item.locator);
     }
   }
+  final ids = existing.map((book) => book.id).toSet();
   for (final item in ledger.succeededBooks.entries) {
-    if (!existing.any((b) => b.id == item.value)) continue;
-    for (final old in shelf) {
-      if (item.key == 'asset:${old.locator}' ||
-          item.key == old.locator ||
-          (old.source != 'asset' &&
-              p.basename(old.locator) == p.basename(item.key))) {
-        for (final key in old.stableKeys) {
-          (links[key] ??= {}).add(item.value);
-        }
-      }
+    if (!ids.contains(item.value)) continue;
+    final source = V1MigrationHistory.source(item.key);
+    for (final key in keysBySource[source] ?? const <String>{}) {
+      (links[key] ??= {}).add(item.value);
     }
   }
   final grouped = <String, List<String>>{};

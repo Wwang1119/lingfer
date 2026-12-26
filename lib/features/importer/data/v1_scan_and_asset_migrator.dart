@@ -10,6 +10,7 @@ import 'import_service.dart';
 import 'legacy_scan_manifest.dart';
 import 'txt_importer.dart';
 import 'v1_migration_models.dart';
+import 'v1_sources.dart';
 import 'v1_vocab_migrator.dart';
 
 // Older builds included editions that have since been retired. Reconnect
@@ -34,25 +35,16 @@ class V1ScanAndAssetMigrator {
     required this.isBookVerifiedInDb,
     required this.assetBytesLoader,
     this.stateMigrator,
-    this.ambiguousKeys = const {},
+    required this.sources,
   });
 
   final ImportService importService;
   final Future<bool> Function(String bookId) isBookVerifiedInDb;
   final Future<Uint8List?> Function(String assetPath) assetBytesLoader;
   final V1LegacyStateMigrator? stateMigrator;
-  final Set<String> ambiguousKeys;
+  final V1Sources sources;
 
   static const Uuid _uuid = Uuid();
-
-  static List<String> candidateStableKeys(
-    String cleanTitle,
-    List<V1LegacyShelfEntry> linkedShelf,
-  ) {
-    final keys = <String>{for (final e in linkedShelf) ...e.stableKeys};
-    if (keys.isEmpty) keys.addAll(legacyKeysForTitle(cleanTitle));
-    return keys.toList();
-  }
 
   Future<({bool migratedNew, int restoredHighlights})> migrateScanManifest({
     required String canonicalKey,
@@ -127,8 +119,11 @@ class V1ScanAndAssetMigrator {
         hl = await stateMigrator!.restoreBookProgressAndMarks(
           prefs: prefs,
           bookId: bookId,
-          candidateStableKeys: candidateStableKeys(title, linkedShelf)
-            ..removeWhere(ambiguousKeys.contains),
+          candidateStableKeys: sources.keysFor(
+            canonicalKey,
+            title,
+            linkedShelf,
+          ),
         );
       }
       ledger.succeededBooks[canonicalKey] = bookId;
@@ -204,7 +199,7 @@ class V1ScanAndAssetMigrator {
         hl = await stateMigrator!.restoreBookProgressAndMarks(
           prefs: prefs,
           bookId: bookId,
-          candidateStableKeys: <String>[entry.stableKey],
+          candidateStableKeys: sources.keysFor(key, entry.title, [entry]),
         );
       }
       ledger.succeededBooks[key] = bookId;
