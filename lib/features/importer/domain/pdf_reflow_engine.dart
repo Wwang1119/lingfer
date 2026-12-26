@@ -18,6 +18,11 @@ abstract final class PdfReflowEngine {
     r'(?:\d+(?:\.\d+){0,2}|[IVX]{1,4})\.?\s+[A-Z][A-Za-z0-9 ,:\-–—()]{2,80})$',
   );
 
+  static final RegExp _captionRegex = RegExp(
+    r'^(?:(?:fig(?:ure)?|table|chart|scheme)\.?\s*[A-Z]?\d+|[图表圖]\s*\d+)',
+    caseSensitive: false,
+  );
+
   static final RegExp _sentenceTerminalRegex = RegExp(r'[.!?:"”’)\]]$');
 
   static ParsedDocument reflowPages({
@@ -59,7 +64,8 @@ abstract final class PdfReflowEngine {
         }
         if ((i == firstIdx || i == lastIdx) &&
             (_pageNumberOnlyRegex.hasMatch(ln) ||
-                repeatedHeadersFooters.contains(_normalizeHeaderKey(ln)))) {
+                firstIdx != lastIdx &&
+                    repeatedHeadersFooters.contains(_normalizeHeaderKey(ln)))) {
           continue;
         }
         cleanedLines.add(ln);
@@ -76,9 +82,10 @@ abstract final class PdfReflowEngine {
       author: fallbackAuthor,
       chapters: chapters.isEmpty
           ? <ParsedChapter>[
-              const ParsedChapter(
-                title: 'Document',
-                paragraphs: <String>['(No extractable text found in PDF.)'],
+              ParsedChapter(
+                title: '扫描页',
+                paragraphs: List.filled(rawPages.length, ''),
+                sourcePdfPages: List.generate(rawPages.length, (i) => i),
               ),
             ]
           : chapters,
@@ -92,12 +99,15 @@ abstract final class PdfReflowEngine {
     final counts = <String, int>{};
     for (final lines in pageLines) {
       final nonEmpty = lines.where((l) => l.isNotEmpty).toList();
-      if (nonEmpty.isEmpty) {
-        continue;
-      }
+      // A one-line page may be a short result, caption or a full slide.
+      // Repetition alone does not identify a running header in that case.
+      if (nonEmpty.length < 2) continue;
       final candidates = <String>{nonEmpty.first, nonEmpty.last};
       for (final c in candidates) {
-        if (c.length <= 90) {
+        if (c.length <= 90 &&
+            !_sentenceTerminalRegex.hasMatch(c) &&
+            !_sectionHeadingRegex.hasMatch(c) &&
+            !_captionRegex.hasMatch(c)) {
           final key = _normalizeHeaderKey(c);
           counts[key] = (counts[key] ?? 0) + 1;
         }
@@ -111,7 +121,7 @@ abstract final class PdfReflowEngine {
   }
 
   static String _normalizeHeaderKey(String line) {
-    return line.replaceAll(RegExp(r'\d+'), '#').trim().toLowerCase();
+    return line.trim().toLowerCase();
   }
 
   static List<String> _mergeLinesIntoParagraphs(List<String> lines) {
@@ -129,6 +139,13 @@ abstract final class PdfReflowEngine {
     for (final line in lines) {
       if (line.isEmpty) {
         flush();
+        continue;
+      }
+
+      if (_captionRegex.hasMatch(line)) {
+        flush();
+        current.write(line);
+        if (_sentenceTerminalRegex.hasMatch(line)) flush();
         continue;
       }
 
