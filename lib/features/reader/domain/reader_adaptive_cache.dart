@@ -24,14 +24,29 @@ class ReaderWindowData {
   final int totalBookParagraphs;
   final int initialScrollIndex;
 
-  ReaderWindowData copyWithBook(Book nextBook) => ReaderWindowData(
-        book: nextBook,
-        chapters: chapters,
-        activeChapterIndex: activeChapterIndex,
-        windowParagraphs: windowParagraphs,
-        totalBookParagraphs: totalBookParagraphs,
-        initialScrollIndex: initialScrollIndex,
+  bool get isImageOnlyPdf =>
+      book.sourceType == 'pdf' &&
+      windowParagraphs.isNotEmpty &&
+      windowParagraphs.every(
+        (p) => p.sourcePdfPage != null && p.content.isEmpty,
       );
+
+  int get firstIndex => windowParagraphs.firstOrNull?.index ?? 0;
+  int get lastIndex => windowParagraphs.lastOrNull?.index ?? -1;
+  Paragraph? at(int absoluteIndex) {
+    final i = absoluteIndex - firstIndex;
+    if (i < 0 || i >= windowParagraphs.length) return null;
+    return windowParagraphs[i];
+  }
+
+  ReaderWindowData copyWithBook(Book nextBook) => ReaderWindowData(
+    book: nextBook,
+    chapters: chapters,
+    activeChapterIndex: activeChapterIndex,
+    windowParagraphs: windowParagraphs,
+    totalBookParagraphs: totalBookParagraphs,
+    initialScrollIndex: initialScrollIndex,
+  );
 }
 
 /// Manages window-batched [AdaptiveWordSignal] loading, rule/profile cache
@@ -203,19 +218,21 @@ List<WordGloss> applyContextualSenseOverrides(
   List<WordGloss> base,
   Map<String, String> overrides,
 ) {
-  return base.map((g) {
-    if (g.kind != GlossKind.regular) return g;
-    final ctx = overrides[g.lemma];
-    if (ctx == null || ctx.isEmpty) return g;
-    return WordGloss(
-      start: g.start,
-      end: g.end,
-      surface: g.surface,
-      lemma: g.lemma,
-      shortZh: ctx,
-      level: g.level,
-      frq: g.frq,
-      kind: g.kind,
-    );
-  }).toList(growable: false);
+  return base
+      .map((g) {
+        if (g.kind != GlossKind.regular) return g;
+        final ctx = overrides[g.lemma];
+        if (ctx == null || ctx.isEmpty) return g;
+        return WordGloss(
+          start: g.start,
+          end: g.end,
+          surface: g.surface,
+          lemma: g.lemma,
+          shortZh: ctx,
+          level: g.level,
+          frq: g.frq,
+          kind: g.kind,
+        );
+      })
+      .toList(growable: false);
 }

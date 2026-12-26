@@ -232,14 +232,24 @@ enum PdfPageGeometry {
     return CGAffineTransform(translationX: -b.minX, y: -b.minY).concatenating(rot)
   }
 
-  /// Renders the displayed page (crop box + rotation) on white into a bitmap whose
-  /// width is `targetWidth` pixels (minimum 360, matching Android).
+  /// Shared with Android. Keep a decoded BGRA page below 16 MiB even
+  /// for unusually tall scans or an accidentally enormous target width.
+  static func rasterSize(_ size: CGSize, targetWidth: CGFloat) -> CGSize? {
+    guard size.width.isFinite, size.height.isFinite, targetWidth.isFinite,
+          size.width > 0, size.height > 0, targetWidth > 0 else { return nil }
+    let ratio = size.height / size.width
+    guard ratio.isFinite, ratio > 0 else { return nil }
+    let width = min(2560, max(360, targetWidth.rounded()),
+                    4096 / ratio, (4_194_304 / ratio).squareRoot())
+    return CGSize(width: max(1, floor(width)), height: max(1, floor(width * ratio)))
+  }
+
+  /// Renders the displayed page (crop box + rotation) on white.
   static func render(page: PDFPage, targetWidth: CGFloat) -> CGImage? {
     guard let cgPage = page.pageRef else { return nil }
     let size = displaySize(page)
-    let pxW = max(360, Int(targetWidth.rounded()))
-    let scale = CGFloat(pxW) / size.width
-    let pxH = max(1, Int((size.height * scale).rounded()))
+    guard let pixels = rasterSize(size, targetWidth: targetWidth) else { return nil }
+    let pxW = Int(pixels.width), pxH = Int(pixels.height)
     guard let ctx = CGContext(
       data: nil, width: pxW, height: pxH, bitsPerComponent: 8, bytesPerRow: 0,
       space: CGColorSpaceCreateDeviceRGB(),
@@ -248,7 +258,7 @@ enum PdfPageGeometry {
     ctx.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
     ctx.fill(CGRect(x: 0, y: 0, width: pxW, height: pxH))
     ctx.interpolationQuality = .high
-    ctx.scaleBy(x: scale, y: scale)
+    ctx.scaleBy(x: pixels.width / size.width, y: pixels.height / size.height)
     ctx.concatenate(rotationTransform(page))
     ctx.clip(to: page.bounds(for: box))
     ctx.drawPDFPage(cgPage)

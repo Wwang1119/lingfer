@@ -4,6 +4,10 @@ import Foundation
 import PDFKit
 
 // Builds a test PDF with CoreText and checks PdfPageGeometry + PdfWordGrouper.
+let tempRoot = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+defer { try? FileManager.default.removeItem(at: tempRoot) }
+
 func makePdf(path: String, rotation: Int, crop: Bool) {
   let url = URL(fileURLWithPath: path) as CFURL
   var media = CGRect(x: 0, y: 0, width: 612, height: 792)
@@ -61,7 +65,7 @@ func inkRatio(_ img: CGImage, _ r: CGRect) -> Double {
 
 var failures = 0
 for (rot, crop) in [(0, false), (0, true), (90, false), (180, false), (270, false)] {
-  let path = "/tmp/lingfer_pdftest_\(rot)_\(crop).pdf"
+  let path = "\(tempRoot.path)/lingfer_pdftest_\(rot)_\(crop).pdf"
   makePdf(path: path, rotation: rot, crop: crop)
   let page = PDFDocument(url: URL(fileURLWithPath: path))!.page(at: 0)!
   let words = PdfPageGeometry.extractWords(page: page, language: "en")
@@ -88,7 +92,7 @@ for (rot, crop) in [(0, false), (0, true), (90, false), (180, false), (270, fals
 // Watermark suppression check: diagonal English + Chinese, faint silver tiled watermark,
 // and 90-degree vertical margin stamp must be stripped while dark title, blue link, and body stay.
 do {
-  let wmPath = "/tmp/lingfer_pdftest_watermark.pdf"
+  let wmPath = "\(tempRoot.path)/lingfer_pdftest_watermark.pdf"
   var media = CGRect(x: 0, y: 0, width: 612, height: 792)
   let ctx = CGContext(URL(fileURLWithPath: wmPath) as CFURL, mediaBox: &media, nil)!
   ctx.beginPDFPage(nil)
@@ -164,6 +168,20 @@ do {
     print("  REFLOW CLEAN TEXT LOST BODY:", reflowClean); failures += 1
   }
   print("watermark test surfaces count=\(surfaces.count), leaked=0")
+}
+
+for size in [CGSize(width: 1, height: 1000000), CGSize(width: 595, height: 842),
+             CGSize(width: 9999, height: 1), CGSize(width: 300, height: 500)] {
+  guard let pixels = PdfPageGeometry.rasterSize(size, targetWidth: 100000) else {
+    failures += 1
+    continue
+  }
+  if pixels.width < 1 || pixels.height < 1 || pixels.width * pixels.height > 4_194_304 ||
+       pixels.height > 4096 || pixels.width > 2560 { failures += 1 }
+}
+if PdfPageGeometry.rasterSize(.zero, targetWidth: 360) != nil ||
+    PdfPageGeometry.rasterSize(CGSize(width: 1, height: 1), targetWidth: .nan) != nil {
+  failures += 1
 }
 
 print(failures == 0 ? "ALL PASS" : "FAILURES: \(failures)")

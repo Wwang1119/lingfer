@@ -25,12 +25,9 @@ part 'app_database.g.dart';
     ReviewStates,
     AiCache,
     Highlights,
+    ReadingBookmarks,
   ],
-  daos: <Type>[
-    BooksDao,
-    ReaderDao,
-    VocabDao,
-  ],
+  daos: <Type>[BooksDao, ReaderDao, VocabDao],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
@@ -45,35 +42,35 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-        onCreate: (Migrator m) async {
-          await m.createAll();
-          await _createIndexes();
-        },
-        onUpgrade: (Migrator m, int from, int to) async {
-          await transaction(() async {
-            if (from < 2) {
-              await m.addColumn(vocabEntries, vocabEntries.status);
-              await m.addColumn(vocabEntries, vocabEntries.masteredAt);
-              await m.addColumn(books, books.contentHash);
-              await customStatement('''
+    onCreate: (Migrator m) async {
+      await m.createAll();
+      await _createIndexes();
+    },
+    onUpgrade: (Migrator m, int from, int to) async {
+      await transaction(() async {
+        if (from < 2) {
+          await m.addColumn(vocabEntries, vocabEntries.status);
+          await m.addColumn(vocabEntries, vocabEntries.masteredAt);
+          await m.addColumn(books, books.contentHash);
+          await customStatement('''
                 UPDATE vocab_entries
                 SET status = 'mastered',
                     mastered_at = COALESCE(mastered_at, CAST(strftime('%s','now') AS INTEGER))
                 WHERE lemma IN (SELECT lemma FROM known_words);
               ''');
-            }
-            if (from < 3) {
-              await m.addColumn(books, books.readingMode);
-              await m.addColumn(books, books.showInlineZh);
-            }
-            if (from < 4) {
-              await m.addColumn(vocabEntries, vocabEntries.senseSource);
-              await m.createTable(vocabContexts);
-              await customStatement('''
+        }
+        if (from < 3) {
+          await m.addColumn(books, books.readingMode);
+          await m.addColumn(books, books.showInlineZh);
+        }
+        if (from < 4) {
+          await m.addColumn(vocabEntries, vocabEntries.senseSource);
+          await m.createTable(vocabContexts);
+          await customStatement('''
                 UPDATE vocab_entries
                 SET sense_source = CASE
                   WHEN TRIM(context_sense) != '' THEN 'ai'
@@ -82,7 +79,7 @@ class AppDatabase extends _$AppDatabase {
                 END
                 WHERE sense_source = 'none';
               ''');
-              await customStatement('''
+          await customStatement('''
                 INSERT OR IGNORE INTO vocab_contexts (
                   id,
                   vocab_id,
@@ -113,10 +110,10 @@ class AppDatabase extends _$AppDatabase {
                    OR TRIM(ve.book_id) != ''
                    OR TRIM(ve.paragraph_id) != '';
               ''');
-            }
-            if (from < 5) {
-              await m.createTable(vocabProfiles);
-              await customStatement('''
+        }
+        if (from < 5) {
+          await m.createTable(vocabProfiles);
+          await customStatement('''
                 INSERT OR REPLACE INTO vocab_profiles (
                   profile_id, language, lemma, surface, legacy_vocab_id,
                   last_book_id, last_book_title, user_state, last_action,
@@ -156,7 +153,7 @@ class AppDatabase extends _$AppDatabase {
                 LEFT JOIN review_states rs ON rs.vocab_id = ve.id
                 WHERE TRIM(ve.lemma) != '';
               ''');
-              await customStatement('''
+          await customStatement('''
                 INSERT OR IGNORE INTO vocab_profiles (
                   profile_id, language, lemma, surface, legacy_vocab_id,
                   last_book_id, last_book_title, user_state, last_action,
@@ -171,13 +168,30 @@ class AppDatabase extends _$AppDatabase {
                 FROM known_words kw
                 WHERE TRIM(kw.lemma) != '';
               ''');
-            }
-            await _createIndexes();
-          });
-        },
-      );
+        }
+        if (from < 6) {
+          await m.addColumn(books, books.progressOffset);
+          await m.addColumn(books, books.progressPdfPage);
+          await m.addColumn(books, books.progressPdfFraction);
+          await m.addColumn(books, books.horizontalPaging);
+          await m.addColumn(paragraphs, paragraphs.sourcePdfPage);
+          await m.createTable(readingBookmarks);
+        }
+        await _createIndexes();
+      });
+    },
+  );
 
   Future<void> _createIndexes() async {
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_bookmarks_book ON reading_bookmarks(book_id, created_at);',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_paragraphs_book ON paragraphs(book_id, "index");',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_pdf_page ON paragraphs(book_id, source_pdf_page, "index") WHERE source_pdf_page IS NOT NULL;',
+    );
     await customStatement(
       'CREATE INDEX IF NOT EXISTS idx_chapters_book ON chapters(book_id, "index");',
     );
@@ -208,27 +222,57 @@ class AppDatabase extends _$AppDatabase {
   }
 }
 
-/// Preserves a verifiable pre-upgrade backup copy (`lingfer_v2.sqlite.pre_v5.bak`)
-/// whenever an existing on-disk database has `user_version` in `1..4` (`L2`).
+/// Include committed WAL pages. Publish the snapshot only after SQLite has
+/// verified it. Aborting here leaves the old file untouched and retryable.
 void preservePreUpgradeDatabaseSnapshotIfNeeded(
   File dbFile, {
   int targetVersion = 5,
 }) {
   if (!dbFile.existsSync() || dbFile.lengthSync() == 0) return;
-  final bakFile = File('${dbFile.path}.pre_v$targetVersion.bak');
-  if (bakFile.existsSync()) return;
+  final backup = File('${dbFile.path}.pre_v$targetVersion.bak');
+  final source = raw_sqlite.sqlite3.open(
+    dbFile.path,
+    mode: raw_sqlite.OpenMode.readOnly,
+  );
   try {
-    final probe = raw_sqlite.sqlite3.open(
-      dbFile.path,
+    final version =
+        source.select('PRAGMA user_version;').single.values.first as int;
+    if (version <= 0 || version >= targetVersion) return;
+    if (backup.existsSync() && _validSnapshot(backup, version)) return;
+    final scratch = Directory(
+      backup.parent.path,
+    ).createTempSync('.pre_upgrade_');
+    try {
+      final temporary = File(p.join(scratch.path, 'snapshot.sqlite'));
+      source.execute('VACUUM INTO ?', [temporary.path]);
+      if (!_validSnapshot(temporary, version)) {
+        throw StateError('Database snapshot verification failed');
+      }
+      temporary.renameSync(backup.path);
+    } finally {
+      scratch.deleteSync(recursive: true);
+    }
+  } finally {
+    source.close();
+  }
+}
+
+bool _validSnapshot(File file, int version) {
+  if (file.lengthSync() == 0) return false;
+  try {
+    final db = raw_sqlite.sqlite3.open(
+      file.path,
       mode: raw_sqlite.OpenMode.readOnly,
     );
-    final rows = probe.select('PRAGMA user_version;');
-    final version = rows.isNotEmpty ? (rows.first.values.first as int? ?? 0) : 0;
-    probe.close();
-    if (version > 0 && version < targetVersion) {
-      dbFile.copySync(bakFile.path);
+    try {
+      return db.select('PRAGMA user_version;').single.values.first == version &&
+          db.select('PRAGMA quick_check;').single.values.first == 'ok';
+    } finally {
+      db.close();
     }
-  } catch (_) {}
+  } on raw_sqlite.SqliteException {
+    return false;
+  }
 }
 
 LazyDatabase _openConnection() {
@@ -237,7 +281,7 @@ LazyDatabase _openConnection() {
     final dbDir = Directory(p.join(dir.path, 'LingferV2'));
     await dbDir.create(recursive: true);
     final file = File(p.join(dbDir.path, 'lingfer_v2.sqlite'));
-    preservePreUpgradeDatabaseSnapshotIfNeeded(file);
+    preservePreUpgradeDatabaseSnapshotIfNeeded(file, targetVersion: 6);
     return NativeDatabase.createInBackground(file);
   });
 }

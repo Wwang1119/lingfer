@@ -12,11 +12,7 @@ import 'paragraph_translation_block.dart';
 import 'selection_floating_capsule.dart';
 
 class ParagraphTxState {
-  const ParagraphTxState({
-    this.isLoading = false,
-    this.text,
-    this.error,
-  });
+  const ParagraphTxState({this.isLoading = false, this.text, this.error});
 
   final bool isLoading;
   final String? text;
@@ -37,7 +33,6 @@ class ReflowParagraphViewport extends StatefulWidget {
     required this.known,
     required this.vocab,
     required this.highlights,
-    required this.scrollController,
     required this.positionsListener,
     required this.helper,
     required this.flashingParagraphId,
@@ -67,7 +62,6 @@ class ReflowParagraphViewport extends StatefulWidget {
   final Set<String> vocab;
   final Set<String> personalBoostLemmas;
   final Set<String> highlights;
-  final ItemScrollController scrollController;
   final ItemPositionsListener positionsListener;
   final ReaderSessionHelper? helper;
   final String? flashingParagraphId;
@@ -79,7 +73,7 @@ class ReflowParagraphViewport extends StatefulWidget {
   final VoidCallback? onDismissToolbar;
   final ValueChanged<TappedWordContext> onWordTap;
   final void Function(String selectedText, {required bool openGuideTab})
-      onSelectionPassageAction;
+  onSelectionPassageAction;
   final ValueChanged<Paragraph> onTranslateParagraph;
   final ValueChanged<String> onCollapseTranslation;
   final void Function(String kind, int number)? onFigureCitationTap;
@@ -141,8 +135,9 @@ class _ReflowParagraphViewportState extends State<ReflowParagraphViewport> {
       ),
       child: SelectionFloatingCapsule(
         selectedText: text,
-        isHighlighted:
-            para != null ? widget.highlights.contains(para.id) : null,
+        isHighlighted: para != null
+            ? widget.highlights.contains(para.id)
+            : null,
         onTranslate: () {
           selectableState.clearSelection();
           final target = text.isNotEmpty ? text : (para?.content ?? '');
@@ -216,20 +211,29 @@ class _ReflowParagraphViewportState extends State<ReflowParagraphViewport> {
                         return false;
                       },
                       child: ScrollablePositionedList.builder(
-                        itemScrollController: widget.scrollController,
                         itemPositionsListener: widget.positionsListener,
-                        initialScrollIndex: widget.window.initialScrollIndex,
+                        initialScrollIndex:
+                            widget.window.firstIndex +
+                            widget.window.initialScrollIndex,
                         padding: EdgeInsets.fromLTRB(
                           LingferTokens.readerHorizontalPadding,
                           topChapterMargin,
                           LingferTokens.readerHorizontalPadding,
                           bottomChapterMargin,
                         ),
-                        itemCount: widget.window.windowParagraphs.length,
-                        itemBuilder: (context, index) => _buildParagraphItem(
-                          context,
-                          widget.window.windowParagraphs[index],
-                        ),
+                        itemCount: widget.window.totalBookParagraphs,
+                        itemBuilder: (context, index) {
+                          final paragraph = widget.window.at(index);
+                          if (paragraph == null) {
+                            return const SizedBox(
+                              height: 92,
+                              child: Center(
+                                child: CircularProgressIndicator.adaptive(),
+                              ),
+                            );
+                          }
+                          return _buildParagraphItem(context, paragraph);
+                        },
                       ),
                     ),
                   ),
@@ -245,18 +249,18 @@ class _ReflowParagraphViewportState extends State<ReflowParagraphViewport> {
   Widget _buildParagraphItem(BuildContext context, Paragraph para) {
     final glosses = widget.showWordMarks
         ? (widget.helper?.glossesForParagraph(
-              paragraph: para,
-              userLevel: widget.prefs.userLevel,
-              density: widget.prefs.glossDensity,
-              glossEnabled: widget.prefs.glossEnabled,
-              showInlineZh: widget.showInlineZh,
-              adaptiveEnabled: widget.prefs.adaptiveGlossEnabled,
-              knownLemmas: widget.known,
-              vocabLemmas: widget.vocab,
-              lexicon: widget.lexicon,
-              personalBoostLemmas: widget.personalBoostLemmas,
-            ) ??
-            const <WordGloss>[])
+                paragraph: para,
+                userLevel: widget.prefs.userLevel,
+                density: widget.prefs.glossDensity,
+                glossEnabled: widget.prefs.glossEnabled,
+                showInlineZh: widget.showInlineZh,
+                adaptiveEnabled: widget.prefs.adaptiveGlossEnabled,
+                knownLemmas: widget.known,
+                vocabLemmas: widget.vocab,
+                lexicon: widget.lexicon,
+                personalBoostLemmas: widget.personalBoostLemmas,
+              ) ??
+              const <WordGloss>[])
         : const <WordGloss>[];
     final showTx =
         widget.isParallelMode || widget.manuallyTranslatedIds.contains(para.id);

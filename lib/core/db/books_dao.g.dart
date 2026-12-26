@@ -8,6 +8,8 @@ mixin _$BooksDaoMixin on DatabaseAccessor<AppDatabase> {
   $ChaptersTable get chapters => attachedDatabase.chapters;
   $ParagraphsTable get paragraphs => attachedDatabase.paragraphs;
   $HighlightsTable get highlights => attachedDatabase.highlights;
+  $ReadingBookmarksTable get readingBookmarks =>
+      attachedDatabase.readingBookmarks;
   BooksDaoManager get managers => BooksDaoManager(this);
 }
 
@@ -22,4 +24,9 @@ class BooksDaoManager {
       $$ParagraphsTableTableManager(_db.attachedDatabase, _db.paragraphs);
   $$HighlightsTableTableManager get highlights =>
       $$HighlightsTableTableManager(_db.attachedDatabase, _db.highlights);
+  $$ReadingBookmarksTableTableManager get readingBookmarks =>
+      $$ReadingBookmarksTableTableManager(
+        _db.attachedDatabase,
+        _db.readingBookmarks,
+      );
 }

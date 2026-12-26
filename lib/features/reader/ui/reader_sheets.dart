@@ -113,75 +113,6 @@ class EmptyReaderFallback extends StatelessWidget {
   }
 }
 
-/// Table of Contents bottom sheet (`T2.5`).
-class TocBottomSheet extends StatelessWidget {
-  const TocBottomSheet({
-    required this.chapters,
-    required this.currentChapterIndex,
-    required this.onSelectChapter,
-    super.key,
-  });
-
-  final List<Chapter> chapters;
-  final int currentChapterIndex;
-  final ValueChanged<int> onSelectChapter;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = LingferAppTheme.paletteOf(context);
-    return LingferBottomSheetShell(
-      title: LingferStrings.tableOfContents,
-      child: ListView.separated(
-        shrinkWrap: true,
-        itemCount: chapters.length,
-        separatorBuilder: (_, _) => Container(
-          height: 1,
-          color: palette.divider,
-        ),
-        itemBuilder: (context, index) {
-          final chapter = chapters[index];
-          final isSelected = index == currentChapterIndex;
-          return GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              Navigator.of(context).pop();
-              onSelectChapter(index);
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                vertical: LingferTokens.space12,
-              ),
-              child: Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      chapter.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: isSelected ? palette.brand : palette.ink,
-                        fontSize: LingferTokens.fontSizeBody,
-                        fontWeight:
-                            isSelected ? FontWeight.w600 : FontWeight.normal,
-                      ),
-                    ),
-                  ),
-                  if (isSelected)
-                    Icon(
-                      CupertinoIcons.checkmark,
-                      size: LingferTokens.fontSizeBody,
-                      color: palette.brand,
-                    ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
 /// Shows a calm, non-blocking floating undo bar right after tapping `我认识` in
 /// Reader so accidental taps can be reversed in 1 tap (`L2`: `「认识」可以撤销`).
 void showMarkedKnownUndoSnackBar({
@@ -264,8 +195,9 @@ Future<void> openReaderWordLookupSheet({
     surface: wordCtx.surface,
     bookId: bookId,
   );
-  final existingSource =
-      await vocabDao.getVocabWithSourceByLemma(wordCtx.lemma);
+  final existingSource = await vocabDao.getVocabWithSourceByLemma(
+    wordCtx.lemma,
+  );
   final knownSet = await vocabDao.getKnownLemmas();
   final profile = await vocabDao.getVocabProfile(wordCtx.lemma);
   if (!context.mounted) return;
@@ -276,6 +208,13 @@ Future<void> openReaderWordLookupSheet({
       break;
     }
   }
+  if (hostPara == null && wordCtx.paragraphId.isNotEmpty) {
+    final fromStorage = await ref
+        .read(readerDaoProvider)
+        .getParagraphById(wordCtx.paragraphId);
+    if (!context.mounted) return;
+    if (fromStorage?.bookId == bookId) hostPara = fromStorage;
+  }
   final isMasteredVocab = existingSource?.isMastered ?? false;
   final isKnown =
       knownSet.contains(wordCtx.lemma.toLowerCase().trim()) || isMasteredVocab;
@@ -285,8 +224,8 @@ Future<void> openReaderWordLookupSheet({
     paragraphId: wordCtx.paragraphId,
     sentence: wordCtx.sentence,
   );
-  final showPriorBanner = existingSource != null &&
-      saveState == LookupVocabSaveState.canAddContext;
+  final showPriorBanner =
+      existingSource != null && saveState == LookupVocabSaveState.canAddContext;
   final archiveReason = buildLookupSheetArchiveReason(
     profile: profile,
     isKnown: isKnown,
@@ -310,12 +249,15 @@ Future<void> openReaderWordLookupSheet({
       onTranslateParagraph: hostPara != null
           ? () => onTranslateParagraphFromLookup(hostPara!)
           : null,
-      prefetchedSense: overridePrefetchedSense ??
+      prefetchedSense:
+          overridePrefetchedSense ??
           helper?.prefetchedContextSense(wordCtx.paragraphId, wordCtx.lemma),
-      firstEncounterBookTitle:
-          showPriorBanner ? existingSource.displaySourceTitle : null,
-      firstEncounterSentence:
-          showPriorBanner ? existingSource.entry.sentence : null,
+      firstEncounterBookTitle: showPriorBanner
+          ? existingSource.displaySourceTitle
+          : null,
+      firstEncounterSentence: showPriorBanner
+          ? existingSource.entry.sentence
+          : null,
       onVocabSaved: () =>
           helper?.refreshWindowAdaptiveSignals(forceUpdateVisible: true),
       onMarkedKnown: () {

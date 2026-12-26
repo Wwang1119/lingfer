@@ -42,11 +42,15 @@ String? detectSupportedDocumentFormat(Uint8List bytes, {String fileName = ''}) {
       bytes[3] == 0x04) {
     try {
       final archive = ZipDecoder().decodeBytes(bytes, verify: false);
-      final hasContainer =
-          archive.files.any((f) => f.name == 'META-INF/container.xml');
+      final hasContainer = archive.files.any(
+        (f) => f.name == 'META-INF/container.xml',
+      );
       final hasEpubMime = archive.files.any((f) {
         if (f.name != 'mimetype' || !f.isFile) return false;
-        final content = utf8.decode(f.content as List<int>, allowMalformed: true);
+        final content = utf8.decode(
+          f.content as List<int>,
+          allowMalformed: true,
+        );
         return content.contains('epub');
       });
       return (hasContainer || hasEpubMime) ? '.epub' : null;
@@ -77,9 +81,9 @@ class ImportService {
     required BooksDao booksDao,
     PdfImporter? pdfImporter,
     Future<Directory> Function()? storageDirProvider,
-  })  : _booksDao = booksDao,
-        _pdfImporter = pdfImporter ?? const PdfImporter(),
-        _storageDirProvider = storageDirProvider ?? _defaultBooksDir;
+  }) : _booksDao = booksDao,
+       _pdfImporter = pdfImporter ?? const PdfImporter(),
+       _storageDirProvider = storageDirProvider ?? _defaultBooksDir;
 
   final BooksDao _booksDao;
   final PdfImporter _pdfImporter;
@@ -133,7 +137,10 @@ class ImportService {
 
     final baseTitle = overrideTitle?.trim().isNotEmpty == true
         ? overrideTitle!.trim()
-        : p.basenameWithoutExtension(sourceFile.path).replaceAll('_', ' ').trim();
+        : p
+              .basenameWithoutExtension(sourceFile.path)
+              .replaceAll('_', ' ')
+              .trim();
 
     final String sourceType;
     final ParsedDocument parsed;
@@ -150,7 +157,10 @@ class ImportService {
       );
     } else {
       sourceType = 'pdf';
-      parsed = await _pdfImporter.parseFile(sourceFile, fallbackTitle: baseTitle);
+      parsed = await _pdfImporter.parseFile(
+        sourceFile,
+        fallbackTitle: baseTitle,
+      );
     }
 
     final bookId = _uuid.v4();
@@ -163,8 +173,9 @@ class ImportService {
     String? relativeCoverName;
     if (parsed.coverBytes != null && parsed.coverBytes!.isNotEmpty) {
       relativeCoverName = '${bookId}_cover.img';
-      await File(p.join(storageDir.path, relativeCoverName))
-          .writeAsBytes(parsed.coverBytes!, flush: true);
+      await File(
+        p.join(storageDir.path, relativeCoverName),
+      ).writeAsBytes(parsed.coverBytes!, flush: true);
     }
 
     final resolvedTitle = preferFilenameAsTitle && baseTitle.isNotEmpty
@@ -219,8 +230,9 @@ class ImportService {
     String? relativeCoverName;
     if (parsed.coverBytes != null && parsed.coverBytes!.isNotEmpty) {
       relativeCoverName = '${bookId}_cover.img';
-      await File(p.join(storageDir.path, relativeCoverName))
-          .writeAsBytes(parsed.coverBytes!, flush: true);
+      await File(
+        p.join(storageDir.path, relativeCoverName),
+      ).writeAsBytes(parsed.coverBytes!, flush: true);
     }
 
     return persistParsedDocument(
@@ -276,6 +288,7 @@ class ImportService {
             chapterId: chapterId,
             index: globalParagraphIdx,
             content: ch.paragraphs[pIdx],
+            sourcePdfPage: Value(ch.sourcePdfPages?[pIdx]),
           ),
         );
         globalParagraphIdx++;

@@ -38,8 +38,9 @@ abstract final class PdfReflowEngine {
 
     final repeatedHeadersFooters = _detectRepeatedRunningLines(pageLines);
 
-    final cleanedLines = <String>[];
-    for (final lines in pageLines) {
+    final paragraphs = <({String text, int page})>[];
+    for (final (page, lines) in pageLines.indexed) {
+      final cleanedLines = <String>[];
       final nonEmptyIndices = <int>[
         for (var i = 0; i < lines.length; i++)
           if (lines[i].isNotEmpty) i,
@@ -63,10 +64,11 @@ abstract final class PdfReflowEngine {
         }
         cleanedLines.add(ln);
       }
-      cleanedLines.add('');
+      for (final text in _mergeLinesIntoParagraphs(cleanedLines)) {
+        paragraphs.add((text: text, page: page));
+      }
     }
 
-    final paragraphs = _mergeLinesIntoParagraphs(cleanedLines);
     final chapters = _segmentAcademicSections(paragraphs);
 
     return ParsedDocument(
@@ -168,7 +170,9 @@ abstract final class PdfReflowEngine {
     return paragraphs;
   }
 
-  static List<ParsedChapter> _segmentAcademicSections(List<String> paragraphs) {
+  static List<ParsedChapter> _segmentAcademicSections(
+    List<({String text, int page})> paragraphs,
+  ) {
     if (paragraphs.isEmpty) {
       return const <ParsedChapter>[];
     }
@@ -176,26 +180,31 @@ abstract final class PdfReflowEngine {
     final chapters = <ParsedChapter>[];
     var currentTitle = 'Overview';
     var currentBody = <String>[];
+    var pages = <int>[];
+
+    void finishChapter() {
+      if (currentBody.isEmpty) return;
+      chapters.add(
+        ParsedChapter(
+          title: currentTitle,
+          paragraphs: currentBody,
+          sourcePdfPages: pages,
+        ),
+      );
+      currentBody = <String>[];
+      pages = <int>[];
+    }
 
     for (final p in paragraphs) {
-      if (_sectionHeadingRegex.hasMatch(p)) {
-        if (currentBody.isNotEmpty) {
-          chapters.add(
-            ParsedChapter(title: currentTitle, paragraphs: currentBody),
-          );
-          currentBody = <String>[];
-        }
-        currentTitle = p;
+      if (_sectionHeadingRegex.hasMatch(p.text)) {
+        finishChapter();
+        currentTitle = p.text;
       } else {
-        currentBody.add(p);
+        currentBody.add(p.text);
+        pages.add(p.page);
       }
     }
-
-    if (currentBody.isNotEmpty) {
-      chapters.add(
-        ParsedChapter(title: currentTitle, paragraphs: currentBody),
-      );
-    }
+    finishChapter();
     return chapters;
   }
 

@@ -14,6 +14,8 @@ import 'reader_adaptive_cache.dart';
 
 export 'reader_adaptive_cache.dart' show ReaderWindowData;
 
+part 'reader_window_loader.dart';
+
 /// Domain controller handling chapter-window loading, gloss memoization,
 /// scroll-stop DeepSeek contextual prefetching with anti-layout-shift (`Phase C1`),
 /// and 1-second debounced reading progress persistence (`T2.5` & `T2.6`).
@@ -23,10 +25,10 @@ class ReaderSessionHelper {
     required ReaderDao readerDao,
     VocabDao? vocabDao,
     AiClient? aiClient,
-  })  : _booksDao = booksDao,
-        _readerDao = readerDao,
-        _vocabDao = vocabDao,
-        _aiClient = aiClient;
+  }) : _booksDao = booksDao,
+       _readerDao = readerDao,
+       _vocabDao = vocabDao,
+       _aiClient = aiClient;
 
   final BooksDao _booksDao;
   final ReaderDao _readerDao;
@@ -42,87 +44,11 @@ class ReaderSessionHelper {
   final Set<String> _prefetchedParaIds = <String>{};
 
   Timer? _progressDebounce;
+  Future<void> Function()? _pendingProgress;
+  Future<void>? _saving;
+  String? _lastPosition;
   Timer? _prefetchDebounce;
   bool _disposed = false;
-
-  Future<ReaderWindowData?> loadBookWindow({
-    required String bookId,
-    String? targetParagraphId,
-    int? targetChapterIndex,
-  }) async {
-    final book = await _booksDao.getBookById(bookId);
-    if (book == null) {
-      return null;
-    }
-
-    final chapters = await _readerDao.getChaptersForBook(bookId);
-    if (chapters.isEmpty) {
-      return ReaderWindowData(
-        book: book,
-        chapters: const <Chapter>[],
-        activeChapterIndex: 0,
-        windowParagraphs: const <Paragraph>[],
-        totalBookParagraphs: 0,
-      );
-    }
-
-    final totalCount = await _readerDao.countParagraphsForBook(bookId);
-    final desiredParaId = targetParagraphId ?? book.progressParagraphId;
-
-    var resolvedChapterIdx = targetChapterIndex ?? 0;
-    if (targetChapterIndex == null && desiredParaId != null) {
-      final para = await _readerDao.getParagraphById(desiredParaId);
-      if (para != null) {
-        final matchIdx = chapters.indexWhere((ch) => ch.id == para.chapterId);
-        if (matchIdx >= 0) {
-          resolvedChapterIdx = matchIdx;
-        }
-      }
-    }
-    resolvedChapterIdx = resolvedChapterIdx.clamp(0, chapters.length - 1);
-
-    final startCh = (resolvedChapterIdx - 1).clamp(0, chapters.length - 1);
-    final endCh = (resolvedChapterIdx + 1).clamp(0, chapters.length - 1);
-    final windowChapterIds = <String>[
-      for (var i = startCh; i <= endCh; i++) chapters[i].id,
-    ];
-
-    final paragraphs = <Paragraph>[];
-    for (final chId in windowChapterIds) {
-      final chParas = await _readerDao.getParagraphsForChapter(chId);
-      paragraphs.addAll(chParas);
-    }
-
-    var initialIdx = 0;
-    if (targetChapterIndex != null) {
-      final targetChId = chapters[resolvedChapterIdx].id;
-      final found = paragraphs.indexWhere((p) => p.chapterId == targetChId);
-      if (found >= 0) {
-        initialIdx = found;
-      }
-    } else if (desiredParaId != null) {
-      final found = paragraphs.indexWhere((p) => p.id == desiredParaId);
-      if (found >= 0) {
-        initialIdx = found;
-      }
-    }
-
-    await _adaptiveCache.loadSignalsForParagraphWindow(
-      vocabDao: _vocabDao,
-      paragraphs: paragraphs,
-      forceUpdateVisible: true,
-    );
-    await _booksDao.touchLastOpened(bookId, DateTime.now());
-
-    return ReaderWindowData(
-      book: book,
-      chapters: chapters,
-      activeChapterIndex: resolvedChapterIdx,
-      windowParagraphs: paragraphs,
-      totalBookParagraphs: totalCount,
-      initialScrollIndex: initialIdx,
-    );
-  }
 
   Map<String, AdaptiveWordSignal> get windowAdaptiveSignals =>
       _adaptiveCache.windowSignals;
@@ -275,10 +201,13 @@ class ReaderSessionHelper {
             continue;
           }
           final isVisible = visibleParagraphIds.contains(para.id);
-          if (!isVisible || isContextualWidthCompatible(cachedGlosses, senses)) {
+          if (!isVisible ||
+              isContextualWidthCompatible(cachedGlosses, senses)) {
             _activeContextualSenses[para.id] = senses;
-            _adaptiveCache.glossCache[para.id] =
-                applyContextualSenseOverrides(cachedGlosses, senses);
+            _adaptiveCache.glossCache[para.id] = applyContextualSenseOverrides(
+              cachedGlosses,
+              senses,
+            );
             anyAppliedVisibleOrAhead = true;
           } else {
             // Defer width-changing updates on visible paragraphs to prevent layout jump.
@@ -307,29 +236,73 @@ class ReaderSessionHelper {
     required String bookId,
     required Paragraph topParagraph,
     required int totalBookParagraphs,
+    int textOffset = 0,
+    int? pdfPage,
+    double? pdfFraction,
+    double? progressPercent,
   }) {
+    if (_disposed || topParagraph.bookId != bookId) return;
+    final position =
+        '$bookId:${topParagraph.id}:$textOffset:$pdfPage:$pdfFraction:$progressPercent';
+    if (position == _lastPosition) return;
+    _lastPosition = position;
+    _pendingProgress = () => persistProgressImmediately(
+      bookId: bookId,
+      topParagraph: topParagraph,
+      totalBookParagraphs: totalBookParagraphs,
+      textOffset: textOffset,
+      pdfPage: pdfPage,
+      pdfFraction: pdfFraction,
+      progressPercent: progressPercent,
+    );
     _progressDebounce?.cancel();
-    _progressDebounce = Timer(const Duration(seconds: 1), () {
-      persistProgressImmediately(
-        bookId: bookId,
-        topParagraph: topParagraph,
-        totalBookParagraphs: totalBookParagraphs,
-      );
-    });
+    _progressDebounce = Timer(const Duration(seconds: 1), flushProgress);
+  }
+
+  /// Flush the latest pending write on background, route exit or mode switch.
+  /// SQLite serializes updates. A failed write remains retryable until replaced.
+  Future<void> flushProgress() {
+    _progressDebounce?.cancel();
+    final write = _pendingProgress;
+    if (write == null) return _saving ?? Future<void>.value();
+    _pendingProgress = null;
+    final position = _lastPosition;
+    Future<void> persist() async {
+      try {
+        await write();
+      } catch (error) {
+        if (!_disposed && position == _lastPosition) {
+          _pendingProgress = write;
+          _lastPosition = null;
+        }
+        debugPrint('Reading position save failed (${error.runtimeType})');
+      }
+    }
+
+    return _saving = persist();
   }
 
   Future<void> persistProgressImmediately({
     required String bookId,
     required Paragraph topParagraph,
     required int totalBookParagraphs,
+    int textOffset = 0,
+    int? pdfPage,
+    double? pdfFraction,
+    double? progressPercent,
   }) {
-    final pct = totalBookParagraphs <= 1
-        ? 1.0
-        : (topParagraph.index / (totalBookParagraphs - 1)).clamp(0.0, 1.0);
+    final pct =
+        progressPercent ??
+        (totalBookParagraphs <= 1
+            ? 1.0
+            : (topParagraph.index / (totalBookParagraphs - 1)).clamp(0.0, 1.0));
     return _booksDao.updateReadingProgress(
       bookId: bookId,
       paragraphId: topParagraph.id,
       progressPercent: pct,
+      textOffset: textOffset.clamp(0, topParagraph.content.length),
+      pdfPage: pdfPage,
+      pdfFraction: pdfFraction,
       openedAt: DateTime.now(),
     );
   }
@@ -355,8 +328,9 @@ class ReaderSessionHelper {
     if (window.windowParagraphs.isEmpty) return;
     final sorted = List<int>.of(visibleIndices)..sort();
     final minIdx = sorted.isEmpty ? window.initialScrollIndex : sorted.first;
-    final maxIdx =
-        sorted.isEmpty ? (window.initialScrollIndex + 2) : sorted.last;
+    final maxIdx = sorted.isEmpty
+        ? (window.initialScrollIndex + 2)
+        : sorted.last;
     final visibleIds = <String>{
       for (final idx in sorted)
         if (idx >= 0 && idx < window.windowParagraphs.length)
@@ -365,10 +339,14 @@ class ReaderSessionHelper {
     if (flushDeferredForOffscreenParagraphs(visibleIds)) {
       onGlossesRefined();
     }
-    final prefetchEnd =
-        (maxIdx + 2).clamp(0, window.windowParagraphs.length - 1);
-    final targets = window.windowParagraphs
-        .sublist(minIdx.clamp(0, prefetchEnd), prefetchEnd + 1);
+    final prefetchEnd = (maxIdx + 2).clamp(
+      0,
+      window.windowParagraphs.length - 1,
+    );
+    final targets = window.windowParagraphs.sublist(
+      minIdx.clamp(0, prefetchEnd),
+      prefetchEnd + 1,
+    );
     scheduleContextualPrefetch(
       targetParagraphs: targets,
       visibleParagraphIds: visibleIds,
@@ -377,8 +355,9 @@ class ReaderSessionHelper {
   }
 
   void dispose() {
+    if (_disposed) return;
     _disposed = true;
-    _progressDebounce?.cancel();
+    unawaited(flushProgress());
     _prefetchDebounce?.cancel();
   }
 }

@@ -4,10 +4,14 @@ class ParsedChapter {
   const ParsedChapter({
     required this.title,
     required this.paragraphs,
+    this.sourcePdfPages,
   });
 
   final String title;
   final List<String> paragraphs;
+
+  /// Parallel to paragraphs for PDF imports. Missing on older text-only books.
+  final List<int>? sourcePdfPages;
 }
 
 class ParsedDocument {

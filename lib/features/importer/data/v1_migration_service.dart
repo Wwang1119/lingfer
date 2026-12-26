@@ -14,6 +14,7 @@ import '../../../core/db/vocab_dao.dart';
 import '../../settings/data/reading_prefs.dart';
 import 'import_service.dart';
 import 'v1_migration_models.dart';
+import 'v1_bookmarks.dart';
 import 'v1_scan_and_asset_migrator.dart';
 import 'v1_vocab_migrator.dart';
 
@@ -36,13 +37,13 @@ class V1MigrationService {
     SharedPreferences? prefs,
     Future<List<Directory>> Function()? legacyDirsProvider,
     Future<Uint8List?> Function(String assetPath)? assetBytesLoader,
-  })  : _importService = importService,
-        _booksDao = booksDao,
-        _readerDao = readerDao,
-        _vocabDao = vocabDao,
-        _prefs = prefs,
-        _legacyDirsProvider = legacyDirsProvider ?? _defaultLegacyDirs,
-        _assetBytesLoader = assetBytesLoader ?? _defaultAssetBytesLoader;
+  }) : _importService = importService,
+       _booksDao = booksDao,
+       _readerDao = readerDao,
+       _vocabDao = vocabDao,
+       _prefs = prefs,
+       _legacyDirsProvider = legacyDirsProvider ?? _defaultLegacyDirs,
+       _assetBytesLoader = assetBytesLoader ?? _defaultAssetBytesLoader;
 
   final ImportService _importService;
   final BooksDao? _booksDao;
@@ -99,6 +100,12 @@ class V1MigrationService {
     required Future<void> Function() markMigrated,
   }) async {
     final ledger = V1MigrationLedger.load(_prefs);
+    await backfillCompletedBookmarks(
+      ledger: ledger,
+      books: _booksDao,
+      reader: _readerDao,
+      prefs: _prefs,
+    );
     if (alreadyMigrated && ledger.retryableFailures.isEmpty) {
       return V1MigrationReport(
         totalVerifiedBooks: ledger.succeededBooks.length,
@@ -122,15 +129,12 @@ class V1MigrationService {
       }
       final resolved = resolveV1RelocatedFile(entry.locator, dirs);
       if (resolved != null) {
+        ledger.retryableFailures.remove(entry.locator);
         shelfByPath
             .putIfAbsent(resolved.absolute.path, () => <V1LegacyShelfEntry>[])
             .add(entry);
-      } else if (_isUnsupportedExtension(p.extension(entry.locator))) {
-        _recordUnsupported(
-          ledger,
-          fileName: p.basename(entry.locator),
-          preservedPath: entry.locator,
-        );
+      } else if (!ledger.succeededBooks.containsKey(entry.locator)) {
+        ledger.retryableFailures[entry.locator] = '没有找到旧版原文件，请检查原文件是否仍在本机';
       }
     }
 
@@ -144,11 +148,11 @@ class V1MigrationService {
       }
     }
 
+    await ledger.save(_prefs);
     var newlyMigrated = 0;
     var migratedHighlights = 0;
-    final stateMigrator = (_booksDao != null &&
-            _readerDao != null &&
-            _vocabDao != null)
+    final stateMigrator =
+        (_booksDao != null && _readerDao != null && _vocabDao != null)
         ? V1LegacyStateMigrator(
             booksDao: _booksDao,
             readerDao: _readerDao,
@@ -293,15 +297,20 @@ class V1MigrationService {
       final bookId = await _importService.importFromFile(
         file,
         overrideTitle: cleanTitle.isNotEmpty ? cleanTitle : null,
-        overrideAuthor:
-            (meta != null && meta.author != '本地导入') ? meta.author : null,
+        overrideAuthor: (meta != null && meta.author != '本地导入')
+            ? meta.author
+            : null,
       );
       if (!await _isBookVerifiedInDb(bookId)) {
-        throw StateError('SQLite verification failed for migrated book $bookId');
+        throw StateError(
+          'SQLite verification failed for migrated book $bookId',
+        );
       }
       if (stateMigrator != null) {
-        final keys =
-            V1ScanAndAssetMigrator.candidateStableKeys(cleanTitle, linkedShelf);
+        final keys = V1ScanAndAssetMigrator.candidateStableKeys(
+          cleanTitle,
+          linkedShelf,
+        );
         final hl = await stateMigrator.restoreBookProgressAndMarks(
           prefs: _prefs,
           bookId: bookId,
@@ -314,7 +323,7 @@ class V1MigrationService {
       await ledger.save(_prefs);
       onNewBook();
     } catch (err) {
-      ledger.retryableFailures[canonicalKey] = err.toString();
+      ledger.retryableFailures[canonicalKey] = '导入中断（${err.runtimeType}）';
       await ledger.save(_prefs);
     }
   }
@@ -328,7 +337,9 @@ class V1MigrationService {
     required String fileName,
     required String preservedPath,
   }) {
-    if (ledger.unsupportedPreserved.any((e) => e.preservedPath == preservedPath)) {
+    if (ledger.unsupportedPreserved.any(
+      (e) => e.preservedPath == preservedPath,
+    )) {
       return;
     }
     ledger.unsupportedPreserved.add(
@@ -363,9 +374,13 @@ final v1MigrationServiceProvider = Provider<V1MigrationService>((ref) {
   );
 });
 
-final v1MigrationReportProvider = FutureProvider<V1MigrationReport>((ref) async {
+final v1MigrationReportProvider = FutureProvider<V1MigrationReport>((
+  ref,
+) async {
   final notifier = ref.read(readingPrefsProvider.notifier);
-  return ref.read(v1MigrationServiceProvider).runMigration(
+  return ref
+      .read(v1MigrationServiceProvider)
+      .runMigration(
         alreadyMigrated: notifier.isV1MigrationDone,
         markMigrated: notifier.markV1MigrationDone,
       );

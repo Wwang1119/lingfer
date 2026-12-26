@@ -23,6 +23,8 @@ import '../domain/reader_session_controller.dart';
 import '../domain/reading_mode.dart';
 import 'passage_comprehension_sheet.dart';
 import 'reader_sheets.dart';
+import 'reader_contents_sheet.dart';
+import '../domain/reader_location.dart';
 import 'reader_toolbar.dart';
 import 'reflow_paragraph_viewport.dart';
 
@@ -47,6 +49,9 @@ Widget buildConfiguredReaderToolbar({
   required ValueChanged<bool> onPdfModeChanged,
   required ValueChanged<ReadingMode> onReadingModeChanged,
   required ValueChanged<int> onJumpChapter,
+  required ReaderLocation location,
+  required ValueChanged<ReadingBookmark> onBookmark,
+  VoidCallback? onReturn,
   required VoidCallback onToggleInlineZh,
   PdfViewZoomBridge? pdfZoomBridge,
   bool isEnglishLanguage = true,
@@ -60,10 +65,10 @@ Widget buildConfiguredReaderToolbar({
     glossEnabled: showInlineZh,
     readingMode: activeMode,
     isNativePdfView: isNativePdf,
-    showGlossToggle: isEnglishLanguage,
+    showGlossToggle: isEnglishLanguage && !window.isImageOnlyPdf,
     isEnglishLanguage: isEnglishLanguage,
     onReadingModeChanged: onReadingModeChanged,
-    trailingAction: isPdfBook
+    trailingAction: isPdfBook && !window.isImageOnlyPdf
         ? PdfModeTogglePill(
             isOriginalLayout: pdfOriginalMode,
             onChanged: onPdfModeChanged,
@@ -72,10 +77,12 @@ Widget buildConfiguredReaderToolbar({
     onBack: () => context.pop(),
     onOpenToc: () => LingferBottomSheetShell.show<void>(
       context: context,
-      builder: (_) => TocBottomSheet(
-        chapters: window.chapters,
-        currentChapterIndex: window.activeChapterIndex,
-        onSelectChapter: onJumpChapter,
+      builder: (_) => ReaderContentsSheet(
+        window: window,
+        location: location,
+        onChapter: onJumpChapter,
+        onBookmark: onBookmark,
+        onReturn: onReturn,
       ),
     ),
     onOpenTypography: () => LingferBottomSheetShell.show<void>(
@@ -84,7 +91,9 @@ Widget buildConfiguredReaderToolbar({
       builder: (_) => ReaderTypographySheet(
         isNativePdfView: isNativePdf,
         pdfZoomBridge: pdfZoomBridge,
-        onSwitchToReflow: isNativePdf ? () => onPdfModeChanged(false) : null,
+        onSwitchToReflow: isNativePdf && !window.isImageOnlyPdf
+            ? () => onPdfModeChanged(false)
+            : null,
       ),
     ),
     onToggleGloss: onToggleInlineZh,
@@ -128,7 +137,9 @@ Future<ReaderWindowData> persistBookReadingMode({
   required ReaderWindowData window,
   required ReadingMode nextMode,
 }) async {
-  await ref.read(booksDaoProvider).updateBookReadingMode(
+  await ref
+      .read(booksDaoProvider)
+      .updateBookReadingMode(
         bookId: window.book.id,
         readingMode: nextMode.storageKey,
       );
@@ -142,10 +153,9 @@ Future<ReaderWindowData> persistBookInlineZh({
   required ReaderWindowData window,
   required bool nextVal,
 }) async {
-  await ref.read(booksDaoProvider).updateBookShowInlineZh(
-        bookId: window.book.id,
-        showInlineZh: nextVal,
-      );
+  await ref
+      .read(booksDaoProvider)
+      .updateBookShowInlineZh(bookId: window.book.id, showInlineZh: nextVal);
   return window.copyWithBook(
     window.book.copyWith(showInlineZh: Value<bool?>(nextVal)),
   );
@@ -160,12 +170,14 @@ void dispatchViewportPrefetchAndParallel({
   required Map<String, ParagraphTxState> targetTranslations,
   required VoidCallback onStateMutated,
 }) {
-  if (window == null || helper == null) return;
-  final visibleIndices = positions
-      .where((p) => p.itemTrailingEdge > 0 && p.itemLeadingEdge < 1)
-      .map((p) => p.index)
-      .toList()
-    ..sort();
+  if (window == null || helper == null || window.isImageOnlyPdf) return;
+  final visibleIndices =
+      positions
+          .where((p) => p.itemTrailingEdge > 0 && p.itemLeadingEdge < 1)
+          .map((p) => p.index - window.firstIndex)
+          .where((i) => i >= 0 && i < window.windowParagraphs.length)
+          .toList()
+        ..sort();
   helper.triggerPrefetchForVisibleIndices(
     window: window,
     visibleIndices: visibleIndices,
@@ -178,7 +190,13 @@ void dispatchViewportPrefetchAndParallel({
   );
   if (mode == ReadingMode.parallel) {
     final indices = visibleIndices.isEmpty
-        ? List<int>.generate(window.windowParagraphs.length.clamp(0, 4), (i) => i)
+        ? List<int>.generate(
+            (window.windowParagraphs.length - window.initialScrollIndex).clamp(
+              0,
+              4,
+            ),
+            (i) => window.initialScrollIndex + i,
+          )
         : visibleIndices;
     final ordered = indices
         .where((i) => i >= 0 && i < window.windowParagraphs.length)
@@ -190,51 +208,6 @@ void dispatchViewportPrefetchAndParallel({
       onChanged: onStateMutated,
     );
   }
-}
-
-double? resolveAndScheduleTopProgress({
-  required String bookId,
-  required ReaderWindowData? window,
-  required ReaderSessionHelper? helper,
-  required Iterable<ItemPosition> positions,
-}) {
-  if (window == null ||
-      helper == null ||
-      positions.isEmpty ||
-      window.windowParagraphs.isEmpty) {
-    return null;
-  }
-  final liveVisibleIds = <String>{
-    for (final pos in positions)
-      if (pos.itemTrailingEdge > 0 &&
-          pos.itemLeadingEdge < 1 &&
-          pos.index >= 0 &&
-          pos.index < window.windowParagraphs.length)
-        window.windowParagraphs[pos.index].id,
-  };
-  if (liveVisibleIds.isNotEmpty) {
-    helper.updateVisibleParagraphIds(liveVisibleIds);
-  }
-  ItemPosition? topItem;
-  for (final pos in positions) {
-    if (pos.itemTrailingEdge > 0 &&
-        (topItem == null || pos.index < topItem.index)) {
-      topItem = pos;
-    }
-  }
-  if (topItem == null || topItem.index >= window.windowParagraphs.length) {
-    return null;
-  }
-  final topPara = window.windowParagraphs[topItem.index];
-  final pct = window.totalBookParagraphs <= 1
-      ? 1.0
-      : (topPara.index / (window.totalBookParagraphs - 1)).clamp(0.0, 1.0);
-  helper.scheduleProgressSave(
-    bookId: bookId,
-    topParagraph: topPara,
-    totalBookParagraphs: window.totalBookParagraphs,
-  );
-  return pct;
 }
 
 void dispatchReaderParagraphLongPress({
@@ -251,10 +224,8 @@ void dispatchReaderParagraphLongPress({
     currentlyHighlighted: highlights.contains(para.id),
     onTranslate: () => onComprehend(para, openGuideTab: false),
     onExplain: () => onComprehend(para, openGuideTab: true),
-    onToggleHighlight: () => helper?.toggleHighlight(
-      bookId: bookId,
-      paragraphId: para.id,
-    ),
+    onToggleHighlight: () =>
+        helper?.toggleHighlight(bookId: bookId, paragraphId: para.id),
   );
 }
 
@@ -309,8 +280,14 @@ Future<int?> resolvePdfFigureOrTablePageForBook({
   if (allParas.isNotEmpty) {
     final idx = allParas.indexWhere((p) => captionRe.hasMatch(p.content));
     if (idx >= 0) {
-      final est =
-          ((idx / allParas.length) * pageCount).floor().clamp(0, pageCount - 1);
+      final mappedPage = allParas[idx].sourcePdfPage;
+      if (mappedPage != null && mappedPage >= 0 && mappedPage < pageCount) {
+        return mappedPage;
+      }
+      final est = ((idx / allParas.length) * pageCount).floor().clamp(
+        0,
+        pageCount - 1,
+      );
       for (final p in <int>[est, est - 1, est + 1]) {
         if (p < 0 || p >= pageCount) continue;
         final layout = await pdf.extractPageLayout(
@@ -319,7 +296,8 @@ Future<int?> resolvePdfFigureOrTablePageForBook({
         );
         if (captionRe.hasMatch(layout.pageText)) return p;
       }
-      return est;
+      // A proportional guess is insufficient evidence for a jump.
+      return null;
     }
   }
   return null;

@@ -18,10 +18,13 @@ import '../domain/parallel_translation_queue.dart';
 import '../domain/pdf_continuous_zoom_controller.dart';
 import '../domain/reader_session_controller.dart';
 import '../domain/reading_mode.dart';
+import '../domain/reader_location.dart';
 import 'pdf_native_reader_view.dart';
 import 'reader_mode_actions.dart';
 import 'reader_sheets.dart';
 import 'reflow_paragraph_viewport.dart';
+
+part 'reader_navigation.dart';
 
 /// Full-screen vertical reader (`T2.5`–`T2.7`, `T3.3`, `T3.5`, `T3.6`, `Phase F`).
 class ReaderScreen extends ConsumerStatefulWidget {
@@ -36,15 +39,15 @@ class ReaderScreen extends ConsumerStatefulWidget {
   final String bookId;
   final String? initialParagraphId, initialHighlightWord;
   final Widget? Function(BuildContext context, Book book)?
-      trailingToolbarActionBuilder;
+  trailingToolbarActionBuilder;
 
   @override
   ConsumerState<ReaderScreen> createState() => _ReaderScreenState();
 }
 
-class _ReaderScreenState extends ConsumerState<ReaderScreen> {
-  final ItemScrollController _scrollController = ItemScrollController();
-  final ItemPositionsListener _positionsListener = ItemPositionsListener.create();
+class _ReaderScreenState extends ConsumerState<ReaderScreen>
+    with WidgetsBindingObserver {
+  ItemPositionsListener _positionsListener = ItemPositionsListener.create();
   final PdfViewZoomBridge _pdfZoomBridge = PdfViewZoomBridge();
 
   ReaderSessionHelper? _helper;
@@ -53,6 +56,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   bool _isLoading = true, _toolbarVisible = false, _pdfOriginalMode = true;
   bool _isActivelyScrolling = false, _pendingAdaptiveRefresh = false;
   int? _pdfJumpPage;
+  double _pdfFraction = 0;
+  ReaderLocation? _location, _previousLocation;
+  int _navigationEpoch = 0;
+  bool _loadingWindow = false;
+  void _update(VoidCallback change) {
+    if (mounted) setState(change);
+  }
+
   double _liveProgress = 0;
   String? _flashingParagraphId, _flashingTargetWord;
   Timer? _flashTimer;
@@ -63,11 +74,18 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _positionsListener.itemPositions.addListener(_onPositionsChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadInitial());
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) unawaited(_helper?.flushProgress());
+  }
+
   Future<void> _loadInitial() async {
+    if (!mounted) return;
     final ai = ref.read(aiClientProvider);
     final helper = ReaderSessionHelper(
       booksDao: ref.read(booksDaoProvider),
@@ -84,6 +102,21 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     if (!mounted) return;
     setState(() {
       _window = data;
+      if (data != null && data.windowParagraphs.isNotEmpty) {
+        final p = data.windowParagraphs[data.initialScrollIndex];
+        final resume = widget.initialParagraphId == null;
+        _pdfJumpPage =
+            (resume ? data.book.progressPdfPage : null) ?? p.sourcePdfPage;
+        _pdfFraction = resume ? data.book.progressPdfFraction ?? 0 : 0;
+        _location = ReaderLocation(
+          p,
+          offset: resume ? data.book.progressOffset ?? 0 : 0,
+        );
+        if (data.book.readingMode == ReadingMode.parallel.storageKey &&
+            !data.isImageOnlyPdf) {
+          _pdfOriginalMode = false;
+        }
+      }
       _liveProgress = data?.book.progressPercent ?? 0;
       _isLoading = false;
       if (widget.initialParagraphId != null) {
@@ -103,69 +136,81 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         });
       }
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) => _triggerPrefetchAroundViewport());
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _triggerPrefetchAroundViewport(),
+    );
   }
 
   void _triggerPrefetchAroundViewport() {
-    if (_pdfOriginalMode && isNativePdfBookAvailable(_window)) return;
+    if (!mounted || (_pdfOriginalMode && isNativePdfBookAvailable(_window))) {
+      return;
+    }
     dispatchViewportPrefetchAndParallel(
-      ref: ref, window: _window, helper: _helper, parallelQueue: _parallelQueue,
+      ref: ref,
+      window: _window,
+      helper: _helper,
+      parallelQueue: _parallelQueue,
       positions: _positionsListener.itemPositions.value,
       targetTranslations: _expandedTranslations,
-      onStateMutated: () { if (mounted) setState(() {}); },
+      onStateMutated: () {
+        if (mounted) setState(() {});
+      },
     );
-  }
-
-  void _onPositionsChanged() {
-    final pct = resolveAndScheduleTopProgress(
-      bookId: widget.bookId, window: _window, helper: _helper,
-      positions: _positionsListener.itemPositions.value,
-    );
-    if (pct != null && (pct - _liveProgress).abs() >= 0.01 && mounted) {
-      setState(() => _liveProgress = pct);
-    }
-  }
-
-  Future<void> _jumpToChapter(int chapterIndex) async {
-    final helper = _helper;
-    if (helper == null) return;
-    setState(() => _isLoading = true);
-    final nextWindow = await helper.loadBookWindow(
-      bookId: widget.bookId, targetChapterIndex: chapterIndex,
-    );
-    if (!mounted) return;
-    setState(() { _window = nextWindow; _isLoading = false; });
-    if (nextWindow != null &&
-        nextWindow.windowParagraphs.isNotEmpty &&
-        _scrollController.isAttached) {
-      _scrollController.jumpTo(index: nextWindow.initialScrollIndex);
-    }
   }
 
   Future<void> _comprehend(
-    ReaderWindowData w, ReadingMode m, String t, {String? anchorId, bool guide = false}
-  ) =>
-      openPassageComprehensionDrawer(
-        context: context, window: w, activeMode: m, selectedText: t,
-        anchorParagraphId: anchorId, openGuideTab: guide,
-      );
+    ReaderWindowData w,
+    ReadingMode m,
+    String t, {
+    String? anchorId,
+    bool guide = false,
+  }) => openPassageComprehensionDrawer(
+    context: context,
+    window: w,
+    activeMode: m,
+    selectedText: t,
+    anchorParagraphId: anchorId,
+    openGuideTab: guide,
+  );
 
-  Future<void> _jumpToFigure(ReaderWindowData w, String kind, int numVal) async {
-    final p = await resolvePdfFigureOrTablePage(ref: ref, window: w, kind: kind, number: numVal);
-    if (mounted && p != null) setState(() { _pdfJumpPage = p; _pdfOriginalMode = true; });
+  Future<void> _jumpToFigure(
+    ReaderWindowData w,
+    String kind,
+    int numVal,
+  ) async {
+    final p = await resolvePdfFigureOrTablePage(
+      ref: ref,
+      window: w,
+      kind: kind,
+      number: numVal,
+    );
+    if (!mounted) return;
+    if (p == null) {
+      _notice('未能确认图表所在页，请在原版中查看。');
+      return;
+    }
+    _previousLocation = _location;
+    _openPdfPage(p, 0);
   }
 
   Future<void> _translateParagraph(Paragraph para) =>
       translateSingleParagraphInline(
-        ref: ref, para: para, manuallyTranslatedIds: _manuallyTranslatedIds,
+        ref: ref,
+        para: para,
+        manuallyTranslatedIds: _manuallyTranslatedIds,
         expandedTranslations: _expandedTranslations,
-        isMounted: () => mounted, onStateMutated: () => setState(() {}),
+        isMounted: () => mounted,
+        onStateMutated: () => setState(() {}),
       );
 
   Future<void> _setBookReadingMode(ReadingMode nextMode) async {
     final w = _window;
     if (w == null) return;
-    final nextW = await persistBookReadingMode(ref: ref, window: w, nextMode: nextMode);
+    final nextW = await persistBookReadingMode(
+      ref: ref,
+      window: w,
+      nextMode: nextMode,
+    );
     if (!mounted) return;
     setState(() {
       _window = nextW;
@@ -176,7 +221,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       }
     });
     if (nextMode == ReadingMode.parallel) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _triggerPrefetchAroundViewport());
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _triggerPrefetchAroundViewport(),
+      );
     }
   }
 
@@ -186,8 +233,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     if (nextVal && !ref.read(readingPrefsProvider).glossEnabled) {
       await ref.read(readingPrefsProvider.notifier).setGlossEnabled(true);
     }
-    final nextW =
-        await persistBookInlineZh(ref: ref, window: w, nextVal: nextVal);
+    final nextW = await persistBookInlineZh(
+      ref: ref,
+      window: w,
+      nextVal: nextVal,
+    );
     if (mounted) setState(() => _window = nextW);
   }
 
@@ -205,6 +255,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _positionsListener.itemPositions.removeListener(_onPositionsChanged);
     _flashTimer?.cancel();
     _parallelQueue?.dispose();
@@ -234,41 +285,63 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         body: _isLoading
             ? const Center(child: CupertinoActivityIndicator())
             : (window == null || window.windowParagraphs.isEmpty)
-                ? EmptyReaderFallback(onBack: () => context.pop())
-                : _buildReaderBody(context, window),
+            ? EmptyReaderFallback(onBack: () => context.pop())
+            : _buildReaderBody(context, window),
       ),
     );
   }
 
   Widget _buildReaderBody(BuildContext context, ReaderWindowData window) {
     final prefs = ref.watch(readingPrefsProvider);
-    final lexicon = ref.watch(lexiconDataSourceProvider).asData?.value ??
+    final lexicon =
+        ref.watch(lexiconDataSourceProvider).asData?.value ??
         InMemoryLexiconDataSource();
-    final known = ref.watch(readerKnownLemmasProvider).asData?.value ??
-        const <String>{};
-    final vocab = ref.watch(readerVocabLemmasProvider).asData?.value ??
-        const <String>{};
+    final known =
+        ref.watch(readerKnownLemmasProvider).asData?.value ?? const <String>{};
+    final vocab =
+        ref.watch(readerVocabLemmasProvider).asData?.value ?? const <String>{};
     final boost = prefs.adaptiveGlossEnabled
         ? (ref.watch(readerPersonalBoostLemmasProvider).asData?.value ??
-            const <String>{})
+              const <String>{})
         : const <String>{};
     final highlights =
         ref.watch(readerHighlightsProvider(widget.bookId)).asData?.value ??
-            const <String>{};
+        const <String>{};
     final isEnglish = prefs.readingLanguage.isEnglish;
     final activeMode = ReadingMode.resolveForBook(
       window.book,
       newBookDefaultOverride: ReadingMode.tryParse(prefs.newBookDefaultMode),
     );
     final showWordMarks = isEnglish && activeMode.showWordMarks;
-    final showInlineZh = isEnglish &&
+    final showInlineZh =
+        isEnglish &&
         prefs.glossEnabled &&
         activeMode.resolveShowInlineZh(window.book.showInlineZh);
     final resolvedPdfPath = BookStoragePaths.resolvePath(window.book.filePath);
-    final isPdfBook = window.book.sourceType == 'pdf' &&
+    final isPdfBook =
+        window.book.sourceType == 'pdf' &&
         (Platform.isAndroid || Platform.isIOS) &&
         resolvedPdfPath != null &&
         File(resolvedPdfPath).existsSync();
+    if (window.isImageOnlyPdf && !isPdfBook) {
+      return SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('这本书是扫描件，原版 PDF 已不可用。请从书架重新导入原文件。'),
+                CupertinoButton(
+                  onPressed: () => context.pop(),
+                  child: const Text('回到书架'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     final showNativePdf = isPdfBook && _pdfOriginalMode;
     final nativePdfInlineZh =
         isEnglish && prefs.glossEnabled && (window.book.showInlineZh ?? true);
@@ -277,7 +350,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       children: <Widget>[
         if (showNativePdf)
           PdfNativeReaderView(
+            key: ValueKey(_navigationEpoch),
             pdfPath: resolvedPdfPath,
+            initialPageFraction: _pdfFraction,
             languageCode: prefs.readingLanguage.code,
             initialProgressPercent: _liveProgress,
             jumpToPageRequest: _pdfJumpPage,
@@ -288,28 +363,26 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             glossEnabled: nativePdfInlineZh,
             adaptiveEnabled: prefs.adaptiveGlossEnabled,
             vocabDao: ref.read(vocabDaoProvider),
-            knownLemmas: known, vocabLemmas: vocab, personalBoostLemmas: boost,
+            knownLemmas: known,
+            vocabLemmas: vocab,
+            personalBoostLemmas: boost,
             lexicon: lexicon,
             toolbarVisible: _toolbarVisible,
             onDismissToolbar: _dismissToolbarIfVisible,
-            onProgressChanged: (pct, nearestPara) {
-              if ((pct - _liveProgress).abs() >= 0.01 && mounted) {
-                setState(() => _liveProgress = pct);
-              }
-              if (nearestPara != null) {
-                _helper?.scheduleProgressSave(
-                  bookId: widget.bookId, topParagraph: nearestPara,
-                  totalBookParagraphs: window.totalBookParagraphs,
-                );
-              }
-            },
-            onCenterTap: () => setState(() => _toolbarVisible = !_toolbarVisible),
+            onLocationChanged: _onPdfLocation,
+            onCenterTap: () =>
+                setState(() => _toolbarVisible = !_toolbarVisible),
             onPassageSelected: (txt, _, {required openGuideTab}) =>
                 _comprehend(window, activeMode, txt, guide: openGuideTab),
             onWordTap: (wordCtx, prefetched) => openReaderWordLookupSheet(
-              context: context, ref: ref, bookId: widget.bookId,
-              wordCtx: wordCtx, savedVocabLemmas: vocab, activeMode: activeMode,
-              paragraphs: window.windowParagraphs, helper: _helper,
+              context: context,
+              ref: ref,
+              bookId: widget.bookId,
+              wordCtx: wordCtx,
+              savedVocabLemmas: vocab,
+              activeMode: activeMode,
+              paragraphs: window.windowParagraphs,
+              helper: _helper,
               overridePrefetchedSense: prefetched,
               onTranslateParagraphFromLookup: (p) =>
                   _comprehend(window, activeMode, p.content, anchorId: p.id),
@@ -317,6 +390,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           )
         else
           ReflowParagraphViewport(
+            key: ValueKey(_navigationEpoch),
             window: window,
             prefs: prefs,
             showWordMarks: showWordMarks,
@@ -324,9 +398,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             isParallelMode: activeMode == ReadingMode.parallel,
             manuallyTranslatedIds: _manuallyTranslatedIds,
             lexicon: lexicon,
-            known: known, vocab: vocab, personalBoostLemmas: boost,
+            known: known,
+            vocab: vocab,
+            personalBoostLemmas: boost,
             highlights: highlights,
-            scrollController: _scrollController,
             positionsListener: _positionsListener,
             helper: _helper,
             flashingParagraphId: _flashingParagraphId,
@@ -340,20 +415,27 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               }
             },
             onScrollSettled: _triggerPrefetchAroundViewport,
-            onToggleToolbar: () => setState(() => _toolbarVisible = !_toolbarVisible),
+            onToggleToolbar: () =>
+                setState(() => _toolbarVisible = !_toolbarVisible),
             onDismissToolbar: _dismissToolbarIfVisible,
             onWordTap: (wordCtx) {
               if (!isEnglish) return;
               openReaderWordLookupSheet(
-                context: context, ref: ref, bookId: widget.bookId,
-                wordCtx: wordCtx, savedVocabLemmas: vocab, activeMode: activeMode,
-                paragraphs: window.windowParagraphs, helper: _helper,
+                context: context,
+                ref: ref,
+                bookId: widget.bookId,
+                wordCtx: wordCtx,
+                savedVocabLemmas: vocab,
+                activeMode: activeMode,
+                paragraphs: window.windowParagraphs,
+                helper: _helper,
                 onTranslateParagraphFromLookup: (p) =>
                     _comprehend(window, activeMode, p.content, anchorId: p.id),
               );
             },
-            onFigureCitationTap:
-                isPdfBook ? (k, n) => _jumpToFigure(window, k, n) : null,
+            onFigureCitationTap: isPdfBook
+                ? (k, n) => _jumpToFigure(window, k, n)
+                : null,
             onSelectionPassageAction: (txt, {required openGuideTab}) =>
                 _comprehend(window, activeMode, txt, guide: openGuideTab),
             onTranslateParagraph: _translateParagraph,
@@ -373,15 +455,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           pdfOriginalMode: _pdfOriginalMode,
           pdfZoomBridge: _pdfZoomBridge,
           isEnglishLanguage: isEnglish,
-          onPdfModeChanged: (v) {
-            setState(() => _pdfOriginalMode = v);
-            if (!v) WidgetsBinding.instance.addPostFrameCallback((_) => _triggerPrefetchAroundViewport());
-          },
+          onPdfModeChanged: _switchPdfMode,
           onReadingModeChanged: _setBookReadingMode,
-          onJumpChapter: (idx) {
-            setState(() => _pdfOriginalMode = false);
-            _jumpToChapter(idx);
-          },
+          location: _location!,
+          onJumpChapter: (idx) => _navigate(chapter: idx),
+          onBookmark: _jumpBookmark,
+          onReturn: _previousLocation == null ? null : _returnToPrevious,
           onToggleInlineZh: () => _toggleBookInlineZh(
             !(showNativePdf ? nativePdfInlineZh : showInlineZh),
           ),

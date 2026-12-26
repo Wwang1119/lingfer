@@ -16,8 +16,8 @@ class PdfImporter {
   const PdfImporter({
     MethodChannel? channel,
     bool forceNativeChannelForTesting = false,
-  })  : _channel = channel ?? const MethodChannel('lingfer/pdf_kit'),
-        _forceNativeChannelForTesting = forceNativeChannelForTesting;
+  }) : _channel = channel ?? const MethodChannel('lingfer/pdf_kit'),
+       _forceNativeChannelForTesting = forceNativeChannelForTesting;
 
   final MethodChannel _channel;
   final bool _forceNativeChannelForTesting;
@@ -42,7 +42,9 @@ class PdfImporter {
         if (raw != null) {
           final pagesList = raw['pages'];
           if (pagesList is List) {
-            extractedPages = pagesList.map((e) => e.toString()).toList();
+            extractedPages = pagesList
+                .map((e) => e is String ? e : '')
+                .toList();
           }
           final t = (raw['title'] as String? ?? '').trim();
           final a = (raw['author'] as String? ?? '').trim();
@@ -61,6 +63,23 @@ class PdfImporter {
     extractedPages ??= _extractPdfStreamsText(await pdfFile.readAsBytes());
 
     if (extractedPages.every((p) => p.trim().isEmpty)) {
+      // Only a native parser that actually opened the file can confirm an
+      // image-only PDF. Keep the original available for zoom and local OCR.
+      if (_supportsNativeChannel && extractedPages.isNotEmpty) {
+        return ParsedDocument(
+          title: docTitle ?? fallbackTitle,
+          author: docAuthor ?? '扫描 PDF',
+          chapters: [
+            ParsedChapter(
+              title: '扫描页',
+              // Empty anchors preserve the physical page without making UI
+              // instructions searchable, translatable or part of the text.
+              paragraphs: List.filled(extractedPages.length, ''),
+              sourcePdfPages: List.generate(extractedPages.length, (i) => i),
+            ),
+          ],
+        );
+      }
       throw const LingferError(
         kind: LingferErrorKind.corruptedFile,
         userMessage: '这份 PDF 中未检出可抽取的文字层（可能是纯图片扫描件），建议改用“拍照/相册识字”导入。',
@@ -100,11 +119,7 @@ class PdfImporter {
     try {
       return await _channel.invokeMethod<Uint8List>(
         'renderPagePng',
-        <String, dynamic>{
-          'path': path,
-          'pageIndex': pageIndex,
-          'width': width,
-        },
+        <String, dynamic>{'path': path, 'pageIndex': pageIndex, 'width': width},
       );
     } catch (_) {
       return null;
@@ -129,13 +144,15 @@ class PdfImporter {
           const PdfPageDimension(width: 595, height: 842),
         );
       }
-      return raw.map((item) {
-        final map = item is Map ? item : const <dynamic, dynamic>{};
-        return PdfPageDimension(
-          width: (map['width'] as num?)?.toDouble() ?? 595,
-          height: (map['height'] as num?)?.toDouble() ?? 842,
-        );
-      }).toList(growable: false);
+      return raw
+          .map((item) {
+            final map = item is Map ? item : const <dynamic, dynamic>{};
+            return PdfPageDimension(
+              width: (map['width'] as num?)?.toDouble() ?? 595,
+              height: (map['height'] as num?)?.toDouble() ?? 842,
+            );
+          })
+          .toList(growable: false);
     } catch (_) {
       final count = await getPageCount(path);
       return List<PdfPageDimension>.filled(
@@ -253,6 +270,4 @@ class PdfImporter {
   }
 }
 
-final pdfImporterProvider = Provider<PdfImporter>(
-  (_) => const PdfImporter(),
-);
+final pdfImporterProvider = Provider<PdfImporter>((_) => const PdfImporter());

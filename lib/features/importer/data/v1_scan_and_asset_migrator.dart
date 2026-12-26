@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/storage/book_storage_paths.dart';
@@ -33,6 +34,7 @@ class V1ScanAndAssetMigrator {
     List<V1LegacyShelfEntry> linkedShelf,
   ) {
     final keys = <String>{for (final e in linkedShelf) e.stableKey};
+    if (keys.isNotEmpty) return keys.toList(growable: false);
     final norm = cleanTitle.trim().replaceAll(RegExp(r'\s+'), ' ');
     for (final lbl in const <String>[
       '初中',
@@ -55,9 +57,9 @@ class V1ScanAndAssetMigrator {
     required V1LegacyShelfEntry? meta,
     required List<V1LegacyShelfEntry> linkedShelf,
     required V1MigrationLedger ledger,
-    required dynamic prefs,
+    required SharedPreferences? prefs,
     required void Function(String fileName, String preservedPath)
-        onUnsupportedWithoutText,
+    onUnsupportedWithoutText,
   }) async {
     final prevId = ledger.succeededBooks[canonicalKey];
     if (prevId != null && await isBookVerifiedInDb(prevId)) {
@@ -136,7 +138,7 @@ class V1ScanAndAssetMigrator {
   Future<({bool migratedNew, int restoredHighlights})> migrateV1AssetBook({
     required V1LegacyShelfEntry entry,
     required V1MigrationLedger ledger,
-    required dynamic prefs,
+    required SharedPreferences? prefs,
   }) async {
     final key = 'asset:${entry.locator}';
     final prevId = ledger.succeededBooks[key];
@@ -147,12 +149,11 @@ class V1ScanAndAssetMigrator {
     final mappedAsset = entry.locator.contains('gift_of_the_magi')
         ? 'assets/books/gift_of_the_magi.epub'
         : entry.locator;
-    final bytes = await assetBytesLoader(mappedAsset);
-    if (bytes == null || bytes.isEmpty) {
-      return (migratedNew: false, restoredHighlights: 0);
-    }
-
     try {
+      final bytes = await assetBytesLoader(mappedAsset);
+      if (bytes == null || bytes.isEmpty) {
+        throw StateError('Missing legacy asset');
+      }
       final bookId = await importService.importEpubBytes(
         bytes: bytes,
         overrideTitle: entry.locator.contains('gift_of_the_magi')
@@ -161,7 +162,7 @@ class V1ScanAndAssetMigrator {
         overrideAuthor: entry.author == '公版书' ? 'O. Henry' : entry.author,
       );
       if (!await isBookVerifiedInDb(bookId)) {
-        return (migratedNew: false, restoredHighlights: 0);
+        throw StateError('Missing content for legacy asset');
       }
       var hl = 0;
       if (stateMigrator != null) {
@@ -172,8 +173,10 @@ class V1ScanAndAssetMigrator {
         );
       }
       ledger.succeededBooks[key] = bookId;
+      ledger.retryableFailures.remove(key);
       return (migratedNew: true, restoredHighlights: hl);
-    } catch (_) {
+    } catch (err) {
+      ledger.retryableFailures[key] = '旧版书目尚未恢复（${err.runtimeType}）';
       return (migratedNew: false, restoredHighlights: 0);
     }
   }

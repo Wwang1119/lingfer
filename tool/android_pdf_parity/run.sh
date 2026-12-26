@@ -1,0 +1,17 @@
+#!/bin/sh
+# Exercise the native sizing policy with the project's Gradle distribution.
+set -eu
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+scratch="$(mktemp -d)"
+trap 'rm -rf "$scratch"' EXIT
+if [ -n "${JAVA_HOME:-}" ]; then PATH="$JAVA_HOME/bin:$PATH"; fi
+version="$(sed -n 's/.*gradle-\([0-9.]*\)-.*/\1/p' "$root/android/gradle/wrapper/gradle-wrapper.properties")"
+compiler="$(find "${GRADLE_USER_HOME:-$HOME/.gradle}/wrapper/dists" -path "*/gradle-$version/lib/kotlin-compiler-embeddable-*.jar" -print -quit)"
+if [ -z "$compiler" ]; then echo 'Run Gradle wrapper first' >&2; exit 1; fi
+libs="$(dirname "$compiler")"
+stdlib="$(find "$libs" -maxdepth 1 -name 'kotlin-stdlib-[0-9]*.jar' -print -quit)"
+java -Xmx256m -cp "$libs/*" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
+  -no-stdlib -no-reflect -classpath "$stdlib" -d "$scratch" \
+  "$root/android/app/src/main/kotlin/com/wang/lingfer/PdfRenderSize.kt" \
+  "$root/tool/android_pdf_parity/RenderCheck.kt"
+java -cp "$scratch:$stdlib" com.wang.lingfer.RenderCheckKt

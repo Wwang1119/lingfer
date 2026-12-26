@@ -5,25 +5,25 @@ import 'tables.dart';
 
 part 'books_dao.g.dart';
 
-@DriftAccessor(tables: <Type>[Books, Chapters, Paragraphs, Highlights])
+@DriftAccessor(
+  tables: <Type>[Books, Chapters, Paragraphs, Highlights, ReadingBookmarks],
+)
 class BooksDao extends DatabaseAccessor<AppDatabase> with _$BooksDaoMixin {
   BooksDao(super.db);
 
   Stream<List<Book>> watchAllBooks() {
-    return (select(books)
-          ..orderBy(<OrderingTerm Function(Books)>[
-            (t) => OrderingTerm.desc(t.lastOpenedAt),
-            (t) => OrderingTerm.desc(t.addedAt),
-          ]))
+    return (select(books)..orderBy(<OrderingTerm Function(Books)>[
+          (t) => OrderingTerm.desc(t.lastOpenedAt),
+          (t) => OrderingTerm.desc(t.addedAt),
+        ]))
         .watch();
   }
 
   Future<List<Book>> getAllBooks() {
-    return (select(books)
-          ..orderBy(<OrderingTerm Function(Books)>[
-            (t) => OrderingTerm.desc(t.lastOpenedAt),
-            (t) => OrderingTerm.desc(t.addedAt),
-          ]))
+    return (select(books)..orderBy(<OrderingTerm Function(Books)>[
+          (t) => OrderingTerm.desc(t.lastOpenedAt),
+          (t) => OrderingTerm.desc(t.addedAt),
+        ]))
         .get();
   }
 
@@ -72,8 +72,9 @@ class BooksDao extends DatabaseAccessor<AppDatabase> with _$BooksDaoMixin {
     return (update(books)..where((t) => t.id.equals(bookId))).write(
       BooksCompanion(
         filePath: Value<String>(filePath),
-        coverPath:
-            updateCover ? Value<String?>(coverPath) : const Value<String?>.absent(),
+        coverPath: updateCover
+            ? Value<String?>(coverPath)
+            : const Value<String?>.absent(),
       ),
     );
   }
@@ -126,15 +127,26 @@ class BooksDao extends DatabaseAccessor<AppDatabase> with _$BooksDaoMixin {
     });
   }
 
+  Future<void> setHorizontalPaging(String bookId, bool enabled) =>
+      (update(books)..where((b) => b.id.equals(bookId))).write(
+        BooksCompanion(horizontalPaging: Value(enabled)),
+      );
+
   Future<void> updateReadingProgress({
     required String bookId,
     required String paragraphId,
     required double progressPercent,
     required DateTime openedAt,
+    int textOffset = 0,
+    int? pdfPage,
+    double? pdfFraction,
   }) {
     return (update(books)..where((t) => t.id.equals(bookId))).write(
       BooksCompanion(
         progressParagraphId: Value<String?>(paragraphId),
+        progressOffset: Value(textOffset),
+        progressPdfPage: Value(pdfPage),
+        progressPdfFraction: Value(pdfFraction?.clamp(0.0, 1.0)),
         progressPercent: Value<double>(progressPercent.clamp(0.0, 1.0)),
         lastOpenedAt: Value<DateTime?>(openedAt),
       ),
@@ -151,6 +163,9 @@ class BooksDao extends DatabaseAccessor<AppDatabase> with _$BooksDaoMixin {
   /// intentionally preserving `vocab_entries` so saved words survive deletion.
   Future<void> deleteBookCascade(String bookId) {
     return transaction(() async {
+      await (delete(
+        readingBookmarks,
+      )..where((t) => t.bookId.equals(bookId))).go();
       await (delete(highlights)..where((t) => t.bookId.equals(bookId))).go();
       await (delete(paragraphs)..where((t) => t.bookId.equals(bookId))).go();
       await (delete(chapters)..where((t) => t.bookId.equals(bookId))).go();

@@ -83,7 +83,7 @@ class LibraryStatusBanners extends StatelessWidget {
               children: <Widget>[
                 Expanded(
                   child: Text(
-                    '有 ${report.retryableFailures.length} 本旧版书籍暂未完成导入（如存储空间不足），原文件完好保留在本机。',
+                    '有 ${report.retryableFailures.length} 本旧版书籍尚未恢复。请检查存储空间和原文件后重试。',
                     style: TextStyle(
                       color: palette.danger,
                       fontSize: LingferTokens.fontSizeCaption,

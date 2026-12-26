@@ -25,7 +25,7 @@ import java.util.Collections
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
-    private val ioWorker = Executors.newCachedThreadPool()
+    private val ioWorker = Executors.newFixedThreadPool(2)
     private val pdfWorker = Executors.newFixedThreadPool(2)
     private val pendingIncomingEvents =
         Collections.synchronizedList(mutableListOf<Map<String, Any?>>())
@@ -251,20 +251,29 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun recognizeImageText(path: String, result: MethodChannel.Result) {
-        try {
-            val image = InputImage.fromFilePath(applicationContext, Uri.fromFile(File(path)))
-            val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-            recognizer.process(image)
-                .addOnSuccessListener { visionText ->
+        ioWorker.execute {
+            try {
+                val image = InputImage.fromFilePath(applicationContext, Uri.fromFile(File(path)))
+                val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                try {
+                    recognizer.process(image).addOnCompleteListener { task ->
+                        recognizer.close()
+                        if (isDestroyed) return@addOnCompleteListener
+                        if (task.isSuccessful) {
+                            result.success(task.result.text)
+                        } else {
+                            result.error("ocr_failed", "Could not recognize text", null)
+                        }
+                    }
+                } catch (err: Exception) {
                     recognizer.close()
-                    result.success(visionText.text)
+                    throw err
                 }
-                .addOnFailureListener { err ->
-                    recognizer.close()
-                    result.error("ocr_failed", err.localizedMessage, null)
+            } catch (_: Exception) {
+                runOnUiThread {
+                    if (!isDestroyed) result.error("no_image", "Could not read image", null)
                 }
-        } catch (err: Exception) {
-            result.error("no_image", err.localizedMessage, null)
+            }
         }
     }
 
@@ -272,6 +281,7 @@ class MainActivity : FlutterActivity() {
         pdfWorker.execute {
             try {
                 PDDocument.load(File(path)).use { doc ->
+                    require(doc.numberOfPages > 0) { "Empty PDF" }
                     val stripper = PDFTextStripper()
                     val pages = ArrayList<String>(doc.numberOfPages)
                     for (pageNum in 1..doc.numberOfPages) {
@@ -323,15 +333,18 @@ class MainActivity : FlutterActivity() {
                             return@execute
                         }
                         renderer.openPage(pageIndex).use { page ->
-                            val w = maxOf(360, targetWidth)
-                            val h = maxOf(1, (w.toFloat() * page.height / maxOf(1, page.width)).toInt())
-                            val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                            bitmap.eraseColor(Color.WHITE)
-                            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                            val out = ByteArrayOutputStream()
-                            bitmap.compress(Bitmap.CompressFormat.PNG, 92, out)
-                            bitmap.recycle()
-                            val bytes = out.toByteArray()
+                            val size = PdfRenderSize.fit(page.width, page.height, targetWidth)
+                            val bitmap = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
+                            val bytes = try {
+                                bitmap.eraseColor(Color.WHITE)
+                                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                ByteArrayOutputStream().use { out ->
+                                    check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out))
+                                    out.toByteArray()
+                                }
+                            } finally {
+                                bitmap.recycle()
+                            }
                             runOnUiThread { result.success(bytes) }
                         }
                     }

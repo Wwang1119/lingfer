@@ -113,6 +113,53 @@ class $BooksTable extends Books with TableInfo<$BooksTable, Book> {
     requiredDuringInsert: false,
     defaultValue: const Constant<double>(0.0),
   );
+  static const VerificationMeta _progressOffsetMeta = const VerificationMeta(
+    'progressOffset',
+  );
+  @override
+  late final GeneratedColumn<int> progressOffset = GeneratedColumn<int>(
+    'progress_offset',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _progressPdfPageMeta = const VerificationMeta(
+    'progressPdfPage',
+  );
+  @override
+  late final GeneratedColumn<int> progressPdfPage = GeneratedColumn<int>(
+    'progress_pdf_page',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _progressPdfFractionMeta =
+      const VerificationMeta('progressPdfFraction');
+  @override
+  late final GeneratedColumn<double> progressPdfFraction =
+      GeneratedColumn<double>(
+        'progress_pdf_fraction',
+        aliasedName,
+        true,
+        type: DriftSqlType.double,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _horizontalPagingMeta = const VerificationMeta(
+    'horizontalPaging',
+  );
+  @override
+  late final GeneratedColumn<bool> horizontalPaging = GeneratedColumn<bool>(
+    'horizontal_paging',
+    aliasedName,
+    true,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("horizontal_paging" IN (0, 1))',
+    ),
+  );
   static const VerificationMeta _contentHashMeta = const VerificationMeta(
     'contentHash',
   );
@@ -161,6 +208,10 @@ class $BooksTable extends Books with TableInfo<$BooksTable, Book> {
     lastOpenedAt,
     progressParagraphId,
     progressPercent,
+    progressOffset,
+    progressPdfPage,
+    progressPdfFraction,
+    horizontalPaging,
     contentHash,
     readingMode,
     showInlineZh,
@@ -255,6 +306,42 @@ class $BooksTable extends Books with TableInfo<$BooksTable, Book> {
         ),
       );
     }
+    if (data.containsKey('progress_offset')) {
+      context.handle(
+        _progressOffsetMeta,
+        progressOffset.isAcceptableOrUnknown(
+          data['progress_offset']!,
+          _progressOffsetMeta,
+        ),
+      );
+    }
+    if (data.containsKey('progress_pdf_page')) {
+      context.handle(
+        _progressPdfPageMeta,
+        progressPdfPage.isAcceptableOrUnknown(
+          data['progress_pdf_page']!,
+          _progressPdfPageMeta,
+        ),
+      );
+    }
+    if (data.containsKey('progress_pdf_fraction')) {
+      context.handle(
+        _progressPdfFractionMeta,
+        progressPdfFraction.isAcceptableOrUnknown(
+          data['progress_pdf_fraction']!,
+          _progressPdfFractionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('horizontal_paging')) {
+      context.handle(
+        _horizontalPagingMeta,
+        horizontalPaging.isAcceptableOrUnknown(
+          data['horizontal_paging']!,
+          _horizontalPagingMeta,
+        ),
+      );
+    }
     if (data.containsKey('content_hash')) {
       context.handle(
         _contentHashMeta,
@@ -331,6 +418,22 @@ class $BooksTable extends Books with TableInfo<$BooksTable, Book> {
         DriftSqlType.double,
         data['${effectivePrefix}progress_percent'],
       )!,
+      progressOffset: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}progress_offset'],
+      ),
+      progressPdfPage: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}progress_pdf_page'],
+      ),
+      progressPdfFraction: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}progress_pdf_fraction'],
+      ),
+      horizontalPaging: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}horizontal_paging'],
+      ),
       contentHash: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}content_hash'],
@@ -363,6 +466,10 @@ class Book extends DataClass implements Insertable<Book> {
   final DateTime? lastOpenedAt;
   final String? progressParagraphId;
   final double progressPercent;
+  final int? progressOffset;
+  final int? progressPdfPage;
+  final double? progressPdfFraction;
+  final bool? horizontalPaging;
   final String? contentHash;
   final String? readingMode;
   final bool? showInlineZh;
@@ -377,6 +484,10 @@ class Book extends DataClass implements Insertable<Book> {
     this.lastOpenedAt,
     this.progressParagraphId,
     required this.progressPercent,
+    this.progressOffset,
+    this.progressPdfPage,
+    this.progressPdfFraction,
+    this.horizontalPaging,
     this.contentHash,
     this.readingMode,
     this.showInlineZh,
@@ -400,6 +511,18 @@ class Book extends DataClass implements Insertable<Book> {
       map['progress_paragraph_id'] = Variable<String>(progressParagraphId);
     }
     map['progress_percent'] = Variable<double>(progressPercent);
+    if (!nullToAbsent || progressOffset != null) {
+      map['progress_offset'] = Variable<int>(progressOffset);
+    }
+    if (!nullToAbsent || progressPdfPage != null) {
+      map['progress_pdf_page'] = Variable<int>(progressPdfPage);
+    }
+    if (!nullToAbsent || progressPdfFraction != null) {
+      map['progress_pdf_fraction'] = Variable<double>(progressPdfFraction);
+    }
+    if (!nullToAbsent || horizontalPaging != null) {
+      map['horizontal_paging'] = Variable<bool>(horizontalPaging);
+    }
     if (!nullToAbsent || contentHash != null) {
       map['content_hash'] = Variable<String>(contentHash);
     }
@@ -430,6 +553,18 @@ class Book extends DataClass implements Insertable<Book> {
           ? const Value.absent()
           : Value(progressParagraphId),
       progressPercent: Value(progressPercent),
+      progressOffset: progressOffset == null && nullToAbsent
+          ? const Value.absent()
+          : Value(progressOffset),
+      progressPdfPage: progressPdfPage == null && nullToAbsent
+          ? const Value.absent()
+          : Value(progressPdfPage),
+      progressPdfFraction: progressPdfFraction == null && nullToAbsent
+          ? const Value.absent()
+          : Value(progressPdfFraction),
+      horizontalPaging: horizontalPaging == null && nullToAbsent
+          ? const Value.absent()
+          : Value(horizontalPaging),
       contentHash: contentHash == null && nullToAbsent
           ? const Value.absent()
           : Value(contentHash),
@@ -460,6 +595,12 @@ class Book extends DataClass implements Insertable<Book> {
         json['progressParagraphId'],
       ),
       progressPercent: serializer.fromJson<double>(json['progressPercent']),
+      progressOffset: serializer.fromJson<int?>(json['progressOffset']),
+      progressPdfPage: serializer.fromJson<int?>(json['progressPdfPage']),
+      progressPdfFraction: serializer.fromJson<double?>(
+        json['progressPdfFraction'],
+      ),
+      horizontalPaging: serializer.fromJson<bool?>(json['horizontalPaging']),
       contentHash: serializer.fromJson<String?>(json['contentHash']),
       readingMode: serializer.fromJson<String?>(json['readingMode']),
       showInlineZh: serializer.fromJson<bool?>(json['showInlineZh']),
@@ -479,6 +620,10 @@ class Book extends DataClass implements Insertable<Book> {
       'lastOpenedAt': serializer.toJson<DateTime?>(lastOpenedAt),
       'progressParagraphId': serializer.toJson<String?>(progressParagraphId),
       'progressPercent': serializer.toJson<double>(progressPercent),
+      'progressOffset': serializer.toJson<int?>(progressOffset),
+      'progressPdfPage': serializer.toJson<int?>(progressPdfPage),
+      'progressPdfFraction': serializer.toJson<double?>(progressPdfFraction),
+      'horizontalPaging': serializer.toJson<bool?>(horizontalPaging),
       'contentHash': serializer.toJson<String?>(contentHash),
       'readingMode': serializer.toJson<String?>(readingMode),
       'showInlineZh': serializer.toJson<bool?>(showInlineZh),
@@ -496,6 +641,10 @@ class Book extends DataClass implements Insertable<Book> {
     Value<DateTime?> lastOpenedAt = const Value.absent(),
     Value<String?> progressParagraphId = const Value.absent(),
     double? progressPercent,
+    Value<int?> progressOffset = const Value.absent(),
+    Value<int?> progressPdfPage = const Value.absent(),
+    Value<double?> progressPdfFraction = const Value.absent(),
+    Value<bool?> horizontalPaging = const Value.absent(),
     Value<String?> contentHash = const Value.absent(),
     Value<String?> readingMode = const Value.absent(),
     Value<bool?> showInlineZh = const Value.absent(),
@@ -512,6 +661,18 @@ class Book extends DataClass implements Insertable<Book> {
         ? progressParagraphId.value
         : this.progressParagraphId,
     progressPercent: progressPercent ?? this.progressPercent,
+    progressOffset: progressOffset.present
+        ? progressOffset.value
+        : this.progressOffset,
+    progressPdfPage: progressPdfPage.present
+        ? progressPdfPage.value
+        : this.progressPdfPage,
+    progressPdfFraction: progressPdfFraction.present
+        ? progressPdfFraction.value
+        : this.progressPdfFraction,
+    horizontalPaging: horizontalPaging.present
+        ? horizontalPaging.value
+        : this.horizontalPaging,
     contentHash: contentHash.present ? contentHash.value : this.contentHash,
     readingMode: readingMode.present ? readingMode.value : this.readingMode,
     showInlineZh: showInlineZh.present ? showInlineZh.value : this.showInlineZh,
@@ -536,6 +697,18 @@ class Book extends DataClass implements Insertable<Book> {
       progressPercent: data.progressPercent.present
           ? data.progressPercent.value
           : this.progressPercent,
+      progressOffset: data.progressOffset.present
+          ? data.progressOffset.value
+          : this.progressOffset,
+      progressPdfPage: data.progressPdfPage.present
+          ? data.progressPdfPage.value
+          : this.progressPdfPage,
+      progressPdfFraction: data.progressPdfFraction.present
+          ? data.progressPdfFraction.value
+          : this.progressPdfFraction,
+      horizontalPaging: data.horizontalPaging.present
+          ? data.horizontalPaging.value
+          : this.horizontalPaging,
       contentHash: data.contentHash.present
           ? data.contentHash.value
           : this.contentHash,
@@ -561,6 +734,10 @@ class Book extends DataClass implements Insertable<Book> {
           ..write('lastOpenedAt: $lastOpenedAt, ')
           ..write('progressParagraphId: $progressParagraphId, ')
           ..write('progressPercent: $progressPercent, ')
+          ..write('progressOffset: $progressOffset, ')
+          ..write('progressPdfPage: $progressPdfPage, ')
+          ..write('progressPdfFraction: $progressPdfFraction, ')
+          ..write('horizontalPaging: $horizontalPaging, ')
           ..write('contentHash: $contentHash, ')
           ..write('readingMode: $readingMode, ')
           ..write('showInlineZh: $showInlineZh')
@@ -580,6 +757,10 @@ class Book extends DataClass implements Insertable<Book> {
     lastOpenedAt,
     progressParagraphId,
     progressPercent,
+    progressOffset,
+    progressPdfPage,
+    progressPdfFraction,
+    horizontalPaging,
     contentHash,
     readingMode,
     showInlineZh,
@@ -598,6 +779,10 @@ class Book extends DataClass implements Insertable<Book> {
           other.lastOpenedAt == this.lastOpenedAt &&
           other.progressParagraphId == this.progressParagraphId &&
           other.progressPercent == this.progressPercent &&
+          other.progressOffset == this.progressOffset &&
+          other.progressPdfPage == this.progressPdfPage &&
+          other.progressPdfFraction == this.progressPdfFraction &&
+          other.horizontalPaging == this.horizontalPaging &&
           other.contentHash == this.contentHash &&
           other.readingMode == this.readingMode &&
           other.showInlineZh == this.showInlineZh);
@@ -614,6 +799,10 @@ class BooksCompanion extends UpdateCompanion<Book> {
   final Value<DateTime?> lastOpenedAt;
   final Value<String?> progressParagraphId;
   final Value<double> progressPercent;
+  final Value<int?> progressOffset;
+  final Value<int?> progressPdfPage;
+  final Value<double?> progressPdfFraction;
+  final Value<bool?> horizontalPaging;
   final Value<String?> contentHash;
   final Value<String?> readingMode;
   final Value<bool?> showInlineZh;
@@ -629,6 +818,10 @@ class BooksCompanion extends UpdateCompanion<Book> {
     this.lastOpenedAt = const Value.absent(),
     this.progressParagraphId = const Value.absent(),
     this.progressPercent = const Value.absent(),
+    this.progressOffset = const Value.absent(),
+    this.progressPdfPage = const Value.absent(),
+    this.progressPdfFraction = const Value.absent(),
+    this.horizontalPaging = const Value.absent(),
     this.contentHash = const Value.absent(),
     this.readingMode = const Value.absent(),
     this.showInlineZh = const Value.absent(),
@@ -645,6 +838,10 @@ class BooksCompanion extends UpdateCompanion<Book> {
     this.lastOpenedAt = const Value.absent(),
     this.progressParagraphId = const Value.absent(),
     this.progressPercent = const Value.absent(),
+    this.progressOffset = const Value.absent(),
+    this.progressPdfPage = const Value.absent(),
+    this.progressPdfFraction = const Value.absent(),
+    this.horizontalPaging = const Value.absent(),
     this.contentHash = const Value.absent(),
     this.readingMode = const Value.absent(),
     this.showInlineZh = const Value.absent(),
@@ -666,6 +863,10 @@ class BooksCompanion extends UpdateCompanion<Book> {
     Expression<DateTime>? lastOpenedAt,
     Expression<String>? progressParagraphId,
     Expression<double>? progressPercent,
+    Expression<int>? progressOffset,
+    Expression<int>? progressPdfPage,
+    Expression<double>? progressPdfFraction,
+    Expression<bool>? horizontalPaging,
     Expression<String>? contentHash,
     Expression<String>? readingMode,
     Expression<bool>? showInlineZh,
@@ -683,6 +884,11 @@ class BooksCompanion extends UpdateCompanion<Book> {
       if (progressParagraphId != null)
         'progress_paragraph_id': progressParagraphId,
       if (progressPercent != null) 'progress_percent': progressPercent,
+      if (progressOffset != null) 'progress_offset': progressOffset,
+      if (progressPdfPage != null) 'progress_pdf_page': progressPdfPage,
+      if (progressPdfFraction != null)
+        'progress_pdf_fraction': progressPdfFraction,
+      if (horizontalPaging != null) 'horizontal_paging': horizontalPaging,
       if (contentHash != null) 'content_hash': contentHash,
       if (readingMode != null) 'reading_mode': readingMode,
       if (showInlineZh != null) 'show_inline_zh': showInlineZh,
@@ -701,6 +907,10 @@ class BooksCompanion extends UpdateCompanion<Book> {
     Value<DateTime?>? lastOpenedAt,
     Value<String?>? progressParagraphId,
     Value<double>? progressPercent,
+    Value<int?>? progressOffset,
+    Value<int?>? progressPdfPage,
+    Value<double?>? progressPdfFraction,
+    Value<bool?>? horizontalPaging,
     Value<String?>? contentHash,
     Value<String?>? readingMode,
     Value<bool?>? showInlineZh,
@@ -717,6 +927,10 @@ class BooksCompanion extends UpdateCompanion<Book> {
       lastOpenedAt: lastOpenedAt ?? this.lastOpenedAt,
       progressParagraphId: progressParagraphId ?? this.progressParagraphId,
       progressPercent: progressPercent ?? this.progressPercent,
+      progressOffset: progressOffset ?? this.progressOffset,
+      progressPdfPage: progressPdfPage ?? this.progressPdfPage,
+      progressPdfFraction: progressPdfFraction ?? this.progressPdfFraction,
+      horizontalPaging: horizontalPaging ?? this.horizontalPaging,
       contentHash: contentHash ?? this.contentHash,
       readingMode: readingMode ?? this.readingMode,
       showInlineZh: showInlineZh ?? this.showInlineZh,
@@ -759,6 +973,20 @@ class BooksCompanion extends UpdateCompanion<Book> {
     if (progressPercent.present) {
       map['progress_percent'] = Variable<double>(progressPercent.value);
     }
+    if (progressOffset.present) {
+      map['progress_offset'] = Variable<int>(progressOffset.value);
+    }
+    if (progressPdfPage.present) {
+      map['progress_pdf_page'] = Variable<int>(progressPdfPage.value);
+    }
+    if (progressPdfFraction.present) {
+      map['progress_pdf_fraction'] = Variable<double>(
+        progressPdfFraction.value,
+      );
+    }
+    if (horizontalPaging.present) {
+      map['horizontal_paging'] = Variable<bool>(horizontalPaging.value);
+    }
     if (contentHash.present) {
       map['content_hash'] = Variable<String>(contentHash.value);
     }
@@ -787,6 +1015,10 @@ class BooksCompanion extends UpdateCompanion<Book> {
           ..write('lastOpenedAt: $lastOpenedAt, ')
           ..write('progressParagraphId: $progressParagraphId, ')
           ..write('progressPercent: $progressPercent, ')
+          ..write('progressOffset: $progressOffset, ')
+          ..write('progressPdfPage: $progressPdfPage, ')
+          ..write('progressPdfFraction: $progressPdfFraction, ')
+          ..write('horizontalPaging: $horizontalPaging, ')
           ..write('contentHash: $contentHash, ')
           ..write('readingMode: $readingMode, ')
           ..write('showInlineZh: $showInlineZh, ')
@@ -1150,8 +1382,26 @@ class $ParagraphsTable extends Paragraphs
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _sourcePdfPageMeta = const VerificationMeta(
+    'sourcePdfPage',
+  );
   @override
-  List<GeneratedColumn> get $columns => [id, bookId, chapterId, index, content];
+  late final GeneratedColumn<int> sourcePdfPage = GeneratedColumn<int>(
+    'source_pdf_page',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    bookId,
+    chapterId,
+    index,
+    content,
+    sourcePdfPage,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -1201,6 +1451,15 @@ class $ParagraphsTable extends Paragraphs
     } else if (isInserting) {
       context.missing(_contentMeta);
     }
+    if (data.containsKey('source_pdf_page')) {
+      context.handle(
+        _sourcePdfPageMeta,
+        sourcePdfPage.isAcceptableOrUnknown(
+          data['source_pdf_page']!,
+          _sourcePdfPageMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1230,6 +1489,10 @@ class $ParagraphsTable extends Paragraphs
         DriftSqlType.string,
         data['${effectivePrefix}text'],
       )!,
+      sourcePdfPage: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}source_pdf_page'],
+      ),
     );
   }
 
@@ -1245,12 +1508,14 @@ class Paragraph extends DataClass implements Insertable<Paragraph> {
   final String chapterId;
   final int index;
   final String content;
+  final int? sourcePdfPage;
   const Paragraph({
     required this.id,
     required this.bookId,
     required this.chapterId,
     required this.index,
     required this.content,
+    this.sourcePdfPage,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1260,6 +1525,9 @@ class Paragraph extends DataClass implements Insertable<Paragraph> {
     map['chapter_id'] = Variable<String>(chapterId);
     map['index'] = Variable<int>(index);
     map['text'] = Variable<String>(content);
+    if (!nullToAbsent || sourcePdfPage != null) {
+      map['source_pdf_page'] = Variable<int>(sourcePdfPage);
+    }
     return map;
   }
 
@@ -1270,6 +1538,9 @@ class Paragraph extends DataClass implements Insertable<Paragraph> {
       chapterId: Value(chapterId),
       index: Value(index),
       content: Value(content),
+      sourcePdfPage: sourcePdfPage == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sourcePdfPage),
     );
   }
 
@@ -1284,6 +1555,7 @@ class Paragraph extends DataClass implements Insertable<Paragraph> {
       chapterId: serializer.fromJson<String>(json['chapterId']),
       index: serializer.fromJson<int>(json['index']),
       content: serializer.fromJson<String>(json['content']),
+      sourcePdfPage: serializer.fromJson<int?>(json['sourcePdfPage']),
     );
   }
   @override
@@ -1295,6 +1567,7 @@ class Paragraph extends DataClass implements Insertable<Paragraph> {
       'chapterId': serializer.toJson<String>(chapterId),
       'index': serializer.toJson<int>(index),
       'content': serializer.toJson<String>(content),
+      'sourcePdfPage': serializer.toJson<int?>(sourcePdfPage),
     };
   }
 
@@ -1304,12 +1577,16 @@ class Paragraph extends DataClass implements Insertable<Paragraph> {
     String? chapterId,
     int? index,
     String? content,
+    Value<int?> sourcePdfPage = const Value.absent(),
   }) => Paragraph(
     id: id ?? this.id,
     bookId: bookId ?? this.bookId,
     chapterId: chapterId ?? this.chapterId,
     index: index ?? this.index,
     content: content ?? this.content,
+    sourcePdfPage: sourcePdfPage.present
+        ? sourcePdfPage.value
+        : this.sourcePdfPage,
   );
   Paragraph copyWithCompanion(ParagraphsCompanion data) {
     return Paragraph(
@@ -1318,6 +1595,9 @@ class Paragraph extends DataClass implements Insertable<Paragraph> {
       chapterId: data.chapterId.present ? data.chapterId.value : this.chapterId,
       index: data.index.present ? data.index.value : this.index,
       content: data.content.present ? data.content.value : this.content,
+      sourcePdfPage: data.sourcePdfPage.present
+          ? data.sourcePdfPage.value
+          : this.sourcePdfPage,
     );
   }
 
@@ -1328,13 +1608,15 @@ class Paragraph extends DataClass implements Insertable<Paragraph> {
           ..write('bookId: $bookId, ')
           ..write('chapterId: $chapterId, ')
           ..write('index: $index, ')
-          ..write('content: $content')
+          ..write('content: $content, ')
+          ..write('sourcePdfPage: $sourcePdfPage')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, bookId, chapterId, index, content);
+  int get hashCode =>
+      Object.hash(id, bookId, chapterId, index, content, sourcePdfPage);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1343,7 +1625,8 @@ class Paragraph extends DataClass implements Insertable<Paragraph> {
           other.bookId == this.bookId &&
           other.chapterId == this.chapterId &&
           other.index == this.index &&
-          other.content == this.content);
+          other.content == this.content &&
+          other.sourcePdfPage == this.sourcePdfPage);
 }
 
 class ParagraphsCompanion extends UpdateCompanion<Paragraph> {
@@ -1352,6 +1635,7 @@ class ParagraphsCompanion extends UpdateCompanion<Paragraph> {
   final Value<String> chapterId;
   final Value<int> index;
   final Value<String> content;
+  final Value<int?> sourcePdfPage;
   final Value<int> rowid;
   const ParagraphsCompanion({
     this.id = const Value.absent(),
@@ -1359,6 +1643,7 @@ class ParagraphsCompanion extends UpdateCompanion<Paragraph> {
     this.chapterId = const Value.absent(),
     this.index = const Value.absent(),
     this.content = const Value.absent(),
+    this.sourcePdfPage = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ParagraphsCompanion.insert({
@@ -1367,6 +1652,7 @@ class ParagraphsCompanion extends UpdateCompanion<Paragraph> {
     required String chapterId,
     required int index,
     required String content,
+    this.sourcePdfPage = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        bookId = Value(bookId),
@@ -1379,6 +1665,7 @@ class ParagraphsCompanion extends UpdateCompanion<Paragraph> {
     Expression<String>? chapterId,
     Expression<int>? index,
     Expression<String>? content,
+    Expression<int>? sourcePdfPage,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1387,6 +1674,7 @@ class ParagraphsCompanion extends UpdateCompanion<Paragraph> {
       if (chapterId != null) 'chapter_id': chapterId,
       if (index != null) 'index': index,
       if (content != null) 'text': content,
+      if (sourcePdfPage != null) 'source_pdf_page': sourcePdfPage,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1397,6 +1685,7 @@ class ParagraphsCompanion extends UpdateCompanion<Paragraph> {
     Value<String>? chapterId,
     Value<int>? index,
     Value<String>? content,
+    Value<int?>? sourcePdfPage,
     Value<int>? rowid,
   }) {
     return ParagraphsCompanion(
@@ -1405,6 +1694,7 @@ class ParagraphsCompanion extends UpdateCompanion<Paragraph> {
       chapterId: chapterId ?? this.chapterId,
       index: index ?? this.index,
       content: content ?? this.content,
+      sourcePdfPage: sourcePdfPage ?? this.sourcePdfPage,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1427,6 +1717,9 @@ class ParagraphsCompanion extends UpdateCompanion<Paragraph> {
     if (content.present) {
       map['text'] = Variable<String>(content.value);
     }
+    if (sourcePdfPage.present) {
+      map['source_pdf_page'] = Variable<int>(sourcePdfPage.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1441,6 +1734,7 @@ class ParagraphsCompanion extends UpdateCompanion<Paragraph> {
           ..write('chapterId: $chapterId, ')
           ..write('index: $index, ')
           ..write('content: $content, ')
+          ..write('sourcePdfPage: $sourcePdfPage, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -5100,6 +5394,632 @@ class HighlightsCompanion extends UpdateCompanion<Highlight> {
   }
 }
 
+class $ReadingBookmarksTable extends ReadingBookmarks
+    with TableInfo<$ReadingBookmarksTable, ReadingBookmark> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ReadingBookmarksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _bookIdMeta = const VerificationMeta('bookId');
+  @override
+  late final GeneratedColumn<String> bookId = GeneratedColumn<String>(
+    'book_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _paragraphIdMeta = const VerificationMeta(
+    'paragraphId',
+  );
+  @override
+  late final GeneratedColumn<String> paragraphId = GeneratedColumn<String>(
+    'paragraph_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _textOffsetMeta = const VerificationMeta(
+    'textOffset',
+  );
+  @override
+  late final GeneratedColumn<int> textOffset = GeneratedColumn<int>(
+    'text_offset',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _pdfPageMeta = const VerificationMeta(
+    'pdfPage',
+  );
+  @override
+  late final GeneratedColumn<int> pdfPage = GeneratedColumn<int>(
+    'pdf_page',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _pdfFractionMeta = const VerificationMeta(
+    'pdfFraction',
+  );
+  @override
+  late final GeneratedColumn<double> pdfFraction = GeneratedColumn<double>(
+    'pdf_fraction',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _legacyUnitMeta = const VerificationMeta(
+    'legacyUnit',
+  );
+  @override
+  late final GeneratedColumn<String> legacyUnit = GeneratedColumn<String>(
+    'legacy_unit',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _legacyIndexMeta = const VerificationMeta(
+    'legacyIndex',
+  );
+  @override
+  late final GeneratedColumn<int> legacyIndex = GeneratedColumn<int>(
+    'legacy_index',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _excerptMeta = const VerificationMeta(
+    'excerpt',
+  );
+  @override
+  late final GeneratedColumn<String> excerpt = GeneratedColumn<String>(
+    'excerpt',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    bookId,
+    paragraphId,
+    textOffset,
+    pdfPage,
+    pdfFraction,
+    legacyUnit,
+    legacyIndex,
+    excerpt,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'reading_bookmarks';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ReadingBookmark> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('book_id')) {
+      context.handle(
+        _bookIdMeta,
+        bookId.isAcceptableOrUnknown(data['book_id']!, _bookIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_bookIdMeta);
+    }
+    if (data.containsKey('paragraph_id')) {
+      context.handle(
+        _paragraphIdMeta,
+        paragraphId.isAcceptableOrUnknown(
+          data['paragraph_id']!,
+          _paragraphIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('text_offset')) {
+      context.handle(
+        _textOffsetMeta,
+        textOffset.isAcceptableOrUnknown(data['text_offset']!, _textOffsetMeta),
+      );
+    }
+    if (data.containsKey('pdf_page')) {
+      context.handle(
+        _pdfPageMeta,
+        pdfPage.isAcceptableOrUnknown(data['pdf_page']!, _pdfPageMeta),
+      );
+    }
+    if (data.containsKey('pdf_fraction')) {
+      context.handle(
+        _pdfFractionMeta,
+        pdfFraction.isAcceptableOrUnknown(
+          data['pdf_fraction']!,
+          _pdfFractionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('legacy_unit')) {
+      context.handle(
+        _legacyUnitMeta,
+        legacyUnit.isAcceptableOrUnknown(data['legacy_unit']!, _legacyUnitMeta),
+      );
+    }
+    if (data.containsKey('legacy_index')) {
+      context.handle(
+        _legacyIndexMeta,
+        legacyIndex.isAcceptableOrUnknown(
+          data['legacy_index']!,
+          _legacyIndexMeta,
+        ),
+      );
+    }
+    if (data.containsKey('excerpt')) {
+      context.handle(
+        _excerptMeta,
+        excerpt.isAcceptableOrUnknown(data['excerpt']!, _excerptMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ReadingBookmark map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ReadingBookmark(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      bookId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}book_id'],
+      )!,
+      paragraphId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}paragraph_id'],
+      ),
+      textOffset: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}text_offset'],
+      )!,
+      pdfPage: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}pdf_page'],
+      ),
+      pdfFraction: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}pdf_fraction'],
+      ),
+      legacyUnit: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}legacy_unit'],
+      ),
+      legacyIndex: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}legacy_index'],
+      ),
+      excerpt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}excerpt'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $ReadingBookmarksTable createAlias(String alias) {
+    return $ReadingBookmarksTable(attachedDatabase, alias);
+  }
+}
+
+class ReadingBookmark extends DataClass implements Insertable<ReadingBookmark> {
+  final String id;
+  final String bookId;
+  final String? paragraphId;
+  final int textOffset;
+  final int? pdfPage;
+  final double? pdfFraction;
+  final String? legacyUnit;
+  final int? legacyIndex;
+  final String excerpt;
+  final DateTime createdAt;
+  const ReadingBookmark({
+    required this.id,
+    required this.bookId,
+    this.paragraphId,
+    required this.textOffset,
+    this.pdfPage,
+    this.pdfFraction,
+    this.legacyUnit,
+    this.legacyIndex,
+    required this.excerpt,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['book_id'] = Variable<String>(bookId);
+    if (!nullToAbsent || paragraphId != null) {
+      map['paragraph_id'] = Variable<String>(paragraphId);
+    }
+    map['text_offset'] = Variable<int>(textOffset);
+    if (!nullToAbsent || pdfPage != null) {
+      map['pdf_page'] = Variable<int>(pdfPage);
+    }
+    if (!nullToAbsent || pdfFraction != null) {
+      map['pdf_fraction'] = Variable<double>(pdfFraction);
+    }
+    if (!nullToAbsent || legacyUnit != null) {
+      map['legacy_unit'] = Variable<String>(legacyUnit);
+    }
+    if (!nullToAbsent || legacyIndex != null) {
+      map['legacy_index'] = Variable<int>(legacyIndex);
+    }
+    map['excerpt'] = Variable<String>(excerpt);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  ReadingBookmarksCompanion toCompanion(bool nullToAbsent) {
+    return ReadingBookmarksCompanion(
+      id: Value(id),
+      bookId: Value(bookId),
+      paragraphId: paragraphId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(paragraphId),
+      textOffset: Value(textOffset),
+      pdfPage: pdfPage == null && nullToAbsent
+          ? const Value.absent()
+          : Value(pdfPage),
+      pdfFraction: pdfFraction == null && nullToAbsent
+          ? const Value.absent()
+          : Value(pdfFraction),
+      legacyUnit: legacyUnit == null && nullToAbsent
+          ? const Value.absent()
+          : Value(legacyUnit),
+      legacyIndex: legacyIndex == null && nullToAbsent
+          ? const Value.absent()
+          : Value(legacyIndex),
+      excerpt: Value(excerpt),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory ReadingBookmark.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ReadingBookmark(
+      id: serializer.fromJson<String>(json['id']),
+      bookId: serializer.fromJson<String>(json['bookId']),
+      paragraphId: serializer.fromJson<String?>(json['paragraphId']),
+      textOffset: serializer.fromJson<int>(json['textOffset']),
+      pdfPage: serializer.fromJson<int?>(json['pdfPage']),
+      pdfFraction: serializer.fromJson<double?>(json['pdfFraction']),
+      legacyUnit: serializer.fromJson<String?>(json['legacyUnit']),
+      legacyIndex: serializer.fromJson<int?>(json['legacyIndex']),
+      excerpt: serializer.fromJson<String>(json['excerpt']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'bookId': serializer.toJson<String>(bookId),
+      'paragraphId': serializer.toJson<String?>(paragraphId),
+      'textOffset': serializer.toJson<int>(textOffset),
+      'pdfPage': serializer.toJson<int?>(pdfPage),
+      'pdfFraction': serializer.toJson<double?>(pdfFraction),
+      'legacyUnit': serializer.toJson<String?>(legacyUnit),
+      'legacyIndex': serializer.toJson<int?>(legacyIndex),
+      'excerpt': serializer.toJson<String>(excerpt),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  ReadingBookmark copyWith({
+    String? id,
+    String? bookId,
+    Value<String?> paragraphId = const Value.absent(),
+    int? textOffset,
+    Value<int?> pdfPage = const Value.absent(),
+    Value<double?> pdfFraction = const Value.absent(),
+    Value<String?> legacyUnit = const Value.absent(),
+    Value<int?> legacyIndex = const Value.absent(),
+    String? excerpt,
+    DateTime? createdAt,
+  }) => ReadingBookmark(
+    id: id ?? this.id,
+    bookId: bookId ?? this.bookId,
+    paragraphId: paragraphId.present ? paragraphId.value : this.paragraphId,
+    textOffset: textOffset ?? this.textOffset,
+    pdfPage: pdfPage.present ? pdfPage.value : this.pdfPage,
+    pdfFraction: pdfFraction.present ? pdfFraction.value : this.pdfFraction,
+    legacyUnit: legacyUnit.present ? legacyUnit.value : this.legacyUnit,
+    legacyIndex: legacyIndex.present ? legacyIndex.value : this.legacyIndex,
+    excerpt: excerpt ?? this.excerpt,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  ReadingBookmark copyWithCompanion(ReadingBookmarksCompanion data) {
+    return ReadingBookmark(
+      id: data.id.present ? data.id.value : this.id,
+      bookId: data.bookId.present ? data.bookId.value : this.bookId,
+      paragraphId: data.paragraphId.present
+          ? data.paragraphId.value
+          : this.paragraphId,
+      textOffset: data.textOffset.present
+          ? data.textOffset.value
+          : this.textOffset,
+      pdfPage: data.pdfPage.present ? data.pdfPage.value : this.pdfPage,
+      pdfFraction: data.pdfFraction.present
+          ? data.pdfFraction.value
+          : this.pdfFraction,
+      legacyUnit: data.legacyUnit.present
+          ? data.legacyUnit.value
+          : this.legacyUnit,
+      legacyIndex: data.legacyIndex.present
+          ? data.legacyIndex.value
+          : this.legacyIndex,
+      excerpt: data.excerpt.present ? data.excerpt.value : this.excerpt,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ReadingBookmark(')
+          ..write('id: $id, ')
+          ..write('bookId: $bookId, ')
+          ..write('paragraphId: $paragraphId, ')
+          ..write('textOffset: $textOffset, ')
+          ..write('pdfPage: $pdfPage, ')
+          ..write('pdfFraction: $pdfFraction, ')
+          ..write('legacyUnit: $legacyUnit, ')
+          ..write('legacyIndex: $legacyIndex, ')
+          ..write('excerpt: $excerpt, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    bookId,
+    paragraphId,
+    textOffset,
+    pdfPage,
+    pdfFraction,
+    legacyUnit,
+    legacyIndex,
+    excerpt,
+    createdAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ReadingBookmark &&
+          other.id == this.id &&
+          other.bookId == this.bookId &&
+          other.paragraphId == this.paragraphId &&
+          other.textOffset == this.textOffset &&
+          other.pdfPage == this.pdfPage &&
+          other.pdfFraction == this.pdfFraction &&
+          other.legacyUnit == this.legacyUnit &&
+          other.legacyIndex == this.legacyIndex &&
+          other.excerpt == this.excerpt &&
+          other.createdAt == this.createdAt);
+}
+
+class ReadingBookmarksCompanion extends UpdateCompanion<ReadingBookmark> {
+  final Value<String> id;
+  final Value<String> bookId;
+  final Value<String?> paragraphId;
+  final Value<int> textOffset;
+  final Value<int?> pdfPage;
+  final Value<double?> pdfFraction;
+  final Value<String?> legacyUnit;
+  final Value<int?> legacyIndex;
+  final Value<String> excerpt;
+  final Value<DateTime> createdAt;
+  final Value<int> rowid;
+  const ReadingBookmarksCompanion({
+    this.id = const Value.absent(),
+    this.bookId = const Value.absent(),
+    this.paragraphId = const Value.absent(),
+    this.textOffset = const Value.absent(),
+    this.pdfPage = const Value.absent(),
+    this.pdfFraction = const Value.absent(),
+    this.legacyUnit = const Value.absent(),
+    this.legacyIndex = const Value.absent(),
+    this.excerpt = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ReadingBookmarksCompanion.insert({
+    required String id,
+    required String bookId,
+    this.paragraphId = const Value.absent(),
+    this.textOffset = const Value.absent(),
+    this.pdfPage = const Value.absent(),
+    this.pdfFraction = const Value.absent(),
+    this.legacyUnit = const Value.absent(),
+    this.legacyIndex = const Value.absent(),
+    this.excerpt = const Value.absent(),
+    required DateTime createdAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       bookId = Value(bookId),
+       createdAt = Value(createdAt);
+  static Insertable<ReadingBookmark> custom({
+    Expression<String>? id,
+    Expression<String>? bookId,
+    Expression<String>? paragraphId,
+    Expression<int>? textOffset,
+    Expression<int>? pdfPage,
+    Expression<double>? pdfFraction,
+    Expression<String>? legacyUnit,
+    Expression<int>? legacyIndex,
+    Expression<String>? excerpt,
+    Expression<DateTime>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (bookId != null) 'book_id': bookId,
+      if (paragraphId != null) 'paragraph_id': paragraphId,
+      if (textOffset != null) 'text_offset': textOffset,
+      if (pdfPage != null) 'pdf_page': pdfPage,
+      if (pdfFraction != null) 'pdf_fraction': pdfFraction,
+      if (legacyUnit != null) 'legacy_unit': legacyUnit,
+      if (legacyIndex != null) 'legacy_index': legacyIndex,
+      if (excerpt != null) 'excerpt': excerpt,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ReadingBookmarksCompanion copyWith({
+    Value<String>? id,
+    Value<String>? bookId,
+    Value<String?>? paragraphId,
+    Value<int>? textOffset,
+    Value<int?>? pdfPage,
+    Value<double?>? pdfFraction,
+    Value<String?>? legacyUnit,
+    Value<int?>? legacyIndex,
+    Value<String>? excerpt,
+    Value<DateTime>? createdAt,
+    Value<int>? rowid,
+  }) {
+    return ReadingBookmarksCompanion(
+      id: id ?? this.id,
+      bookId: bookId ?? this.bookId,
+      paragraphId: paragraphId ?? this.paragraphId,
+      textOffset: textOffset ?? this.textOffset,
+      pdfPage: pdfPage ?? this.pdfPage,
+      pdfFraction: pdfFraction ?? this.pdfFraction,
+      legacyUnit: legacyUnit ?? this.legacyUnit,
+      legacyIndex: legacyIndex ?? this.legacyIndex,
+      excerpt: excerpt ?? this.excerpt,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (bookId.present) {
+      map['book_id'] = Variable<String>(bookId.value);
+    }
+    if (paragraphId.present) {
+      map['paragraph_id'] = Variable<String>(paragraphId.value);
+    }
+    if (textOffset.present) {
+      map['text_offset'] = Variable<int>(textOffset.value);
+    }
+    if (pdfPage.present) {
+      map['pdf_page'] = Variable<int>(pdfPage.value);
+    }
+    if (pdfFraction.present) {
+      map['pdf_fraction'] = Variable<double>(pdfFraction.value);
+    }
+    if (legacyUnit.present) {
+      map['legacy_unit'] = Variable<String>(legacyUnit.value);
+    }
+    if (legacyIndex.present) {
+      map['legacy_index'] = Variable<int>(legacyIndex.value);
+    }
+    if (excerpt.present) {
+      map['excerpt'] = Variable<String>(excerpt.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ReadingBookmarksCompanion(')
+          ..write('id: $id, ')
+          ..write('bookId: $bookId, ')
+          ..write('paragraphId: $paragraphId, ')
+          ..write('textOffset: $textOffset, ')
+          ..write('pdfPage: $pdfPage, ')
+          ..write('pdfFraction: $pdfFraction, ')
+          ..write('legacyUnit: $legacyUnit, ')
+          ..write('legacyIndex: $legacyIndex, ')
+          ..write('excerpt: $excerpt, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -5113,6 +6033,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $ReviewStatesTable reviewStates = $ReviewStatesTable(this);
   late final $AiCacheTable aiCache = $AiCacheTable(this);
   late final $HighlightsTable highlights = $HighlightsTable(this);
+  late final $ReadingBookmarksTable readingBookmarks = $ReadingBookmarksTable(
+    this,
+  );
   late final BooksDao booksDao = BooksDao(this as AppDatabase);
   late final ReaderDao readerDao = ReaderDao(this as AppDatabase);
   late final VocabDao vocabDao = VocabDao(this as AppDatabase);
@@ -5131,6 +6054,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     reviewStates,
     aiCache,
     highlights,
+    readingBookmarks,
   ];
 }
 
@@ -5146,6 +6070,10 @@ typedef $$BooksTableCreateCompanionBuilder =
       Value<DateTime?> lastOpenedAt,
       Value<String?> progressParagraphId,
       Value<double> progressPercent,
+      Value<int?> progressOffset,
+      Value<int?> progressPdfPage,
+      Value<double?> progressPdfFraction,
+      Value<bool?> horizontalPaging,
       Value<String?> contentHash,
       Value<String?> readingMode,
       Value<bool?> showInlineZh,
@@ -5163,6 +6091,10 @@ typedef $$BooksTableUpdateCompanionBuilder =
       Value<DateTime?> lastOpenedAt,
       Value<String?> progressParagraphId,
       Value<double> progressPercent,
+      Value<int?> progressOffset,
+      Value<int?> progressPdfPage,
+      Value<double?> progressPdfFraction,
+      Value<bool?> horizontalPaging,
       Value<String?> contentHash,
       Value<String?> readingMode,
       Value<bool?> showInlineZh,
@@ -5224,6 +6156,26 @@ class $$BooksTableFilterComposer extends Composer<_$AppDatabase, $BooksTable> {
 
   ColumnFilters<double> get progressPercent => $composableBuilder(
     column: $table.progressPercent,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get progressOffset => $composableBuilder(
+    column: $table.progressOffset,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get progressPdfPage => $composableBuilder(
+    column: $table.progressPdfPage,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get progressPdfFraction => $composableBuilder(
+    column: $table.progressPdfFraction,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get horizontalPaging => $composableBuilder(
+    column: $table.horizontalPaging,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5302,6 +6254,26 @@ class $$BooksTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get progressOffset => $composableBuilder(
+    column: $table.progressOffset,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get progressPdfPage => $composableBuilder(
+    column: $table.progressPdfPage,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get progressPdfFraction => $composableBuilder(
+    column: $table.progressPdfFraction,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get horizontalPaging => $composableBuilder(
+    column: $table.horizontalPaging,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get contentHash => $composableBuilder(
     column: $table.contentHash,
     builder: (column) => ColumnOrderings(column),
@@ -5365,6 +6337,26 @@ class $$BooksTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<int> get progressOffset => $composableBuilder(
+    column: $table.progressOffset,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get progressPdfPage => $composableBuilder(
+    column: $table.progressPdfPage,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get progressPdfFraction => $composableBuilder(
+    column: $table.progressPdfFraction,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get horizontalPaging => $composableBuilder(
+    column: $table.horizontalPaging,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get contentHash => $composableBuilder(
     column: $table.contentHash,
     builder: (column) => column,
@@ -5419,6 +6411,10 @@ class $$BooksTableTableManager
                 Value<DateTime?> lastOpenedAt = const Value.absent(),
                 Value<String?> progressParagraphId = const Value.absent(),
                 Value<double> progressPercent = const Value.absent(),
+                Value<int?> progressOffset = const Value.absent(),
+                Value<int?> progressPdfPage = const Value.absent(),
+                Value<double?> progressPdfFraction = const Value.absent(),
+                Value<bool?> horizontalPaging = const Value.absent(),
                 Value<String?> contentHash = const Value.absent(),
                 Value<String?> readingMode = const Value.absent(),
                 Value<bool?> showInlineZh = const Value.absent(),
@@ -5434,6 +6430,10 @@ class $$BooksTableTableManager
                 lastOpenedAt: lastOpenedAt,
                 progressParagraphId: progressParagraphId,
                 progressPercent: progressPercent,
+                progressOffset: progressOffset,
+                progressPdfPage: progressPdfPage,
+                progressPdfFraction: progressPdfFraction,
+                horizontalPaging: horizontalPaging,
                 contentHash: contentHash,
                 readingMode: readingMode,
                 showInlineZh: showInlineZh,
@@ -5451,6 +6451,10 @@ class $$BooksTableTableManager
                 Value<DateTime?> lastOpenedAt = const Value.absent(),
                 Value<String?> progressParagraphId = const Value.absent(),
                 Value<double> progressPercent = const Value.absent(),
+                Value<int?> progressOffset = const Value.absent(),
+                Value<int?> progressPdfPage = const Value.absent(),
+                Value<double?> progressPdfFraction = const Value.absent(),
+                Value<bool?> horizontalPaging = const Value.absent(),
                 Value<String?> contentHash = const Value.absent(),
                 Value<String?> readingMode = const Value.absent(),
                 Value<bool?> showInlineZh = const Value.absent(),
@@ -5466,6 +6470,10 @@ class $$BooksTableTableManager
                 lastOpenedAt: lastOpenedAt,
                 progressParagraphId: progressParagraphId,
                 progressPercent: progressPercent,
+                progressOffset: progressOffset,
+                progressPdfPage: progressPdfPage,
+                progressPdfFraction: progressPdfFraction,
+                horizontalPaging: horizontalPaging,
                 contentHash: contentHash,
                 readingMode: readingMode,
                 showInlineZh: showInlineZh,
@@ -5675,6 +6683,7 @@ typedef $$ParagraphsTableCreateCompanionBuilder =
       required String chapterId,
       required int index,
       required String content,
+      Value<int?> sourcePdfPage,
       Value<int> rowid,
     });
 typedef $$ParagraphsTableUpdateCompanionBuilder =
@@ -5684,6 +6693,7 @@ typedef $$ParagraphsTableUpdateCompanionBuilder =
       Value<String> chapterId,
       Value<int> index,
       Value<String> content,
+      Value<int?> sourcePdfPage,
       Value<int> rowid,
     });
 
@@ -5718,6 +6728,11 @@ class $$ParagraphsTableFilterComposer
 
   ColumnFilters<String> get content => $composableBuilder(
     column: $table.content,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sourcePdfPage => $composableBuilder(
+    column: $table.sourcePdfPage,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -5755,6 +6770,11 @@ class $$ParagraphsTableOrderingComposer
     column: $table.content,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get sourcePdfPage => $composableBuilder(
+    column: $table.sourcePdfPage,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$ParagraphsTableAnnotationComposer
@@ -5780,6 +6800,11 @@ class $$ParagraphsTableAnnotationComposer
 
   GeneratedColumn<String> get content =>
       $composableBuilder(column: $table.content, builder: (column) => column);
+
+  GeneratedColumn<int> get sourcePdfPage => $composableBuilder(
+    column: $table.sourcePdfPage,
+    builder: (column) => column,
+  );
 }
 
 class $$ParagraphsTableTableManager
@@ -5818,6 +6843,7 @@ class $$ParagraphsTableTableManager
                 Value<String> chapterId = const Value.absent(),
                 Value<int> index = const Value.absent(),
                 Value<String> content = const Value.absent(),
+                Value<int?> sourcePdfPage = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ParagraphsCompanion(
                 id: id,
@@ -5825,6 +6851,7 @@ class $$ParagraphsTableTableManager
                 chapterId: chapterId,
                 index: index,
                 content: content,
+                sourcePdfPage: sourcePdfPage,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -5834,6 +6861,7 @@ class $$ParagraphsTableTableManager
                 required String chapterId,
                 required int index,
                 required String content,
+                Value<int?> sourcePdfPage = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ParagraphsCompanion.insert(
                 id: id,
@@ -5841,6 +6869,7 @@ class $$ParagraphsTableTableManager
                 chapterId: chapterId,
                 index: index,
                 content: content,
+                sourcePdfPage: sourcePdfPage,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -7703,6 +8732,317 @@ typedef $$HighlightsTableProcessedTableManager =
       Highlight,
       PrefetchHooks Function()
     >;
+typedef $$ReadingBookmarksTableCreateCompanionBuilder =
+    ReadingBookmarksCompanion Function({
+      required String id,
+      required String bookId,
+      Value<String?> paragraphId,
+      Value<int> textOffset,
+      Value<int?> pdfPage,
+      Value<double?> pdfFraction,
+      Value<String?> legacyUnit,
+      Value<int?> legacyIndex,
+      Value<String> excerpt,
+      required DateTime createdAt,
+      Value<int> rowid,
+    });
+typedef $$ReadingBookmarksTableUpdateCompanionBuilder =
+    ReadingBookmarksCompanion Function({
+      Value<String> id,
+      Value<String> bookId,
+      Value<String?> paragraphId,
+      Value<int> textOffset,
+      Value<int?> pdfPage,
+      Value<double?> pdfFraction,
+      Value<String?> legacyUnit,
+      Value<int?> legacyIndex,
+      Value<String> excerpt,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
+
+class $$ReadingBookmarksTableFilterComposer
+    extends Composer<_$AppDatabase, $ReadingBookmarksTable> {
+  $$ReadingBookmarksTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get bookId => $composableBuilder(
+    column: $table.bookId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get paragraphId => $composableBuilder(
+    column: $table.paragraphId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get textOffset => $composableBuilder(
+    column: $table.textOffset,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get pdfPage => $composableBuilder(
+    column: $table.pdfPage,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get pdfFraction => $composableBuilder(
+    column: $table.pdfFraction,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get legacyUnit => $composableBuilder(
+    column: $table.legacyUnit,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get legacyIndex => $composableBuilder(
+    column: $table.legacyIndex,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get excerpt => $composableBuilder(
+    column: $table.excerpt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ReadingBookmarksTableOrderingComposer
+    extends Composer<_$AppDatabase, $ReadingBookmarksTable> {
+  $$ReadingBookmarksTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get bookId => $composableBuilder(
+    column: $table.bookId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get paragraphId => $composableBuilder(
+    column: $table.paragraphId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get textOffset => $composableBuilder(
+    column: $table.textOffset,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get pdfPage => $composableBuilder(
+    column: $table.pdfPage,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get pdfFraction => $composableBuilder(
+    column: $table.pdfFraction,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get legacyUnit => $composableBuilder(
+    column: $table.legacyUnit,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get legacyIndex => $composableBuilder(
+    column: $table.legacyIndex,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get excerpt => $composableBuilder(
+    column: $table.excerpt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ReadingBookmarksTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ReadingBookmarksTable> {
+  $$ReadingBookmarksTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get bookId =>
+      $composableBuilder(column: $table.bookId, builder: (column) => column);
+
+  GeneratedColumn<String> get paragraphId => $composableBuilder(
+    column: $table.paragraphId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get textOffset => $composableBuilder(
+    column: $table.textOffset,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get pdfPage =>
+      $composableBuilder(column: $table.pdfPage, builder: (column) => column);
+
+  GeneratedColumn<double> get pdfFraction => $composableBuilder(
+    column: $table.pdfFraction,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get legacyUnit => $composableBuilder(
+    column: $table.legacyUnit,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get legacyIndex => $composableBuilder(
+    column: $table.legacyIndex,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get excerpt =>
+      $composableBuilder(column: $table.excerpt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+}
+
+class $$ReadingBookmarksTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ReadingBookmarksTable,
+          ReadingBookmark,
+          $$ReadingBookmarksTableFilterComposer,
+          $$ReadingBookmarksTableOrderingComposer,
+          $$ReadingBookmarksTableAnnotationComposer,
+          $$ReadingBookmarksTableCreateCompanionBuilder,
+          $$ReadingBookmarksTableUpdateCompanionBuilder,
+          (
+            ReadingBookmark,
+            BaseReferences<
+              _$AppDatabase,
+              $ReadingBookmarksTable,
+              ReadingBookmark
+            >,
+          ),
+          ReadingBookmark,
+          PrefetchHooks Function()
+        > {
+  $$ReadingBookmarksTableTableManager(
+    _$AppDatabase db,
+    $ReadingBookmarksTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ReadingBookmarksTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ReadingBookmarksTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ReadingBookmarksTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> bookId = const Value.absent(),
+                Value<String?> paragraphId = const Value.absent(),
+                Value<int> textOffset = const Value.absent(),
+                Value<int?> pdfPage = const Value.absent(),
+                Value<double?> pdfFraction = const Value.absent(),
+                Value<String?> legacyUnit = const Value.absent(),
+                Value<int?> legacyIndex = const Value.absent(),
+                Value<String> excerpt = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ReadingBookmarksCompanion(
+                id: id,
+                bookId: bookId,
+                paragraphId: paragraphId,
+                textOffset: textOffset,
+                pdfPage: pdfPage,
+                pdfFraction: pdfFraction,
+                legacyUnit: legacyUnit,
+                legacyIndex: legacyIndex,
+                excerpt: excerpt,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String bookId,
+                Value<String?> paragraphId = const Value.absent(),
+                Value<int> textOffset = const Value.absent(),
+                Value<int?> pdfPage = const Value.absent(),
+                Value<double?> pdfFraction = const Value.absent(),
+                Value<String?> legacyUnit = const Value.absent(),
+                Value<int?> legacyIndex = const Value.absent(),
+                Value<String> excerpt = const Value.absent(),
+                required DateTime createdAt,
+                Value<int> rowid = const Value.absent(),
+              }) => ReadingBookmarksCompanion.insert(
+                id: id,
+                bookId: bookId,
+                paragraphId: paragraphId,
+                textOffset: textOffset,
+                pdfPage: pdfPage,
+                pdfFraction: pdfFraction,
+                legacyUnit: legacyUnit,
+                legacyIndex: legacyIndex,
+                excerpt: excerpt,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ReadingBookmarksTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ReadingBookmarksTable,
+      ReadingBookmark,
+      $$ReadingBookmarksTableFilterComposer,
+      $$ReadingBookmarksTableOrderingComposer,
+      $$ReadingBookmarksTableAnnotationComposer,
+      $$ReadingBookmarksTableCreateCompanionBuilder,
+      $$ReadingBookmarksTableUpdateCompanionBuilder,
+      (
+        ReadingBookmark,
+        BaseReferences<_$AppDatabase, $ReadingBookmarksTable, ReadingBookmark>,
+      ),
+      ReadingBookmark,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -7727,4 +9067,6 @@ class $AppDatabaseManager {
       $$AiCacheTableTableManager(_db, _db.aiCache);
   $$HighlightsTableTableManager get highlights =>
       $$HighlightsTableTableManager(_db, _db.highlights);
+  $$ReadingBookmarksTableTableManager get readingBookmarks =>
+      $$ReadingBookmarksTableTableManager(_db, _db.readingBookmarks);
 }

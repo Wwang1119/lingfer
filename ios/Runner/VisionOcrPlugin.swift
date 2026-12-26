@@ -228,6 +228,12 @@ public final class VisionOcrPlugin: NSObject, FlutterPlugin {
 /// Zero external binary dependencies and zero commercial licensing restrictions.
 public final class PdfKitPlugin: NSObject, FlutterPlugin {
   private static let channelName = "lingfer/pdf_kit"
+  private let work: OperationQueue = {
+    let queue = OperationQueue()
+    queue.qualityOfService = .userInitiated
+    queue.maxConcurrentOperationCount = 2
+    return queue
+  }()
 
   public static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(
@@ -269,18 +275,20 @@ public final class PdfKitPlugin: NSObject, FlutterPlugin {
   }
 
   private func extractPagesText(atPath path: String, result: @escaping FlutterResult) {
-    DispatchQueue.global(qos: .userInitiated).async {
+    work.addOperation {
       let url = URL(fileURLWithPath: path)
-      guard let doc = PDFDocument(url: url) else {
+      guard let doc = PDFDocument(url: url), !doc.isLocked, doc.pageCount > 0 else {
         DispatchQueue.main.async {
-          result(FlutterError(code: "invalid_pdf", message: "Cannot open PDF", details: path))
+          result(FlutterError(code: "invalid_pdf", message: "Cannot open PDF", details: nil))
         }
         return
       }
       var pages: [String] = []
       pages.reserveCapacity(doc.pageCount)
       for idx in 0..<doc.pageCount {
-        let pageText = doc.page(at: idx).map(PdfPageGeometry.cleanPageText) ?? ""
+        let pageText = autoreleasepool {
+          doc.page(at: idx).map(PdfPageGeometry.cleanPageText) ?? ""
+        }
         pages.append(pageText)
       }
       let title = (doc.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String) ?? ""
@@ -296,13 +304,14 @@ public final class PdfKitPlugin: NSObject, FlutterPlugin {
   }
 
   private func getPageCount(atPath path: String, result: @escaping FlutterResult) {
-    DispatchQueue.global(qos: .userInitiated).async {
-      let count = PDFDocument(url: URL(fileURLWithPath: path))?.pageCount
+    work.addOperation {
+      let doc = PDFDocument(url: URL(fileURLWithPath: path))
+      let count = doc?.isLocked == false ? doc?.pageCount : nil
       DispatchQueue.main.async {
         if let count {
           result(count)
         } else {
-          result(FlutterError(code: "invalid_pdf", message: "Cannot open PDF", details: path))
+          result(FlutterError(code: "invalid_pdf", message: "Cannot open PDF", details: nil))
         }
       }
     }
@@ -315,10 +324,10 @@ public final class PdfKitPlugin: NSObject, FlutterPlugin {
     targetWidth: CGFloat,
     result: @escaping FlutterResult
   ) {
-    DispatchQueue.global(qos: .userInitiated).async {
+    work.addOperation {
       let url = URL(fileURLWithPath: path)
       guard
-        let doc = PDFDocument(url: url),
+        let doc = PDFDocument(url: url), !doc.isLocked,
         pageIndex >= 0,
         pageIndex < doc.pageCount,
         let page = doc.page(at: pageIndex),
@@ -338,18 +347,20 @@ public final class PdfKitPlugin: NSObject, FlutterPlugin {
 
   /// Displayed page sizes in points (crop box, width/height swapped for 90°/270°).
   private func getDocumentPageSizes(atPath path: String, result: @escaping FlutterResult) {
-    DispatchQueue.global(qos: .userInitiated).async {
+    work.addOperation {
       let url = URL(fileURLWithPath: path)
-      guard let doc = PDFDocument(url: url) else {
+      guard let doc = PDFDocument(url: url), !doc.isLocked, doc.pageCount > 0 else {
         DispatchQueue.main.async {
-          result(FlutterError(code: "invalid_pdf", message: "Cannot open PDF", details: path))
+          result(FlutterError(code: "invalid_pdf", message: "Cannot open PDF", details: nil))
         }
         return
       }
       var sizes: [[String: Double]] = []
       sizes.reserveCapacity(doc.pageCount)
       for idx in 0..<doc.pageCount {
-        let size = doc.page(at: idx).map(PdfPageGeometry.displaySize) ?? CGSize(width: 595, height: 842)
+        let size = autoreleasepool {
+          doc.page(at: idx).map(PdfPageGeometry.displaySize) ?? CGSize(width: 595, height: 842)
+        }
         sizes.append(["width": Double(size.width), "height": Double(size.height)])
       }
       DispatchQueue.main.async {
@@ -361,10 +372,10 @@ public final class PdfKitPlugin: NSObject, FlutterPlugin {
   /// Word spans with the exact Android `PdfPageLayoutExtractor` contract; ordered
   /// `pageText` is reconstructed in Dart via Recursive XY-Cut.
   private func extractPageWords(atPath path: String, pageIndex: Int, language: String, result: @escaping FlutterResult) {
-    DispatchQueue.global(qos: .userInitiated).async {
+    work.addOperation {
       let url = URL(fileURLWithPath: path)
       guard
-        let doc = PDFDocument(url: url),
+        let doc = PDFDocument(url: url), !doc.isLocked,
         pageIndex >= 0,
         pageIndex < doc.pageCount,
         let page = doc.page(at: pageIndex)

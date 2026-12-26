@@ -5,7 +5,9 @@ import 'tables.dart';
 
 part 'reader_dao.g.dart';
 
-@DriftAccessor(tables: <Type>[Chapters, Paragraphs, Highlights])
+@DriftAccessor(
+  tables: <Type>[Chapters, Paragraphs, Highlights, ReadingBookmarks],
+)
 class ReaderDao extends DatabaseAccessor<AppDatabase> with _$ReaderDaoMixin {
   ReaderDao(super.db);
 
@@ -27,18 +29,38 @@ class ReaderDao extends DatabaseAccessor<AppDatabase> with _$ReaderDaoMixin {
         .get();
   }
 
-  Future<List<Paragraph>> getParagraphsForChapters(List<String> chapterIds) {
+  Future<List<Paragraph>> getParagraphsForChapters(
+    List<String> chapterIds, {
+    required int limit,
+  }) {
     if (chapterIds.isEmpty) {
       return Future<List<Paragraph>>.value(<Paragraph>[]);
     }
     return (select(paragraphs)
           ..where((t) => t.chapterId.isIn(chapterIds))
+          ..limit(limit)
           ..orderBy(<OrderingTerm Function(Paragraphs)>[
-            (t) => OrderingTerm.asc(t.chapterId),
             (t) => OrderingTerm.asc(t.index),
           ]))
         .get();
   }
+
+  Future<Paragraph?> firstInChapter(String id) =>
+      (select(paragraphs)
+            ..where((p) => p.chapterId.equals(id))
+            ..orderBy([(p) => OrderingTerm.asc(p.index)])
+            ..limit(1))
+          .getSingleOrNull();
+
+  Future<List<Paragraph>> rangeForBook(String bookId, int first, int count) =>
+      (select(paragraphs)
+            ..where(
+              (p) =>
+                  p.bookId.equals(bookId) & p.index.isBiggerOrEqualValue(first),
+            )
+            ..orderBy([(p) => OrderingTerm.asc(p.index)])
+            ..limit(count))
+          .get();
 
   Future<List<Paragraph>> getParagraphsForBookPaginated({
     required String bookId,
@@ -54,9 +76,50 @@ class ReaderDao extends DatabaseAccessor<AppDatabase> with _$ReaderDaoMixin {
         .get();
   }
 
+  Future<List<Paragraph>> getParagraphsForPdfPage(String bookId, int page) {
+    return (select(paragraphs)
+          ..where((p) => p.bookId.equals(bookId) & p.sourcePdfPage.equals(page))
+          ..orderBy([(p) => OrderingTerm.asc(p.index)]))
+        .get();
+  }
+
+  Stream<List<ReadingBookmark>> watchBookmarks(String bookId) =>
+      (select(readingBookmarks)
+            ..where((b) => b.bookId.equals(bookId))
+            ..orderBy([(b) => OrderingTerm.desc(b.createdAt)]))
+          .watch();
+
+  Future<List<ReadingBookmark>> getBookmarks(String bookId) =>
+      (select(readingBookmarks)..where((b) => b.bookId.equals(bookId))).get();
+
+  Future<void> insertBookmark(ReadingBookmarksCompanion bookmark) =>
+      into(readingBookmarks).insert(bookmark, mode: InsertMode.insertOrIgnore);
+
+  Future<void> removeBookmark(String bookId, String id) => (delete(
+    readingBookmarks,
+  )..where((b) => b.bookId.equals(bookId) & b.id.equals(id))).go();
+
+  Future<void> reanchorBookmark(
+    ReadingBookmark original,
+    ReadingBookmark target,
+  ) =>
+      (update(readingBookmarks)..where(
+            (b) => b.bookId.equals(original.bookId) & b.id.equals(original.id),
+          ))
+          .write(
+            ReadingBookmarksCompanion(
+              paragraphId: Value(target.paragraphId),
+              textOffset: Value(target.textOffset),
+              pdfPage: Value(target.pdfPage),
+              pdfFraction: Value(target.pdfFraction),
+              excerpt: Value(target.excerpt),
+            ),
+          );
+
   Future<Paragraph?> getParagraphById(String paragraphId) {
-    return (select(paragraphs)..where((t) => t.id.equals(paragraphId)))
-        .getSingleOrNull();
+    return (select(
+      paragraphs,
+    )..where((t) => t.id.equals(paragraphId))).getSingleOrNull();
   }
 
   Future<int> countParagraphsForBook(String bookId) async {
@@ -75,34 +138,58 @@ class ReaderDao extends DatabaseAccessor<AppDatabase> with _$ReaderDaoMixin {
   }
 
   Future<Set<String>> getHighlightedParagraphIds(String bookId) async {
-    final rows =
-        await (select(highlights)..where((t) => t.bookId.equals(bookId))).get();
+    final rows = await (select(
+      highlights,
+    )..where((t) => t.bookId.equals(bookId))).get();
     return rows.map((r) => r.paragraphId).toSet();
   }
+
+  Future<void> ensureHighlight({
+    required String id,
+    required String bookId,
+    required String paragraphId,
+    required DateTime now,
+  }) => _writeHighlight(id, bookId, paragraphId, now, toggle: false);
 
   Future<bool> toggleHighlight({
     required String id,
     required String bookId,
     required String paragraphId,
     required DateTime now,
-  }) async {
-    final existing = await (select(highlights)
-          ..where(
-            (t) => t.bookId.equals(bookId) & t.paragraphId.equals(paragraphId),
-          ))
-        .getSingleOrNull();
-    if (existing != null) {
-      await (delete(highlights)..where((t) => t.id.equals(existing.id))).go();
-      return false;
-    }
-    await into(highlights).insert(
-      HighlightsCompanion.insert(
-        id: id,
-        bookId: bookId,
-        paragraphId: paragraphId,
-        createdAt: now,
-      ),
-    );
-    return true;
+  }) => _writeHighlight(id, bookId, paragraphId, now, toggle: true);
+
+  Future<bool> _writeHighlight(
+    String id,
+    String bookId,
+    String paragraphId,
+    DateTime now, {
+    required bool toggle,
+  }) {
+    return transaction(() async {
+      final existing =
+          await (select(highlights)..where(
+                (t) =>
+                    t.bookId.equals(bookId) & t.paragraphId.equals(paragraphId),
+              ))
+              .get();
+      if (existing.isNotEmpty) {
+        if (!toggle) return true;
+        await (delete(highlights)..where(
+              (t) =>
+                  t.bookId.equals(bookId) & t.paragraphId.equals(paragraphId),
+            ))
+            .go();
+        return false;
+      }
+      await into(highlights).insert(
+        HighlightsCompanion.insert(
+          id: id,
+          bookId: bookId,
+          paragraphId: paragraphId,
+          createdAt: now,
+        ),
+      );
+      return true;
+    });
   }
 }

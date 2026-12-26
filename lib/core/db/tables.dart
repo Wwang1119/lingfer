@@ -52,6 +52,11 @@ class Books extends Table {
   TextColumn get progressParagraphId => text().nullable()();
   RealColumn get progressPercent =>
       real().withDefault(const Constant<double>(0.0))();
+  // Positions are anchored to source text, never to a screen's page number.
+  IntColumn get progressOffset => integer().nullable()();
+  IntColumn get progressPdfPage => integer().nullable()();
+  RealColumn get progressPdfFraction => real().nullable()();
+  BoolColumn get horizontalPaging => boolean().nullable()();
   TextColumn get contentHash => text().nullable()();
   TextColumn get readingMode => text().nullable()();
   BoolColumn get showInlineZh => boolean().nullable()();
@@ -76,6 +81,25 @@ class Paragraphs extends Table {
   TextColumn get chapterId => text()();
   IntColumn get index => integer()();
   TextColumn get content => text().named('text')();
+  IntColumn get sourcePdfPage => integer().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => <Column<Object>>{id};
+}
+
+/// A legacy page or chunk number is kept as evidence, not a verified text
+/// offset. Its user can re-anchor it without losing the original position.
+class ReadingBookmarks extends Table {
+  TextColumn get id => text()();
+  TextColumn get bookId => text()();
+  TextColumn get paragraphId => text().nullable()();
+  IntColumn get textOffset => integer().withDefault(const Constant(0))();
+  IntColumn get pdfPage => integer().nullable()();
+  RealColumn get pdfFraction => real().nullable()();
+  TextColumn get legacyUnit => text().nullable()();
+  IntColumn get legacyIndex => integer().nullable()();
+  TextColumn get excerpt => text().withDefault(const Constant(''))();
+  DateTimeColumn get createdAt => dateTime()();
 
   @override
   Set<Column<Object>> get primaryKey => <Column<Object>>{id};
@@ -207,14 +231,11 @@ class ReviewStates extends Table {
 class VocabProfiles extends Table {
   TextColumn get profileId =>
       text().withDefault(const Constant<String>('local'))();
-  TextColumn get language =>
-      text().withDefault(const Constant<String>('en'))();
+  TextColumn get language => text().withDefault(const Constant<String>('en'))();
   TextColumn get lemma => text()();
-  TextColumn get surface =>
-      text().withDefault(const Constant<String>(''))();
+  TextColumn get surface => text().withDefault(const Constant<String>(''))();
   TextColumn get legacyVocabId => text().nullable()();
-  TextColumn get lastBookId =>
-      text().withDefault(const Constant<String>(''))();
+  TextColumn get lastBookId => text().withDefault(const Constant<String>(''))();
   TextColumn get lastBookTitle =>
       text().withDefault(const Constant<String>(''))();
   TextColumn get userState =>
@@ -233,14 +254,15 @@ class VocabProfiles extends Table {
   DateTimeColumn get lastReviewedAt => dateTime().nullable()();
   IntColumn get recentFirstAttemptLapses =>
       integer().withDefault(const Constant<int>(0))();
-  IntColumn get ruleVersion =>
-      integer().withDefault(const Constant<int>(1))();
-  IntColumn get revision =>
-      integer().withDefault(const Constant<int>(1))();
+  IntColumn get ruleVersion => integer().withDefault(const Constant<int>(1))();
+  IntColumn get revision => integer().withDefault(const Constant<int>(1))();
 
   @override
-  Set<Column<Object>> get primaryKey =>
-      <Column<Object>>{profileId, language, lemma};
+  Set<Column<Object>> get primaryKey => <Column<Object>>{
+    profileId,
+    language,
+    lemma,
+  };
 }
 
 class AiCache extends Table {

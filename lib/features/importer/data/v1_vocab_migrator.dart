@@ -8,6 +8,7 @@ import '../../../core/db/app_database.dart';
 import '../../../core/db/books_dao.dart';
 import '../../../core/db/reader_dao.dart';
 import '../../../core/db/vocab_dao.dart';
+import 'v1_bookmarks.dart';
 
 /// Migrates 1.2.9 (`origin/main`) reading progress, highlights, bookmarks,
 /// known words (`companion_known_v1`), and saved vocabulary + review states
@@ -37,8 +38,7 @@ class V1LegacyStateMigrator {
     };
   }
 
-  /// Restores 1.2.9 highlights (matched by original excerpt text first, chunk
-  /// proportion fallback second) and reading progress / bookmarks for [bookId].
+  /// Only a saved progress value may set progress. Bookmarks are independent.
   Future<int> restoreBookProgressAndMarks({
     required SharedPreferences? prefs,
     required String bookId,
@@ -55,28 +55,23 @@ class V1LegacyStateMigrator {
     );
     if (paragraphs.isEmpty) return 0;
 
-    final existingHighlights =
-        await readerDao.getHighlightedParagraphIds(bookId);
+    await restoreLegacyBookmarks(
+      reader: readerDao,
+      prefs: prefs,
+      bookId: bookId,
+      stableKeys: candidateStableKeys,
+    );
+    final existingHighlights = await readerDao.getHighlightedParagraphIds(
+      bookId,
+    );
     var insertedHighlights = 0;
     int? bestAnchorChunk;
 
     for (final stableKey in candidateStableKeys) {
       final chunkProgress = prefs.getInt('progress_topChunk_$stableKey');
-      if (chunkProgress != null && chunkProgress > 0) {
-        bestAnchorChunk = chunkProgress;
+      if (chunkProgress != null && chunkProgress >= 0) {
+        bestAnchorChunk ??= chunkProgress;
       }
-      final singleBookmark = prefs.getInt('bookmark_chunk_$stableKey') ??
-          prefs.getInt('bookmark_page_$stableKey');
-      if (bestAnchorChunk == null &&
-          singleBookmark != null &&
-          singleBookmark > 0) {
-        bestAnchorChunk = singleBookmark;
-      }
-      bestAnchorChunk ??= _firstBookmarkIndex(
-        prefs.getString('bookmarks_chunk_$stableKey') ??
-            prefs.getString('bookmarks_page_$stableKey'),
-      );
-
       for (final key in <String>[
         'highlights_chunk_$stableKey',
         'highlights_page_$stableKey',
@@ -108,20 +103,6 @@ class V1LegacyStateMigrator {
     return insertedHighlights;
   }
 
-  int? _firstBookmarkIndex(String? rawJson) {
-    if (rawJson == null || rawJson.isEmpty) return null;
-    try {
-      final list = jsonDecode(rawJson);
-      if (list is! List) return null;
-      for (final item in list) {
-        if (item is Map && item['i'] is int && (item['i'] as int) > 0) {
-          return item['i'] as int;
-        }
-      }
-    } catch (_) {}
-    return null;
-  }
-
   Future<int> _importHighlightList({
     required String rawJson,
     required String bookId,
@@ -129,35 +110,32 @@ class V1LegacyStateMigrator {
     required Set<String> existingHighlightParaIds,
   }) async {
     var added = 0;
+    dynamic decoded;
     try {
-      final decoded = jsonDecode(rawJson);
-      if (decoded is! List) return 0;
-      for (final item in decoded) {
-        if (item is! Map) continue;
-        final unitIdx = item['i'];
-        final rawExcerpt = (item['x'] as String? ?? '').trim();
-        final createdMs = item['t'];
-        Paragraph? matched = _matchParagraphByExcerpt(paragraphs, rawExcerpt);
-        if (matched == null && unitIdx is int && unitIdx >= 0) {
-          matched = paragraphs[unitIdx.clamp(0, paragraphs.length - 1)];
-        }
-        if (matched == null || existingHighlightParaIds.contains(matched.id)) {
-          continue;
-        }
-        existingHighlightParaIds.add(matched.id);
-        final ts = createdMs is int
-            ? DateTime.fromMillisecondsSinceEpoch(createdMs)
-            : DateTime.now();
-        await readerDao.toggleHighlight(
-          id: _uuid.v4(),
-          bookId: bookId,
-          paragraphId: matched.id,
-          now: ts,
-        );
-        added++;
+      decoded = jsonDecode(rawJson);
+    } on FormatException {
+      return 0;
+    }
+    if (decoded is! List) return 0;
+    for (final item in decoded) {
+      if (item is! Map || item['x'] is! String) continue;
+      final matched = _matchParagraphByExcerpt(
+        paragraphs,
+        (item['x'] as String).trim(),
+      );
+      if (matched == null || !existingHighlightParaIds.add(matched.id)) {
+        continue;
       }
-    } catch (_) {
-      // Never block book migration if an optional highlight payload is damaged.
+      final t = item['t'];
+      await readerDao.ensureHighlight(
+        id: _uuid.v4(),
+        bookId: bookId,
+        paragraphId: matched.id,
+        now: t is int && t > 0 && t <= 8640000000000000
+            ? DateTime.fromMillisecondsSinceEpoch(t)
+            : DateTime.now(),
+      );
+      added++;
     }
     return added;
   }
@@ -167,20 +145,18 @@ class V1LegacyStateMigrator {
     String rawExcerpt,
   ) {
     if (rawExcerpt.isEmpty) return null;
-    var probe = rawExcerpt.endsWith('…')
-        ? rawExcerpt.substring(0, rawExcerpt.length - 1).trim()
-        : rawExcerpt;
-    if (probe.length > 48) {
-      probe = probe.substring(0, 48).trim();
-    }
-    if (probe.length < 4) return null;
-    final lowerProbe = probe.toLowerCase();
+    final probe = rawExcerpt
+        .replaceFirst(RegExp(r'…$'), '')
+        .trim()
+        .toLowerCase();
+    if (probe.isEmpty) return null;
+    Paragraph? match;
     for (final p in paragraphs) {
-      if (p.content.toLowerCase().contains(lowerProbe)) {
-        return p;
-      }
+      if (!p.content.toLowerCase().contains(probe)) continue;
+      if (match != null) return null;
+      match = p;
     }
-    return null;
+    return match;
   }
 
   /// Idempotently migrates `companion_known_v1`, `companion_saved_v1`, and
@@ -194,7 +170,8 @@ class V1LegacyStateMigrator {
     var vocabAdded = 0;
 
     final existingKnown = await vocabDao.getKnownLemmas();
-    final rawKnown = prefs.getStringList('companion_known_v1') ?? const <String>[];
+    final rawKnown =
+        prefs.getStringList('companion_known_v1') ?? const <String>[];
     for (final raw in rawKnown) {
       final lemma = raw.trim().toLowerCase();
       if (lemma.isEmpty || existingKnown.contains(lemma)) continue;
@@ -203,7 +180,9 @@ class V1LegacyStateMigrator {
       knownAdded++;
     }
 
-    final reviewsByKey = _parseV1Reviews(prefs.getString('companion_reviews_v1'));
+    final reviewsByKey = _parseV1Reviews(
+      prefs.getString('companion_reviews_v1'),
+    );
     final rawSaved = prefs.getString('companion_saved_v1');
     if (rawSaved == null || rawSaved.trim().isEmpty) {
       return (knownCount: knownAdded, vocabCount: 0);
@@ -287,8 +266,9 @@ class V1LegacyStateMigrator {
   }
 
   Map<String, ({DateTime due, int streak, DateTime? lastReviewed})>
-      _parseV1Reviews(String? raw) {
-    final out = <String, ({DateTime due, int streak, DateTime? lastReviewed})>{};
+  _parseV1Reviews(String? raw) {
+    final out =
+        <String, ({DateTime due, int streak, DateTime? lastReviewed})>{};
     if (raw == null || raw.isEmpty) return out;
     try {
       final decoded = jsonDecode(raw);

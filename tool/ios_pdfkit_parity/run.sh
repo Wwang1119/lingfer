@@ -3,5 +3,7 @@
 #   sh tool/ios_pdfkit_parity/run.sh
 set -e
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-swiftc -O "$ROOT/tool/ios_pdfkit_parity/main.swift" "$ROOT/ios/Runner/PdfWordGrouper.swift" "$ROOT/ios/Runner/PdfPageGeometry.swift" -o /tmp/lingfer_pdfkit_parity
-/tmp/lingfer_pdfkit_parity
+scratch="$(mktemp -d)"
+trap 'rm -rf "$scratch"' EXIT
+swiftc -O "$ROOT/tool/ios_pdfkit_parity/main.swift" "$ROOT/ios/Runner/PdfWordGrouper.swift" "$ROOT/ios/Runner/PdfPageGeometry.swift" -o "${scratch}/lingfer_pdfkit_parity"
+"${scratch}/lingfer_pdfkit_parity"
