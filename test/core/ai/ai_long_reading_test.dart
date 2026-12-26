@@ -195,6 +195,72 @@ void main() {
     },
   );
 
+  for (final streaming in [true, false]) {
+    test(
+      'revoke cancels silent body immediately (streaming $streaming)',
+      () async {
+        final listening = Completer<void>();
+        final stalled = StreamController<List<int>>(
+          onListen: listening.complete,
+        );
+        ai = AiClient(
+          vocabDao: db.vocabDao,
+          proxyUrl: 'https://api.lingfer.cn/v1/ai',
+          appSecret: 'fixture',
+          httpClient: MockClient.streaming((req, body) async {
+            await body.drain<void>();
+            return http.StreamedResponse(stalled.stream, 200);
+          }),
+        )..allowAliyunForSession(true);
+        final result = streaming
+            ? ai.streamContextualTranslate(envelope: envelope('silent')).last
+            : ai.translate(text: 'silent');
+        await listening.future;
+        ai.allowAliyunForSession(false);
+        await expectLater(result.timeout(const Duration(seconds: 2)), blocked);
+        expect(stalled.hasListener, isFalse);
+        expect(await db.select(db.aiCache).get(), isEmpty);
+        await stalled.close();
+        ai.dispose();
+      },
+    );
+  }
+
+  test(
+    'dismissed stream releases the wait for headers and drains a late response',
+    () async {
+      final sent = Completer<void>();
+      final late = Completer<http.StreamedResponse>();
+      final detached = Completer<void>();
+      final source = StreamController<List<int>>(onCancel: detached.complete);
+      ai = AiClient(
+        vocabDao: db.vocabDao,
+        proxyUrl: 'https://proxy.example.com',
+        appSecret: 'fixture',
+        httpClient: MockClient.streaming((request, body) async {
+          await body.drain<void>();
+          sent.complete();
+          return late.future;
+        }),
+      );
+      final stop = AiCancellation();
+      final result = ai
+          .streamContextualTranslate(
+            envelope: envelope('dismiss'),
+            cancellation: stop,
+          )
+          .toList();
+      await sent.future;
+      stop.cancel();
+      expect(await result.timeout(const Duration(seconds: 2)), isEmpty);
+      late.complete(http.StreamedResponse(source.stream, 200));
+      await detached.future.timeout(const Duration(seconds: 2));
+      expect(await db.select(db.aiCache).get(), isEmpty);
+      await source.close();
+      ai.dispose();
+    },
+  );
+
   test(
     'a model length stop cannot mark even valid-looking JSON as complete',
     () async {

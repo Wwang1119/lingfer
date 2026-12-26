@@ -24,6 +24,7 @@ class _AiOperation {
   final AiCancellation? cancellation;
   final int revision;
   Completer<void>? _abort;
+  StreamIterator<String>? _reader;
 
   void check() {
     if (client._closed || revision != client.consentRevision.value) {
@@ -52,7 +53,53 @@ class _AiOperation {
       ..body = spec.body;
   }
 
+  /// AbortableRequest stops IOClient. Also wake our own waits for transports
+  /// that already handed back a body or do not implement abortTrigger.
+  Future<http.StreamedResponse> send(
+    BuiltAiHttpSpec spec,
+    Duration timeout, {
+    bool streaming = false,
+  }) {
+    final wire = request(spec);
+    final abort = _abort!;
+    final sending = client._httpClient.send(wire).then((response) {
+      if (abort.isCompleted) unawaited(_discard(response));
+      return response;
+    });
+    // Keep a parallel translation slot occupied until the transport has
+    // acknowledged the abort. Otherwise rapid scrolling can exceed its cap.
+    if (!streaming) return sending.timeout(timeout);
+    return Future.any<http.StreamedResponse>([
+      sending,
+      abort.future.then((_) => throw http.ClientException('Stopped')),
+    ]).timeout(timeout);
+  }
+
+  Future<void> _discard(http.StreamedResponse response) async {
+    try {
+      await response.stream.listen(null, onError: (Object _) {}).cancel();
+    } catch (_) {
+      // The owning request already finished or timed out.
+    }
+  }
+
+  StreamIterator<String> read(Stream<String> source) {
+    check();
+    return _reader = StreamIterator(source);
+  }
+
+  Future<void> _cancel(StreamIterator<String> reader) async {
+    try {
+      await reader.cancel();
+    } catch (_) {
+      // A slow or failed transport cleanup cannot delay another attempt.
+    }
+  }
+
   void _stop() {
+    final reader = _reader;
+    _reader = null;
+    if (reader != null) unawaited(_cancel(reader));
     final current = _abort;
     if (current != null && !current.isCompleted) current.complete();
   }
@@ -77,9 +124,21 @@ extension _AiTransport on AiClient {
     });
   }
 
-  Future<String> _readBody(http.StreamedResponse response) => _bounded(
-    response.stream,
-  ).transform(utf8.decoder).join().timeout(_timeout);
+  Future<String> _readBody(
+    http.StreamedResponse response,
+    _AiOperation operation,
+  ) async {
+    final reader = operation.read(
+      _bounded(response.stream).transform(utf8.decoder),
+    );
+    final body = StringBuffer();
+    while (await reader.moveNext()) {
+      operation.check();
+      body.write(reader.current);
+    }
+    operation.check();
+    return body.toString();
+  }
 
   Stream<ComprehensionStreamSnapshot<String>> _streamEnvelopeJson({
     required String task,
@@ -117,20 +176,21 @@ extension _AiTransport on AiClient {
       stream: true,
     );
 
-    StreamIterator<String>? lines;
     try {
-      final streamed = await _httpClient
-          .send(operation.request(spec))
-          .timeout(const Duration(seconds: 28));
+      final streamed = await operation.send(
+        spec,
+        const Duration(seconds: 28),
+        streaming: true,
+      );
       operation.check();
       if (streamed.statusCode != 200) {
-        final errBody = await _readBody(streamed);
+        final errBody = await _readBody(streamed, operation).timeout(_timeout);
         throw mapAiHttpStatusError(streamed.statusCode, responseBody: errBody);
       }
       final buf = StringBuffer();
       AiUsageMetrics? usage;
       var sawDone = false;
-      lines = StreamIterator(
+      final lines = operation.read(
         _bounded(
           streamed.stream,
         ).transform(utf8.decoder).transform(const LineSplitter()),
@@ -188,16 +248,7 @@ extension _AiTransport on AiClient {
     } finally {
       // DONE terminates the protocol even if a proxy keeps the socket
       // alive. Cancellation cleanup must not delay caching or the next part.
-      if (lines != null) unawaited(_cancelLines(lines));
       operation.finishAttempt();
-    }
-  }
-
-  Future<void> _cancelLines(StreamIterator<String> lines) async {
-    try {
-      await lines.cancel();
-    } catch (_) {
-      // The response is complete or its error was already delivered.
     }
   }
 
@@ -265,11 +316,9 @@ extension _AiTransport on AiClient {
     for (var attempt = 0; attempt < 2; attempt++) {
       if (!spec.expectsOpenAiEnvelope && _usesAliyun) _checkAliyunConsent();
       try {
-        final response = await _httpClient
-            .send(operation.request(spec))
-            .timeout(_timeout);
+        final response = await operation.send(spec, _timeout);
         operation.check();
-        final bodyStr = await _readBody(response);
+        final bodyStr = await _readBody(response, operation).timeout(_timeout);
         operation.check();
         if (response.statusCode == 200) {
           final rawJson = jsonDecode(bodyStr);

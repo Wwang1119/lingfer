@@ -350,6 +350,8 @@ void main() {
       expect(find.text('他们坐在'), findsNothing);
       expect(find.text(LingferStrings.retry), findsOneWidget);
 
+      expect(txStreamAttempts, 1, reason: 'Changing tabs never retries a failed request.');
+
       // Upstream recovers -> tap 重试 -> streams to [DONE], renders full translation, and caches!
       txStreamShouldTruncate = false;
       await tester.tap(find.text(LingferStrings.retry));
@@ -358,7 +360,7 @@ void main() {
         () => Future<void>.delayed(const Duration(milliseconds: 50)),
       );
       await tester.pumpAndSettle();
-      expect(txStreamAttempts, greaterThanOrEqualTo(2));
+      expect(txStreamAttempts, 2);
       expect(
         find.text(compContract['expected_translation_zh'] as String),
         findsOneWidget,

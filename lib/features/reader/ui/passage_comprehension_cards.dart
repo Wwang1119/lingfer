@@ -25,9 +25,9 @@ class ComprehensionSheetHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        LingferTokens.space24,
+        LingferTokens.space16,
         LingferTokens.space12,
-        LingferTokens.space24,
+        LingferTokens.space16,
         LingferTokens.space8,
       ),
       child: Column(
@@ -43,53 +43,73 @@ class ComprehensionSheetHeader extends StatelessWidget {
           const SizedBox(height: LingferTokens.space12),
           LayoutBuilder(
             builder: (context, constraints) {
-              final tabs = LingferEditorialSegmentedBar<bool>(
-                value: isGuideTab,
-                onChanged: onTabChanged,
-                items: const [
-                  EditorialSegmentItem(
-                    value: false,
-                    label: LingferStrings.passageTranslationTab,
-                  ),
-                  EditorialSegmentItem(
-                    value: true,
-                    label: LingferStrings.aiPassageGuide,
-                  ),
-                ],
-              );
-              final change = CupertinoButton(
-                padding: EdgeInsets.zero,
-                onPressed: onSwitchStyleLink,
-                child: Text(
-                  isAcademicStyle
-                      ? LingferStrings.switchToNovelLens
-                      : LingferStrings.switchToPaperLens,
-                  style: TextStyle(
-                    color: palette.inkSecondary,
-                    fontSize: LingferTokens.fontSizeCaption + 1,
-                  ),
-                ),
-              );
-              if (constraints.maxWidth <
-                  MediaQuery.textScalerOf(context).scale(242)) {
-                return Column(
-                  children: [
-                    tabs,
-                    Align(alignment: Alignment.centerRight, child: change),
-                  ],
-                );
-              }
-              return Row(
-                children: [
-                  Expanded(child: tabs),
-                  const SizedBox(width: LingferTokens.space12),
-                  change,
-                ],
-              );
+              return _controls(context, constraints);
             },
           ),
         ],
       ),
+    );
+  }
+
+  Widget _controls(BuildContext context, BoxConstraints constraints) {
+    final tabs = LingferEditorialSegmentedBar<bool>(
+      value: isGuideTab,
+      height: 48,
+      onChanged: onTabChanged,
+      items: const [
+        EditorialSegmentItem(
+          value: false,
+          label: LingferStrings.passageTranslationTab,
+        ),
+        EditorialSegmentItem(value: true, label: LingferStrings.aiPassageGuide),
+      ],
+    );
+    final close = CupertinoButton(
+      minimumSize: const Size.square(48),
+      padding: EdgeInsets.zero,
+      onPressed: () => Navigator.maybePop(context),
+      child: Icon(
+        CupertinoIcons.xmark,
+        size: 19,
+        color: palette.inkSecondary,
+        semanticLabel: LingferStrings.close,
+      ),
+    );
+    final change = CupertinoButton(
+      minimumSize: const Size.square(48),
+      padding: EdgeInsets.zero,
+      onPressed: onSwitchStyleLink,
+      child: Text(
+        isAcademicStyle
+            ? LingferStrings.switchToNovelLens
+            : LingferStrings.switchToPaperLens,
+        style: TextStyle(
+          color: palette.inkSecondary,
+          fontSize: LingferTokens.fontSizeCaption + 1,
+        ),
+      ),
+    );
+    if (constraints.maxWidth <
+        MediaQuery.textScalerOf(context).scale(242) + 52) {
+      return Column(
+        children: [
+          Row(
+            children: [
+              Expanded(child: tabs),
+              close,
+            ],
+          ),
+          Align(alignment: Alignment.centerRight, child: change),
+        ],
+      );
+    }
+    return Row(
+      children: [
+        Expanded(child: tabs),
+        const SizedBox(width: LingferTokens.space12),
+        change,
+        close,
+      ],
     );
   }
 }
@@ -255,13 +275,15 @@ class GuideResultBody extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        GuideSectionCard(
-          label: LingferStrings.guideSectionCore,
-          body: result.coreMeaning,
-          palette: palette,
-        ),
+        if (result.coreMeaning.isNotEmpty)
+          GuideSectionCard(
+            label: LingferStrings.guideSectionCore,
+            body: result.coreMeaning,
+            palette: palette,
+          ),
         if (result.roleInContext.isNotEmpty) ...<Widget>[
-          const SizedBox(height: LingferTokens.space12),
+          if (result.coreMeaning.isNotEmpty)
+            const SizedBox(height: LingferTokens.space12),
           GuideSectionCard(
             label: roleTitle,
             body: result.roleInContext,
