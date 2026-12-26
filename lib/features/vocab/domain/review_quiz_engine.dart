@@ -11,10 +11,7 @@ final RegExp _hanCharRe = RegExp(r'[\u4e00-\u9fff]');
 final RegExp _enWordRe = RegExp(r"[A-Za-z]+(?:['’-][A-Za-z]+)*");
 
 class QuizChoice {
-  const QuizChoice({
-    required this.text,
-    required this.isCorrect,
-  });
+  const QuizChoice({required this.text, required this.isCorrect});
 
   final String text;
   final bool isCorrect;
@@ -111,11 +108,13 @@ List<QuizChoice> buildReviewQuizChoices({
   final rawCorrect = contextSense.trim().isNotEmpty
       ? contextSense
       : (dictSense.trim().isNotEmpty
-          ? dictSense
-          : (lexEntry?.shortZh ?? '核心词义'));
+            ? dictSense
+            : (lexEntry?.shortZh.trim().isNotEmpty == true
+                  ? lexEntry!.shortZh
+                  : lexEntry?.fullZh ?? ''));
   final normalizedCorrect = normalizeChoiceSense(rawCorrect);
-  final correctText =
-      normalizedCorrect.isNotEmpty ? normalizedCorrect : '核心词义';
+  if (normalizedCorrect.isEmpty) return const <QuizChoice>[];
+  final correctText = normalizedCorrect;
 
   final targetLevel = lexEntry?.level ?? 4;
   final targetPos = extractCoarsePos(
@@ -279,8 +278,9 @@ bool _tokenMatchesLemma(
   if (_commonIrregularLemmas[lowerTok] == lowerLemma) return true;
   if (lexicon?.lemmaOf(lowerTok)?.toLowerCase() == lowerLemma) return true;
   if (lowerTok.startsWith(lowerLemma) &&
-      RegExp(r'^(?:s|es|d|ed|ing|er|est|ly)$')
-          .hasMatch(lowerTok.substring(lowerLemma.length))) {
+      RegExp(
+        r'^(?:s|es|d|ed|ing|er|est|ly)$',
+      ).hasMatch(lowerTok.substring(lowerLemma.length))) {
     return true;
   }
   // y -> ies / ied / ier / iest (e.g. study -> studied, studies)
@@ -319,9 +319,9 @@ class ReviewSessionQueue<T> {
   ReviewSessionQueue({
     required List<T> initialItems,
     required String Function(T item) idOf,
-  })  : _initialCount = initialItems.length,
-        _queue = List<T>.of(initialItems),
-        _idOf = idOf;
+  }) : _initialCount = initialItems.length,
+       _queue = List<T>.of(initialItems),
+       _idOf = idOf;
 
   final int _initialCount;
   final List<T> _queue;
@@ -340,6 +340,15 @@ class ReviewSessionQueue<T> {
   bool get isCurrentRequeued =>
       !isFinished && _firstAttemptScoredIds.contains(_idOf(current));
 
+  /// Inspect the score before a database write. The queue moves only on success.
+  ({bool shouldWriteSm2, int sm2Grade}) previewAnswer({
+    required bool isCorrect,
+    bool markMastered = false,
+  }) => (
+    shouldWriteSm2: !isCurrentRequeued,
+    sm2Grade: isCorrect ? (markMastered ? 5 : 4) : 1,
+  );
+
   /// Records an answer for [current], advances cursor, and re-queues 3–4 items
   /// later if wrong. `shouldWriteSm2` is `true` ONLY on the first attempt.
   ({bool shouldWriteSm2, int sm2Grade}) submitCurrentAnswer({
@@ -348,27 +357,25 @@ class ReviewSessionQueue<T> {
   }) {
     final item = current;
     final id = _idOf(item);
-    final isFirstAttempt = _firstAttemptScoredIds.add(id);
+    final result = previewAnswer(
+      isCorrect: isCorrect,
+      markMastered: markMastered,
+    );
+    _firstAttemptScoredIds.add(id);
 
     if (isCorrect) {
       _completedIds.add(id);
-      if (isFirstAttempt) {
+      if (result.shouldWriteSm2) {
         _firstAttemptCorrectCount++;
       }
       _cursor++;
-      return (
-        shouldWriteSm2: isFirstAttempt,
-        sm2Grade: markMastered ? 5 : 4,
-      );
+      return result;
     }
 
     // Wrong or skipped: insert 3~4 questions after current (`_cursor + 4`)
     final insertIndex = (_cursor + 4).clamp(_cursor + 1, _queue.length);
     _queue.insert(insertIndex, item);
     _cursor++;
-    return (
-      shouldWriteSm2: isFirstAttempt,
-      sm2Grade: 1,
-    );
+    return result;
   }
 }

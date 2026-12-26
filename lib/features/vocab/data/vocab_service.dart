@@ -13,16 +13,19 @@ import 'vocab_repair_helpers.dart';
 
 export 'vocab_repair_helpers.dart';
 
+/// A visible card changed or was removed before its grade could be committed.
+class ReviewSnapshotChanged implements Exception {
+  const ReviewSnapshotChanged();
+}
+
 enum VocabSaveOutcome { saved, contextAdded, duplicate, suspectMerged }
 
 /// Application service coordinating multi-context vocabulary saving (`L1`),
 /// `learning/mastered` lifecycle (`A2`), sense-provenance tracking
 /// (`dictionary` / `ai` / `user`), and SM-2 review.
 class VocabService {
-  VocabService({
-    required this.vocabDao,
-    required AiClient aiClient,
-  }) : _aiClient = aiClient;
+  VocabService({required this.vocabDao, required AiClient aiClient})
+    : _aiClient = aiClient;
 
   final VocabDao vocabDao;
   final AiClient _aiClient;
@@ -35,26 +38,24 @@ class VocabService {
     required String bookId,
     required String paragraphId,
     required String sentence,
-  }) =>
-      computeLookupVocabSaveState(
-        existing: existing,
-        bookId: bookId,
-        paragraphId: paragraphId,
-        sentence: sentence,
-      );
+  }) => computeLookupVocabSaveState(
+    existing: existing,
+    bookId: bookId,
+    paragraphId: paragraphId,
+    sentence: sentence,
+  );
 
   static bool isSuspectMergedWord({
     required String surface,
     required String lemma,
     required LexiconDataSource? lexicon,
     bool nativeSuspectFlag = false,
-  }) =>
-      checkIsSuspectMergedWord(
-        surface: surface,
-        lemma: lemma,
-        lexicon: lexicon,
-        nativeSuspectFlag: nativeSuspectFlag,
-      );
+  }) => checkIsSuspectMergedWord(
+    surface: surface,
+    lemma: lemma,
+    lexicon: lexicon,
+    nativeSuspectFlag: nativeSuspectFlag,
+  );
 
   Future<VocabSaveOutcome> saveWordToVocabChecked({
     required String lemma,
@@ -146,15 +147,17 @@ class VocabService {
       lemma: normalizedLemma,
     );
     final cleanCtxSense = (contextSense ?? '').trim();
-    final resolvedSource = senseSource ??
+    final resolvedSource =
+        senseSource ??
         (cleanCtxSense.isNotEmpty
             ? VocabSenseSource.ai
             : (dictSense.trim().isNotEmpty
-                ? VocabSenseSource.dictionary
-                : VocabSenseSource.none));
+                  ? VocabSenseSource.dictionary
+                  : VocabSenseSource.none));
 
-    final existingWithSrc =
-        await vocabDao.getVocabWithSourceByLemma(normalizedLemma);
+    final existingWithSrc = await vocabDao.getVocabWithSourceByLemma(
+      normalizedLemma,
+    );
     if (existingWithSrc != null) {
       final existing = existingWithSrc.entry;
       final sameContext = hasMatchingSavedContext(
@@ -205,8 +208,9 @@ class VocabService {
     final vocabId = _uuid.v4();
     final initialSm2 = Sm2State.initial(timestamp);
     final snapTitle = (await vocabDao.getBookTitleById(bookId)) ?? '';
-    final cleanSurface =
-        surface.trim().isNotEmpty ? surface.trim() : normalizedLemma;
+    final cleanSurface = surface.trim().isNotEmpty
+        ? surface.trim()
+        : normalizedLemma;
 
     await vocabDao.addVocabEntryWithInitialReview(
       entry: VocabEntriesCompanion.insert(
@@ -228,7 +232,8 @@ class VocabService {
         repetitions: initialSm2.repetitions,
         dueAt: initialSm2.dueAt,
       ),
-      initialContext: (resolvedSentence.isNotEmpty ||
+      initialContext:
+          (resolvedSentence.isNotEmpty ||
               bookId.trim().isNotEmpty ||
               paragraphId.trim().isNotEmpty)
           ? VocabContextsCompanion.insert(
@@ -263,14 +268,13 @@ class VocabService {
     VocabEntry entry, {
     VocabContext? targetContext,
     bool allowOnlineAi = true,
-  }) =>
-      performBackfillContextSense(
-        vocabDao: vocabDao,
-        aiClient: _aiClient,
-        entry: entry,
-        targetContext: targetContext,
-        allowOnlineAi: allowOnlineAi,
-      );
+  }) => performBackfillContextSense(
+    vocabDao: vocabDao,
+    aiClient: _aiClient,
+    entry: entry,
+    targetContext: targetContext,
+    allowOnlineAi: allowOnlineAi,
+  );
 
   Future<Sm2State> submitReviewGrade({
     required VocabWithSource item,
@@ -278,15 +282,43 @@ class VocabService {
     bool forceMastered = false,
     DateTime? now,
   }) async {
-    final timestamp = now ?? DateTime.now();
-    final prev = item.reviewState;
+    return vocabDao.transaction(() async {
+      final fresh = await vocabDao.getVocabWithSourceById(item.entry.id);
+      if (fresh == null ||
+          fresh.entry.lemma != item.entry.lemma ||
+          fresh.entry.status != item.entry.status ||
+          fresh.reviewState != item.reviewState) {
+        throw const ReviewSnapshotChanged();
+      }
+      return _grade(
+        item: fresh,
+        grade: grade,
+        forceMastered: forceMastered,
+        timestamp: now ?? DateTime.now(),
+      );
+    });
+  }
 
-    if (!forceMastered &&
-        prev != null &&
+  Future<Sm2State> _grade({
+    required VocabWithSource item,
+    required int grade,
+    required bool forceMastered,
+    required DateTime timestamp,
+  }) async {
+    final prev = item.reviewState;
+    // Early source practice or a change of time zone must not score a round twice.
+    if (prev != null &&
         prev.lastReviewedAt != null &&
-        prev.dueAt.isAfter(timestamp) &&
-        Sm2State.logicalDayAnchor(prev.lastReviewedAt!) ==
-            Sm2State.logicalDayAnchor(timestamp)) {
+        prev.dueAt.isAfter(timestamp)) {
+      if (forceMastered && !item.isMastered) {
+        await vocabDao.markWordKnown(
+          item.entry.lemma,
+          timestamp,
+          surface: item.entry.surface,
+          bookId: item.entry.bookId,
+          bookTitle: item.displaySourceTitle,
+        );
+      }
       return Sm2State(
         ease: prev.ease,
         intervalDays: prev.intervalDays,
@@ -337,15 +369,18 @@ class VocabService {
           : VocabProfileUserState.saved,
       lastAction: forceMastered
           ? VocabProfileAction.known
-          : (graduates ? VocabProfileAction.autoMaster : VocabProfileAction.save),
+          : (graduates
+                ? VocabProfileAction.autoMaster
+                : VocabProfileAction.save),
       stateSource: forceMastered
           ? VocabStateSource.manual
           : (graduates
-              ? VocabStateSource.algorithm
-              : (item.profile?.stateSource ?? VocabStateSource.manual)),
+                ? VocabStateSource.algorithm
+                : (item.profile?.stateSource ?? VocabStateSource.manual)),
       updatedAt: timestamp,
-      reviewOutcome:
-          remembered ? VocabReviewOutcome.remembered : VocabReviewOutcome.forgot,
+      reviewOutcome: remembered
+          ? VocabReviewOutcome.remembered
+          : VocabReviewOutcome.forgot,
       reviewedAt: timestamp,
       lapseDelta: remembered ? 0 : 1,
       resetLapses: graduates,
@@ -354,8 +389,9 @@ class VocabService {
       await vocabDao.markWordKnown(
         item.entry.lemma,
         timestamp,
-        source:
-            forceMastered ? VocabStateSource.manual : VocabStateSource.algorithm,
+        source: forceMastered
+            ? VocabStateSource.manual
+            : VocabStateSource.algorithm,
         surface: item.entry.surface,
         bookId: item.entry.bookId,
         bookTitle: item.displaySourceTitle,
@@ -367,14 +403,12 @@ class VocabService {
   Future<void> setPrimaryContext({
     required String vocabId,
     required String contextId,
-  }) =>
-      vocabDao.setPrimaryVocabContext(vocabId: vocabId, contextId: contextId);
+  }) => vocabDao.setPrimaryVocabContext(vocabId: vocabId, contextId: contextId);
 
   Future<void> deleteSingleContext({
     required String vocabId,
     required String contextId,
-  }) =>
-      vocabDao.deleteVocabContext(vocabId: vocabId, contextId: contextId);
+  }) => vocabDao.deleteVocabContext(vocabId: vocabId, contextId: contextId);
 
   Future<void> deleteVocab(String vocabId) =>
       vocabDao.deleteVocabEntry(vocabId);

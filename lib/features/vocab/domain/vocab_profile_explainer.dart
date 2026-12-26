@@ -22,8 +22,22 @@ DateTime? _tryParseLogicalDay(String token) {
   final y = int.tryParse(parts[0]);
   final m = int.tryParse(parts[1]);
   final d = int.tryParse(parts[2]);
-  if (y == null || m == null || d == null) return null;
-  return DateTime(y, m, d, 4);
+  if (y == null ||
+      y < 1 ||
+      y > 9999 ||
+      m == null ||
+      m < 1 ||
+      m > 12 ||
+      d == null ||
+      d < 1 ||
+      d > 31) {
+    return null;
+  }
+  final value = DateTime(y, m, d, 4);
+  if (formatLogicalStudyDay(value) != token.trim()) {
+    return null;
+  }
+  return value;
 }
 
 List<String> parseLookupStudyDays(String csv) {
@@ -46,14 +60,18 @@ String mergeLookupStudyDay(
   int maxDays = 14,
 }) {
   final todayToken = formatLogicalStudyDay(now);
-  final cutoff = Sm2State.logicalDayAnchor(now)
-      .subtract(Duration(days: retentionDays - 1));
+  final today = Sm2State.logicalDayAnchor(now);
+  final cutoff = DateTime(
+    today.year,
+    today.month,
+    today.day - retentionDays + 1,
+    4,
+  );
   final days = <String>{
     for (final tok in parseLookupStudyDays(existingCsv))
       if (!_tryParseLogicalDay(tok)!.isBefore(cutoff)) tok,
     todayToken,
-  }.toList()
-    ..sort();
+  }.toList()..sort();
   if (days.length > maxDays) {
     return days.sublist(days.length - maxDays).join(',');
   }
@@ -68,7 +86,12 @@ int countLookupDaysWithinWindow(
 }) {
   if (csv.trim().isEmpty) return 0;
   final todayAnchor = Sm2State.logicalDayAnchor(asOf);
-  final cutoff = todayAnchor.subtract(Duration(days: windowDays - 1));
+  final cutoff = DateTime(
+    todayAnchor.year,
+    todayAnchor.month,
+    todayAnchor.day - windowDays + 1,
+    4,
+  );
   var count = 0;
   for (final tok in parseLookupStudyDays(csv)) {
     final dt = _tryParseLogicalDay(tok);
@@ -92,19 +115,21 @@ bool shouldPromoteByPersonalProfile(VocabProfile? profile, DateTime asOf) {
 }
 
 String humanLevelLabel(int level) => switch (level) {
-      1 || 2 => LingferStrings.levelGk,
-      3 => LingferStrings.levelCet4,
-      4 => LingferStrings.levelCet6,
-      5 => LingferStrings.levelKy,
-      6 => LingferStrings.levelToefl,
-      >= 7 => '专八 / GRE',
-      _ => '词表外',
-    };
+  1 || 2 => LingferStrings.levelGk,
+  3 => LingferStrings.levelCet4,
+  4 => LingferStrings.levelCet6,
+  5 => LingferStrings.levelKy,
+  6 => LingferStrings.levelToefl,
+  >= 7 => '专八 / GRE',
+  _ => '词表外',
+};
 
-String provenanceBadgeLabel(String stateSource, {bool isKnownOrMastered = false}) {
+String provenanceBadgeLabel(
+  String stateSource, {
+  bool isKnownOrMastered = false,
+}) {
   return switch (stateSource) {
-    VocabStateSource.manual =>
-      isKnownOrMastered ? '手动标为认识' : '生词本学习中',
+    VocabStateSource.manual => isKnownOrMastered ? '手动标为认识' : '生词本学习中',
     VocabStateSource.algorithm => '背熟自动掌握',
     _ => isKnownOrMastered ? '之前已掌握' : '生词本学习中',
   };
@@ -164,7 +189,8 @@ WordProfileExplanation explainWordProfileAndGloss({
       _ => '之前已归入已掌握，正文不再自动标提示；遇到新意思可单独存例句，也可点「重新学习」。',
     };
   } else if (isLearningInVocab) {
-    final needsHelp = lookupDays14d >= 2 ||
+    final needsHelp =
+        lookupDays14d >= 2 ||
         lapses > 0 ||
         profile?.lastReviewOutcome == VocabReviewOutcome.forgot;
     reason = (prefs.adaptiveGlossEnabled && needsHelp)
@@ -175,11 +201,9 @@ WordProfileExplanation explainWordProfileAndGloss({
         ? '最近两周你有 $lookupDays14d 天查过它，正文里会自动帮你加上中文提示。'
         : '上次复习没答上来，正文里会自动帮你加上中文提示。';
   } else if (wordLevel > prefs.userLevel) {
-    reason =
-        '超出你选的${humanLevelLabel(prefs.userLevel)}范围，正文里会按密度自动标中文提示。';
+    reason = '超出你选的${humanLevelLabel(prefs.userLevel)}范围，正文里会按密度自动标中文提示。';
   } else if (wordLevel > 0) {
-    reason =
-        '在你选的${humanLevelLabel(prefs.userLevel)}范围内，默认不标提示，免得看书眼花。';
+    reason = '在你选的${humanLevelLabel(prefs.userLevel)}范围内，默认不标提示，免得看书眼花。';
   } else {
     reason = '不在常规分级词表内，默认不自动标提示，点词可随时查看。';
   }
@@ -188,8 +212,7 @@ WordProfileExplanation explainWordProfileAndGloss({
   if (lookupDays14d >= 2) {
     facts.add('最近两周有 $lookupDays14d 天查过这个词');
   }
-  if (profile != null &&
-      profile.lastReviewOutcome != VocabReviewOutcome.none) {
+  if (profile != null && profile.lastReviewOutcome != VocabReviewOutcome.none) {
     if (profile.lastReviewOutcome == VocabReviewOutcome.remembered) {
       facts.add('上次复习答对了');
     } else {

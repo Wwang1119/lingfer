@@ -22,11 +22,7 @@ import 'vocab_source_and_edit_sheets.dart';
 /// and `按来源` review entries, first-attempt-only SM-2 scoring, and verified
 /// source jump without re-scoring (`A4` & `L1.3`–`L1.4`).
 class ReviewScreen extends ConsumerStatefulWidget {
-  const ReviewScreen({
-    this.sourceFilterKey,
-    this.sourceFilterTitle,
-    super.key,
-  });
+  const ReviewScreen({this.sourceFilterKey, this.sourceFilterTitle, super.key});
 
   final String? sourceFilterKey;
   final String? sourceFilterTitle;
@@ -41,6 +37,8 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
   int? _selectedIndex;
   bool _skippedToReveal = false;
   bool _isLoading = true;
+  bool _isSaving = false;
+  bool _failedToLoad = false;
   int _roundSeed = 1;
 
   bool get _isRevealed => _selectedIndex != null || _skippedToReveal;
@@ -57,29 +55,40 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
   }
 
   Future<void> _loadReviewBatch() async {
-    await ref.read(vocabServiceProvider).repairEmptySentences();
-    final dao = ref.read(vocabDaoProvider);
-    final srcKey = widget.sourceFilterKey;
-    final items = (srcKey != null && srcKey.trim().isNotEmpty)
-        ? await dao.getReviewsBySource(
-            sourceKey: srcKey.trim(),
-            asOf: DateTime.now(),
-            limit: 30,
-          )
-        : await dao.getDueReviews(
-            asOf: DateTime.now(),
-            limit: 20,
-          );
     if (!mounted) return;
-    final queue = ReviewSessionQueue<VocabWithSource>(
-      initialItems: items,
-      idOf: (v) => v.entry.id,
-    );
     setState(() {
-      _sessionQueue = queue;
-      _isLoading = false;
-      _prepareCurrentChoices();
+      _isLoading = true;
+      _failedToLoad = false;
     });
+    try {
+      await ref.read(vocabServiceProvider).repairEmptySentences();
+      if (!mounted) return;
+      final dao = ref.read(vocabDaoProvider);
+      final srcKey = widget.sourceFilterKey;
+      final items = (srcKey != null && srcKey.trim().isNotEmpty)
+          ? await dao.getReviewsBySource(
+              sourceKey: srcKey.trim(),
+              asOf: DateTime.now(),
+              limit: 30,
+            )
+          : await dao.getDueReviews(asOf: DateTime.now(), limit: 20);
+      if (!mounted) return;
+      final queue = ReviewSessionQueue<VocabWithSource>(
+        initialItems: items,
+        idOf: (v) => v.entry.id,
+      );
+      setState(() {
+        _sessionQueue = queue;
+        _isLoading = false;
+        _prepareCurrentChoices();
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _failedToLoad = true;
+        _isLoading = false;
+      });
+    }
   }
 
   VocabContext? _activeContextFor(VocabWithSource item) =>
@@ -91,15 +100,16 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
       _choices = const <QuizChoice>[];
       return;
     }
-    final lexicon = ref.read(lexiconDataSourceProvider).asData?.value ??
+    final lexicon =
+        ref.read(lexiconDataSourceProvider).asData?.value ??
         InMemoryLexiconDataSource();
     final curItem = queue.current;
     final cur = curItem.entry;
     final activeCtx = _activeContextFor(curItem);
     final effectiveCtxSense =
         (activeCtx != null && activeCtx.contextSense.trim().isNotEmpty)
-            ? activeCtx.contextSense
-            : cur.contextSense;
+        ? activeCtx.contextSense
+        : cur.contextSense;
     _choices = buildReviewQuizChoices(
       lemma: cur.lemma,
       contextSense: effectiveCtxSense,
@@ -122,28 +132,47 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     setState(() => _skippedToReveal = true);
   }
 
-  Future<void> _advanceAfterReveal({required bool markMastered}) async {
+  Future<void> _advanceAfterReveal({
+    required bool markMastered,
+    bool? selfGrade,
+  }) async {
     final queue = _sessionQueue;
-    if (queue == null || queue.isFinished) return;
+    if (_isSaving || !_isRevealed || queue == null || queue.isFinished) return;
+    setState(() => _isSaving = true);
     final item = queue.current;
-    final outcome = queue.submitCurrentAnswer(
-      isCorrect: _answeredCorrectly,
+    final correct = selfGrade ?? _answeredCorrectly;
+    final outcome = queue.previewAnswer(
+      isCorrect: correct,
       markMastered: markMastered,
     );
-
-    final svc = ref.read(vocabServiceProvider);
-    if (outcome.shouldWriteSm2) {
-      await svc.submitReviewGrade(
-        item: item,
-        grade: outcome.sm2Grade,
-        forceMastered: markMastered,
-      );
-    } else if (markMastered) {
-      await svc.markWordKnownOrMastered(item.entry.lemma);
+    try {
+      final svc = ref.read(vocabServiceProvider);
+      if (outcome.shouldWriteSm2) {
+        await svc.submitReviewGrade(
+          item: item,
+          grade: outcome.sm2Grade,
+          forceMastered: markMastered,
+        );
+      } else if (markMastered) {
+        await svc.markWordKnownOrMastered(item.entry.lemma);
+      }
+      if (!mounted || _sessionQueue != queue) return;
+      queue.submitCurrentAnswer(isCorrect: correct, markMastered: markMastered);
+      setState(_prepareCurrentChoices);
+    } on ReviewSnapshotChanged {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('这张卡的复习进度已变化，已重新读取。')));
+      await _loadReviewBatch();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('本题还没有保存。请检查可用空间后重试。')));
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
     }
-
-    if (!mounted) return;
-    setState(_prepareCurrentChoices);
   }
 
   @override
@@ -154,8 +183,8 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
 
     final progressLabel = (queue == null || queue.totalUnique == 0 || isDone)
         ? (widget.sourceFilterTitle?.isNotEmpty == true
-            ? widget.sourceFilterTitle!
-            : LingferStrings.startReview)
+              ? widget.sourceFilterTitle!
+              : LingferStrings.startReview)
         : '${(queue.completedUniqueCount + 1).clamp(1, queue.totalUnique)} / ${queue.totalUnique}';
 
     return Scaffold(
@@ -188,9 +217,13 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                 widget.sourceFilterTitle!.isNotEmpty &&
                 !isDone) ...<Widget>[
               const SizedBox(width: LingferTokens.space8),
-              LingferLevelBadge(label: widget.sourceFilterTitle!),
+              Flexible(
+                child: LingferLevelBadge(label: widget.sourceFilterTitle!),
+              ),
             ],
-            if (queue != null && !isDone && queue.isCurrentRequeued) ...<Widget>[
+            if (queue != null &&
+                !isDone &&
+                queue.isCurrentRequeued) ...<Widget>[
               const SizedBox(width: LingferTokens.space8),
               const LingferLevelBadge(
                 label: LingferStrings.reviewRequeueBadge,
@@ -210,13 +243,20 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
               padding: const EdgeInsets.all(LingferTokens.space24),
               child: _isLoading
                   ? const Center(child: CupertinoActivityIndicator())
+                  : _failedToLoad
+                  ? Center(
+                      child: LingferSecondaryButton(
+                        label: '读取失败，点此重试',
+                        onPressed: _loadReviewBatch,
+                      ),
+                    )
                   : isDone
-                      ? _ReviewSummaryView(
-                          total: queue?.totalUnique ?? 0,
-                          remembered: queue?.firstAttemptRememberedCount ?? 0,
-                          onDone: () => context.pop(),
-                        )
-                      : _buildActiveQuizBody(context, queue!.current),
+                  ? _ReviewSummaryView(
+                      total: queue?.totalUnique ?? 0,
+                      remembered: queue?.firstAttemptRememberedCount ?? 0,
+                      onDone: () => context.pop(),
+                    )
+                  : _buildActiveQuizBody(context, queue!.current),
             ),
           ),
         ),
@@ -228,6 +268,11 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     VocabWithSource item, {
     required bool isRequeued,
   }) {
+    if (!isRequeued &&
+        item.reviewState?.lastReviewedAt != null &&
+        item.reviewState!.dueAt.isAfter(DateTime.now())) {
+      return '本次为提前练习，原复习计划不变';
+    }
     if (!_answeredCorrectly || isRequeued) {
       return LingferStrings.nextReviewTomorrow;
     }
@@ -258,82 +303,125 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
         ? current.titleForContext(activeCtx)
         : current.displaySourceTitle;
 
-    return Column(
+    final prompt = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Expanded(
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                ReviewPromptCard(
-                  item: current,
-                  activeContext: activeCtx,
-                  lexEntry: lexEntry,
-                  isRevealed: _isRevealed,
-                  onJumpToSource: () => navigateToVerifiedVocabSource(
-                    context: context,
-                    ref: ref,
-                    entry: current.entry,
-                    targetContext: activeCtx,
-                    fallbackTitle: sourceTitle,
-                  ),
-                ),
-                const SizedBox(height: LingferTokens.space16),
-                Text(
-                  LingferStrings.reviewChoosePrompt,
-                  style: TextStyle(
-                    color: palette.inkSecondary,
-                    fontSize: LingferTokens.fontSizeCaption,
-                  ),
-                ),
-                const SizedBox(height: LingferTokens.space12),
-                for (var i = 0; i < _choices.length; i++) ...<Widget>[
-                  ReviewChoiceTile(
-                    choice: _choices[i],
-                    isRevealed: _isRevealed,
-                    isSelected: _selectedIndex == i,
-                    onTap: _isRevealed ? null : () => _selectOption(i),
-                  ),
-                  const SizedBox(height: LingferTokens.space8),
-                ],
-              ],
-            ),
+        ReviewPromptCard(
+          item: current,
+          activeContext: activeCtx,
+          lexEntry: lexEntry,
+          isRevealed: _isRevealed,
+          onJumpToSource: () => navigateToVerifiedVocabSource(
+            context: context,
+            ref: ref,
+            entry: current.entry,
+            targetContext: activeCtx,
+            fallbackTitle: sourceTitle,
+          ),
+        ),
+        const SizedBox(height: LingferTokens.space16),
+        Text(
+          _choices.isEmpty
+              ? '暂时没有可用释义。先回想词义，再自行判断是否记得。'
+              : LingferStrings.reviewChoosePrompt,
+          style: TextStyle(
+            color: palette.inkSecondary,
+            fontSize: LingferTokens.fontSizeCaption,
           ),
         ),
         const SizedBox(height: LingferTokens.space12),
-        if (!_isRevealed)
-          LingferSecondaryButton(
-            label: LingferStrings.reviewRevealDirectly,
-            onPressed: _revealDirectly,
-          )
-        else ...<Widget>[
-          Text(
-            _previewScheduleHint(current, isRequeued: isRequeued),
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: palette.inkSecondary,
-              fontSize: LingferTokens.fontSizeCaption,
-            ),
+        for (var i = 0; i < _choices.length; i++) ...<Widget>[
+          ReviewChoiceTile(
+            choice: _choices[i],
+            isRevealed: _isRevealed,
+            isSelected: _selectedIndex == i,
+            onTap: _isRevealed ? null : () => _selectOption(i),
           ),
           const SizedBox(height: LingferTokens.space8),
-          if (_answeredCorrectly) ...<Widget>[
-            LingferPrimaryButton(
-              label: LingferStrings.reviewNextItem,
-              onPressed: () => _advanceAfterReveal(markMastered: false),
-            ),
-            const SizedBox(height: LingferTokens.space8),
-            LingferSecondaryButton(
-              label: LingferStrings.reviewMarkMastered,
-              onPressed: () => _advanceAfterReveal(markMastered: true),
-            ),
-          ] else
-            LingferPrimaryButton(
-              label: LingferStrings.reviewRetryLater,
-              onPressed: () => _advanceAfterReveal(markMastered: false),
-            ),
         ],
       ],
+    );
+    final actions = <Widget>[
+      const SizedBox(height: LingferTokens.space12),
+      if (!_isRevealed)
+        LingferSecondaryButton(
+          label: _choices.isEmpty
+              ? '查看词形并自评'
+              : LingferStrings.reviewRevealDirectly,
+          onPressed: _revealDirectly,
+        )
+      else if (_choices.isEmpty) ...[
+        LingferPrimaryButton(
+          label: '记得',
+          onPressed: _isSaving
+              ? null
+              : () => _advanceAfterReveal(markMastered: false, selfGrade: true),
+        ),
+        const SizedBox(height: LingferTokens.space8),
+        LingferSecondaryButton(
+          label: '没记住，稍后再试',
+          onPressed: _isSaving
+              ? null
+              : () =>
+                    _advanceAfterReveal(markMastered: false, selfGrade: false),
+        ),
+      ] else ...<Widget>[
+        Text(
+          _previewScheduleHint(current, isRequeued: isRequeued),
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: palette.inkSecondary,
+            fontSize: LingferTokens.fontSizeCaption,
+          ),
+        ),
+        const SizedBox(height: LingferTokens.space8),
+        if (_answeredCorrectly) ...<Widget>[
+          LingferPrimaryButton(
+            label: LingferStrings.reviewNextItem,
+            onPressed: _isSaving
+                ? null
+                : () => _advanceAfterReveal(markMastered: false),
+          ),
+          const SizedBox(height: LingferTokens.space8),
+          LingferSecondaryButton(
+            label: LingferStrings.reviewMarkMastered,
+            onPressed: _isSaving
+                ? null
+                : () => _advanceAfterReveal(markMastered: true),
+          ),
+        ] else
+          LingferPrimaryButton(
+            label: LingferStrings.reviewRetryLater,
+            onPressed: _isSaving
+                ? null
+                : () => _advanceAfterReveal(markMastered: false),
+          ),
+      ],
+    ];
+    final key = ValueKey((_roundSeed, current.entry.id));
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final textScale = MediaQuery.textScalerOf(context).scale(16) / 16;
+        if (bounds.maxHeight < 310 ||
+            textScale > 1.8 && bounds.maxHeight < 490) {
+          return SingleChildScrollView(
+            key: key,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [prompt, ...actions],
+            ),
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: SingleChildScrollView(key: key, child: prompt),
+            ),
+            ...actions,
+          ],
+        );
+      },
     );
   }
 }
@@ -353,42 +441,44 @@ class _ReviewSummaryView extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
     return Center(
-      child: LingferSurfaceCard(
-        padding: const EdgeInsets.all(LingferTokens.space24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Icon(
-              CupertinoIcons.checkmark_seal_fill,
-              color: palette.brand,
-              size: LingferTokens.space32,
-            ),
-            const SizedBox(height: LingferTokens.space16),
-            Text(
-              LingferStrings.reviewCompleteTitle,
-              style: TextStyle(
-                color: palette.ink,
-                fontSize: LingferTokens.fontSizePageTitle,
-                fontWeight: FontWeight.w600,
+      child: SingleChildScrollView(
+        child: LingferSurfaceCard(
+          padding: const EdgeInsets.all(LingferTokens.space24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(
+                CupertinoIcons.checkmark_seal_fill,
+                color: palette.brand,
+                size: LingferTokens.space32,
               ),
-            ),
-            const SizedBox(height: LingferTokens.space8),
-            Text(
-              total == 0
-                  ? LingferStrings.noReviewDue
-                  : LingferStrings.reviewSummaryStats(total, remembered),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: palette.inkSecondary,
-                fontSize: LingferTokens.fontSizeBody,
+              const SizedBox(height: LingferTokens.space16),
+              Text(
+                LingferStrings.reviewCompleteTitle,
+                style: TextStyle(
+                  color: palette.ink,
+                  fontSize: LingferTokens.fontSizePageTitle,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-            ),
-            const SizedBox(height: LingferTokens.space24),
-            LingferPrimaryButton(
-              label: LingferStrings.backToVocab,
-              onPressed: onDone,
-            ),
-          ],
+              const SizedBox(height: LingferTokens.space8),
+              Text(
+                total == 0
+                    ? LingferStrings.noReviewDue
+                    : LingferStrings.reviewSummaryStats(total, remembered),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: palette.inkSecondary,
+                  fontSize: LingferTokens.fontSizeBody,
+                ),
+              ),
+              const SizedBox(height: LingferTokens.space24),
+              LingferPrimaryButton(
+                label: LingferStrings.backToVocab,
+                onPressed: onDone,
+              ),
+            ],
+          ),
         ),
       ),
     );
