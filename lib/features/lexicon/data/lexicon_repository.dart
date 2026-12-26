@@ -13,19 +13,19 @@ class SqliteLexiconRepository implements LexiconDataSource {
   SqliteLexiconRepository._({
     required Database db,
     required Set<String> stopwords,
-  })  : _db = db,
-        _stopwords = stopwords,
-        _lookupStmt = db.prepare(
-          'SELECT word, phonetic, level, frq, short_zh, full_zh FROM words WHERE word = ? LIMIT 1;',
-        ),
-        _lemmaStmt = db.prepare(
-          'SELECT lemma FROM forms WHERE form = ? LIMIT 1;',
-        ),
-        _sampleStmt = db.prepare(
-          "SELECT word, phonetic, level, frq, short_zh, full_zh "
-          "FROM words WHERE level BETWEEN ? AND ? AND short_zh != '' "
-          "AND frq BETWEEN 800 AND 22000 LIMIT ?;",
-        );
+  }) : _db = db,
+       _stopwords = stopwords,
+       _lookupStmt = db.prepare(
+         'SELECT word, phonetic, level, frq, short_zh, full_zh FROM words WHERE word = ? LIMIT 1;',
+       ),
+       _lemmaStmt = db.prepare(
+         'SELECT lemma FROM forms WHERE form = ? LIMIT 1;',
+       ),
+       _sampleStmt = db.prepare(
+         "SELECT word, phonetic, level, frq, short_zh, full_zh "
+         "FROM words WHERE level BETWEEN ? AND ? AND short_zh != '' "
+         "AND frq BETWEEN 800 AND 22000 LIMIT ?;",
+       );
 
   factory SqliteLexiconRepository.openFile({
     required String dbPath,
@@ -50,8 +50,9 @@ class SqliteLexiconRepository implements LexiconDataSource {
       await targetFile.writeAsBytes(bytes, flush: true);
     }
 
-    final rawStopwords =
-        await rootBundle.loadString('assets/lexicon/stopwords.txt');
+    final rawStopwords = await rootBundle.loadString(
+      'assets/lexicon/stopwords.txt',
+    );
     final stopwords = rawStopwords
         .split('\n')
         .map((s) => s.trim().toLowerCase())
@@ -84,6 +85,7 @@ class SqliteLexiconRepository implements LexiconDataSource {
     if (_entryCache.containsKey(key)) {
       return _entryCache[key];
     }
+    if (_entryCache.length >= 8192) _entryCache.clear();
     final rows = _lookupStmt.select(<Object?>[key]);
     if (rows.isEmpty) {
       _entryCache[key] = null;
@@ -98,9 +100,6 @@ class SqliteLexiconRepository implements LexiconDataSource {
       shortZh: row['short_zh'] as String,
       fullZh: row['full_zh'] as String,
     );
-    if (_entryCache.length > 8192) {
-      _entryCache.clear();
-    }
     _entryCache[key] = entry;
     return entry;
   }
@@ -124,10 +123,43 @@ class SqliteLexiconRepository implements LexiconDataSource {
   }
 
   @override
-  List<LexiconEntry> sampleByLevel({
-    required int targetLevel,
-    int limit = 80,
-  }) {
+  Set<String> baseLemmasFor(Iterable<String> forms) {
+    final found = <String>{};
+    final missing = <String>{};
+    for (final form in forms) {
+      final key = form.toLowerCase().trim();
+      if (key.isEmpty) continue;
+      if (_lemmaCache.containsKey(key)) {
+        final hit = _lemmaCache[key];
+        if (hit != null) found.add(hit);
+      } else {
+        missing.add(key);
+      }
+    }
+    final entries = missing.toList(growable: false);
+    const limit = 400;
+    for (var i = 0; i < entries.length; i += limit) {
+      final batch = entries.sublist(i, (i + limit).clamp(0, entries.length));
+      final markers = List.filled(batch.length, '?').join(',');
+      final rows = _db.select(
+        'SELECT form, lemma FROM forms WHERE form IN ($markers)',
+        batch,
+      );
+      if (_lemmaCache.length + batch.length > 8192) _lemmaCache.clear();
+      for (final form in batch) {
+        _lemmaCache[form] = null;
+      }
+      for (final row in rows) {
+        final lemma = row['lemma'] as String;
+        _lemmaCache[row['form'] as String] = lemma;
+        found.add(lemma);
+      }
+    }
+    return found;
+  }
+
+  @override
+  List<LexiconEntry> sampleByLevel({required int targetLevel, int limit = 80}) {
     final lo = (targetLevel - 1).clamp(1, 8);
     final hi = (targetLevel + 1).clamp(1, 8);
     final rows = _sampleStmt.select(<Object?>[lo, hi, limit]);
@@ -159,9 +191,9 @@ class InMemoryLexiconDataSource implements LexiconDataSource {
     Map<String, LexiconEntry>? entries,
     Map<String, String>? forms,
     Set<String>? stopwords,
-  })  : _entries = entries ?? <String, LexiconEntry>{},
-        _forms = forms ?? <String, String>{},
-        _stopwords = stopwords ?? const <String>{};
+  }) : _entries = entries ?? <String, LexiconEntry>{},
+       _forms = forms ?? <String, String>{},
+       _stopwords = stopwords ?? const <String>{};
 
   final Map<String, LexiconEntry> _entries;
   final Map<String, String> _forms;
@@ -177,10 +209,11 @@ class InMemoryLexiconDataSource implements LexiconDataSource {
   String? lemmaOf(String form) => _forms[form.toLowerCase().trim()];
 
   @override
-  List<LexiconEntry> sampleByLevel({
-    required int targetLevel,
-    int limit = 80,
-  }) {
+  Set<String> baseLemmasFor(Iterable<String> forms) =>
+      forms.map(lemmaOf).whereType<String>().toSet();
+
+  @override
+  List<LexiconEntry> sampleByLevel({required int targetLevel, int limit = 80}) {
     final lo = (targetLevel - 1).clamp(1, 8);
     final hi = (targetLevel + 1).clamp(1, 8);
     return _entries.values
@@ -190,7 +223,9 @@ class InMemoryLexiconDataSource implements LexiconDataSource {
   }
 }
 
-final lexiconDataSourceProvider = FutureProvider<LexiconDataSource>((ref) async {
+final lexiconDataSourceProvider = FutureProvider<LexiconDataSource>((
+  ref,
+) async {
   final repo = await SqliteLexiconRepository.openFromAssets();
   ref.onDispose(repo.close);
   return repo;

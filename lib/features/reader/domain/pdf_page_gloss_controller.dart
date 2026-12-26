@@ -9,6 +9,7 @@ import '../../lexicon/domain/gloss_selector.dart';
 import '../../lexicon/domain/lexicon_models.dart';
 import 'pdf_page_queue.dart';
 import 'pdf_source_anchor.dart';
+import 'reading_signals.dart';
 
 /// Annotated word overlay computed for a single native PDF page (`Phase F`).
 class PdfWordOverlayItem {
@@ -39,9 +40,10 @@ class PdfPageGlossController {
     this.loadParagraphs,
     this.languageCode = 'en',
     VocabDao? vocabDao,
+    ReadingSignalSource? signalSource,
   }) : _pdfImporter = pdfImporter,
        _fallbackParagraphs = fallbackParagraphs,
-       _vocabDao = vocabDao;
+       _signals = ReadingSignals(vocabDao, source: signalSource);
 
   final String pdfPath;
   String languageCode;
@@ -49,16 +51,21 @@ class PdfPageGlossController {
   final List<Paragraph> _fallbackParagraphs;
   final Future<List<Paragraph>> Function(int)? loadParagraphs;
   final Set<int> _failedBitmaps = {};
-  int _layoutEpoch = 0, _profileEpoch = 0;
+  int _layoutEpoch = 0;
   bool failedToRender(int page) => _failedBitmaps.contains(page);
   void retryPage(int page) => _failedBitmaps.remove(page);
-  final VocabDao? _vocabDao;
+  final ReadingSignals _signals;
   final _jobs = PdfPageQueue();
+  (int, int)? _range;
+  bool _rangeChanged = false;
   final _marks = <int, (Object, List<PdfWordOverlayItem>)>{};
 
   /// Pin the visible region (including the sliver cache) so tall windows
   /// showing many landscape slides don't continually evict each other.
   void setDisplayRange(int first, int last) {
+    if (_range == (first, last)) return;
+    _range = (first, last);
+    _rangeChanged = true;
     _jobs.display(first, last);
     _trimCaches();
   }
@@ -85,14 +92,12 @@ class PdfPageGlossController {
   final LinkedHashMap<int, Uint8List> _bitmapLru =
       LinkedHashMap<int, Uint8List>();
   final Map<int, PdfPageLayoutData> _layoutCache = <int, PdfPageLayoutData>{};
-  Map<String, AdaptiveWordSignal> _windowSignals =
-      const <String, AdaptiveWordSignal>{};
-
   List<PdfPageDimension> pageSizes = const <PdfPageDimension>[];
   bool _disposed = false;
 
   void dispose() {
     _disposed = true;
+    _signals.dispose();
     _jobs.dispose();
     _marks.clear();
     _bitmapLru.clear();
@@ -118,10 +123,9 @@ class PdfPageGlossController {
     if (languageCode == nextCode) return;
     languageCode = nextCode;
     _layoutEpoch++;
-    _profileEpoch++;
+    _signals.clear();
     _jobs.resetLanguage();
     _marks.clear();
-    _windowSignals = const {};
     _pageParagraphs.clear();
     _lastPageWord.clear();
     _layoutCache.clear();
@@ -202,6 +206,13 @@ class PdfPageGlossController {
         () => _loadLayout(pageIndex, epoch, onUpdated),
         layoutEpoch: epoch,
       );
+    } else if (_rangeChanged && _jobs.visible(pageIndex)) {
+      _rangeChanged = false;
+      final changed = await refreshWindowSignals(
+        centerPage: pageIndex,
+        force: false,
+      );
+      if (!_disposed && changed) onUpdated();
     }
   }
 
@@ -258,34 +269,26 @@ class PdfPageGlossController {
     _layoutCache[page] = layout;
     _trimCaches();
     onUpdated();
-    await refreshWindowSignals(centerPage: page);
-    if (active() && _vocabDao != null) onUpdated();
+    final changed = await refreshWindowSignals(centerPage: page, force: false);
+    if (active() && changed) onUpdated();
   }
 
-  /// Batch-loads [AdaptiveWordSignal] records for the active PDF page window
-  /// (`[centerPage - 1 .. centerPage + 2]`) in a single SQLite query (`L3`).
-  Future<void> refreshWindowSignals({int? centerPage}) async {
-    final dao = _vocabDao;
-    if (dao == null || _layoutCache.isEmpty) return;
-    final pages = centerPage == null
-        ? _layoutCache.keys
-        : <int>[
-            centerPage - 1,
-            centerPage,
-            centerPage + 1,
-            centerPage + 2,
-          ].where(_layoutCache.containsKey);
-    final texts = pages.map((p) => _layoutCache[p]!.pageText);
-    final candidates = extractWindowCandidateLemmasFromTexts(texts);
-    if (candidates.isEmpty) return;
-    final epoch = ++_profileEpoch;
-    try {
-      final next = await dao.getAdaptiveSignalsForLemmasBatch(candidates);
-      if (_disposed || epoch != _profileEpoch) return;
-      _windowSignals = next;
-    } catch (_) {
-      // Keep the current hints when the optional learning profile is busy.
-    }
+  /// Include all visible pages, including a viewport spanning multiple slides.
+  /// A neighboring page finishing last must not evict signals still in view.
+  Future<bool> refreshWindowSignals({int? centerPage, bool force = true}) {
+    final pages =
+        _layoutCache.keys
+            .where(
+              (page) =>
+                  _jobs.visible(page) ||
+                  (centerPage == null || (page - centerPage).abs() <= 1),
+            )
+            .toList()
+          ..sort();
+    return _signals.replace(
+      pages.map((p) => _layoutCache[p]!.pageText),
+      force: force,
+    );
   }
 
   List<PdfWordOverlayItem> buildOverlaysForPage({
@@ -304,7 +307,7 @@ class PdfPageGlossController {
     if (layout == null || layout.words.isEmpty || languageCode != 'en') {
       return const <PdfWordOverlayItem>[];
     }
-    final effectiveSignals = profileSignals ?? _windowSignals;
+    final effectiveSignals = profileSignals ?? _signals.value;
     // Providers emit new sets and maps for each learning change. While
     // panning or zooming the same immutable inputs can reuse the plan.
     final inputs = (
@@ -346,7 +349,7 @@ class PdfPageGlossController {
       lexicon: lexicon,
       isEnglishLanguage: languageCode == 'en',
       glossEnabled: glossEnabled,
-      adaptiveEnabled: adaptiveEnabled || personalBoostLemmas.isNotEmpty,
+      adaptiveEnabled: adaptiveEnabled,
       allowLearningUpgradeToShortGloss: glossEnabled,
       personalBoostLemmas: personalBoostLemmas,
       profileSignals: effectiveSignals,

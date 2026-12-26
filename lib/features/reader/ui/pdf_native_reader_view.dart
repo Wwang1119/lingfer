@@ -16,7 +16,8 @@ import '../domain/pdf_continuous_zoom_controller.dart';
 import '../domain/pdf_page_gloss_controller.dart';
 import 'pdf_page_overlay_painter.dart';
 import 'pdf_selection_overlay_widgets.dart';
-import 'reader_sheets.dart' show readerAdaptiveMutationTickProvider;
+import '../../vocab/data/review_schedule.dart';
+import '../data/reader_signal_providers.dart';
 
 part 'pdf_reader_gestures.dart';
 part 'pdf_reader_viewport.dart';
@@ -150,6 +151,10 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
       _ctrl!.updateLanguageCode(widget.languageCode);
       _loadWindowAround(_currentPage);
     }
+    if (widget.adaptiveEnabled != oldWidget.adaptiveEnabled ||
+        !identical(widget.lexicon, oldWidget.lexicon)) {
+      _refreshSignals();
+    }
     final req = widget.jumpToPageRequest;
     if (req != null &&
         req != oldWidget.jumpToPageRequest &&
@@ -189,6 +194,10 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
                 ),
       languageCode: widget.languageCode,
       vocabDao: widget.vocabDao,
+      signalSource: () =>
+          !mounted || !widget.adaptiveEnabled || widget.languageCode != 'en'
+          ? null
+          : (now: ref.read(reviewClockProvider)(), lexicon: widget.lexicon),
     );
     _ctrl = ctrl;
     try {
@@ -308,14 +317,17 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
     super.dispose();
   }
 
+  Future<void> _refreshSignals() async {
+    final ctrl = _ctrl;
+    if (ctrl == null) return;
+    final changed = await ctrl.refreshWindowSignals(centerPage: _currentPage);
+    if (changed && mounted && ctrl == _ctrl) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     if (widget.adaptiveEnabled && widget.vocabDao != null) {
-      ref.listen<AsyncValue<int>>(readerAdaptiveMutationTickProvider, (_, _) {
-        _ctrl?.refreshWindowSignals(centerPage: _currentPage).then((_) {
-          if (mounted) setState(() {});
-        });
-      });
+      ref.listen(readerSignalRevisionProvider, (_, _) => _refreshSignals());
     }
     final ctrl = _ctrl;
     if (_loadingDoc || ctrl == null) {

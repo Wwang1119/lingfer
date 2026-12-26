@@ -1,6 +1,7 @@
 import '../../../app/strings.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/db/tables.dart';
+import '../../lexicon/domain/personal_hint.dart';
 import '../../settings/data/reading_prefs.dart';
 import 'sm2.dart';
 
@@ -110,8 +111,11 @@ bool shouldPromoteByPersonalProfile(VocabProfile? profile, DateTime asOf) {
       profile.userState == VocabProfileUserState.mastered) {
     return false;
   }
-  if (profile.recentFirstAttemptLapses > 0) return true;
-  return countLookupDaysWithinWindow(profile.recentLookupDays, asOf) >= 2;
+  return needsPersonalHint(
+    lookupDays14d: countLookupDaysWithinWindow(profile.recentLookupDays, asOf),
+    recentFirstAttemptLapses: profile.recentFirstAttemptLapses,
+    lastReviewOutcome: profile.lastReviewOutcome,
+  );
 }
 
 String humanLevelLabel(int level) => switch (level) {
@@ -175,6 +179,12 @@ WordProfileExplanation explainWordProfileAndGloss({
       : countLookupDaysWithinWindow(profile.recentLookupDays, now);
   final lapses = profile?.recentFirstAttemptLapses ?? 0;
 
+  final needsHelp = needsPersonalHint(
+    lookupDays14d: lookupDays14d,
+    recentFirstAttemptLapses: lapses,
+    lastReviewOutcome: profile?.lastReviewOutcome ?? VocabReviewOutcome.none,
+  );
+
   final String reason;
   if (!prefs.readingLanguage.isEnglish) {
     reason = '当前语言不标英文词注，点选单词仍可查词。';
@@ -189,17 +199,13 @@ WordProfileExplanation explainWordProfileAndGloss({
       _ => '之前已归入已掌握，正文不再自动标提示；遇到新意思可单独存例句，也可点「重新学习」。',
     };
   } else if (isLearningInVocab) {
-    final needsHelp =
-        lookupDays14d >= 2 ||
-        lapses > 0 ||
-        profile?.lastReviewOutcome == VocabReviewOutcome.forgot;
     reason = (prefs.adaptiveGlossEnabled && needsHelp)
-        ? '正在生词本里学习，因为最近反复查过或复习没答上来，正文会直接标上中文提示帮你记牢。'
+        ? '正在生词本里学习。最近反复查过或复习没答上来，正文会按密度优先显示中文提示。'
         : '正在生词本里学习，正文会用虚线轻轻标出，不再重复标中文小字。';
-  } else if (prefs.adaptiveGlossEnabled && (lookupDays14d >= 2 || lapses > 0)) {
+  } else if (prefs.adaptiveGlossEnabled && needsHelp) {
     reason = lookupDays14d >= 2
-        ? '最近两周你有 $lookupDays14d 天查过它，正文里会自动帮你加上中文提示。'
-        : '上次复习没答上来，正文里会自动帮你加上中文提示。';
+        ? '最近两周你有 $lookupDays14d 天查过它，正文会按密度优先显示中文提示。'
+        : '上次复习没答上来，正文会按密度优先显示中文提示。';
   } else if (wordLevel > prefs.userLevel) {
     reason = '超出你选的${humanLevelLabel(prefs.userLevel)}范围，正文里会按密度自动标中文提示。';
   } else if (wordLevel > 0) {

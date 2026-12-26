@@ -17,10 +17,7 @@ enum GlossDensity {
   }
 }
 
-enum GlossKind {
-  regular,
-  revisit,
-}
+enum GlossKind { regular, revisit }
 
 class LexiconEntry {
   const LexiconEntry({
@@ -106,12 +103,14 @@ class TappedWordContext {
 abstract interface class LexiconDataSource {
   LexiconEntry? lookup(String word);
   String? lemmaOf(String form);
+
+  /// Canonical lemmas of known inflections in one reading window.
+  Set<String> baseLemmasFor(Iterable<String> forms);
   Set<String> get stopwords;
 
   /// Samples candidate entries near [targetLevel] (`level ± 1`) for review distractors.
   List<LexiconEntry> sampleByLevel({
     required int targetLevel,
     int limit = 80,
-  }) =>
-      const <LexiconEntry>[];
+  }) => const <LexiconEntry>[];
 }

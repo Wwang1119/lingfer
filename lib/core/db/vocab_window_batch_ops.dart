@@ -1,54 +1,31 @@
 import 'package:drift/drift.dart';
 
 import '../../features/lexicon/domain/adaptive_gloss_planner.dart';
+import '../../features/lexicon/domain/lexicon_models.dart';
+import '../../features/lexicon/domain/word_forms.dart';
 import '../../features/vocab/domain/vocab_profile_explainer.dart';
-import 'app_database.dart';
 import 'tables.dart';
 import 'vocab_dao.dart';
 
-final RegExp _windowCandidateTokenRegex =
-    RegExp(r"[A-Za-z]{3,}(?:['’-][A-Za-z]+)*");
-
-/// Extracts normalized candidate word stems from a reading window (paragraphs
-/// or PDF page layouts) so profile signals can be fetched in a single batched
-/// SQLite `IN (...)` query rather than per-word DB reads (`L3`).
-Set<String> extractWindowCandidateLemmasFromTexts(Iterable<String> texts) {
-  final out = <String>{};
+/// Include both rule-based stems and dictionary exchanges (e.g. went → go).
+/// No per-token lookup or sentence materialization is needed.
+Set<String> extractWindowCandidateLemmasFromTexts(
+  Iterable<String> texts, {
+  LexiconDataSource? lexicon,
+}) {
+  final words = <String>{};
   for (final text in texts) {
-    if (text.isEmpty) continue;
-    for (final match in _windowCandidateTokenRegex.allMatches(text)) {
-      final raw = text
-          .substring(match.start, match.end)
-          .replaceAll('’', "'")
-          .toLowerCase();
-      final clean = raw.endsWith("'s")
-          ? raw.substring(0, raw.length - 2)
-          : (raw.endsWith("'") ? raw.substring(0, raw.length - 1) : raw);
-      if (clean.length < 3) continue;
-      out.add(clean);
-      // Include lightweight morphological base stems so inflected tokens in the
-      // window match stored canonical lemmas without per-word DB queries.
-      if (clean.endsWith('ies') && clean.length > 4) {
-        out.add('${clean.substring(0, clean.length - 3)}y');
-      } else if (clean.endsWith('ied') && clean.length > 4) {
-        out.add('${clean.substring(0, clean.length - 3)}y');
-      } else if (clean.endsWith('es') && clean.length > 4) {
-        out.add(clean.substring(0, clean.length - 2));
-        out.add(clean.substring(0, clean.length - 1));
-      } else if (clean.endsWith('s') && !clean.endsWith('ss')) {
-        out.add(clean.substring(0, clean.length - 1));
-      } else if (clean.endsWith('ed') && clean.length > 4) {
-        final stem = clean.substring(0, clean.length - 2);
-        out.add(stem);
-        out.add('${stem}e');
-      } else if (clean.endsWith('ing') && clean.length > 5) {
-        final stem = clean.substring(0, clean.length - 3);
-        out.add(stem);
-        out.add('${stem}e');
-      }
+    for (final match in wordTokenPattern.allMatches(text)) {
+      final form = stripPossessive(match.group(0)!).toLowerCase();
+      if (form.length >= 2) words.add(form);
     }
   }
-  return out;
+  final candidates = <String>{
+    ...words,
+    for (final form in words) ...suffixCandidates(form),
+  };
+  if (lexicon != null) candidates.addAll(lexicon.baseLemmasFor(candidates));
+  return candidates;
 }
 
 /// Window-batched [AdaptiveWordSignal] queries on [VocabDao] (`L3`).
@@ -87,65 +64,60 @@ extension VocabWindowBatchDaoOps on VocabDao {
     }
 
     final cutoffTime = asOf ?? DateTime.now();
-    final profilesByLemma = <String, VocabProfile>{};
-    final repsByLemma = <String, int>{};
-
+    final signals = <String, AdaptiveWordSignal>{};
+    // The legacy saved-word and review tables belong to local English only.
+    final withReviews = profileId == 'local' && language == 'en';
     const chunkSize = 400;
     for (var offset = 0; offset < unique.length; offset += chunkSize) {
-      final end = (offset + chunkSize < unique.length)
-          ? offset + chunkSize
-          : unique.length;
-      final chunk = unique.sublist(offset, end);
-
-      final profRows = await (select(vocabProfiles)
-            ..where(
-              (t) =>
-                  t.profileId.equals(profileId) &
-                  t.language.equals(language) &
-                  t.lemma.isIn(chunk),
-            ))
-          .get();
-      for (final p in profRows) {
-        profilesByLemma[p.lemma] = p;
-      }
-
-      final reviewJoinRows = await (select(vocabEntries).join(<Join<HasResultSet, dynamic>>[
-        innerJoin(reviewStates, reviewStates.vocabId.equalsExp(vocabEntries.id)),
-      ])
-            ..where(vocabEntries.lemma.isIn(chunk)))
-          .get();
-      for (final row in reviewJoinRows) {
-        final ve = row.readTable(vocabEntries);
-        final rs = row.readTable(reviewStates);
-        repsByLemma[ve.lemma.toLowerCase().trim()] = rs.repetitions;
-      }
-    }
-
-    if (profilesByLemma.isEmpty && repsByLemma.isEmpty) {
-      return const <String, AdaptiveWordSignal>{};
-    }
-
-    final signals = <String, AdaptiveWordSignal>{};
-    final allMatchedLemmas = <String>{
-      ...profilesByLemma.keys,
-      ...repsByLemma.keys,
-    };
-    for (final lemma in allMatchedLemmas) {
-      final p = profilesByLemma[lemma];
-      final reps = repsByLemma[lemma] ?? 0;
-      final lookupDays = p == null
-          ? 0
-          : countLookupDaysWithinWindow(p.recentLookupDays, cutoffTime);
-      signals[lemma] = AdaptiveWordSignal(
-        lemma: lemma,
-        lookupDays14d: lookupDays,
-        recentFirstAttemptLapses: p?.recentFirstAttemptLapses ?? 0,
-        lastReviewOutcome: p?.lastReviewOutcome ?? VocabReviewOutcome.none,
-        repetitions: reps,
-        stateSource: p?.stateSource ?? VocabStateSource.unknown,
-        ruleVersion: p?.ruleVersion ?? kVocabProfileRuleVersion,
-        revision: p?.revision ?? 1,
+      final chunk = unique.sublist(
+        offset,
+        (offset + chunkSize).clamp(0, unique.length),
       );
+      final values = List.filled(chunk.length, '(?)').join(',');
+      final rows = await customSelect(
+        """
+        WITH candidates(lemma) AS (VALUES $values)
+        SELECT c.lemma, p.recent_lookup_days, p.recent_first_attempt_lapses,
+          p.last_review_outcome, p.state_source, p.rule_version, p.revision,
+          max(r.repetitions) AS reps
+        FROM candidates c
+        LEFT JOIN vocab_profiles p ON p.profile_id = ? AND p.language = ?
+          AND p.lemma = c.lemma
+        LEFT JOIN vocab_entries v ON v.lemma = c.lemma AND ? = 1
+        LEFT JOIN review_states r ON r.vocab_id = v.id
+        WHERE p.lemma IS NOT NULL OR r.vocab_id IS NOT NULL
+        GROUP BY c.lemma
+        """,
+        variables: [
+          for (final word in chunk) Variable.withString(word),
+          Variable.withString(profileId),
+          Variable.withString(language),
+          Variable.withInt(withReviews ? 1 : 0),
+        ],
+        readsFrom: {vocabProfiles, vocabEntries, reviewStates},
+      ).get();
+      for (final row in rows) {
+        final lemma = row.read<String>('lemma');
+        final days = row.readNullable<String>('recent_lookup_days') ?? '';
+        signals[lemma] = AdaptiveWordSignal(
+          lemma: lemma,
+          lookupDays14d: days.isEmpty
+              ? 0
+              : countLookupDaysWithinWindow(days, cutoffTime),
+          recentFirstAttemptLapses:
+              row.readNullable<int>('recent_first_attempt_lapses') ?? 0,
+          lastReviewOutcome:
+              row.readNullable<String>('last_review_outcome') ??
+              VocabReviewOutcome.none,
+          repetitions: row.readNullable<int>('reps') ?? 0,
+          stateSource:
+              row.readNullable<String>('state_source') ??
+              VocabStateSource.unknown,
+          ruleVersion:
+              row.readNullable<int>('rule_version') ?? kVocabProfileRuleVersion,
+          revision: row.readNullable<int>('revision') ?? 1,
+        );
+      }
     }
     return signals;
   }

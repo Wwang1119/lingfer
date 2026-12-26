@@ -28,14 +28,6 @@ extension _ReaderBody on _ReaderScreenState {
     final lexicon =
         ref.watch(lexiconDataSourceProvider).asData?.value ??
         InMemoryLexiconDataSource();
-    final known =
-        ref.watch(readerKnownLemmasProvider).asData?.value ?? const <String>{};
-    final vocab =
-        ref.watch(readerVocabLemmasProvider).asData?.value ?? const <String>{};
-    final boost = prefs.adaptiveGlossEnabled
-        ? (ref.watch(readerPersonalBoostLemmasProvider).asData?.value ??
-              const <String>{})
-        : const <String>{};
     final highlights =
         ref.watch(readerHighlightsProvider(widget.bookId)).asData?.value ??
         const <String>{};
@@ -75,6 +67,13 @@ extension _ReaderBody on _ReaderScreenState {
       );
     }
     final showNativePdf = isPdfBook && _pdfOriginalMode;
+    final needsWords = isEnglish && (showNativePdf || showWordMarks);
+    final known = needsWords
+        ? ref.watch(readerKnownLemmasProvider).asData?.value ?? const <String>{}
+        : const <String>{};
+    final vocab = needsWords
+        ? ref.watch(readerVocabLemmasProvider).asData?.value ?? const <String>{}
+        : const <String>{};
     final nativePdfInlineZh =
         isEnglish && prefs.glossEnabled && (window.book.showInlineZh ?? true);
 
@@ -97,11 +96,10 @@ extension _ReaderBody on _ReaderScreenState {
             userLevel: prefs.userLevel,
             density: prefs.glossDensity,
             glossEnabled: nativePdfInlineZh,
-            adaptiveEnabled: prefs.adaptiveGlossEnabled,
+            adaptiveEnabled: isEnglish && prefs.adaptiveGlossEnabled,
             vocabDao: ref.read(vocabDaoProvider),
             knownLemmas: known,
             vocabLemmas: vocab,
-            personalBoostLemmas: boost,
             lexicon: lexicon,
             toolbarVisible: _toolbarVisible,
             onDismissToolbar: _dismissToolbarIfVisible,
@@ -142,7 +140,6 @@ extension _ReaderBody on _ReaderScreenState {
             lexicon: lexicon,
             known: known,
             vocab: vocab,
-            personalBoostLemmas: boost,
             highlights: highlights,
             positionsListener: _positionsListener,
             anchors: _anchors,

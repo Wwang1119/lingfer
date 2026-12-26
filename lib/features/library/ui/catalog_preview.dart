@@ -9,7 +9,7 @@ import '../../lexicon/data/lexicon_repository.dart';
 import '../../lexicon/domain/gloss_selector.dart';
 import '../../lexicon/domain/lexicon_models.dart';
 import '../../reader/ui/glossed_paragraph_text.dart';
-import '../../reader/ui/reader_sheets.dart';
+import '../../reader/data/reader_signal_providers.dart';
 import '../../settings/data/reading_prefs.dart';
 import '../data/booklist_repository.dart';
 
@@ -225,15 +225,19 @@ class _Excerpt extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final p = LingferAppTheme.paletteOf(context);
     final prefs = ref.watch(readingPrefsProvider);
-    final lexiconState = ref.watch(lexiconDataSourceProvider);
-    final lexicon = lexiconState.asData?.value;
-    final known =
-        ref.watch(readerKnownLemmasProvider).asData?.value ?? const <String>{};
-    final saved =
-        ref.watch(readerVocabLemmasProvider).asData?.value ?? const <String>{};
-    final boosted =
-        ref.watch(readerPersonalBoostLemmasProvider).asData?.value ??
-        const <String>{};
+    final english = prefs.readingLanguage.isEnglish;
+    final lexiconState = english ? ref.watch(lexiconDataSourceProvider) : null;
+    final lexicon = lexiconState?.asData?.value;
+    final known = english
+        ? ref.watch(readerKnownLemmasProvider).asData?.value ?? const <String>{}
+        : const <String>{};
+    final saved = english
+        ? ref.watch(readerVocabLemmasProvider).asData?.value ?? const <String>{}
+        : const <String>{};
+    final signals = prefs.adaptiveGlossEnabled && english
+        ? ref.watch(previewSignalsProvider(item.preview)).asData?.value ??
+              const <String, AdaptiveWordSignal>{}
+        : const <String, AdaptiveWordSignal>{};
     final glosses = lexicon == null
         ? const <WordGloss>[]
         : selectGlosses(
@@ -245,11 +249,13 @@ class _Excerpt extends ConsumerWidget {
             lexicon: lexicon,
             glossEnabled: prefs.glossEnabled,
             adaptiveEnabled: prefs.adaptiveGlossEnabled,
-            personalBoostLemmas: boosted,
+            profileSignals: signals,
           );
     final count = glosses.where((g) => g.kind == GlossKind.regular).length;
-    final hint = lexicon == null
-        ? lexiconState.hasError
+    final hint = !english
+        ? '切换到英语后可看词注、点词查义'
+        : lexicon == null
+        ? lexiconState?.hasError == true
               ? '词典暂不可用'
               : '正在加载词典…'
         : prefs.glossEnabled

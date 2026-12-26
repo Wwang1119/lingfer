@@ -98,29 +98,6 @@ extension VocabProfileDaoOps on VocabDao {
         .toList(growable: false);
   }
 
-  /// Streams lemmas eligible for personal hint promotion (`近 14 天 >= 2 学习日`
-  /// or `recentFirstAttemptLapses > 0`) when `adaptiveGlossEnabled` is active.
-  Stream<Set<String>> watchAdaptiveBoostLemmas(DateTime Function() nowFn) {
-    return (select(vocabProfiles)..where(
-          (t) =>
-              t.profileId.equals('local') &
-              t.language.equals('en') &
-              (t.recentLookupDays.isNotValue('') |
-                  t.recentFirstAttemptLapses.isBiggerThanValue(0)),
-        ))
-        .watch()
-        .map((rows) {
-          final now = nowFn();
-          final out = <String>{};
-          for (final row in rows) {
-            if (shouldPromoteByPersonalProfile(row, now)) {
-              out.add(row.lemma);
-            }
-          }
-          return out;
-        });
-  }
-
   /// Records an active reader word lookup on its `04:00` local logical study day.
   /// Idempotent within the same logical day; never records prefetch or previews.
   Future<void> upsertActiveLookupProfile({

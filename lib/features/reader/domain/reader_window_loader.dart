@@ -67,7 +67,6 @@ extension ReaderWindowLoader on ReaderSessionHelper {
         ? 0
         : paragraphs.indexWhere((p) => p.id == anchorId);
     await _adaptiveCache.loadSignalsForParagraphWindow(
-      vocabDao: _vocabDao,
       paragraphs: paragraphs,
       forceUpdateVisible: true,
     );
@@ -104,7 +103,6 @@ extension ReaderWindowLoader on ReaderSessionHelper {
       (c) => c.id == rows[local].chapterId,
     );
     await _adaptiveCache.loadSignalsForParagraphWindow(
-      vocabDao: _vocabDao,
       paragraphs: rows,
       forceUpdateVisible: false,
     );

@@ -21,6 +21,7 @@ import '../../paper_guide/domain/paper_index.dart';
 import '../../paper_guide/ui/paper_guide_sheet.dart';
 import '../../settings/data/reading_prefs.dart';
 import '../../settings/ui/settings_privacy_sheet.dart';
+import '../data/reader_signal_providers.dart';
 import '../domain/parallel_translation_queue.dart';
 import '../domain/pdf_continuous_zoom_controller.dart';
 import '../domain/reader_session_controller.dart';
@@ -144,6 +145,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       booksDao: ref.read(booksDaoProvider),
       readerDao: ref.read(readerDaoProvider),
       vocabDao: ref.read(vocabDaoProvider),
+      signalSource: () =>
+          mounted ? signalOptions(ref.read(readerSignalInputsProvider)) : null,
       aiClient: ai,
     );
     _helper = helper;
@@ -322,15 +325,17 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     if (mounted) setState(() => _window = _window?.copyWithBook(nextW.book));
   }
 
-  void _refreshAdaptiveWindowAfterMutation() {
+  void _refreshAdaptiveWindowAfterMutation({bool force = false}) {
     final h = _helper;
     if (h == null) return;
-    if (_isActivelyScrolling) {
+    if (!force && _isActivelyScrolling) {
       _pendingAdaptiveRefresh = true;
       return;
     }
-    h.refreshWindowAdaptiveSignals(forceUpdateVisible: false).then((_) {
-      if (mounted && !_isActivelyScrolling) setState(() {});
+    h.refreshWindowAdaptiveSignals(forceUpdateVisible: force).then((_) {
+      if (mounted && h == _helper && (force || !_isActivelyScrolling)) {
+        setState(() {});
+      }
     });
   }
 
@@ -352,11 +357,17 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
 
   @override
   Widget build(BuildContext context) {
-    if (ref.watch(readingPrefsProvider.select((p) => p.adaptiveGlossEnabled))) {
-      ref.listen<AsyncValue<int>>(readerAdaptiveMutationTickProvider, (_, _) {
-        _refreshAdaptiveWindowAfterMutation();
-      });
-    }
+    ref.listen(readerSignalInputsProvider, (previous, next) {
+      final window = _window;
+      if (window != null &&
+          _pdfOriginalMode &&
+          isNativePdfBookAvailable(window)) {
+        return;
+      }
+      _refreshAdaptiveWindowAfterMutation(
+        force: previous == null || next == null,
+      );
+    });
     final palette = LingferAppTheme.paletteOf(context);
     final window = _window;
 

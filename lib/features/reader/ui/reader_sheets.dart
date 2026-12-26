@@ -8,7 +8,6 @@ import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/db/providers.dart';
-import '../../../core/db/vocab_dao.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../lexicon/domain/lexicon_models.dart';
 import '../../settings/data/reading_prefs.dart';
@@ -21,26 +20,11 @@ import 'selection_floating_capsule.dart';
 
 export 'reader_typography_sheet.dart';
 
-final readerKnownLemmasProvider = StreamProvider<Set<String>>(
-  (ref) => ref.watch(vocabDaoProvider).watchKnownLemmas(),
-);
-
-final readerVocabLemmasProvider = StreamProvider<Set<String>>(
-  (ref) => ref.watch(vocabDaoProvider).watchVocabLemmas(),
-);
-
-final readerPersonalBoostLemmasProvider = StreamProvider<Set<String>>(
-  (ref) => ref.watch(vocabDaoProvider).watchAdaptiveBoostLemmas(DateTime.now),
-);
-
-final readerAdaptiveMutationTickProvider = StreamProvider<int>(
-  (ref) => ref.watch(vocabDaoProvider).watchAdaptiveProfileMutationTick(),
-);
-
-final readerHighlightsProvider = StreamProvider.family<Set<String>, String>(
-  (ref, bookId) =>
-      ref.watch(readerDaoProvider).watchHighlightedParagraphIds(bookId),
-);
+final readerHighlightsProvider = StreamProvider.autoDispose
+    .family<Set<String>, String>(
+      (ref, bookId) =>
+          ref.watch(readerDaoProvider).watchHighlightedParagraphIds(bookId),
+    );
 
 void showReaderParagraphActionSheet({
   required BuildContext context,

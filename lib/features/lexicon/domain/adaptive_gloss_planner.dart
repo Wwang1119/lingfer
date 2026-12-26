@@ -1,5 +1,6 @@
 import 'gloss_selector.dart';
 import 'lexicon_models.dart';
+import 'personal_hint.dart';
 
 /// Compact per-lemma personalization snapshot batch-loaded for the active
 /// reading window (`L3 · 让提示随着掌握程度变化`).
@@ -26,24 +27,41 @@ class AdaptiveWordSignal {
 
   /// Qualifies for personal hint promotion (`近 14 天 >= 2 学习日主动查词` or
   /// `最近复习首次忘记`), even when within the user's selected vocabulary level.
-  bool get needsExtraHelp =>
-      lookupDays14d >= 2 ||
-      lastReviewOutcome == 'forgot' ||
-      recentFirstAttemptLapses > 0;
+  bool get needsExtraHelp => needsPersonalHint(
+    lookupDays14d: lookupDays14d,
+    recentFirstAttemptLapses: recentFirstAttemptLapses,
+    lastReviewOutcome: lastReviewOutcome,
+  );
 
   /// Answered right multiple times without recent lookup struggle (`多次答对：逐渐减少标注`).
   bool get isSteadilyRemembered =>
       !needsExtraHelp && repetitions >= 2 && lastReviewOutcome == 'remembered';
 
+  @override
+  bool operator ==(Object other) =>
+      other is AdaptiveWordSignal &&
+      other.lemma == lemma &&
+      other.lookupDays14d == lookupDays14d &&
+      other.recentFirstAttemptLapses == recentFirstAttemptLapses &&
+      other.lastReviewOutcome == lastReviewOutcome &&
+      other.repetitions == repetitions &&
+      other.stateSource == stateSource &&
+      other.ruleVersion == ruleVersion &&
+      other.revision == revision;
+
+  @override
+  int get hashCode => signatureHash;
+
   int get signatureHash => Object.hash(
-        lemma,
-        lookupDays14d,
-        recentFirstAttemptLapses,
-        lastReviewOutcome,
-        repetitions,
-        ruleVersion,
-        revision,
-      );
+    lemma,
+    lookupDays14d,
+    recentFirstAttemptLapses,
+    lastReviewOutcome,
+    repetitions,
+    stateSource,
+    ruleVersion,
+    revision,
+  );
 }
 
 class GlossInputToken {
@@ -148,13 +166,15 @@ List<PlannedGlossCandidate> planAdaptiveGlossCandidates({
     final entry = resolved.entry;
     final shortZh = (contextualShortZh?[lemma] ?? entry.shortZh).trim();
     final signal = adaptiveEnabled ? profileSignals[lemma] : null;
-    final isPersonalStruggle = (adaptiveEnabled &&
-            (signal?.needsExtraHelp ?? false)) ||
-        personalBoostLemmas.contains(lemma);
+    final isPersonalStruggle =
+        adaptiveEnabled &&
+        ((signal?.needsExtraHelp ?? false) ||
+            personalBoostLemmas.contains(lemma));
 
     if (vocabLemmas.contains(lemma)) {
       seenInSegment.add(lemma);
-      final canUpgradeToShortGloss = adaptiveEnabled &&
+      final canUpgradeToShortGloss =
+          adaptiveEnabled &&
           isPersonalStruggle &&
           glossEnabled &&
           allowLearningUpgradeToShortGloss &&
@@ -225,7 +245,8 @@ List<PlannedGlossCandidate> planAdaptiveGlossCandidates({
     if (tok.surface.length < 3 ||
         shortZh.isEmpty ||
         stopwords.contains(lemma) ||
-        (!isPersonalStruggle && (entry.level <= 0 || entry.level <= userLevel))) {
+        (!isPersonalStruggle &&
+            (entry.level <= 0 || entry.level <= userLevel))) {
       continue;
     }
 
@@ -299,7 +320,8 @@ int _computePriorityScore({
   final base = clampedLevel * 1000000 + rarity;
   if (!promoted) return base;
   final upgradeBonus = isSavedLearningUpgrade ? 5000000 : 0;
-  final lapseBonus = (signal?.recentFirstAttemptLapses ?? 0).clamp(0, 5) * 800000;
+  final lapseBonus =
+      (signal?.recentFirstAttemptLapses ?? 0).clamp(0, 5) * 800000;
   final lookupBonus = (signal?.lookupDays14d ?? 0).clamp(0, 10) * 300000;
   return 20000000 + upgradeBonus + lapseBonus + lookupBonus + base;
 }

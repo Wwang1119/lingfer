@@ -1,10 +1,10 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../core/db/app_database.dart';
-import '../../../core/db/vocab_dao.dart';
 import '../../lexicon/domain/adaptive_gloss_planner.dart';
 import '../../lexicon/domain/lexicon_models.dart';
 import '../../vocab/domain/vocab_profile_explainer.dart';
+import 'reading_signals.dart';
 
 @immutable
 class ReaderWindowData {
@@ -65,19 +65,21 @@ class ReaderWindowData {
 ///   paragraphs so body text NEVER jumps lines mid-read (`当前段保持稳定`), while
 ///   invalidating off-screen / subsequent paragraphs (`在下段更新`).
 class ReaderAdaptiveGlossCache {
+  ReaderAdaptiveGlossCache(this.signals);
+  final ReadingSignals signals;
+  LexiconDataSource? _lexicon;
   final Map<String, List<WordGloss>> glossCache = <String, List<WordGloss>>{};
   final Map<String, List<WordGloss>> _frozenVisibleGlosses =
       <String, List<WordGloss>>{};
   final Map<String, Set<String>> chapterSeenByChapterId =
       <String, Set<String>>{};
 
-  Map<String, AdaptiveWordSignal> windowSignals =
-      const <String, AdaptiveWordSignal>{};
-  Set<String> _windowCandidateLemmas = const <String>{};
+  Map<String, AdaptiveWordSignal> get windowSignals => signals.value;
   Set<String> _currentlyVisibleIds = const <String>{};
 
   String _explicitSettingsSig = '';
-  String _profileDataSig = '';
+  Set<String> _known = const {}, _vocab = const {}, _promoted = const {};
+  Map<String, AdaptiveWordSignal> _effective = const {};
 
   Set<String> get currentlyVisibleIds => _currentlyVisibleIds;
 
@@ -109,19 +111,12 @@ class ReaderAdaptiveGlossCache {
   }
 
   Future<void> loadSignalsForParagraphWindow({
-    required VocabDao? vocabDao,
     required List<Paragraph> paragraphs,
     bool forceUpdateVisible = false,
   }) async {
-    _windowCandidateLemmas = extractWindowCandidateLemmasFromTexts(
+    await signals.replace(
       paragraphs.map((p) => p.content),
-    );
-    if (vocabDao == null || _windowCandidateLemmas.isEmpty) {
-      windowSignals = const <String, AdaptiveWordSignal>{};
-      return;
-    }
-    windowSignals = await vocabDao.getAdaptiveSignalsForLemmasBatch(
-      _windowCandidateLemmas,
+      force: forceUpdateVisible,
     );
     if (forceUpdateVisible) {
       clearAll();
@@ -130,25 +125,23 @@ class ReaderAdaptiveGlossCache {
     }
   }
 
-  Future<void> refreshCurrentWindowSignals({
-    required VocabDao? vocabDao,
+  Future<bool> refreshCurrentWindowSignals({
     bool forceUpdateVisible = false,
   }) async {
-    if (vocabDao == null || _windowCandidateLemmas.isEmpty) return;
-    windowSignals = await vocabDao.getAdaptiveSignalsForLemmasBatch(
-      _windowCandidateLemmas,
-    );
+    final changed = await signals.refresh();
     if (forceUpdateVisible) {
       clearAll();
-    } else {
+    } else if (changed) {
       invalidateOffscreenOnly();
     }
+    return changed || forceUpdateVisible;
   }
 
   /// Evaluates explicit-settings vs profile-data signatures and invalidates
   /// caches accordingly, returning `true` when offscreen/prefetched entries
   /// were invalidated.
   bool reconcileSignatures({
+    required LexiconDataSource lexicon,
     required int userLevel,
     required GlossDensity density,
     required bool glossEnabled,
@@ -162,20 +155,27 @@ class ReaderAdaptiveGlossCache {
     final nextSettingsSig =
         '$kVocabProfileRuleVersion:$userLevel:${density.name}:'
         '$glossEnabled:$showInlineZh:$adaptiveEnabled';
-    final nextProfileSig =
-        '${Object.hashAllUnordered(knownLemmas)}:'
-        '${Object.hashAllUnordered(vocabLemmas)}:'
-        '${Object.hashAllUnordered(personalBoostLemmas)}:'
-        '${Object.hashAllUnordered(effectiveSignals.values.map((s) => s.signatureHash))}';
-
-    if (nextSettingsSig != _explicitSettingsSig) {
+    // Provider snapshots are immutable. Identical sets and maps can be
+    // reused across paragraphs without hashing the entire notebook.
+    final explicit =
+        nextSettingsSig != _explicitSettingsSig ||
+        !identical(_lexicon, lexicon);
+    final profileChanged =
+        !setEquals(_known, knownLemmas) ||
+        !setEquals(_vocab, vocabLemmas) ||
+        !setEquals(_promoted, personalBoostLemmas) ||
+        !mapEquals(_effective, effectiveSignals);
+    _known = knownLemmas;
+    _vocab = vocabLemmas;
+    _promoted = personalBoostLemmas;
+    _effective = effectiveSignals;
+    if (explicit) {
+      _lexicon = lexicon;
       _explicitSettingsSig = nextSettingsSig;
-      _profileDataSig = nextProfileSig;
       clearAll();
       return true;
     }
-    if (nextProfileSig != _profileDataSig) {
-      _profileDataSig = nextProfileSig;
+    if (profileChanged) {
       invalidateOffscreenOnly();
       return true;
     }
