@@ -1,6 +1,5 @@
 import 'package:drift/drift.dart';
 
-import '../../features/vocab/domain/sm2.dart';
 import '../../features/vocab/domain/vocab_profile_explainer.dart';
 import 'app_database.dart';
 import 'tables.dart';
@@ -100,16 +99,24 @@ extension VocabProfileDaoOps on VocabDao {
   /// Streams lemmas eligible for personal hint promotion (`近 14 天 >= 2 学习日`
   /// or `recentFirstAttemptLapses > 0`) when `adaptiveGlossEnabled` is active.
   Stream<Set<String>> watchAdaptiveBoostLemmas(DateTime Function() nowFn) {
-    return select(vocabProfiles).watch().map((rows) {
-      final now = nowFn();
-      final out = <String>{};
-      for (final row in rows) {
-        if (shouldPromoteByPersonalProfile(row, now)) {
-          out.add(row.lemma);
-        }
-      }
-      return out;
-    });
+    return (select(vocabProfiles)..where(
+          (t) =>
+              t.profileId.equals('local') &
+              t.language.equals('en') &
+              (t.recentLookupDays.isNotValue('') |
+                  t.recentFirstAttemptLapses.isBiggerThanValue(0)),
+        ))
+        .watch()
+        .map((rows) {
+          final now = nowFn();
+          final out = <String>{};
+          for (final row in rows) {
+            if (shouldPromoteByPersonalProfile(row, now)) {
+              out.add(row.lemma);
+            }
+          }
+          return out;
+        });
   }
 
   /// Records an active reader word lookup on its `04:00` local logical study day.
@@ -270,176 +277,69 @@ extension VocabProfileDaoOps on VocabDao {
     );
   }
 
+  /// One transaction with the spelling correction. An unsaved lookup for
+  /// the corrected spelling can already have its own learning history.
+  Future<void> moveSavedProfile(
+    VocabProfile original,
+    String lemma,
+    String surface,
+  ) async {
+    final prior = await getVocabProfile(lemma);
+    final days = parseLookupStudyDays(
+      '${original.recentLookupDays},${prior?.recentLookupDays ?? ''}',
+    );
+    final revision = prior != null && prior.revision > original.revision
+        ? prior.revision
+        : original.revision;
+    await (delete(vocabProfiles)..where(
+          (p) =>
+              p.profileId.equals(original.profileId) &
+              p.language.equals(original.language) &
+              p.lemma.equals(original.lemma),
+        ))
+        .go();
+    await into(vocabProfiles).insertOnConflictUpdate(
+      original
+          .copyWith(
+            lemma: lemma,
+            surface: surface.trim(),
+            revision: revision + 1,
+            recentLookupDays:
+                (days.length > 14 ? days.sublist(days.length - 14) : days).join(
+                  ',',
+                ),
+            lastLookupDay: days.lastOrNull ?? original.lastLookupDay,
+          )
+          .toCompanion(false),
+    );
+  }
+
   /// Clears only personalized query-frequency & first-attempt lapse statistics
   /// while preserving all saved vocab entries, contexts, SM-2 review states, and
   /// manual `known_words` (`L2`: `重置个性化统计前说明影响，保留收藏和复习进度`).
   Future<int> resetPersonalizationProfileStats() {
     return transaction(() async {
-      final rows = await select(vocabProfiles).get();
-      var touched = 0;
-      for (final r in rows) {
-        if (r.recentLookupDays.isEmpty &&
-            r.lastLookupDay.isEmpty &&
-            r.recentFirstAttemptLapses == 0) {
-          continue;
-        }
-        await (update(vocabProfiles)..where(
-              (t) =>
-                  t.profileId.equals(r.profileId) &
-                  t.language.equals(r.language) &
-                  t.lemma.equals(r.lemma),
-            ))
-            .write(
-              VocabProfilesCompanion(
-                recentLookupDays: const Value<String>(''),
-                lastLookupDay: const Value<String>(''),
-                recentFirstAttemptLapses: const Value<int>(0),
-                revision: Value<int>(r.revision + 1),
-              ),
-            );
-        if (r.profileId == 'local' && r.language == 'en') {
-          await attachedDatabase.learningChanges?.wordChanged(
-            r.lemma,
-            WordChange.reset,
-          );
-        }
-        touched++;
+      const changed =
+          "(recent_lookup_days <> '' OR last_lookup_day <> '' OR recent_first_attempt_lapses <> 0)";
+      final sink = attachedDatabase.learningChanges;
+      // The journal stores only saved or known words. Lookups of unrelated
+      // text must never create sync objects during a local history reset.
+      final pending = sink == null
+          ? const <String>[]
+          : await customSelect(
+              "SELECT lemma FROM vocab_profiles WHERE profile_id='local' AND language='en' AND $changed "
+              'AND lemma IN (SELECT lemma FROM vocab_entries UNION SELECT lemma FROM known_words) ORDER BY lemma',
+              readsFrom: {vocabProfiles, vocabEntries, knownWords},
+            ).map((row) => row.read<String>('lemma')).get();
+      final touched = await customUpdate(
+        "UPDATE vocab_profiles SET recent_lookup_days = '', last_lookup_day = '', "
+        'recent_first_attempt_lapses = 0, revision = revision + 1 WHERE $changed',
+        updates: {vocabProfiles},
+      );
+      for (final lemma in pending) {
+        await sink!.wordChanged(lemma, WordChange.reset);
       }
       return touched;
-    });
-  }
-
-  Future<void> performMarkWordKnown(
-    String lemma,
-    DateTime markedAt, {
-    String source = VocabStateSource.manual,
-    String surface = '',
-    String bookId = '',
-    String bookTitle = '',
-  }) {
-    final normalized = lemma.toLowerCase().trim();
-    return transaction(() async {
-      await into(knownWords).insertOnConflictUpdate(
-        KnownWordsCompanion.insert(lemma: normalized, markedAt: markedAt),
-      );
-      final existingEntry = await getVocabByLemma(normalized);
-      if (existingEntry != null) {
-        await (update(
-          vocabEntries,
-        )..where((t) => t.lemma.equals(normalized))).write(
-          VocabEntriesCompanion(
-            status: const Value<String>(VocabStatus.mastered),
-            masteredAt: Value<DateTime?>(markedAt),
-          ),
-        );
-      }
-      final resolvedTitle = bookTitle.trim().isNotEmpty
-          ? bookTitle.trim()
-          : ((await getBookTitleById(bookId)) ?? '');
-      await syncProfileLifecycle(
-        lemma: normalized,
-        surface: surface.isNotEmpty ? surface : existingEntry?.surface,
-        legacyVocabId: existingEntry?.id,
-        bookId: bookId.isNotEmpty ? bookId : existingEntry?.bookId,
-        bookTitle: resolvedTitle,
-        userState: existingEntry != null
-            ? VocabProfileUserState.mastered
-            : VocabProfileUserState.known,
-        lastAction: source == VocabStateSource.algorithm
-            ? VocabProfileAction.autoMaster
-            : VocabProfileAction.known,
-        stateSource: source,
-        updatedAt: markedAt,
-      );
-      await attachedDatabase.learningChanges?.wordChanged(
-        normalized,
-        source == VocabStateSource.algorithm
-            ? WordChange.review
-            : WordChange.manual,
-      );
-    });
-  }
-
-  Future<void> performUnmarkWordKnown(String lemma, {DateTime? now}) {
-    final normalized = lemma.toLowerCase().trim();
-    final ts = now ?? DateTime.now();
-    return transaction(() async {
-      await (delete(knownWords)..where((t) => t.lemma.equals(normalized))).go();
-      final existingEntry = await getVocabByLemma(normalized);
-      await syncProfileLifecycle(
-        lemma: normalized,
-        legacyVocabId: existingEntry?.id,
-        userState: existingEntry != null
-            ? (existingEntry.status == VocabStatus.mastered
-                  ? VocabProfileUserState.mastered
-                  : VocabProfileUserState.saved)
-            : VocabProfileUserState.none,
-        lastAction: VocabProfileAction.undoKnown,
-        stateSource: VocabStateSource.manual,
-        updatedAt: ts,
-      );
-      await attachedDatabase.learningChanges?.wordChanged(
-        normalized,
-        WordChange.manual,
-      );
-    });
-  }
-
-  Future<void> performRelearnVocab({
-    required String vocabId,
-    required String lemma,
-    required DateTime dueAt,
-    DateTime? updatedAt,
-  }) {
-    final normalized = lemma.toLowerCase().trim();
-    return transaction(() async {
-      final entry = await getVocabByLemma(normalized);
-      if (entry == null ||
-          entry.id != vocabId ||
-          entry.status != VocabStatus.mastered) {
-        throw StateError('Saved word changed before re-learning');
-      }
-      await (delete(knownWords)..where((t) => t.lemma.equals(normalized))).go();
-      await (update(vocabEntries)..where((t) => t.id.equals(vocabId))).write(
-        const VocabEntriesCompanion(
-          status: Value<String>(VocabStatus.learning),
-          masteredAt: Value<DateTime?>(null),
-        ),
-      );
-      final updated =
-          await (update(
-            reviewStates,
-          )..where((t) => t.vocabId.equals(vocabId))).write(
-            ReviewStatesCompanion(
-              repetitions: const Value<int>(0),
-              intervalDays: const Value<int>(0),
-              dueAt: Value<DateTime>(dueAt),
-            ),
-          );
-      // Older imports and mastered-only sync records can lack a schedule.
-      if (updated == 0) {
-        await into(reviewStates).insert(
-          ReviewStatesCompanion.insert(
-            vocabId: vocabId,
-            ease: Sm2State.initialEase,
-            intervalDays: 0,
-            repetitions: 0,
-            dueAt: dueAt,
-          ),
-        );
-      }
-      await syncProfileLifecycle(
-        lemma: normalized,
-        legacyVocabId: vocabId,
-        userState: VocabProfileUserState.relearning,
-        lastAction: VocabProfileAction.relearn,
-        stateSource: VocabStateSource.manual,
-        updatedAt: updatedAt ?? DateTime.now(),
-      );
-      await attachedDatabase.learningChanges?.wordChanged(
-        normalized,
-        WordChange.manual,
-      );
     });
   }
 }

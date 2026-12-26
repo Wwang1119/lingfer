@@ -2,11 +2,14 @@ import 'package:drift/drift.dart';
 
 import 'app_database.dart';
 import 'tables.dart';
-import 'vocab_contexts_ops.dart';
+import 'vocab_queries.dart';
+import 'vocab_known_ops.dart';
 import 'vocab_profile_ops.dart';
 import 'vocab_with_source.dart';
 
 export 'vocab_contexts_ops.dart';
+export 'vocab_queries.dart';
+export 'vocab_source_ops.dart';
 export 'vocab_profile_ops.dart';
 export 'vocab_window_batch_ops.dart';
 export 'vocab_with_source.dart';
@@ -310,14 +313,6 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
           .write(VocabContextsCompanion(sentence: Value<String>(sentence)));
       await attachedDatabase.learningChanges?.examplesChanged(vocabId);
     });
-  }
-
-  Future<String?> getParagraphTextById(String paragraphId) async {
-    if (paragraphId.trim().isEmpty) return null;
-    final row = await (select(
-      paragraphs,
-    )..where((t) => t.id.equals(paragraphId))).getSingleOrNull();
-    return row?.content;
   }
 
   Future<void> upsertReviewState(ReviewStatesCompanion state) {

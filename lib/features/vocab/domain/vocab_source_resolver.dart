@@ -2,13 +2,13 @@ import '../../../core/db/app_database.dart';
 import '../../../core/db/books_dao.dart';
 import '../../../core/db/reader_dao.dart';
 import '../../../core/db/vocab_dao.dart';
-import '../../lexicon/domain/gloss_selector.dart';
-import 'review_quiz_engine.dart';
+import 'vocab_passage.dart';
 
 enum SourceJumpResolutionKind {
   ready,
   missingBook,
   unreliableLocation,
+  changed,
 }
 
 class SourceJumpResolution {
@@ -35,56 +35,16 @@ class SourceJumpResolution {
 /// Verifies source book availability and paragraph match reliability before
 /// navigating back to source text (`L1.4 · 只有位置匹配可靠时才跳转`).
 abstract final class VocabSourceResolver {
-  static final RegExp _tokenRe = RegExp(r"[A-Za-z]+(?:['’-][A-Za-z]+)*");
-
-  static String _norm(String raw) =>
-      normalizeExtractedSentence(raw).toLowerCase();
-
-  static List<String> _contentTokens(String text) {
-    return _tokenRe
-        .allMatches(text.toLowerCase())
-        .map((m) => m.group(0)!)
-        .where((w) => w.length >= 3)
-        .toList(growable: false);
-  }
-
-  /// Scores `[0.0 .. 1.0]` how reliably [paragraphText] matches the saved
-  /// [sentence] and target [surface] / [lemma].
   static double scoreParagraphMatch({
     required String paragraphText,
     required String sentence,
     required String surface,
     required String lemma,
-  }) {
-    if (paragraphText.trim().isEmpty) return 0.0;
-    final hasWord = locateTargetWordSpan(
-          sentence: paragraphText,
-          surface: surface,
-          lemma: lemma,
-        ) !=
-        null;
-
-    final normSent = _norm(sentence);
-    if (normSent.isEmpty) {
-      return hasWord ? 0.85 : 0.0;
-    }
-
-    final normPara = _norm(paragraphText);
-    if (normPara.contains(normSent)) {
-      return hasWord ? 1.0 : 0.92;
-    }
-
-    if (!hasWord) return 0.0;
-
-    final sentTokens = _contentTokens(normSent);
-    if (sentTokens.isEmpty) return 0.80;
-    final paraTokenSet = _contentTokens(normPara).toSet();
-    var hits = 0;
-    for (final tok in sentTokens) {
-      if (paraTokenSet.contains(tok)) hits++;
-    }
-    return hits / sentTokens.length;
-  }
+  }) => VocabPassage(
+    sentence: sentence,
+    surface: surface,
+    lemma: lemma,
+  ).score(paragraphText);
 
   static Future<Paragraph?> findReliableParagraphInBook({
     required ReaderDao readerDao,
@@ -94,58 +54,27 @@ abstract final class VocabSourceResolver {
     required String surface,
     required String lemma,
   }) async {
+    final query = VocabPassage(
+      sentence: sentence,
+      surface: surface,
+      lemma: lemma,
+    );
     if (preferredParagraphId.trim().isNotEmpty) {
       final direct = await readerDao.getParagraphById(preferredParagraphId);
-      if (direct != null && direct.bookId == bookId) {
-        final directScore = scoreParagraphMatch(
-          paragraphText: direct.content,
-          sentence: sentence,
-          surface: surface,
-          lemma: lemma,
-        );
-        if (directScore >= 0.72) {
-          return direct;
-        }
+      if (direct != null &&
+          direct.bookId == bookId &&
+          query.score(direct.content) > 0) {
+        return direct;
       }
     }
-
-    // Without a usable sentence, we cannot search other paragraphs reliably.
-    if (sentence.trim().isEmpty) return null;
-
-    final total = await readerDao.countParagraphsForBook(bookId);
-    if (total <= 0) return null;
-    final allParas = await readerDao.getParagraphsForBookPaginated(
-      bookId: bookId,
-      limit: total.clamp(1, 12000),
-      offset: 0,
-    );
-
-    Paragraph? best;
-    var bestScore = 0.0;
-    var secondBestScore = 0.0;
-
-    for (final para in allParas) {
-      final score = scoreParagraphMatch(
-        paragraphText: para.content,
-        sentence: sentence,
-        surface: surface,
-        lemma: lemma,
-      );
-      if (score > bestScore) {
-        secondBestScore = bestScore;
-        bestScore = score;
-        best = para;
-      } else if (score > secondBestScore) {
-        secondBestScore = score;
-      }
+    if (!query.canSearch) return null;
+    Paragraph? only;
+    await for (final row in readerDao.sourceCandidates(bookId, query.anchor)) {
+      if (query.score(row.content) <= 0) continue;
+      if (only != null) return null;
+      only = row;
     }
-
-    if (best == null || bestScore < 0.74) return null;
-    // Reject ambiguous ties unless it is a verbatim sentence containment match
-    if (bestScore < 0.98 && (bestScore - secondBestScore) < 0.08) {
-      return null;
-    }
-    return best;
+    return only;
   }
 
   static Future<SourceJumpResolution> resolveJump({
@@ -161,53 +90,18 @@ abstract final class VocabSourceResolver {
     required String lemma,
     required String fallbackTitle,
   }) async {
-    final targetWord = surface.trim().isNotEmpty ? surface.trim() : lemma.trim();
-    if (bookId.trim().isEmpty) {
-      return SourceJumpResolution(
-        kind: SourceJumpResolutionKind.missingBook,
-        sourceTitle: fallbackTitle,
-      );
-    }
-
-    final book = await booksDao.getBookById(bookId);
-    if (book == null) {
-      return SourceJumpResolution(
-        kind: SourceJumpResolutionKind.missingBook,
-        sourceTitle: fallbackTitle,
-      );
-    }
-
-    final matched = await findReliableParagraphInBook(
+    return _resolve(
+      booksDao: booksDao,
       readerDao: readerDao,
-      bookId: book.id,
-      preferredParagraphId: paragraphId,
+      vocabDao: vocabDao,
+      vocabId: vocabId,
+      contextId: contextId,
+      bookId: bookId,
+      paragraphId: paragraphId,
       sentence: sentence,
       surface: surface,
       lemma: lemma,
-    );
-    if (matched == null) {
-      return SourceJumpResolution(
-        kind: SourceJumpResolutionKind.unreliableLocation,
-        sourceTitle: book.title,
-      );
-    }
-
-    if (matched.id != paragraphId) {
-      await vocabDao.relinkVocabContextSource(
-        vocabId: vocabId,
-        contextId: contextId,
-        bookId: book.id,
-        bookTitleSnapshot: book.title,
-        paragraphId: matched.id,
-      );
-    }
-
-    return SourceJumpResolution(
-      kind: SourceJumpResolutionKind.ready,
-      sourceTitle: book.title,
-      bookId: book.id,
-      paragraphId: matched.id,
-      highlightWord: targetWord,
+      fallbackTitle: fallbackTitle,
     );
   }
 
@@ -224,42 +118,88 @@ abstract final class VocabSourceResolver {
     required String surface,
     required String lemma,
   }) async {
-    final book = await booksDao.getBookById(candidateBookId);
+    return _resolve(
+      booksDao: booksDao,
+      readerDao: readerDao,
+      vocabDao: vocabDao,
+      vocabId: vocabId,
+      contextId: contextId,
+      bookId: candidateBookId,
+      sentence: sentence,
+      surface: surface,
+      lemma: lemma,
+      fallbackTitle: '',
+    );
+  }
+
+  static Future<SourceJumpResolution> _resolve({
+    required BooksDao booksDao,
+    required ReaderDao readerDao,
+    required VocabDao vocabDao,
+    required String vocabId,
+    String? contextId,
+    required String bookId,
+    String? paragraphId,
+    required String sentence,
+    required String surface,
+    required String lemma,
+    required String fallbackTitle,
+  }) async {
+    final book = bookId.isEmpty ? null : await booksDao.getBookById(bookId);
     if (book == null) {
-      return const SourceJumpResolution(
+      return SourceJumpResolution(
         kind: SourceJumpResolutionKind.missingBook,
-        sourceTitle: '',
+        sourceTitle: fallbackTitle,
       );
     }
-
-    final matched = await findReliableParagraphInBook(
+    final changed = SourceJumpResolution(
+      kind: SourceJumpResolutionKind.changed,
+      sourceTitle: book.title,
+    );
+    final saved = await vocabDao.getVocabWithSourceById(vocabId);
+    if (saved == null || saved.entry.lemma != lemma) return changed;
+    final row = contextId == null
+        ? saved.primaryContext
+        : saved.contexts.where((e) => e.id == contextId).firstOrNull;
+    if ((contextId != null && row == null) ||
+        (row?.sentence ?? saved.entry.sentence) != sentence ||
+        (row?.surface ?? saved.entry.surface) != surface ||
+        (paragraphId != null &&
+            ((row?.bookId ?? saved.entry.bookId) != bookId ||
+                (row?.paragraphId ?? saved.entry.paragraphId) !=
+                    paragraphId))) {
+      return changed;
+    }
+    final match = await findReliableParagraphInBook(
       readerDao: readerDao,
       bookId: book.id,
-      preferredParagraphId: '',
+      preferredParagraphId: paragraphId ?? '',
       sentence: sentence,
       surface: surface,
       lemma: lemma,
     );
-    if (matched == null) {
+    if (match == null) {
       return SourceJumpResolution(
         kind: SourceJumpResolutionKind.unreliableLocation,
         sourceTitle: book.title,
       );
     }
 
-    await vocabDao.relinkVocabContextSource(
+    final valid = await vocabDao.relinkVocabContextSource(
       vocabId: vocabId,
       contextId: contextId,
       bookId: book.id,
       bookTitleSnapshot: book.title,
-      paragraphId: matched.id,
+      paragraphId: match.id,
+      expected: saved,
+      verifiedParagraph: match,
     );
-
+    if (!valid) return changed;
     return SourceJumpResolution(
       kind: SourceJumpResolutionKind.ready,
       sourceTitle: book.title,
       bookId: book.id,
-      paragraphId: matched.id,
+      paragraphId: match.id,
       highlightWord: surface.trim().isNotEmpty ? surface.trim() : lemma.trim(),
     );
   }

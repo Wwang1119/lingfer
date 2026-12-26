@@ -155,6 +155,37 @@ class ReaderDao extends DatabaseAccessor<AppDatabase> with _$ReaderDaoMixin {
     return query.map((row) => paragraphs.map(row.data)).get();
   }
 
+  /// Keyset scan in small batches. A duplicate near the end of a long book
+  /// must disqualify an otherwise unique hit near its beginning.
+  Stream<Paragraph> sourceCandidates(String bookId, String anchor) async* {
+    const limit = 96;
+    Paragraph? cursor;
+    while (true) {
+      final rows = await customSelect(
+        'SELECT * FROM paragraphs WHERE book_id = ? '
+        '${cursor == null ? "" : 'AND "index" >= ? AND ("index" > ? OR id > ?) '}'
+        '${anchor.isEmpty ? "" : 'AND (instr(lower("text"), ?) > 0 OR instr("text", char(10)) > 0 OR instr("text",char(173)) > 0) '}'
+        'ORDER BY "index", id LIMIT ?',
+        variables: [
+          Variable(bookId),
+          if (cursor != null) ...[
+            Variable(cursor.index),
+            Variable(cursor.index),
+            Variable(cursor.id),
+          ],
+          if (anchor.isNotEmpty) Variable(anchor),
+          const Variable(limit),
+        ],
+        readsFrom: {paragraphs},
+      ).map((row) => paragraphs.map(row.data)).get();
+      for (final row in rows) {
+        yield row;
+      }
+      if (rows.length < limit) break;
+      cursor = rows.last;
+    }
+  }
+
   /// Legacy vocabulary has the sentence but no reliable book ID. Only an
   /// unambiguous occurrence across the library is safe to attach.
   Future<Paragraph?> uniqueLegacySentence(String sentence) async {

@@ -146,6 +146,7 @@ class VocabService {
     final resolvedSentence = await resolveSavedVocabSentence(
       vocabDao: vocabDao,
       rawSentence: sentence,
+      bookId: bookId,
       paragraphId: paragraphId,
       surface: surface,
       lemma: normalizedLemma,
@@ -340,12 +341,22 @@ class VocabService {
   Future<void> setPrimaryContext({
     required String vocabId,
     required String contextId,
-  }) => vocabDao.setPrimaryVocabContext(vocabId: vocabId, contextId: contextId);
+    VocabContext? expected,
+  }) => vocabDao.setPrimaryVocabContext(
+    vocabId: vocabId,
+    contextId: contextId,
+    expected: expected,
+  );
 
   Future<void> deleteSingleContext({
     required String vocabId,
     required String contextId,
-  }) => vocabDao.deleteVocabContext(vocabId: vocabId, contextId: contextId);
+    VocabContext? expected,
+  }) => vocabDao.deleteVocabContext(
+    vocabId: vocabId,
+    contextId: contextId,
+    expected: expected,
+  );
 
   Future<void> deleteVocab(String vocabId) =>
       vocabDao.deleteVocabEntry(vocabId);

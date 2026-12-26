@@ -30,13 +30,19 @@ LookupVocabSaveState computeLookupVocabSaveState({
 Future<String> resolveSavedVocabSentence({
   required VocabDao vocabDao,
   required String rawSentence,
+  required String bookId,
   required String paragraphId,
   required String surface,
   required String lemma,
 }) async {
   var resolved = normalizeExtractedSentence(rawSentence);
-  if (!hasUsableContextSentence(resolved) && paragraphId.trim().isNotEmpty) {
-    final paraText = await vocabDao.getParagraphTextById(paragraphId);
+  if (resolved.isEmpty &&
+      bookId.trim().isNotEmpty &&
+      paragraphId.trim().isNotEmpty) {
+    final paraText = await vocabDao.getParagraphTextById(
+      paragraphId,
+      bookId: bookId,
+    );
     if (paraText != null && paraText.trim().isNotEmpty) {
       final span = locateTargetWordSpan(
         sentence: paraText,
@@ -119,27 +125,39 @@ bool checkIsSuspectMergedWord({
 
 extension VocabRepairOps on VocabService {
   Future<int> repairEmptySentences({List<VocabWithSource>? batch}) async {
-    final all = batch ?? await vocabDao.getAllVocabWithSource();
+    final entries = batch == null
+        ? vocabDao.emptySentenceCandidates()
+        : Stream.fromIterable(batch.map((item) => item.entry));
     var repaired = 0;
-    for (final item in all) {
-      final e = item.entry;
-      if (hasUsableContextSentence(e.sentence) ||
-          e.paragraphId.trim().isEmpty) {
+    await for (final e in entries) {
+      if (e.sentence.trim().isNotEmpty ||
+          e.paragraphId.isEmpty ||
+          e.bookId.isEmpty) {
         continue;
       }
-      final paraText = await vocabDao.getParagraphTextById(e.paragraphId);
-      if (paraText == null || paraText.trim().isEmpty) continue;
-      final span = locateTargetWordSpan(
-        sentence: paraText,
-        surface: e.surface,
-        lemma: e.lemma,
-      );
-      if (span == null) continue;
-      final extracted = extractSentenceAroundOffset(paraText, span.$1);
-      if (extracted.isNotEmpty && extracted != e.sentence) {
+      final changed = await vocabDao.transaction(() async {
+        final current = await vocabDao.getVocabWithSourceById(e.id);
+        if (current == null || current.entry != e) return false;
+        final primary = current.primaryContext;
+        if (primary != null &&
+            (primary.sentence.trim().isNotEmpty ||
+                primary.paragraphId != e.paragraphId ||
+                primary.bookId != e.bookId)) {
+          return false;
+        }
+        final extracted = await resolveSavedVocabSentence(
+          vocabDao: vocabDao,
+          rawSentence: '',
+          bookId: e.bookId,
+          paragraphId: e.paragraphId,
+          surface: e.surface,
+          lemma: e.lemma,
+        );
+        if (extracted.isEmpty) return false;
         await vocabDao.updateVocabSentence(vocabId: e.id, sentence: extracted);
-        repaired++;
-      }
+        return true;
+      });
+      if (changed) repaired++;
     }
     return repaired;
   }
@@ -147,6 +165,7 @@ extension VocabRepairOps on VocabService {
   Future<void> editContextAndWord({
     required VocabEntry entry,
     String? contextId,
+    VocabContext? expectedContext,
     required String correctedWord,
     required String sentence,
     required String contextSense,
@@ -154,20 +173,27 @@ extension VocabRepairOps on VocabService {
   }) async {
     final cleanWord = correctedWord.trim();
     final lower = cleanWord.toLowerCase();
-    final nextLemma = cleanWord.isEmpty
+    final priorSurface = expectedContext?.surface ?? entry.surface;
+    final nextLemma =
+        cleanWord.isEmpty || lower == priorSurface.trim().toLowerCase()
         ? entry.lemma
         : (lexicon.lemmaOf(lower) ?? lower).toLowerCase();
     final lexEntry = lexicon.lookup(nextLemma) ?? lexicon.lookup(lower);
-    final hasUserRevision = contextSense.trim().isNotEmpty;
+    final oldSense = expectedContext?.contextSense ?? entry.contextSense;
+    final keptSense = oldSense.trim() == contextSense.trim();
     await vocabDao.updateVocabContextAndWord(
       vocabId: entry.id,
       contextId: contextId,
+      expectedEntry: entry,
+      expectedContext: expectedContext,
       nextLemma: nextLemma,
       nextDictSense: nextLemma != entry.lemma ? (lexEntry?.fullZh ?? '') : null,
-      surface: cleanWord.isEmpty ? entry.surface : cleanWord,
+      surface: cleanWord.isEmpty ? priorSurface : cleanWord,
       sentence: normalizeExtractedSentence(sentence),
       contextSense: contextSense.trim(),
-      senseSource: hasUserRevision
+      senseSource: keptSense
+          ? (expectedContext?.senseSource ?? entry.senseSource)
+          : contextSense.trim().isNotEmpty
           ? VocabSenseSource.user
           : VocabSenseSource.dictionary,
     );
@@ -189,6 +215,8 @@ extension VocabRepairOps on VocabService {
     await vocabDao.updateVocabContextAndWord(
       vocabId: oldEntry.id,
       contextId: current.primaryContext?.id,
+      expectedEntry: oldEntry,
+      expectedContext: current.primaryContext,
       nextLemma: lemma,
       nextDictSense: lexEntry?.fullZh ?? '',
       surface: clean,
@@ -213,7 +241,7 @@ extension VocabRepairOps on VocabService {
     if (parts.length < 2) return 0;
     return vocabDao.transaction(() async {
       final original = await vocabDao.getVocabWithSourceById(oldEntry.id);
-      if (original == null || original.entry.lemma != oldEntry.lemma) return 0;
+      if (original == null || original.entry != oldEntry) return 0;
       final used = <String>{};
       final known = await vocabDao.getKnownLemmas();
       for (final part in parts) {
