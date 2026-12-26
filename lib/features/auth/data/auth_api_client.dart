@@ -25,6 +25,7 @@ class AuthApiClient {
   final Duration _timeout;
   final DateTime Function() _clock;
 
+  DateTime localTime() => _clock();
   String get baseUrl => _baseUrl;
   bool get isConfigured => _baseUrl.isNotEmpty;
 
@@ -67,6 +68,7 @@ class AuthApiClient {
       );
     }
 
+    final requestedAt = localTime();
     final json = await _sendJson(
       method: 'POST',
       path: '/v1/auth/email/challenges',
@@ -77,13 +79,34 @@ class AuthApiClient {
         (json['challenge_id'] as String).trim().isEmpty) {
       throw invalidAccountResponse;
     }
+    final ttl = json['expires_in_seconds'] ?? 600;
+    final resend = json['resend_after_seconds'] ?? 60;
+    if (ttl is! int ||
+        ttl < 1 ||
+        ttl > 86400 ||
+        resend is! int ||
+        resend < 0 ||
+        resend > 86400) {
+      throw invalidAccountResponse;
+    }
+    final local = normalized.split('@').first;
+    final domain = normalized.split('@').last;
+    final masked = json['masked_email'];
+    final safe =
+        masked is String &&
+        masked.contains('*') &&
+        !masked.toLowerCase().contains(normalized) &&
+        !masked.contains(RegExp(r'\s')) &&
+        masked.length <= 254;
     return EmailChallengeTicket(
       challengeId: (json['challenge_id'] as String? ?? '').trim(),
       email: normalized,
-      maskedEmail: (json['masked_email'] as String? ?? normalized).trim(),
-      expiresInSeconds: (json['expires_in_seconds'] as num?)?.toInt() ?? 600,
-      resendAfterSeconds: (json['resend_after_seconds'] as num?)?.toInt() ?? 60,
-      issuedAt: _clock(),
+      maskedEmail: safe
+          ? masked
+          : '${String.fromCharCode(local.runes.first)}***@$domain',
+      expiresInSeconds: ttl,
+      resendAfterSeconds: resend,
+      issuedAt: requestedAt,
     );
   }
 
@@ -222,7 +245,10 @@ class AuthApiClient {
         : const <String, dynamic>{};
     final serverCode = (errMap['code'] as String? ?? '').trim();
     final serverMessage = (errMap['message'] as String? ?? '').trim();
-    final retryAfter = (errMap['retry_after_seconds'] as num?)?.toInt();
+    final seconds = errMap['retry_after_seconds'];
+    final retryAfter = seconds is int && seconds > 0
+        ? seconds.clamp(1, 86400)
+        : null;
     final remaining = (errMap['remaining_attempts'] as num?)?.toInt();
     final reqId = (decoded['request_id'] as String?)?.trim();
 

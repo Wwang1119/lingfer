@@ -1,3 +1,6 @@
+import 'auth_strings.dart';
+
+export 'auth_strings.dart';
 export 'library_strings.dart';
 export 'onboarding_strings.dart';
 export 'privacy_strings.dart';
@@ -317,8 +320,7 @@ abstract final class LingferStrings {
   static const String changeEmailAction = '‹ 更换邮箱';
   static const String verifyAndSignIn = '验证并登录';
   static const String resendVerificationCode = '重新发送验证码';
-  static const String codeValidityTenMinutes = '验证码 10 分钟内有效';
-  static const String codeExpiredInlineHint = '验证码已超过 10 分钟有效期，请重新发送';
+  static const String codeExpiredInlineHint = LingferAuthStrings.expired;
   static String codeSentToMaskedEmail(String maskedEmail) =>
       '验证码已发送至 $maskedEmail，请查收邮件并输入 6 位数字。';
   static String resendCountdownLabel(int seconds) => '$seconds 秒后可重新发送';

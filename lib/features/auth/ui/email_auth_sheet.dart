@@ -7,7 +7,9 @@ import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../shared/widgets/widgets.dart';
+import '../data/auth_api_client.dart';
 import '../domain/auth_controller.dart';
+import '../domain/email_code_window.dart';
 import '../domain/auth_models.dart';
 import 'email_auth_steps.dart';
 
@@ -21,7 +23,8 @@ class EmailAuthSheet extends ConsumerStatefulWidget {
   ConsumerState<EmailAuthSheet> createState() => _EmailAuthSheetState();
 }
 
-class _EmailAuthSheetState extends ConsumerState<EmailAuthSheet> {
+class _EmailAuthSheetState extends ConsumerState<EmailAuthSheet>
+    with WidgetsBindingObserver {
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _otpController = TextEditingController();
   final FocusNode _emailFocus = FocusNode();
@@ -29,8 +32,8 @@ class _EmailAuthSheetState extends ConsumerState<EmailAuthSheet> {
 
   EmailChallengeTicket? _ticket;
   Timer? _countdownTimer;
-  int _resendRemainingSeconds = 0;
-  int _validityRemainingSeconds = 0;
+  late final EmailCodeWindow _window;
+  var _time = (resend: 0, validity: 0, verify: 0);
   bool _isSubmitting = false;
   String? _errorMessage;
   bool _otpHasError = false;
@@ -40,13 +43,16 @@ class _EmailAuthSheetState extends ConsumerState<EmailAuthSheet> {
   @override
   void initState() {
     super.initState();
+    _window = EmailCodeWindow(ref.read(authApiClientProvider).localTime);
+    WidgetsBinding.instance.addObserver(this);
     _emailFocus.addListener(_onFieldUpdated);
     _emailController.addListener(_onFieldUpdated);
   }
 
   @override
   void dispose() {
-    _countdownTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    _stopTimer();
     _emailFocus.removeListener(_onFieldUpdated);
     _emailController.removeListener(_onFieldUpdated);
     _emailController.dispose();
@@ -57,35 +63,35 @@ class _EmailAuthSheetState extends ConsumerState<EmailAuthSheet> {
   }
 
   void _onFieldUpdated() {
-    if (mounted) setState(() {});
+    if (mounted) _refreshTime(force: true);
   }
 
-  void _startTimers({
-    required int resendSeconds,
-    required int validitySeconds,
-  }) {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshTime();
+    } else if (state != AppLifecycleState.inactive) {
+      _stopTimer();
+    }
+  }
+
+  void _stopTimer() {
     _countdownTimer?.cancel();
-    setState(() {
-      _resendRemainingSeconds = resendSeconds.clamp(0, 3600);
-      _validityRemainingSeconds = validitySeconds.clamp(0, 7200);
-    });
-    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted) {
-        timer.cancel();
-        return;
-      }
-      final nextResend =
-          _resendRemainingSeconds > 0 ? _resendRemainingSeconds - 1 : 0;
-      final nextValidity =
-          _validityRemainingSeconds > 0 ? _validityRemainingSeconds - 1 : 0;
-      setState(() {
-        _resendRemainingSeconds = nextResend;
-        _validityRemainingSeconds = nextValidity;
+    _countdownTimer = null;
+  }
+
+  void _refreshTime({bool force = false}) {
+    final next = _window.remaining(_ticket?.email ?? _emailController.text);
+    if (force || _time != next) setState(() => _time = next);
+    if (next.resend == 0 && next.validity == 0 && next.verify == 0) {
+      _stopTimer();
+    } else if (WidgetsBinding.instance.lifecycleState !=
+            AppLifecycleState.paused &&
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.hidden) {
+      _countdownTimer ??= Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) _refreshTime();
       });
-      if (nextResend == 0 && nextValidity == 0) {
-        timer.cancel();
-      }
-    });
+    }
   }
 
   Future<void> _handleSendCode({bool isResend = false}) async {
@@ -93,8 +99,10 @@ class _EmailAuthSheetState extends ConsumerState<EmailAuthSheet> {
     final email = (_isVerifyStep && isResend)
         ? _ticket!.email
         : _emailController.text.trim();
+    _refreshTime();
+    if (_time.resend > 0) return;
     if (!isPlausibleEmail(email)) {
-      setState(() => _errorMessage = '请输入格式正确的邮箱地址');
+      setState(() => _errorMessage = LingferAuthStrings.invalidAddress);
       return;
     }
 
@@ -117,35 +125,27 @@ class _EmailAuthSheetState extends ConsumerState<EmailAuthSheet> {
         _errorMessage = null;
         _otpHasError = false;
       });
-      _startTimers(
-        resendSeconds: ticket.resendAfterSeconds,
-        validitySeconds: ticket.expiresInSeconds,
-      );
+      _window.issue(ticket);
+      _refreshTime();
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _otpFocus.requestFocus();
+        if (mounted && _isVerifyStep && _time.validity > 0) {
+          _otpFocus.requestFocus();
+        }
       });
     } on AuthException catch (err) {
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
         _errorMessage = err.userMessage;
-        if (err.retryAfterSeconds != null && err.retryAfterSeconds! > 0) {
-          _resendRemainingSeconds = err.retryAfterSeconds!;
-        }
       });
-      if (err.retryAfterSeconds != null &&
-          err.retryAfterSeconds! > 0 &&
-          _isVerifyStep) {
-        _startTimers(
-          resendSeconds: err.retryAfterSeconds!,
-          validitySeconds: _validityRemainingSeconds,
-        );
-      }
+      final retry = err.retryAfterSeconds ?? 0;
+      if (retry > 0) _window.waitToSend(email, retry);
+      _refreshTime();
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
-        _errorMessage = '无法连接账号服务，请检查网络后重试';
+        _errorMessage = LingferAuthStrings.unavailable;
       });
     }
   }
@@ -156,7 +156,9 @@ class _EmailAuthSheetState extends ConsumerState<EmailAuthSheet> {
     if (code.length != 6) return;
 
     FocusManager.instance.primaryFocus?.unfocus();
-    if (_validityRemainingSeconds <= 0) {
+    _refreshTime();
+    if (_time.verify > 0) return;
+    if (_time.validity <= 0) {
       setState(() {
         _otpHasError = true;
         _errorMessage = LingferStrings.codeExpiredInlineHint;
@@ -171,45 +173,51 @@ class _EmailAuthSheetState extends ConsumerState<EmailAuthSheet> {
     });
 
     try {
-      await ref.read(authControllerProvider.notifier).verifyAndSignIn(
+      await ref
+          .read(authControllerProvider.notifier)
+          .verifyAndSignIn(
             email: _ticket!.email,
             code: code,
             challengeId: _ticket!.challengeId,
           );
       if (!mounted) return;
-      Navigator.of(context).pop(true);
+      if (ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop(true);
+      }
     } on AuthException catch (err) {
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
         _otpHasError = true;
         _errorMessage = err.userMessage;
-        if (err.code == AuthErrorCode.codeExpired) {
-          _validityRemainingSeconds = 0;
-        }
       });
+      _window.verificationFailed(err);
+      _refreshTime();
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
         _otpHasError = true;
-        _errorMessage = '无法连接账号服务，请检查网络后重试';
+        _errorMessage = LingferAuthStrings.unavailable;
       });
     }
   }
 
   void _backToEmailStep() {
-    _countdownTimer?.cancel();
+    _stopTimer();
+    _window.changeAddress();
     _otpController.clear();
     setState(() {
       _ticket = null;
       _errorMessage = null;
       _otpHasError = false;
-      _resendRemainingSeconds = 0;
-      _validityRemainingSeconds = 0;
+      _time = _window.remaining(_emailController.text);
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _emailFocus.requestFocus();
+      if (mounted) {
+        _refreshTime();
+        _emailFocus.requestFocus();
+      }
     });
   }
 
@@ -225,7 +233,7 @@ class _EmailAuthSheetState extends ConsumerState<EmailAuthSheet> {
       trailing: _isVerifyStep
           ? CupertinoButton(
               padding: EdgeInsets.zero,
-              minimumSize: const Size(48, 36),
+              minimumSize: const Size.square(LingferTokens.minTouchTarget),
               onPressed: _isSubmitting ? null : _backToEmailStep,
               child: Text(
                 LingferStrings.changeEmailAction,
@@ -238,9 +246,12 @@ class _EmailAuthSheetState extends ConsumerState<EmailAuthSheet> {
             )
           : null,
       child: SingleChildScrollView(
+        primary: false,
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         child: AnimatedSwitcher(
-          duration: LingferTokens.animationDuration,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : LingferTokens.animationDuration,
           switchInCurve: LingferTokens.animationCurve,
           child: _isVerifyStep
               ? EmailAuthVerifyStep(
@@ -250,8 +261,9 @@ class _EmailAuthSheetState extends ConsumerState<EmailAuthSheet> {
                   palette: palette,
                   isSubmitting: _isSubmitting,
                   otpHasError: _otpHasError,
-                  resendRemainingSeconds: _resendRemainingSeconds,
-                  validityRemainingSeconds: _validityRemainingSeconds,
+                  resendRemainingSeconds: _time.resend,
+                  validityRemainingSeconds: _time.validity,
+                  verifyRemainingSeconds: _time.verify,
                   errorMessage: _errorMessage,
                   onOtpChanged: () {
                     if (_errorMessage != null || _otpHasError) {
@@ -271,6 +283,7 @@ class _EmailAuthSheetState extends ConsumerState<EmailAuthSheet> {
                   palette: palette,
                   isSubmitting: _isSubmitting,
                   errorMessage: _errorMessage,
+                  resendRemainingSeconds: _time.resend,
                   onClearError: () {
                     if (_errorMessage != null) {
                       setState(() => _errorMessage = null);

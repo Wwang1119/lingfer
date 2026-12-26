@@ -1,26 +1,53 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 
 const Key kEmailAuthOtpInputKey = ValueKey<String>('lingfer_email_otp_input');
 
-/// Extracts up to 6 digits even when the user pastes an entire verification message.
+/// Accept a single unambiguous six-digit run in a pasted message. Concatenating
+/// unrelated date or expiration digits would consume an attempt on a wrong code.
 class _SixDigitsExtractorFormatter extends TextInputFormatter {
-  const _SixDigitsExtractorFormatter();
+  _SixDigitsExtractorFormatter(this.onRejected);
+  final VoidCallback onRejected;
+  static final _code = RegExp(
+    r'(?:^|[^0-9])([0-9]{3}[ \u00a0]?[0-9]{3})(?![0-9])',
+  );
+  static final _partial = RegExp(r'^[0-9]{0,6}$');
 
   @override
   TextEditingValue formatEditUpdate(
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    final digitsOnly = newValue.text.replaceAll(RegExp(r'[^0-9]'), '');
-    final clamped =
-        digitsOnly.length > 6 ? digitsOnly.substring(0, 6) : digitsOnly;
+    final text = newValue.text.replaceAllMapped(
+      RegExp('[０-９]'),
+      (m) => String.fromCharCode(m[0]!.codeUnitAt(0) - 0xfee0),
+    );
+    if (_partial.hasMatch(text)) return newValue.copyWith(text: text);
+    var source = text;
+    final previous = oldValue.text;
+    final selection = oldValue.selection;
+    if (selection.isValid && selection.end <= previous.length) {
+      final before = previous.substring(0, selection.start);
+      final after = previous.substring(selection.end);
+      if (text.startsWith(before) &&
+          text.endsWith(after) &&
+          text.length - before.length - after.length >= 6) {
+        source = text.substring(before.length, text.length - after.length);
+      }
+    }
+    final candidates = _code.allMatches(source).take(2).toList();
+    if (candidates.length != 1) {
+      onRejected();
+      return oldValue;
+    }
+    final digits = candidates.single[1]!.replaceAll(RegExp('[^0-9]'), '');
     return TextEditingValue(
-      text: clamped,
-      selection: TextSelection.collapsed(offset: clamped.length),
+      text: digits,
+      selection: const TextSelection.collapsed(offset: 6),
     );
   }
 }
@@ -51,6 +78,11 @@ class SixDigitOtpField extends StatefulWidget {
 
 class _SixDigitOtpFieldState extends State<SixDigitOtpField> {
   String _lastCompleted = '';
+  bool _ambiguous = false;
+
+  void _rejectPaste() {
+    if (mounted && !_ambiguous) setState(() => _ambiguous = true);
+  }
 
   @override
   void initState() {
@@ -87,10 +119,15 @@ class _SixDigitOtpFieldState extends State<SixDigitOtpField> {
   }
 
   void _onControllerChange() {
+    if (widget.controller.text.isEmpty) {
+      _ambiguous = false;
+      _lastCompleted = '';
+    }
     if (mounted) setState(() {});
   }
 
   void _handleTextChanged(String raw) {
+    if (_ambiguous) setState(() => _ambiguous = false);
     if (raw.length < 6) {
       _lastCompleted = '';
     }
@@ -102,136 +139,161 @@ class _SixDigitOtpFieldState extends State<SixDigitOtpField> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _digits(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
     final isDark = palette.brightness == Brightness.dark;
     final digits = widget.controller.text;
     final hasFocus = widget.focusNode.hasFocus;
     final activeIndex = digits.length.clamp(0, 5);
+    return Row(
+      children: List<Widget>.generate(6, (index) {
+        final hasChar = index < digits.length;
+        final char = hasChar ? digits[index] : '';
+        final isActiveSlot =
+            hasFocus &&
+            widget.enabled &&
+            (index == activeIndex || (digits.length == 6 && index == 5));
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: widget.enabled
-          ? () => FocusScope.of(context).requestFocus(widget.focusNode)
-          : null,
-      child: Stack(
-        alignment: Alignment.center,
-        children: <Widget>[
-          Row(
-            children: List<Widget>.generate(6, (index) {
-              final hasChar = index < digits.length;
-              final char = hasChar ? digits[index] : '';
-              final isActiveSlot = hasFocus &&
-                  widget.enabled &&
-                  (index == activeIndex || (digits.length == 6 && index == 5));
+        final (borderColor, borderWidth) = _border(
+          palette,
+          active: isActiveSlot,
+          filled: hasChar,
+        );
+        final fillColor = widget.hasError
+            ? LingferTokens.dangerTint
+            : palette.surface;
 
-              final Color borderColor;
-              final double borderWidth;
-              if (widget.hasError) {
-                borderColor = palette.danger;
-                borderWidth = 1.4;
-              } else if (isActiveSlot) {
-                borderColor = palette.brand;
-                borderWidth = 1.6;
-              } else if (hasChar) {
-                borderColor = palette.brand.withValues(alpha: 0.38);
-                borderWidth = 1.2;
-              } else {
-                borderColor = palette.divider;
-                borderWidth = 1.0;
-              }
-
-              final Color fillColor = widget.hasError
-                  ? LingferTokens.dangerTint
-                  : palette.surface;
-
-              return Expanded(
-                child: Padding(
-                  padding: EdgeInsets.only(
-                    left: index == 0 ? 0 : LingferTokens.space4,
-                    right: index == 5 ? 0 : LingferTokens.space4,
-                  ),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 160),
-                    curve: LingferTokens.animationCurve,
-                    height: 54,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: fillColor,
-                      borderRadius:
-                          BorderRadius.circular(LingferTokens.space12),
-                      border: Border.all(
-                        color: borderColor,
-                        width: borderWidth,
+        return Expanded(
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: index == 0 ? 0 : LingferTokens.space4,
+              right: index == 5 ? 0 : LingferTokens.space4,
+            ),
+            child: AnimatedContainer(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 160),
+              curve: LingferTokens.animationCurve,
+              height: MediaQuery.textScalerOf(
+                context,
+              ).scale(36).clamp(54.0, 80.0),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: fillColor,
+                borderRadius: BorderRadius.circular(LingferTokens.space12),
+                border: Border.all(color: borderColor, width: borderWidth),
+                boxShadow: isActiveSlot && !widget.hasError
+                    ? <BoxShadow>[
+                        BoxShadow(
+                          color: isDark
+                              ? LingferTokens.brandTintDark
+                              : LingferTokens.brandTintLight,
+                          blurRadius: 10,
+                          spreadRadius: 1,
+                        ),
+                      ]
+                    : const <BoxShadow>[],
+              ),
+              child: hasChar
+                  ? FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        char,
+                        style: TextStyle(
+                          fontFamily: LingferTokens.bodySerifFamily,
+                          color: palette.ink,
+                          fontSize: LingferTokens.fontSizePageTitle,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: const <FontFeature>[
+                            FontFeature.tabularFigures(),
+                          ],
+                        ),
                       ),
-                      boxShadow: isActiveSlot && !widget.hasError
-                          ? <BoxShadow>[
-                              BoxShadow(
-                                color: isDark
-                                    ? LingferTokens.brandTintDark
-                                    : LingferTokens.brandTintLight,
-                                blurRadius: 10,
-                                spreadRadius: 1,
-                              ),
-                            ]
-                          : const <BoxShadow>[],
-                    ),
-                    child: hasChar
-                        ? Text(
-                            char,
-                            style: TextStyle(
-                              fontFamily: LingferTokens.bodySerifFamily,
-                              color: palette.ink,
-                              fontSize: LingferTokens.fontSizePageTitle,
-                              fontWeight: FontWeight.w600,
-                              fontFeatures: const <FontFeature>[
-                                FontFeature.tabularFigures(),
-                              ],
+                    )
+                  : (isActiveSlot
+                        ? Container(
+                            width: 1.8,
+                            height: 20,
+                            decoration: BoxDecoration(
+                              color: palette.brand,
+                              borderRadius: BorderRadius.circular(2),
                             ),
                           )
-                        : (isActiveSlot
-                            ? Container(
-                                width: 1.8,
-                                height: 20,
-                                decoration: BoxDecoration(
-                                  color: palette.brand,
-                                  borderRadius: BorderRadius.circular(2),
-                                ),
-                              )
-                            : const SizedBox.shrink()),
+                        : const SizedBox.shrink()),
+            ),
+          ),
+        );
+      }),
+    );
+  }
+
+  (Color, double) _border(
+    LingferPalette p, {
+    required bool active,
+    required bool filled,
+  }) {
+    if (widget.hasError) return (p.danger, 1.4);
+    if (active) return (p.brand, 1.6);
+    return filled ? (p.brand.withValues(alpha: .38), 1.2) : (p.divider, 1.0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = LingferAppTheme.paletteOf(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.enabled
+              ? () => FocusScope.of(context).requestFocus(widget.focusNode)
+              : null,
+          child: Stack(
+            alignment: Alignment.center,
+            children: <Widget>[
+              ExcludeSemantics(child: _digits(context)),
+              Positioned.fill(
+                child: Opacity(
+                  opacity: 0,
+                  alwaysIncludeSemantics: true,
+                  child: TextField(
+                    key: kEmailAuthOtpInputKey,
+                    controller: widget.controller,
+                    focusNode: widget.focusNode,
+                    enabled: widget.enabled,
+                    keyboardType: TextInputType.number,
+                    textInputAction: TextInputAction.done,
+                    autofillHints: const <String>[AutofillHints.oneTimeCode],
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    showCursor: false,
+                    inputFormatters: <TextInputFormatter>[
+                      _SixDigitsExtractorFormatter(_rejectPaste),
+                    ],
+                    decoration: const InputDecoration(
+                      labelText: LingferAuthStrings.enterCode,
+                      border: InputBorder.none,
+                      counterText: '',
+                    ),
+                    onChanged: _handleTextChanged,
                   ),
                 ),
-              );
-            }),
+              ),
+            ],
           ),
-          Positioned.fill(
-            child: Opacity(
-              opacity: 0.01,
-              child: TextField(
-                key: kEmailAuthOtpInputKey,
-                controller: widget.controller,
-                focusNode: widget.focusNode,
-                enabled: widget.enabled,
-                keyboardType: TextInputType.number,
-                textInputAction: TextInputAction.done,
-                autofillHints: const <String>[AutofillHints.oneTimeCode],
-                autocorrect: false,
-                enableSuggestions: false,
-                showCursor: false,
-                inputFormatters: const <TextInputFormatter>[
-                  _SixDigitsExtractorFormatter(),
-                ],
-                decoration: const InputDecoration(
-                  border: InputBorder.none,
-                  counterText: '',
-                ),
-                onChanged: _handleTextChanged,
+        ),
+        if (_ambiguous)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              LingferAuthStrings.ambiguous,
+              style: TextStyle(
+                color: palette.danger,
+                fontSize: LingferTokens.fontSizeCaption,
               ),
             ),
           ),
-        ],
-      ),
+      ],
     );
   }
 }
