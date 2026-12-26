@@ -8,6 +8,8 @@ import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../core/ai/ai_client.dart';
+import '../../../core/db/app_database.dart';
+import '../../../core/db/providers.dart';
 import '../../../core/errors/app_error.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../importer/data/scan_import_service.dart';
@@ -44,9 +46,13 @@ class _ScanAppendActionState extends ConsumerState<ScanAppendAction> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final selected = await ref
-          .read(libraryImagePickerProvider)
-          .pickMultipleFromPhotos();
+      final book = await ref.read(booksDaoProvider).getBookById(widget.bookId);
+      if (!mounted) return;
+      if (book == null || book.sourceType != 'scan') {
+        _notice(LingferShelfStrings.appendLost);
+        return;
+      }
+      final selected = await pickScanImages(ref, target: book);
       if (selected.isEmpty || !mounted) return;
       final service = ref.read(scanImportServiceProvider);
       final token = ScanCancelToken(preview: ref.read(aiClientProvider));
@@ -67,7 +73,7 @@ class _ScanAppendActionState extends ConsumerState<ScanAppendAction> {
       final result = await LingferBottomSheetShell.show<AppendedScan>(
         context: context,
         builder: (_) => _AppendProgress(
-          bookId: widget.bookId,
+          book: book,
           imagePaths: paths,
           service: service,
           token: token,
@@ -102,13 +108,13 @@ class _ScanAppendActionState extends ConsumerState<ScanAppendAction> {
 
 class _AppendProgress extends StatefulWidget {
   const _AppendProgress({
-    required this.bookId,
+    required this.book,
     required this.imagePaths,
     required this.service,
     required this.token,
   });
 
-  final String bookId;
+  final Book book;
   final List<String> imagePaths;
   final ScanImportService service;
   final ScanCancelToken token;
@@ -148,7 +154,8 @@ class _AppendProgressState extends State<_AppendProgress> {
     });
     try {
       final added = await widget.service.appendPages(
-        bookId: widget.bookId,
+        bookId: widget.book.id,
+        expected: widget.book,
         imagePaths: widget.imagePaths,
         cancelToken: _token,
         confirmPartial: (missing, readable) async {

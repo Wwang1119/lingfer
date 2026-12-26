@@ -1,13 +1,12 @@
-import 'dart:io';
-
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
-import 'package:path/path.dart' as p;
+import 'package:flutter/material.dart' show ReorderableListView;
 
 import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../shared/widgets/widgets.dart';
+import 'scan_page_tile.dart';
 
 /// Preview confirmation sheet after selecting photos from the system picker (`P1`:
 /// `从相册选取 -> 调系统选择器，选择后预览`). Lets the user inspect thumbnails,
@@ -48,7 +47,56 @@ class PhotoSelectionPreviewSheet extends StatefulWidget {
 
 class _PhotoSelectionPreviewSheetState
     extends State<PhotoSelectionPreviewSheet> {
-  late final List<String> _paths = List<String>.of(widget.initialPaths);
+  late final _pages = widget.initialPaths.indexed.toList();
+  final _strip = ScrollController();
+  bool _finished = false;
+
+  @override
+  void dispose() {
+    _strip.dispose();
+    super.dispose();
+  }
+
+  void _finish({bool confirm = false}) {
+    if (_finished || ModalRoute.of(context)?.isCurrent == false) return;
+    _finished = true;
+    if (confirm) HapticFeedback.mediumImpact();
+    Navigator.of(context).pop(
+      confirm ? List<String>.unmodifiable(_pages.map((item) => item.$2)) : null,
+    );
+  }
+
+  void _move(int from, int to, {bool buttons = false}) {
+    if (_finished ||
+        from == to ||
+        from < 0 ||
+        from >= _pages.length ||
+        to < 0 ||
+        to >= _pages.length) {
+      return;
+    }
+    HapticFeedback.selectionClick();
+    setState(() => _pages.insert(to, _pages.removeAt(from)));
+    if (!buttons || !_strip.hasClients) return;
+    final view = _strip.position;
+    final left = to * 130.0;
+    final right = left + 118 - view.viewportDimension;
+    final offset = right > view.pixels
+        ? right
+        : left < view.pixels
+        ? left
+        : view.pixels;
+    final result = offset.clamp(0.0, view.maxScrollExtent);
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _strip.jumpTo(result);
+    } else {
+      _strip.animateTo(
+        result,
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+      );
+    }
+  }
 
   Widget _description(LingferPalette palette) {
     final style = TextStyle(
@@ -61,10 +109,12 @@ class _PhotoSelectionPreviewSheetState
       children: [
         Text(
           widget.append
-              ? LingferShelfStrings.appendPreview(_paths.length)
-              : LingferStrings.photoPreviewCountSummary(_paths.length),
+              ? LingferShelfStrings.appendPreview(_pages.length)
+              : LingferStrings.photoPreviewCountSummary(_pages.length),
           style: style,
         ),
+        if (_pages.length > 1)
+          Text(LingferShelfStrings.orderPhotos, style: style),
         if (widget.notice != null) ...[
           const SizedBox(height: LingferTokens.space4),
           Text(widget.notice!, style: style),
@@ -74,11 +124,11 @@ class _PhotoSelectionPreviewSheetState
   }
 
   void _removeAt(int index) {
-    if (index < 0 || index >= _paths.length) return;
+    if (_finished || index < 0 || index >= _pages.length) return;
     HapticFeedback.lightImpact();
-    setState(() => _paths.removeAt(index));
-    if (_paths.isEmpty && mounted) {
-      Navigator.of(context).pop(null);
+    setState(() => _pages.removeAt(index));
+    if (_pages.isEmpty && mounted) {
+      _finish();
     }
   }
 
@@ -93,7 +143,7 @@ class _PhotoSelectionPreviewSheetState
       trailing: CupertinoButton(
         padding: EdgeInsets.zero,
         minimumSize: const Size.square(48),
-        onPressed: () => Navigator.of(context).pop(null),
+        onPressed: _finish,
         child: Text(
           LingferStrings.cancel,
           style: TextStyle(
@@ -110,180 +160,38 @@ class _PhotoSelectionPreviewSheetState
             _description(palette),
             const SizedBox(height: LingferTokens.space16),
             SizedBox(
-              height: 164,
-              child: ListView.separated(
+              height: _pages.length > 1 ? 212 : 164,
+              child: ReorderableListView.builder(
+                scrollController: _strip,
                 scrollDirection: Axis.horizontal,
-                itemCount: _paths.length,
-                separatorBuilder: (_, _) =>
-                    const SizedBox(width: LingferTokens.space12),
-                itemBuilder: (context, index) => _PhotoPreviewTile(
-                  path: _paths[index],
-                  pageNumber: index + 1,
-                  palette: palette,
-                  onRemove: () => _removeAt(index),
-                ),
+                buildDefaultDragHandles: false,
+                itemExtent: 130,
+                padding: EdgeInsets.zero,
+                itemCount: _pages.length,
+                onReorder: (from, to) => _move(from, to > from ? to - 1 : to),
+                itemBuilder: (context, index) {
+                  final item = _pages[index];
+                  return ScanPageTile(
+                    key: ValueKey(item.$1),
+                    path: item.$2,
+                    index: index,
+                    count: _pages.length,
+                    onRemove: () => _removeAt(index),
+                    onMove: (to) => _move(index, to, buttons: true),
+                  );
+                },
               ),
             ),
-            const SizedBox(height: LingferTokens.space24),
+            const SizedBox(height: LingferTokens.space12),
             LingferPrimaryButton(
               key: const Key('p1_photo_preview_confirm'),
               label: widget.append
-                  ? LingferShelfStrings.appendConfirm(_paths.length)
-                  : LingferStrings.photoPreviewConfirmAction(_paths.length),
-              onPressed: _paths.isEmpty
-                  ? null
-                  : () {
-                      HapticFeedback.mediumImpact();
-                      Navigator.of(
-                        context,
-                      ).pop(List<String>.unmodifiable(_paths));
-                    },
+                  ? LingferShelfStrings.appendConfirm(_pages.length)
+                  : LingferStrings.photoPreviewConfirmAction(_pages.length),
+              onPressed: _pages.isEmpty ? null : () => _finish(confirm: true),
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _PhotoPreviewTile extends StatelessWidget {
-  const _PhotoPreviewTile({
-    required this.path,
-    required this.pageNumber,
-    required this.palette,
-    required this.onRemove,
-  });
-
-  final String path;
-  final int pageNumber;
-  final LingferPalette palette;
-  final VoidCallback onRemove;
-
-  Widget _thumbnail(BuildContext context, File file) {
-    final ratio = MediaQuery.devicePixelRatioOf(context).clamp(1.0, 3.5);
-    return Image(
-      image: ResizeImage(
-        FileImage(file),
-        width: (118 * ratio).ceil(),
-        height: (164 * ratio).ceil(),
-        policy: ResizeImagePolicy.fit,
-      ),
-      fit: BoxFit.cover,
-      errorBuilder: (_, _, _) =>
-          _PlaceholderPreviewBody(fileName: p.basename(path), palette: palette),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final file = File(path);
-    final fileExists = file.existsSync();
-
-    return SizedBox(
-      width: 118,
-      child: Stack(
-        children: <Widget>[
-          Positioned.fill(
-            child: Container(
-              decoration: BoxDecoration(
-                color: palette.surface,
-                borderRadius: BorderRadius.circular(LingferTokens.space12),
-                border: Border.all(color: palette.divider),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: fileExists
-                  ? _thumbnail(context, file)
-                  : _PlaceholderPreviewBody(
-                      fileName: p.basename(path),
-                      palette: palette,
-                    ),
-            ),
-          ),
-          Positioned(
-            left: 8,
-            bottom: 8,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-              decoration: BoxDecoration(
-                color: LingferTokens.coverBadgeBg,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                '$pageNumber',
-                style: const TextStyle(
-                  color: LingferTokens.coverInk,
-                  fontSize: LingferTokens.fontSizeCaption - 1,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            top: 0,
-            right: 0,
-            child: Semantics(
-              button: true,
-              label: LingferShelfStrings.removePhoto(pageNumber),
-              child: GestureDetector(
-                key: ValueKey<String>('p1_photo_remove_$pageNumber'),
-                behavior: HitTestBehavior.opaque,
-                onTap: onRemove,
-                child: SizedBox.square(
-                  dimension: 48,
-                  child: Center(
-                    child: Container(
-                      width: 28,
-                      height: 28,
-                      decoration: const BoxDecoration(
-                        color: LingferTokens.coverBadgeBg,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        CupertinoIcons.xmark,
-                        size: 14,
-                        color: LingferTokens.coverInk,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PlaceholderPreviewBody extends StatelessWidget {
-  const _PlaceholderPreviewBody({
-    required this.fileName,
-    required this.palette,
-  });
-
-  final String fileName;
-  final LingferPalette palette;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(LingferTokens.space8),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: <Widget>[
-          Icon(CupertinoIcons.photo, size: 26, color: palette.inkSecondary),
-          const SizedBox(height: LingferTokens.space8),
-          Text(
-            fileName,
-            maxLines: 2,
-            textAlign: TextAlign.center,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: palette.inkSecondary,
-              fontSize: LingferTokens.fontSizeCaption - 2,
-            ),
-          ),
-        ],
       ),
     );
   }

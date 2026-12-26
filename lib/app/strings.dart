@@ -62,7 +62,7 @@ abstract final class LingferStrings {
   static const String p1CuratedBooks = '精选原著';
   static const String photoPreviewTitle = '预览已选图片';
   static String photoPreviewCountSummary(int count) =>
-      '已选 $count 张，确认后按顺序识字合并为一本读物';
+      '已选 $count 张，将按当前顺序合并为一本读物。';
   static String photoPreviewConfirmAction(int count) => '开始识字导入（$count 页）';
   static const String photoPreviewRemoveSemantics = '移除此张图片';
   static const String booklistLocalReady = '本地可用';

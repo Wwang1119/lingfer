@@ -21,6 +21,24 @@ abstract final class LingferShelfStrings {
   static const cameraFailed = '无法打开相机，请改用“从相册选取”重试。';
   static const galleryFailed = '无法打开相册，请稍后重试。';
   static const noScanText = '没有识别到文字，请核对原文语言或换一张清晰的图片。';
+  static const lostSelection = '上次选图被中断，图片已不可用。请重新选择。';
+  static const recoveredPreview = '核对图片';
+  static const skipRecovered = '放弃恢复';
+  static String recoveredNote(int count, int missing, {required bool append}) {
+    final action = append ? '追加扫描' : '选图';
+    final expired = missing > 0 ? '，另有 $missing 张已失效' : '';
+    return '上次$action被中断，找回了 $count 张图片$expired。请先核对顺序，确认后才会开始识字。';
+  }
+
+  static String recoveredAppend(String title) => '将追加到《$title》。';
+  static const recoveredAppendMissing = '原扫描读物已不在书架。你可以将这些图片导入为新读物。';
+  static const recoveredRetry = '未能读取原书架。请稍后重新核对图片。';
+  static String inspectPhoto(int page) => '放大查看第 $page 张图片';
+  static String photoPage(int page, int total) => '第 $page / $total 张';
+  static String movePhoto(int page, bool earlier) =>
+      '将第 $page 张图片${earlier ? '前移' : '后移'}一页';
+  static const orderPhotos = '长按拖动可调序，轻点图片可放大。';
+  static const unreadablePhoto = '图片暂时无法打开。请返回预览，移除后重新选择。';
   static String removePhoto(int page) => '移除第 $page 张图片';
   static const appendScan = '追加扫描页';
   static const scanChanged = '识字设置或书架已切换，请重新选择图片。';

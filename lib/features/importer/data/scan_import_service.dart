@@ -131,6 +131,7 @@ class ScanImportService {
 
   Future<AppendedScan?> appendPages({
     required String bookId,
+    Book? expected,
     required List<String> imagePaths,
     void Function(int completed, int total)? onProgress,
     ScanCancelToken? cancelToken,
@@ -141,6 +142,12 @@ class ScanImportService {
       token._check();
       final before = await _booksDao.getBookById(bookId);
       if (before == null || before.sourceType != 'scan') return null;
+      if (expected != null &&
+          (expected.id != before.id ||
+              expected.filePath != before.filePath ||
+              expected.addedAt != before.addedAt)) {
+        return null;
+      }
       final pages = await _read(imagePaths, token, onProgress, confirmPartial);
       token._check();
       return await _booksDao.transaction(() async {

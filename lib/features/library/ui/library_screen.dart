@@ -11,14 +11,18 @@ import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../core/ai/ai_client.dart';
+import '../../../core/db/app_database.dart';
+import '../../../core/db/providers.dart';
 import '../../../core/errors/app_error.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../importer/data/import_service.dart';
 import '../../importer/data/scan_import_service.dart';
 import '../../importer/data/v1_migration_service.dart';
+import '../../learning_sync/domain/learning_scope.dart';
 import '../../settings/data/reading_prefs.dart';
 import '../../vocab/data/review_schedule.dart';
 import '../data/books_stream.dart';
+import '../data/scan_recovery.dart';
 import 'add_content_sheet.dart';
 import 'shelf_status_view.dart';
 import 'booklist_sheet.dart';
@@ -27,12 +31,15 @@ import 'bookshelf_sheets.dart';
 import 'library_pickers.dart';
 import 'photo_selection_preview_sheet.dart';
 import 'scan_confirmation.dart';
+import 'scan_recovery_notice.dart';
 import 'populated_bookshelf_view.dart';
 
 export '../../vocab/data/review_schedule.dart'
     show dueReviewCountStreamProvider;
 
 export '../data/books_stream.dart' show booksStreamProvider;
+
+part 'library_scans.dart';
 
 /// Bookshelf tab (`T2.2`, `T4.2`, `T4.3`, `Phase D`, & `P1` Scheme A):
 /// Continue Reading, native iOS `UIMenu` / adaptive Android '+' menu, photo
@@ -44,16 +51,13 @@ class LibraryScreen extends ConsumerStatefulWidget {
   ConsumerState<LibraryScreen> createState() => _LibraryScreenState();
 }
 
-class _LibraryScreenState extends ConsumerState<LibraryScreen> {
+class _LibraryScreenState extends ConsumerState<LibraryScreen>
+    with _ShelfScans {
   final GlobalKey _addButtonKey = GlobalKey();
   BookshelfFilter _filter = BookshelfFilter.all;
   BookshelfSort _sort = BookshelfSort.recentRead;
-  bool _isBusy = false;
   bool _savingFile = false;
   bool _isAddMenuOpen = false;
-  String? _scanProgressText;
-  ScanCancelToken? _scanCancelToken;
-  String? _errorBanner;
 
   @override
   void initState() {
@@ -64,24 +68,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         ref.read(importServiceProvider).generateMissingCoversInBackground(),
       );
     });
-  }
-
-  @override
-  void dispose() {
-    _scanCancelToken?.cancel();
-    super.dispose();
-  }
-
-  void _revealStatus() {
-    FocusScope.of(context).unfocus();
-    final scroll = PrimaryScrollController.maybeOf(context);
-    if (scroll != null && scroll.hasClients) scroll.jumpTo(0);
-  }
-
-  void _showFailure(String message) {
-    if (!mounted) return;
-    setState(() => _errorBanner = message);
-    _revealStatus();
   }
 
   Future<void> _pickAndImportFile() async {
@@ -106,97 +92,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       _showFailure(err.userMessage);
     } catch (_) {
       _showFailure(LingferShelfStrings.importFailed);
-    }
-  }
-
-  Future<void> _captureCameraAndImport() async {
-    final token = ScanCancelToken(preview: ref.read(aiClientProvider));
-    final service = ref.read(scanImportServiceProvider);
-    final String? capturedPath;
-    try {
-      capturedPath = await ref
-          .read(libraryImagePickerProvider)
-          .captureFromCamera();
-    } on PlatformException catch (err) {
-      if (mounted) _showFailure(pickerFailure(err.code, fromCamera: true));
-      return;
-    }
-    if (capturedPath == null || !mounted) return;
-    await _runScanImport([capturedPath], service, token);
-  }
-
-  Future<void> _pickPhotosPreviewAndImport() async {
-    final List<String> selectedPaths;
-    try {
-      selectedPaths = await ref
-          .read(libraryImagePickerProvider)
-          .pickMultipleFromPhotos();
-    } on PlatformException catch (err) {
-      if (mounted) _showFailure(pickerFailure(err.code, fromCamera: false));
-      return;
-    }
-    if (selectedPaths.isEmpty || !mounted) return;
-
-    final token = ScanCancelToken(preview: ref.read(aiClientProvider));
-    final service = ref.read(scanImportServiceProvider);
-    final confirmedPaths = await PhotoSelectionPreviewSheet.show(
-      context: context,
-      initialPaths: selectedPaths,
-      notice: scanLanguageNotice(
-        ref.read(readingPrefsProvider).readingLanguage,
-        ref.read(aiClientProvider).isConfigured,
-      ),
-    );
-    if (confirmedPaths == null || confirmedPaths.isEmpty || !mounted) return;
-    await _runScanImport(confirmedPaths, service, token);
-  }
-
-  Future<void> _runScanImport(
-    List<String> imagePaths,
-    ScanImportService service,
-    ScanCancelToken token,
-  ) async {
-    if (ref.read(scanImportServiceProvider) != service) {
-      _showFailure(LingferShelfStrings.scanChanged);
-      return;
-    }
-    _revealStatus();
-    setState(() {
-      _scanCancelToken = token;
-      _scanProgressText = LingferShelfStrings.scan(0, imagePaths.length);
-    });
-
-    try {
-      final now = DateTime.now();
-      final title = LingferShelfStrings.scanTitle(now);
-      final bookId = await service.importImagesAsBook(
-        imagePaths: imagePaths,
-        title: title,
-        cancelToken: token,
-        confirmPartial: (missing, readable) =>
-            confirmPartialScan(context, missing, readable),
-        onProgress: (done, total) {
-          if (mounted) {
-            setState(
-              () => _scanProgressText = LingferShelfStrings.scan(done, total),
-            );
-          }
-        },
-      );
-      if (mounted && bookId != null) {
-        context.push(LingferRoutes.readerPath(bookId));
-      }
-    } on LingferError catch (err) {
-      _showFailure(err.userMessage);
-    } catch (_) {
-      _showFailure(LingferShelfStrings.scanFailed);
-    } finally {
-      if (mounted) {
-        setState(() {
-          _scanProgressText = null;
-          _scanCancelToken = null;
-        });
-      }
     }
   }
 
@@ -225,9 +120,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         case BookshelfAddAction.importFile:
           await _pickAndImportFile();
         case BookshelfAddAction.cameraOcr:
-          await _captureCameraAndImport();
+          await _pickPhotos(camera: true);
         case BookshelfAddAction.pickPhotos:
-          await _pickPhotosPreviewAndImport();
+          await _pickPhotos(camera: false);
         case BookshelfAddAction.browseCatalog:
           break;
       }
@@ -324,7 +219,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   Widget _shelf() {
-    final notices = _notices();
+    final notices = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _notices(),
+        ScanRecoveryNotice(busy: _isBusy, onReview: _reviewRecovered),
+      ],
+    );
     final dueCount = ref.watch(dueReviewCountStreamProvider).asData?.value ?? 0;
     return ref
         .watch(booksStreamProvider)

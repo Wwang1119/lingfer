@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/storage/app_preferences.dart';
 import '../features/auth/domain/auth_controller.dart';
 import '../features/importer/data/incoming_file_service.dart';
+import '../features/library/data/scan_recovery.dart';
 import '../features/learning_sync/domain/learning_controller.dart';
 import '../features/learning_sync/domain/learning_scope.dart';
 import '../features/settings/data/reading_prefs.dart';
@@ -164,6 +165,7 @@ class _LingferAppState extends ConsumerState<LingferApp>
       }
     }
     final profile = ref.watch(activeProfileProvider);
+    ref.watch(recoveredPhotosProvider);
     _listenToInbox(ref.watch(incomingFileServiceProvider));
     final themeKind = ref.watch(themeKindProvider);
     final router = ref.watch(routerProvider);
