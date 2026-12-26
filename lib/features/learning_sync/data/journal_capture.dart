@@ -17,7 +17,11 @@ extension _Capture on LearningJournal {
     [kind, id],
   );
 
-  Future<void> _captureWord(String raw, WordChange change) async {
+  Future<void> _captureWord(
+    String raw,
+    WordChange change, {
+    bool resolve = false,
+  }) async {
     final normalized = raw.trim().toLowerCase();
     final state = await _state();
     if (state.readNullable<String>('generation') == null) return;
@@ -83,7 +87,13 @@ extension _Capture on LearningJournal {
       WordChange.reset when prior != null => 'reset',
       _ => 'put',
     };
-    await _enqueue('word', key, action, payload);
+    await _enqueue(
+      'word',
+      key,
+      resolve ? 'resolve' : action,
+      payload,
+      force: resolve,
+    );
   }
 
   Future<void> _captureExamples(String id) async {

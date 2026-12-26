@@ -44,9 +44,14 @@ class _SyncConflictsState extends State<SyncConflicts> {
           : name;
       final String detail;
       if (payload == null) {
+        final sentence = await journal.localExample(c);
         detail = c.kind == 'example' && remote == null
             ? '云端未找到关联词条。请先处理对应词条，再检查例句。'
-            : '另一台设备已删除这条记录。';
+            : sentence == null
+            ? '另一台设备已删除这条记录。'
+            : '另一台设备已删除这条例句。\n本机原句\n$sentence';
+      } else if (c.removesCard) {
+        detail = '云端仅保留“认识”标记。采用云端会移除本机词卡、例句和复习计划。';
       } else if (position) {
         final page = payload['page'] as int?;
         final text = page == null
@@ -84,13 +89,17 @@ class _SyncConflictsState extends State<SyncConflicts> {
   Future<void> _resolve(_Decision item, bool keep) async {
     if (_busy) return;
     final c = item.conflict;
-    final deleting = c.remote?.payload == null && !keep;
+    final deleting = (c.remote?.payload == null || c.removesCard) && !keep;
     final choice = keep ? '保留本机' : '采用云端';
     final ok = await showLingferPlatformAlertDialog(
       context: context,
       title: '$choice？',
       message: deleting
-          ? '本机对应记录和它的例句也将移除。请先导出需要保留的资料。'
+          ? c.kind == 'example'
+                ? '本机这条例句也会移除。原书和其他例句会保留。'
+                : c.removesCard && c.remote?.payload != null
+                ? '本机仅保留“认识”标记。将移除词卡、例句和复习计划。'
+                : '本机对应记录和它的例句也将移除。请先导出需要保留的资料。'
           : keep
           ? '本机当前状态将作为新的合并结果。'
           : c.pending > 0

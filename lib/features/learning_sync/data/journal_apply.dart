@@ -1,46 +1,6 @@
 part of 'learning_journal.dart';
 
-class LearningConflict {
-  const LearningConflict(
-    this.key,
-    this.kind,
-    this.reason,
-    this.remote,
-    this.pending,
-  );
-  final String key;
-  final String kind;
-  final String reason;
-  final SyncSnapshot? remote;
-  final int pending;
-  bool get review => reason == 'review';
-}
-
 extension JournalApply on LearningJournal {
-  Future<List<LearningConflict>> conflicts({int limit = 40}) async {
-    final rows = await _read(
-      '''SELECT c.*, (SELECT COUNT(*) FROM learning_pending p
-      WHERE p.object_key=c.object_key) AS pending FROM learning_conflicts c WHERE $_visible
-      ORDER BY CASE WHEN kind='word' THEN 0 ELSE 1 END, rowid LIMIT ?''',
-      [limit],
-    );
-    return [
-      for (final row in rows)
-        LearningConflict(
-          row.read<String>('object_key'),
-          row.read<String>('kind'),
-          row.read<String>('reason'),
-          _snapshot(row),
-          row.read<int>('pending'),
-        ),
-    ];
-  }
-
-  SyncSnapshot? _snapshot(QueryRow row) {
-    final raw = row.readNullable<String>('snapshot');
-    return raw == null ? null : SyncSnapshot.parse(jsonDecode(raw));
-  }
-
   Future<void> applyPage(
     String generation,
     String oldCursor,
@@ -97,10 +57,21 @@ extension JournalApply on LearningJournal {
           continue;
         }
       } else if (remote.kind == 'word' &&
-          remote.payload == null &&
+          (remote.payload == null || remote.payload!['state'] == 'known') &&
           await db.vocabDao.getVocabByLemma(key.substring(3)) != null) {
         // Keep local-only examples until the user has seen the remote deletion.
         await _conflict(key, 'word', 'delete', remote);
+        continue;
+      } else if (remote.kind == 'example' &&
+          remote.payload == null &&
+          await _one(
+                'SELECT 1 FROM learning_links WHERE object_key=? LIMIT 1',
+                [key],
+              ) !=
+              null) {
+        // The parent and child tombstones can arrive on separate pages. A
+        // linked sentence stays usable until the reader makes a decision.
+        await _conflict(key, 'example', 'delete', remote);
         continue;
       } else {
         await _apply(remote);
@@ -147,7 +118,7 @@ extension JournalApply on LearningJournal {
             KnownWordsCompanion.insert(lemma: lemma, markedAt: now),
           );
     }
-    if (data == null) {
+    if (data == null || data['state'] == 'known') {
       if (entry != null) {
         await (db.delete(
           db.vocabContexts,
@@ -159,6 +130,9 @@ extension JournalApply on LearningJournal {
           db.vocabEntries,
         )..where((t) => t.id.equals(entry.id))).go();
       }
+      await _removeChildren(change.key);
+    }
+    if (data == null) {
       await (db.delete(db.vocabProfiles)..where(
             (t) =>
                 t.profileId.equals('local') &
@@ -166,7 +140,6 @@ extension JournalApply on LearningJournal {
                 t.lemma.equals(lemma),
           ))
           .go();
-      await _removeChildren(change.key);
       return;
     }
     final status = data['state'] as String;
@@ -174,8 +147,8 @@ extension JournalApply on LearningJournal {
     final learning = status == 'learning';
     final review = data['review'] as SyncMap?;
     final last = review?['last'] == null ? null : _local(review!['last']);
-    String? id = entry?.id;
-    if (status != 'known' || id != null) {
+    String? id = status == 'known' ? null : entry?.id;
+    if (status != 'known') {
       final card = id ?? _uuid.v4();
       id = card;
       if (entry == null) {
@@ -349,81 +322,4 @@ extension JournalApply on LearningJournal {
       ),
     );
   }
-
-  /// Resolve against exactly the snapshot that was displayed. A different
-  /// revision appearing while this dialog is open requires a fresh decision.
-  Future<void> resolve(LearningConflict item, {required bool keepLocal}) =>
-      db.transaction(() async {
-        final row = await _one(
-          'SELECT * FROM learning_conflicts WHERE object_key=?',
-          [item.key],
-        );
-        if (row == null ||
-            _snapshot(row)?.revision != item.remote?.revision ||
-            row.read<String>('reason') != item.reason ||
-            !_options(await _state()).allows(item.kind)) {
-          throw const SyncFailure('conflict_changed', '记录已更新，重新检查后再选择。');
-        }
-        final remote = _snapshot(row);
-        final key = item.key;
-        final tail = await _tail(key);
-        final count = await _one(
-          'SELECT COUNT(*) AS n FROM learning_pending WHERE object_key=?',
-          [key],
-        );
-        if (count!.read<int>('n') != item.pending) throw SyncFailure.stopped;
-        if (keepLocal && item.review) {
-          throw const SyncFailure('review', '同一轮复习只能计入一次，请采用已确认的复习计划。');
-        }
-        var local = await _latestPayload(key);
-        if (item.kind == 'position' && keepLocal) {
-          final book = await _book(key);
-          local = book == null ? null : await _positionPayload(book);
-          if (local == null) {
-            throw const SyncFailure('missing', '请先导入相同版本的文件并在本机阅读。');
-          }
-        }
-        if (!keepLocal && remote == null && item.kind != 'example') {
-          throw SyncFailure.malformed;
-        }
-        await _write('DELETE FROM learning_conflicts WHERE object_key=?', [
-          key,
-        ]);
-        await _write('DELETE FROM learning_pending WHERE object_key=?', [key]);
-        if (remote != null) {
-          await _remember(
-            key,
-            item.kind,
-            remote.revision,
-            remote.sequence,
-            remote.payload,
-          );
-        }
-        if (keepLocal) {
-          if (local == null && tail == null && item.kind == 'word') {
-            await _captureWord(key.substring(3), WordChange.save);
-          } else {
-            await _enqueue(
-              item.kind,
-              key,
-              local == null ? 'delete' : 'resolve',
-              local,
-              force: true,
-            );
-          }
-        } else if (remote != null) {
-          await _apply(remote);
-        } else {
-          await _applyExample(
-            SyncSnapshot(
-              kind: 'example',
-              key: key,
-              revision: 0,
-              sequence: 0,
-              action: 'delete',
-              payload: null,
-            ),
-          );
-        }
-      });
 }

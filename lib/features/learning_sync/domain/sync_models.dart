@@ -290,7 +290,8 @@ bool validPayload(String kind, String key, SyncMap data) {
     }
     final review = data['review'];
     if (review == null) return true;
-    if (review is! SyncMap ||
+    if (data['state'] == 'known' ||
+        review is! SyncMap ||
         !_only(review, const {
           'rule',
           'due',

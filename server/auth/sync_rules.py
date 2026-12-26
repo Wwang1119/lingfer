@@ -83,6 +83,8 @@ def _word(row: dict, action: str) -> None:
     if days != sorted(set(days)):
         reject()
     review = row["review"]
+    if row["state"] == "known" and review is not None:
+        reject()
     if action == "review" and review is None:
         reject()
     if review is not None:
@@ -196,6 +198,11 @@ def merge(op: dict, current: dict | None) -> tuple[str, dict | None]:
         if action == "observe":
             observed = dict(body, days=days)
             return ("unchanged" if observed == body else "applied"), observed
+        # A standalone "I know this word" from an offline device is not
+        # consent to remove a saved card and its examples on another device.
+        # An explicit card removal is a put against the exact base revision.
+        if action == "manual" and incoming["state"] == "known" and body["state"] != "known":
+            incoming = dict(incoming, state="mastered", review=body["review"])
         incoming = dict(incoming, days=days)
         if (action == "manual" and op["base"] < revision
                 and (current["last_action"] == "review" or body["origin"] == "algorithm")):

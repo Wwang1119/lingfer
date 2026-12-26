@@ -178,7 +178,9 @@ extension JournalQueue on LearningJournal {
         [nextBase, op.key],
       );
       if (op.kind == 'word' &&
-          op.payload == null &&
+          (op.payload == null || op.payload!['state'] == 'known') &&
+          op.action != 'observe' &&
+          op.action != 'reset' &&
           await _tail(op.key) == null) {
         // The server tombstones attached examples at the same time.
         await _removeChildren(op.key);
@@ -187,6 +189,11 @@ extension JournalQueue on LearningJournal {
   });
 
   Future<void> _removeChildren(String word) async {
+    // Keep sequence and revision for replay checks, but forget removed text.
+    await _write(
+      'UPDATE learning_versions SET payload=NULL WHERE object_key>=? AND object_key<?',
+      ['$word@', '${word}A'],
+    );
     for (final table in ['pending', 'conflicts', 'links', 'deferred']) {
       await _write(
         "DELETE FROM learning_$table WHERE object_key>=? AND object_key<?",

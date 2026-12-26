@@ -209,6 +209,47 @@ void main() {
         '2026-12-15,2026-12-16',
       );
 
+      // Removing a mastered card keeps its known marker. A replica with
+      // saved text must explicitly accept the removal or restore that text.
+      await a.service.markWordKnownOrMastered('bank');
+      await a.engine.run();
+      await a.service.deleteSavedCard(await a.card());
+      await a.engine.run();
+      expect(await a.db.vocabDao.getVocabByLemma('bank'), isNull);
+      expect(await a.db.vocabDao.getKnownLemmas(), contains('bank'));
+      await later.engine.run();
+      final remove = (await later.journal.conflicts()).singleWhere(
+        (c) => c.kind == 'word',
+      );
+      expect(remove.removesCard, isTrue);
+      expect((await later.card()).entry.contextSense, '河岸');
+      await later.journal.resolve(remove, keepLocal: false);
+      expect(await later.db.vocabDao.getVocabByLemma('bank'), isNull);
+      expect(await later.db.vocabDao.getKnownLemmas(), contains('bank'));
+      expect(
+        (await later.journal.conflicts()).where((c) => c.kind == 'example'),
+        isEmpty,
+      );
+
+      await b.engine.run();
+      final cardChoice = (await b.journal.conflicts()).singleWhere(
+        (c) => c.kind == 'word',
+      );
+      expect((await b.card()).entry.contextSense, '河岸');
+      await b.journal.resolve(cardChoice, keepLocal: true);
+      final sentenceChoice = (await b.journal.conflicts()).singleWhere(
+        (c) => c.kind == 'example',
+      );
+      expect(
+        await b.journal.localExample(sentenceChoice),
+        (await b.card()).entry.sentence,
+      );
+      await b.journal.resolve(sentenceChoice, keepLocal: true);
+      expect((await b.engine.run()).pending, 0);
+      await a.engine.run();
+      expect((await a.card()).entry.contextSense, '河岸');
+      expect((await a.card()).reviewState!.repetitions, 2);
+
       await b.api.disable();
       await expectLater(b.engine.run(), throwsA(isA<SyncFailure>()));
       await b.enable(expanded);

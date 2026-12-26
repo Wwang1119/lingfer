@@ -121,7 +121,8 @@ class LearningSyncTest(unittest.TestCase):
         self.push(self.a, observed)
         self.assertEqual(self.push(self.a, word(base=2, action="observe", days=days))[0]["status"], "unchanged")
         state = self.pull(self.b)["changes"][0]
-        self.assertEqual(state["payload"]["state"], "known")
+        self.assertEqual(state["payload"]["state"], "mastered")
+        self.assertEqual(state["payload"]["review"], ops[1]["payload"]["review"])
         self.assertEqual(state["payload"]["days"], days)
         self.assertEqual(state["last_action"], "manual")
 
@@ -159,6 +160,36 @@ class LearningSyncTest(unittest.TestCase):
         self.assertEqual(self.push(self.a, example(paragraph=19))[0]["status"], "conflict")
         self.assertEqual(self.push(self.a, word(base=2))[0]["status"], "conflict")
         self.assertEqual(self.push(self.a, word(base=2, action="resolve"))[0]["status"], "applied")
+
+    def test_offline_known_mark_preserves_a_saved_example_and_review(self):
+        self.enable(self.a, examples=True)
+        self.enable(self.b)
+        review = word(base=1, action="review", answer=True)
+        self.push(self.a, word(), example(), review)
+        manual = word(action="manual")
+        manual["payload"].update(state="known", review=None)
+        self.assertEqual(self.push(self.b, manual)[0]["status"], "applied")
+        changes = {item["kind"]: item["payload"] for item in self.pull(self.a)["changes"]}
+        self.assertIsNotNone(changes["example"])
+        self.assertEqual(changes["word"]["state"], "mastered")
+        self.assertEqual(changes["word"]["review"], review["payload"]["review"])
+
+    def test_removing_a_mastered_card_keeps_only_a_standalone_known_marker(self):
+        self.enable(self.a, examples=True)
+        original = word()
+        original["payload"]["state"] = "mastered"
+        self.push(self.a, original, example())
+        known = word(base=1)
+        known["payload"].update(state="known", review=None)
+        self.assertEqual(self.push(self.a, known)[0]["status"], "applied")
+        self.assertTrue(self.push(self.a, known)[0]["replayed"])
+        changes = self.pull(self.a)["changes"]
+        self.assertEqual([c["kind"] for c in changes], ["word", "example"])
+        self.assertEqual(changes[0]["payload"]["state"], "known")
+        self.assertIsNone(changes[1]["payload"])
+        self.assertEqual(self.push(self.a, example(paragraph=42))[0]["status"], "conflict")
+        self.assertEqual(self.push(self.a, word(base=2, action="resolve"))[0]["status"], "applied")
+        self.assertEqual(self.push(self.a, example(paragraph=42))[0]["status"], "applied")
 
     def test_pagination_retry_backward_read_and_foreign_cursor(self):
         self.enable(self.a, positions=True)

@@ -228,7 +228,7 @@ class LearningSync:
             status, payload = merge(op, current)
             if kind == "example" and payload and status == "applied":
                 parent = _current(conn, owner, "word", payload["word"])
-                if not parent or not parent["payload"]:
+                if not parent or not parent["payload"] or parent["payload"]["state"] == "known":
                     status = "conflict"
             if status == "applied":
                 revision += 1
@@ -238,7 +238,11 @@ class LearningSync:
                 if action == "observe" and current:
                     action = current["last_action"]
                 _write(conn, owner, kind, key, action, payload, revision, latest, now)
-                if kind == "word" and payload is None:
+                # "known" is a standalone reading preference. Only a saved
+                # learning or mastered card owns examples and a review plan.
+                if kind == "word" and (payload is None or (
+                        payload["state"] == "known" and current
+                        and current["payload"] and current["payload"]["state"] != "known")):
                     sequence = _cascade_examples(conn, owner, key, sequence, now)
             conn.execute("""
                 INSERT INTO sync_receipts(user_id, op_id, digest, outcome, revision, sequence, created_at)

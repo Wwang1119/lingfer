@@ -13,6 +13,7 @@ import '../domain/sync_models.dart';
 part 'journal_capture.dart';
 part 'journal_queue.dart';
 part 'journal_apply.dart';
+part 'journal_resolution.dart';
 part 'journal_positions.dart';
 part 'journal_export.dart';
 
