@@ -208,13 +208,24 @@ void main() {
         language: 'fr',
         now: date,
       );
+      await dao.upsertActiveLookupProfile(
+        lemma: 'bank',
+        profileId: 'other',
+        now: date,
+      );
+      final french = await dao.getVocabProfile('autre', language: 'fr');
+      final other = await dao.getVocabProfile('bank', profileId: 'other');
+      expect(french!.recentLookupDays, isNotEmpty);
+      expect(other!.recentLookupDays, isNotEmpty);
       final before = await card();
       final changes = _Changes()..reject = true;
       db.learningChanges = changes;
       await expectLater(service.resetPersonalizationStats(), throwsStateError);
       expect((await card()).profile, before.profile);
       changes.reject = false;
-      expect(await service.resetPersonalizationStats(), 4);
+      expect(await service.resetPersonalizationStats(), 3);
+      expect(await dao.getVocabProfile('autre', language: 'fr'), french);
+      expect(await dao.getVocabProfile('bank', profileId: 'other'), other);
       expect(changes.words, unorderedEquals(['bank.reset', 'manual.reset']));
       final updated = await card();
       expect(updated.profile!.recentLookupDays, isEmpty);

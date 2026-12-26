@@ -25,39 +25,74 @@ class SettingsVocabProfileCard extends ConsumerStatefulWidget {
       _SettingsVocabProfileCardState();
 }
 
+enum _ResetStage { ready, confirming, writing }
+
 class _SettingsVocabProfileCardState
     extends ConsumerState<SettingsVocabProfileCard> {
   String? _resetNotice;
+  _ResetStage _stage = _ResetStage.ready;
 
-  Future<void> _openResetConfirmation(BuildContext context) async {
-    final confirmed = await LingferBottomSheetShell.show<bool>(
-      context: context,
-      useRootNavigator: true,
-      builder: (_) => const ResetPersonalStatsConfirmSheet(),
-    );
-    if (confirmed == true && mounted) {
-      await ref.read(vocabServiceProvider).resetPersonalizationStats();
-      HapticFeedback.mediumImpact();
+  Future<void> _openResetConfirmation() async {
+    if (_stage != _ResetStage.ready) return;
+    final service = ref.read(vocabServiceProvider);
+    final dao = service.vocabDao;
+    setState(() {
+      _stage = _ResetStage.confirming;
+      _resetNotice = null;
+    });
+    String? notice;
+    try {
+      final confirmed = await LingferBottomSheetShell.show<bool>(
+        context: context,
+        useRootNavigator: true,
+        builder: (_) => ResetPersonalStatsConfirmSheet(
+          syncAvailable: service.supportsLearningSync,
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+      if (!identical(ref.read(vocabServiceProvider).vocabDao, dao)) {
+        notice = LingferProfileStrings.resetPersonalStatsScopeChanged;
+        return;
+      }
+      setState(() => _stage = _ResetStage.writing);
+      await service.resetPersonalizationStats();
+      if (mounted && identical(ref.read(vocabServiceProvider).vocabDao, dao)) {
+        notice = LingferProfileStrings.resetPersonalStatsDoneToast;
+        HapticFeedback.mediumImpact();
+      }
+    } catch (_) {
+      if (mounted && identical(ref.read(vocabServiceProvider).vocabDao, dao)) {
+        notice = LingferProfileStrings.resetPersonalStatsFailure;
+      }
+    } finally {
       if (mounted) {
-        setState(
-          () => _resetNotice = LingferProfileStrings.resetPersonalStatsDoneToast,
-        );
+        setState(() {
+          _stage = _ResetStage.ready;
+          _resetNotice = notice;
+        });
       }
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final palette = LingferAppTheme.paletteOf(context);
-    final enabled = widget.prefs.adaptiveGlossEnabled;
+  void _setAdaptive(bool next) {
+    HapticFeedback.selectionClick();
+    setState(() => _resetNotice = null);
+    ref.read(readingPrefsProvider.notifier).setAdaptiveGlossEnabled(next);
+  }
 
-    return SettingsSectionSurface(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: <Widget>[
+  Widget _adaptiveSwitch(BuildContext context) {
+    final palette = LingferAppTheme.paletteOf(context);
+    return MergeSemantics(
+      child: GestureDetector(
+        excludeFromSemantics: true,
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _setAdaptive(!widget.prefs.adaptiveGlossEnabled),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minHeight: LingferTokens.minTouchTarget,
+          ),
+          child: Row(
+            children: [
               Expanded(
                 child: Text(
                   LingferProfileStrings.adaptiveGlossSettingTitle,
@@ -71,18 +106,70 @@ class _SettingsVocabProfileCardState
               const SizedBox(width: LingferTokens.space12),
               CupertinoSwitch(
                 key: const Key('settings_adaptive_gloss_switch'),
-                value: enabled,
+                value: widget.prefs.adaptiveGlossEnabled,
                 activeTrackColor: palette.brand,
-                onChanged: (next) {
-                  HapticFeedback.selectionClick();
-                  setState(() => _resetNotice = null);
-                  ref
-                      .read(readingPrefsProvider.notifier)
-                      .setAdaptiveGlossEnabled(next);
-                },
+                onChanged: _setAdaptive,
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _resetRow(BuildContext context) {
+    final palette = LingferAppTheme.paletteOf(context);
+    return CupertinoButton(
+      key: const Key('settings_reset_personal_stats_row'),
+      minimumSize: const Size.square(LingferTokens.minTouchTarget),
+      padding: EdgeInsets.zero,
+      onPressed: _stage == _ResetStage.ready ? _openResetConfirmation : null,
+      child: Row(
+        children: <Widget>[
+          Icon(
+            CupertinoIcons.arrow_counterclockwise,
+            size: 16,
+            color: palette.inkSecondary,
+          ),
+          const SizedBox(width: LingferTokens.space8),
+          Expanded(
+            child: Text(
+              LingferProfileStrings.resetPersonalStatsAction,
+              style: TextStyle(
+                color: palette.ink,
+                fontSize: LingferTokens.fontSizeBody - 1,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          if (_stage == _ResetStage.writing)
+            const CupertinoActivityIndicator()
+          else
+            Icon(
+              CupertinoIcons.chevron_right,
+              size: 15,
+              color: palette.inkSecondary,
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = LingferAppTheme.paletteOf(context);
+    final enabled = widget.prefs.adaptiveGlossEnabled;
+    if (_resetNotice != null) {
+      ref.listen(vocabServiceProvider.select((v) => v.vocabDao), (_, _) {
+        setState(() => _resetNotice = null);
+      });
+    }
+
+    return SettingsSectionSurface(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          _adaptiveSwitch(context),
           const SizedBox(height: LingferTokens.space8),
           Text(
             enabled
@@ -98,48 +185,23 @@ class _SettingsVocabProfileCardState
           const SizedBox(height: LingferTokens.space16),
           Container(height: 1, color: palette.divider),
           const SizedBox(height: LingferTokens.space12),
-          GestureDetector(
-            key: const Key('settings_reset_personal_stats_row'),
-            behavior: HitTestBehavior.opaque,
-            onTap: () => _openResetConfirmation(context),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(
-                children: <Widget>[
-                  Icon(
-                    CupertinoIcons.arrow_counterclockwise,
-                    size: 16,
-                    color: palette.inkSecondary,
-                  ),
-                  const SizedBox(width: LingferTokens.space8),
-                  Expanded(
-                    child: Text(
-                      LingferProfileStrings.resetPersonalStatsAction,
-                      style: TextStyle(
-                        color: palette.ink,
-                        fontSize: LingferTokens.fontSizeBody - 1,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                  Icon(
-                    CupertinoIcons.chevron_right,
-                    size: 15,
-                    color: palette.inkSecondary,
-                  ),
-                ],
-              ),
-            ),
-          ),
+          _resetRow(context),
           if (_resetNotice != null) ...<Widget>[
             const SizedBox(height: LingferTokens.space8),
-            Text(
-              _resetNotice!,
-              key: const Key('settings_reset_personal_stats_notice'),
-              style: TextStyle(
-                color: palette.brand,
-                fontSize: LingferTokens.fontSizeCaption - 0.5,
-                fontWeight: FontWeight.w600,
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                _resetNotice!,
+                key: const Key('settings_reset_personal_stats_notice'),
+                style: TextStyle(
+                  color:
+                      _resetNotice ==
+                          LingferProfileStrings.resetPersonalStatsFailure
+                      ? palette.danger
+                      : palette.brand,
+                  fontSize: LingferTokens.fontSizeCaption,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ],
@@ -152,7 +214,14 @@ class _SettingsVocabProfileCardState
 /// Confirmation sheet disclosing exact scope before resetting personalization
 /// statistics (`L2`: `重置个性化统计前说明影响，保留收藏和复习进度`).
 class ResetPersonalStatsConfirmSheet extends StatelessWidget {
-  const ResetPersonalStatsConfirmSheet({super.key});
+  const ResetPersonalStatsConfirmSheet({this.syncAvailable = false, super.key});
+  final bool syncAvailable;
+
+  void _finish(BuildContext context, bool approved) {
+    if (ModalRoute.of(context)?.isCurrent == true) {
+      Navigator.of(context).pop(approved);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -166,7 +235,9 @@ class ResetPersonalStatsConfirmSheet extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Text(
-              LingferProfileStrings.resetPersonalStatsImpactDesc,
+              syncAvailable
+                  ? '${LingferProfileStrings.resetPersonalStatsImpactDesc}\n\n${LingferProfileStrings.resetPersonalStatsSynced}'
+                  : LingferProfileStrings.resetPersonalStatsImpactDesc,
               style: TextStyle(
                 color: palette.inkSecondary,
                 fontSize: LingferTokens.fontSizeBody - 1,
@@ -177,13 +248,13 @@ class ResetPersonalStatsConfirmSheet extends StatelessWidget {
             LingferPrimaryButton(
               key: const Key('confirm_reset_personal_stats_button'),
               label: LingferProfileStrings.confirmResetPersonalStats,
-              onPressed: () => Navigator.of(context).pop(true),
+              onPressed: () => _finish(context, true),
             ),
             const SizedBox(height: LingferTokens.space12),
             LingferSecondaryButton(
               key: const Key('cancel_reset_personal_stats_button'),
               label: LingferStrings.cancel,
-              onPressed: () => Navigator.of(context).pop(false),
+              onPressed: () => _finish(context, false),
             ),
           ],
         ),

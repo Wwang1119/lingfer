@@ -311,6 +311,10 @@ extension VocabRepairOps on VocabService {
     }
   }
 
+  /// Account profiles record opted-in changes for the sync journal.
+  bool get supportsLearningSync =>
+      vocabDao.attachedDatabase.learningChanges != null;
+
   /// Clears personalized lookup-day and first-attempt lapse counters while
   /// preserving saved vocab, contexts, SM-2 review states, and `known_words` (`L2`).
   Future<int> resetPersonalizationStats() =>

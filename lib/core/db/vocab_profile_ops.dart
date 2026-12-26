@@ -322,6 +322,7 @@ extension VocabProfileDaoOps on VocabDao {
   Future<int> resetPersonalizationProfileStats() {
     return transaction(() async {
       const changed =
+          "profile_id = 'local' AND language = 'en' AND "
           "(recent_lookup_days <> '' OR last_lookup_day <> '' OR recent_first_attempt_lapses <> 0)";
       final sink = attachedDatabase.learningChanges;
       // The journal stores only saved or known words. Lookups of unrelated
@@ -329,7 +330,7 @@ extension VocabProfileDaoOps on VocabDao {
       final pending = sink == null
           ? const <String>[]
           : await customSelect(
-              "SELECT lemma FROM vocab_profiles WHERE profile_id='local' AND language='en' AND $changed "
+              'SELECT lemma FROM vocab_profiles WHERE $changed '
               'AND lemma IN (SELECT lemma FROM vocab_entries UNION SELECT lemma FROM known_words) ORDER BY lemma',
               readsFrom: {vocabProfiles, vocabEntries, knownWords},
             ).map((row) => row.read<String>('lemma')).get();
