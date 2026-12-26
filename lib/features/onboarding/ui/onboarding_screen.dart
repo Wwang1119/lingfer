@@ -51,15 +51,22 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     if (_isOpeningBook) return;
     setState(() => _isOpeningBook = true);
     try {
-      await ref
-          .read(readingPrefsProvider.notifier)
-          .setOnboardingCompleted(true);
       final bookId = await ref
           .read(booklistRepositoryProvider)
           .addCatalogBookToLibrary(item);
+      if (!mounted) return;
+      await ref
+          .read(readingPrefsProvider.notifier)
+          .setOnboardingCompleted(true);
       if (mounted) {
         context.go(LingferRoutes.library);
         context.push(LingferRoutes.readerPath(bookId));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content:Text('这篇暂时打不开，请重试或从书架导入本地文件。')),
+        );
       }
     } finally {
       if (mounted) {
@@ -340,9 +347,12 @@ class _Step3StarterBooks extends ConsumerWidget {
         Expanded(
           child: catalogAsync.when(
             loading: () => const Center(child: CupertinoActivityIndicator()),
-            error: (_, _) => const SizedBox.shrink(),
+            error: (_, _) => CupertinoButton(
+              onPressed: () => ref.invalidate(booklistCatalogProvider),
+              child: const Text('重新加载短篇'),
+            ),
             data: (all) {
-              final starters = all.where((b) => b.isBundled).toList();
+              final starters = all.where((b) => b.isBundled && b.chapterCount <= 1).toList();
               return ListView.separated(
                 itemCount: starters.length,
                 separatorBuilder: (_, _) =>

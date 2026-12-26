@@ -1,7 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui';
 
+import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:lingfer/core/ai/ai_client.dart';
@@ -123,57 +124,88 @@ Smith et al. (2025) Foundations of Representation Learning.
     expect(cancelledId, isNull);
   });
 
-  test('T4.3 Booklist has 12 graded public-domain books, opens 3 bundled offline, and marks 9 remote as offline-only', () async {
-    expect(File('assets/books/SOURCES.md').existsSync(), isTrue);
+  test(
+    'B1 checks all installed editions through Drift, matching section counts and both endpoints',
+    () async {
+      expect(File('assets/books/SOURCES.md').existsSync(), isTrue);
 
-    final db = AppDatabase.inMemory();
-    final tempDir = await Directory.systemTemp.createTemp('lingfer_booklist_');
-    addTearDown(() async {
-      await db.close();
-      if (tempDir.existsSync()) {
-        await tempDir.delete(recursive: true);
-      }
-    });
+      final db = AppDatabase.inMemory();
+      final tempDir = await Directory.systemTemp.createTemp(
+        'lingfer_booklist_',
+      );
+      addTearDown(() async {
+        await db.close();
+        if (tempDir.existsSync()) {
+          await tempDir.delete(recursive: true);
+        }
+      });
 
-    final importService = ImportService(
-      booksDao: db.booksDao,
-      storageDirProvider: () async => Directory(p.join(tempDir.path, 'books')),
-    );
-    final offlineRepo = BooklistRepository(
-      importService: importService,
-      httpClient: MockClient(
-        (_) async => throw const SocketException('Offline in test'),
-      ),
-    );
-
-    final catalog = await offlineRepo.loadCatalog();
-    expect(catalog, hasLength(12));
-    expect(catalog.where((b) => b.tier == 'cet4'), hasLength(4));
-    expect(catalog.where((b) => b.tier == 'cet6'), hasLength(4));
-    expect(catalog.where((b) => b.tier == 'ky_ielts'), hasLength(4));
-
-    final bundled = catalog.where((b) => b.isBundled).toList();
-    expect(bundled, hasLength(3));
-
-    // All 3 bundled books open offline
-    for (final item in bundled) {
-      final bookId = await offlineRepo.addCatalogBookToLibrary(item);
-      expect(await db.booksDao.getBookById(bookId), isNotNull);
-    }
-
-    // Remote book cleanly reports "需要联网下载" when offline
-    final remoteItem = catalog.firstWhere((b) => !b.isBundled);
-    await expectLater(
-      () => offlineRepo.addCatalogBookToLibrary(remoteItem),
-      throwsA(
-        isA<LingferError>().having(
-          (e) => e.userMessage,
-          'userMessage',
-          '需要联网下载',
+      final importService = ImportService(
+        booksDao: db.booksDao,
+        storageDirProvider: () async =>
+            Directory(p.join(tempDir.path, 'books')),
+      );
+      final offlineRepo = BooklistRepository(
+        importService: importService,
+        httpClient: MockClient(
+          (_) async => throw const SocketException('Offline in test'),
         ),
-      ),
-    );
-  });
+      );
+
+      final catalog = await offlineRepo.loadCatalog();
+      expect(catalog, hasLength(13));
+      expect(catalog.map((b) => b.tier).toSet(), {'cet4', 'cet6', 'ky_ielts'});
+      expect(catalog.where((b) => b.chapterCount == 1), hasLength(3));
+      expect(catalog.every((b) => b.isBundled), isTrue);
+      final remoteItem = catalog.last.asDownload(
+        Uri.parse('https://example.invalid/remote.epub'),
+      );
+      await expectLater(
+        () => offlineRepo.addCatalogBookToLibrary(remoteItem),
+        throwsA(
+          isA<LingferError>().having(
+            (e) => e.userMessage,
+            'userMessage',
+            '需要联网下载',
+          ),
+        ),
+      );
+      final rows =
+          (jsonDecode(await rootBundle.loadString('assets/books/booklist.json'))
+                  as List)
+              .cast<Map<String, dynamic>>();
+      String digest(String text) =>
+          sha256.convert(utf8.encode(text)).toString();
+      for (final item in catalog) {
+        final row = rows.singleWhere((r) => r['id'] == item.id);
+        final bookId = await offlineRepo.addCatalogBookToLibrary(item);
+        final book = (await db.booksDao.getBookById(bookId))!;
+        expect(book.contentHash, item.digest);
+        final sections = await db.readerDao.getChaptersForBook(bookId);
+        expect(sections, hasLength(item.chapterCount), reason: item.id);
+        final first = await db.readerDao.getParagraphsForChapter(
+          sections.first.id,
+        );
+        final last = await db.readerDao.getParagraphsForChapter(
+          sections.last.id,
+        );
+        expect(first.first.content, sections.first.title, reason: item.id);
+        expect(
+          digest(first[1].content),
+          row['firstParagraphSha256'],
+          reason: item.id,
+        );
+        expect(
+          digest(last.last.content),
+          row['lastParagraphSha256'],
+          reason: item.id,
+        );
+        expect(await offlineRepo.addCatalogBookToLibrary(item), bookId);
+      }
+      expect(await db.booksDao.getAllBooks(), hasLength(catalog.length));
+      offlineRepo.dispose();
+    },
+  );
 
   test('Phase F: PdfPageLayoutData hit-tests word boxes and extracts de-hyphenated sentences', () {
     final layout = PdfXyCutAnalyzer.analyze(

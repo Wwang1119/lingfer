@@ -341,7 +341,7 @@ void main() {
   );
 
   testWidgets(
-    'G1.4: Offline curated classics support all 3 bundled books, deduplicate repeats, classify all 12 titles, and cancel slow remote downloads cleanly',
+    'G1.4: Offline starter stories deduplicate, curated editions use exact hashes, and a slow transfer cancels cleanly',
     (tester) async {
       SharedPreferences.setMockInitialValues(<String, Object>{});
       final prefs = await tester.runAsync(SharedPreferences.getInstance);
@@ -360,7 +360,10 @@ void main() {
       final checkContainer = ProviderContainer(
         overrides: [sharedPreferencesProvider.overrideWithValue(prefs!)],
       );
-      expect(checkContainer.read(readingPrefsProvider).onboardingCompleted, isFalse);
+      expect(
+        checkContainer.read(readingPrefsProvider).onboardingCompleted,
+        isFalse,
+      );
       checkContainer.dispose();
 
       final importService = ImportService(
@@ -374,24 +377,31 @@ void main() {
       );
 
       final catalog = await tester.runAsync(repo.loadCatalog);
-      expect(catalog, hasLength(12));
-      final bundled = catalog!.where((e) => e.isBundled).toList();
+      expect(catalog, hasLength(13));
+      final bundled = catalog!
+          .where((e) => e.isBundled && e.chapterCount == 1)
+          .toList();
       expect(bundled, hasLength(3));
 
       // All 3 bundled classics import offline & repeated add deduplicates cleanly
       for (final item in bundled) {
-        final id1 = await tester.runAsync(() => repo.addCatalogBookToLibrary(item));
-        final id2 = await tester.runAsync(() => repo.addCatalogBookToLibrary(item));
+        final id1 = await tester.runAsync(
+          () => repo.addCatalogBookToLibrary(item),
+        );
+        final id2 = await tester.runAsync(
+          () => repo.addCatalogBookToLibrary(item),
+        );
         expect(id1, isNotEmpty);
         expect(id2, id1);
       }
       expect(await tester.runAsync(db.booksDao.getAllBooks), hasLength(3));
 
-      // All 12 catalog titles classify as curated catalog books (even if imported as epub)
+      // Only an exact edition is curated. An unrelated EPUB can share its title.
       final now = DateTime(2026, 12, 17);
       for (final item in catalog) {
         final probe = Book(
           id: 'probe_${item.id}',
+          contentHash: item.digest,
           title: item.title,
           author: item.author,
           sourceType: 'epub',
@@ -407,7 +417,9 @@ void main() {
       }
 
       // Open BooklistCatalogView, trigger remote item download, and tap Cancel
-      final remoteItem = catalog.firstWhere((e) => !e.isBundled);
+      final remoteItem = catalog.last.asDownload(
+        Uri.parse('https://example.invalid/walden.epub'),
+      );
       var openedId = '';
       // Render BooklistCatalogView directly inside themed MaterialApp for deterministic tap
       await tester.pumpWidget(
@@ -434,9 +446,14 @@ void main() {
       expect(find.text(LingferStrings.booklistAlreadyOnShelf), findsOneWidget);
       expect(find.text(LingferStrings.booklistNeedsDownload), findsOneWidget);
 
+      await tester.ensureVisible(find.text(remoteItem.title).last);
       await tester.tap(find.text(remoteItem.title).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey('catalog_add_${remoteItem.id}')));
       await tester.pump();
-      final cancelBtn = find.byKey(ValueKey<String>('booklist_cancel_${remoteItem.id}'));
+      final cancelBtn = find.byKey(
+        ValueKey<String>('booklist_cancel_${remoteItem.id}'),
+      );
       expect(cancelBtn, findsOneWidget);
 
       await tester.tap(cancelBtn);

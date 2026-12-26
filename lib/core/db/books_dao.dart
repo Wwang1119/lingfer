@@ -1,9 +1,11 @@
 import 'package:drift/drift.dart';
 
+import '../books/catalog_editions.dart';
 import 'app_database.dart';
 import 'tables.dart';
 
 part 'books_dao.g.dart';
+part 'sample_positions.dart';
 
 @DriftAccessor(
   tables: <Type>[Books, Chapters, Paragraphs, Highlights, ReadingBookmarks],

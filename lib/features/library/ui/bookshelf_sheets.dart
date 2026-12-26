@@ -3,52 +3,15 @@ import 'package:flutter/cupertino.dart';
 import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
+import '../../../core/books/catalog_editions.dart';
 import '../../../core/db/app_database.dart';
 import '../../../shared/widgets/widgets.dart';
 
-enum BookshelfFilter {
-  all,
-  imported,
-  catalog,
-}
+export '../../../core/books/catalog_editions.dart' show isCuratedCatalogBook;
 
-enum BookshelfSort {
-  recentRead,
-  recentAdded,
-  titleAz,
-}
+enum BookshelfFilter { all, imported, catalog }
 
-const Set<String> _curatedKnownTitles = <String>{
-  'the gift of the magi',
-  'the gift of the magi & other stories',
-  "alice's adventures in wonderland",
-  'the adventures of sherlock holmes',
-  'the happy prince and other tales',
-  'peter and wendy',
-  'the wonderful wizard of oz',
-  'around the world in eighty days',
-  'the strange case of dr. jekyll and mr. hyde',
-  'the time machine',
-  'pride and prejudice',
-  'the great gatsby',
-  'frankenstein',
-  'the picture of dorian gray',
-  'a room with a view',
-  'the souls of black folk',
-  'walden',
-  'on liberty',
-};
-
-bool isCuratedCatalogBook(Book book) {
-  if (book.sourceType == 'catalog') {
-    return true;
-  }
-  if (book.sourceType == 'epub' &&
-      _curatedKnownTitles.contains(book.title.trim().toLowerCase())) {
-    return true;
-  }
-  return false;
-}
+enum BookshelfSort { recentRead, recentAdded, titleAz }
 
 List<Book> filterAndSortBooks({
   required List<Book> books,
@@ -83,11 +46,7 @@ List<Book> filterAndSortBooks({
 
 /// Bottom sheet allowing the user to rename a book's title and author/note (`Phase D`).
 class RenameBookSheet extends StatefulWidget {
-  const RenameBookSheet({
-    required this.book,
-    required this.onSave,
-    super.key,
-  });
+  const RenameBookSheet({required this.book, required this.onSave, super.key});
 
   final Book book;
   final Future<void> Function(String title, String author) onSave;

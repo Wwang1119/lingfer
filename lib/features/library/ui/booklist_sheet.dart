@@ -10,14 +10,14 @@ import '../../../core/db/providers.dart';
 import '../../../core/errors/app_error.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../data/booklist_repository.dart';
-import 'bookshelf_sheets.dart';
+import 'catalog_filters.dart';
+import 'catalog_preview.dart';
 
 final _catalogShelfBooksProvider = StreamProvider<List<Book>>(
   (ref) => ref.watch(booksDaoProvider).watchAllBooks(),
 );
 
-/// Displays the 12 curated public-domain English books with explicit
-/// `本地可用` vs `需下载` vs `已在书架` badges (`T4.3` & `P1`).
+/// A local catalogue, with the same discovery flow for new and existing readers.
 class BooklistCatalogView extends ConsumerStatefulWidget {
   const BooklistCatalogView({
     required this.onBookOpened,
@@ -34,6 +34,10 @@ class BooklistCatalogView extends ConsumerStatefulWidget {
 }
 
 class _BooklistCatalogViewState extends ConsumerState<BooklistCatalogView> {
+  final _search = TextEditingController();
+  var _filters = const CatalogFilters();
+  var _quick = 0;
+  BooklistItem? _preview;
   String? _loadingId;
   BooklistDownloadCancelToken? _cancelToken;
   final Map<String, String> _itemStatus = <String, String>{};
@@ -41,6 +45,7 @@ class _BooklistCatalogViewState extends ConsumerState<BooklistCatalogView> {
   @override
   void dispose() {
     _cancelToken?.cancel();
+    _search.dispose();
     super.dispose();
   }
 
@@ -52,15 +57,27 @@ class _BooklistCatalogViewState extends ConsumerState<BooklistCatalogView> {
     });
   }
 
-  Book? _findExistingOnShelf(BooklistItem item, List<Book> shelfBooks) {
-    final target = item.title.trim().toLowerCase();
-    for (final book in shelfBooks) {
-      if (book.title.trim().toLowerCase() == target &&
-          isCuratedCatalogBook(book)) {
-        return book;
-      }
+  void _back() {
+    _cancelActiveDownload();
+    setState(() => _preview = null);
+  }
+
+  void _reset() {
+    _search.clear();
+    setState(() {
+      _filters = const CatalogFilters();
+      _quick = 0;
+    });
+  }
+
+  void _inspect(BooklistItem item, Book? existing) {
+    if (_loadingId != null) return;
+    FocusScope.of(context).unfocus();
+    if (item.preview.isEmpty) {
+      _selectItem(item, existing);
+    } else {
+      setState(() => _preview = item);
     }
-    return null;
   }
 
   Future<void> _selectItem(BooklistItem item, Book? existingBook) async {
@@ -101,175 +118,258 @@ class _BooklistCatalogViewState extends ConsumerState<BooklistCatalogView> {
       setState(() {
         _loadingId = null;
         _cancelToken = null;
-        _itemStatus[item.id] = '需要联网下载';
+        _itemStatus[item.id] = '加入书架失败，请检查存储空间后重试。';
       });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final catalogAsync = ref.watch(booklistCatalogProvider);
-    final shelfBooks =
+    final palette = LingferAppTheme.paletteOf(context);
+    final shelf =
         ref.watch(_catalogShelfBooksProvider).asData?.value ?? const <Book>[];
-
-    return catalogAsync.when(
-      loading: () => const Center(child: CupertinoActivityIndicator()),
-      error: (_, _) => const SizedBox.shrink(),
-      data: (items) => ListView.separated(
-        padding: EdgeInsets.only(
-          bottom: widget.headerWidget != null
-              ? LingferTokens.floatingNavClearance(context)
-              : LingferTokens.space16,
-        ),
-        itemCount: items.length + (widget.headerWidget != null ? 1 : 0),
-        separatorBuilder: (_, _) =>
-            const SizedBox(height: LingferTokens.space12),
-        itemBuilder: (context, index) {
-          if (widget.headerWidget != null) {
-            if (index == 0) {
-              return widget.headerWidget!;
-            }
-            index -= 1;
-          }
-          final item = items[index];
-          final existing = _findExistingOnShelf(item, shelfBooks);
-          return _BooklistRowCard(
-            item: item,
-            isAlreadyOnShelf: existing != null,
-            isLoading: _loadingId == item.id,
-            statusMessage: _itemStatus[item.id],
-            onTap: () => _selectItem(item, existing),
-            onCancel: _loadingId == item.id ? _cancelActiveDownload : null,
-          );
+    final item = _preview;
+    final bottom = widget.headerWidget == null
+        ? 12.0
+        : LingferTokens.floatingNavClearance(context);
+    if (item != null) {
+      final existing = item.existing(shelf);
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (popped, result) {
+          if (!popped && mounted) _back();
         },
-      ),
-    );
+        child: CatalogPreview(
+          item: item,
+          existing: existing != null,
+          hasSample: item.hasPreviousSample(shelf),
+          bottom: bottom,
+          loading: _loadingId == item.id,
+          status: _itemStatus[item.id],
+          onBack: _back,
+          onCancel: _cancelActiveDownload,
+          onConfirm: () => _selectItem(item, existing),
+        ),
+      );
+    }
+    return ref
+        .watch(booklistCatalogProvider)
+        .when(
+          loading: () => const Center(child: CupertinoActivityIndicator()),
+          error: (_, _) => ListView(
+            shrinkWrap: true,
+            children: [
+              Text(
+                '暂时无法读取书目，你仍然可以导入本地文件。',
+                style: TextStyle(color: palette.inkSecondary),
+              ),
+              CupertinoButton(
+                onPressed: () => ref.invalidate(booklistCatalogProvider),
+                child: const Text('重新加载'),
+              ),
+            ],
+          ),
+          data: (items) {
+            final results = items
+                .where(
+                  (b) =>
+                      b.matches(_search.text) &&
+                      _filters.accepts(b) &&
+                      (_quick == 0 ||
+                          (_quick == 1
+                              ? b.chapterCount == 1
+                              : b.chapterCount > 1)),
+                )
+                .toList();
+            return ListView(
+              key: const PageStorageKey('booklist-results'),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: EdgeInsets.only(bottom: bottom),
+              children: [
+                if (widget.headerWidget != null) ...[
+                  widget.headerWidget!,
+                  const SizedBox(height: 12),
+                ],
+                if (items.isNotEmpty)
+                  CatalogControls(
+                    items: items,
+                    search: _search,
+                    filters: _filters,
+                    quick: _quick,
+                    onSearch: () => setState(() {}),
+                    onQuick: (value) => setState(() => _quick = value),
+                    onFilters: (value) => setState(() => _filters = value),
+                  ),
+                if (results.isEmpty) ...[
+                  const SizedBox(height: 24),
+                  Text(
+                    items.isEmpty ? '暂无精选原著' : '没有找到匹配的书',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: palette.inkSecondary),
+                  ),
+                  if (items.isNotEmpty)
+                    CupertinoButton(
+                      onPressed: _reset,
+                      child: const Text('清空搜索和筛选'),
+                    ),
+                ],
+                for (final book in results) ...[
+                  _CatalogCard(
+                    item: book,
+                    onTap: () => _inspect(book, book.existing(shelf)),
+                    existing: book.existing(shelf) != null,
+                    canUpgrade: book.hasPreviousSample(shelf),
+                    status: _itemStatus[book.id],
+                    onCancel: _loadingId == book.id
+                        ? _cancelActiveDownload
+                        : null,
+                  ),
+                  const SizedBox(height: 12),
+                ],
+              ],
+            );
+          },
+        );
   }
 }
 
-class _BooklistRowCard extends StatelessWidget {
-  const _BooklistRowCard({
+class _CatalogCard extends StatelessWidget {
+  const _CatalogCard({
     required this.item,
-    required this.isAlreadyOnShelf,
-    required this.isLoading,
     required this.onTap,
-    this.onCancel,
-    this.statusMessage,
+    required this.existing,
+    required this.canUpgrade,
+    required this.status,
+    required this.onCancel,
   });
-
   final BooklistItem item;
-  final bool isAlreadyOnShelf;
-  final bool isLoading;
-  final String? statusMessage;
+  final bool existing, canUpgrade;
+  final String? status;
   final VoidCallback onTap;
   final VoidCallback? onCancel;
-
   @override
   Widget build(BuildContext context) {
-    final palette = LingferAppTheme.paletteOf(context);
-    return LingferSurfaceCard(
-      onTap: onTap,
-      padding: const EdgeInsets.all(LingferTokens.space12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          SizedBox(
-            width: 56,
-            child: GeneratedBookCover(title: item.title, author: item.author),
-          ),
-          const SizedBox(width: LingferTokens.space12),
-          Expanded(
-            child: Column(
+    final p = LingferAppTheme.paletteOf(context);
+    final meta = TextStyle(fontSize: 13, color: p.inkSecondary, height: 1.45);
+    return Semantics(
+      button: true,
+      hint: item.preview.isNotEmpty ? '查看开头并试读' : null,
+      child: LingferSurfaceCard(
+        key: ValueKey('catalog_${item.id}'),
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  item.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: LingferTokens.bodySerifFamily,
-                    color: palette.ink,
-                    fontSize: LingferTokens.fontSizeCardTitle,
-                    fontWeight: FontWeight.w600,
+              children: [
+                SizedBox(
+                  width: 56,
+                  child: GeneratedBookCover(
+                    title: item.title,
+                    author: item.author,
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  item.author,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: LingferTokens.bodySerifFamily,
-                    color: palette.inkSecondary,
-                    fontSize: LingferTokens.fontSizeCaption - 1,
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (item.titleZh.isNotEmpty)
+                        Text(
+                          item.titleZh,
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w600,
+                            color: p.ink,
+                          ),
+                        ),
+                      Text(
+                        item.title,
+                        style: TextStyle(
+                          fontSize: item.titleZh.isEmpty ? 17 : 15,
+                          height: 1.5,
+                          color: p.ink,
+                          fontFamily: LingferTokens.bodySerifFamily,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        [
+                          item.author,
+                          if (item.genre.isNotEmpty) item.genre,
+                        ].join(' · '),
+                        style: meta,
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: <Widget>[
-                    LingferLevelBadge(
-                      label: item.tierLabel,
-                      highlighted: item.isBundled,
+              ],
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _AvailabilityTag(
+                  itemId: item.id,
+                  isAlreadyOnShelf: existing,
+                  isBundled: item.isBundled,
+                  palette: p,
+                ),
+                if (item.scope.isNotEmpty) Text(item.scope, style: meta),
+                Text(item.language, style: meta),
+              ],
+            ),
+            if (item.wordCount > 0) ...[
+              const SizedBox(height: 4),
+              Text('${item.wordLabel}  ·  ${item.tierLabel}参考', style: meta),
+            ],
+            const SizedBox(height: 6),
+            Text(
+              item.summaryZh,
+              style: TextStyle(fontSize: 14, height: 1.5, color: p.ink),
+            ),
+            if (canUpgrade && !existing)
+              Text(
+                '已收藏旧版选读，可另存完整版',
+                style: TextStyle(color: p.brand, fontSize: 14),
+              ),
+            if (item.preview.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        '试读开头',
+                        style: TextStyle(
+                          color: p.brand,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
-                    _AvailabilityTag(
-                      itemId: item.id,
-                      isAlreadyOnShelf: isAlreadyOnShelf,
-                      isBundled: item.isBundled,
-                      palette: palette,
+                    Icon(
+                      CupertinoIcons.chevron_forward,
+                      size: 14,
+                      color: p.brand,
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  item.summaryZh,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: palette.inkSecondary,
-                    fontSize: LingferTokens.fontSizeCaption,
-                  ),
-                ),
-                if (statusMessage != null) ...<Widget>[
-                  const SizedBox(height: LingferTokens.space4),
-                  Text(
-                    statusMessage!,
-                    style: TextStyle(
-                      color: palette.danger,
-                      fontSize: LingferTokens.fontSizeCaption,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          if (isLoading) ...<Widget>[
-            const SizedBox(width: LingferTokens.space8),
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                const CupertinoActivityIndicator(),
-                if (onCancel != null)
-                  CupertinoButton(
-                    key: ValueKey<String>('booklist_cancel_${item.id}'),
-                    padding: const EdgeInsets.only(top: 6),
-                    minimumSize: const Size(36, 24),
-                    onPressed: onCancel,
-                    child: Text(
-                      LingferStrings.cancel,
-                      style: TextStyle(
-                        color: palette.inkSecondary,
-                        fontSize: LingferTokens.fontSizeCaption - 2,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+              ),
+            if (status != null)
+              Text(status!, style: TextStyle(color: p.danger)),
+            if (onCancel != null)
+              CupertinoButton(
+                onPressed: onCancel,
+                key: ValueKey('booklist_cancel_${item.id}'),
+                child: const Text('取消'),
+              ),
           ],
-        ],
+        ),
       ),
     );
   }
@@ -297,12 +397,12 @@ class _AvailabilityTag extends StatelessWidget {
 
     if (isAlreadyOnShelf) {
       label = LingferStrings.booklistAlreadyOnShelf;
-      bg = LingferTokens.successTint;
+      bg = palette.success.withValues(alpha: 0.12);
       fg = palette.success;
       suffix = 'on_shelf';
     } else if (isBundled) {
       label = LingferStrings.booklistLocalReady;
-      bg = LingferTokens.successTint;
+      bg = palette.success.withValues(alpha: 0.12);
       fg = palette.success;
       suffix = 'local';
     } else {
@@ -326,7 +426,7 @@ class _AvailabilityTag extends StatelessWidget {
         label,
         style: TextStyle(
           color: fg,
-          fontSize: LingferTokens.fontSizeCaption - 2,
+          fontSize: LingferTokens.fontSizeCaption,
           fontWeight: FontWeight.w600,
         ),
       ),
@@ -342,8 +442,13 @@ class BooklistBottomSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return LingferBottomSheetShell(
-      title: LingferStrings.p1CuratedBooks,
-      maxHeightFactor: 0.82,
+      title:
+          MediaQuery.sizeOf(context).height -
+                  MediaQuery.viewInsetsOf(context).bottom <
+              420
+          ? null
+          : LingferStrings.p1CuratedBooks,
+      maxHeightFactor: 0.90,
       child: BooklistCatalogView(
         onBookOpened: (bookId) {
           Navigator.of(context).pop();

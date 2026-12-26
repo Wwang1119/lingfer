@@ -68,6 +68,7 @@ flutter:
     - assets/books/sherlock_holmes_adventures.txt
     - assets/books/alice_in_wonderland.epub
     - assets/books/booklist.json
+    - assets/books/catalog/
     - assets/books/gift_of_the_magi.epub
     - assets/books/sherlock_holmes_selected.epub
     - assets/branding/app_icon.png

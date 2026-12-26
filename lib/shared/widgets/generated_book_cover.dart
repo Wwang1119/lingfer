@@ -62,9 +62,7 @@ class GeneratedBookCover extends StatelessWidget {
           borderRadius: _bookRadius,
           boxShadow: <BoxShadow>[
             BoxShadow(
-              color: isDark
-                  ? const Color(0x52000000)
-                  : const Color(0x1E162841),
+              color: isDark ? const Color(0x52000000) : const Color(0x1E162841),
               blurRadius: 14,
               offset: const Offset(0, 6),
             ),
@@ -82,9 +80,7 @@ class GeneratedBookCover extends StatelessWidget {
             color: clothColor,
             borderRadius: _bookRadius,
             border: Border.all(
-              color: hasLocalCover
-                  ? palette.divider
-                  : const Color(0x1FFFFFFF),
+              color: hasLocalCover ? palette.divider : const Color(0x1FFFFFFF),
               width: 0.75,
             ),
           ),
@@ -95,16 +91,11 @@ class GeneratedBookCover extends StatelessWidget {
                 Image.file(
                   File(resolvedCoverPath),
                   fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => _ClothboundTypographicCover(
-                    title: title,
-                    author: author,
-                  ),
+                  errorBuilder: (_, _, _) =>
+                      _ClothboundTypographicCover(title: title, author: author),
                 )
               else
-                _ClothboundTypographicCover(
-                  title: title,
-                  author: author,
-                ),
+                _ClothboundTypographicCover(title: title, author: author),
               // Realistic hardcover binding hinge & specular spine edge
               const Positioned(
                 left: 0,
@@ -145,6 +136,7 @@ class GeneratedBookCover extends StatelessWidget {
                     ),
                     child: const Text(
                       LingferStrings.pdfCornerBadge,
+                      textScaler: TextScaler.noScaling,
                       style: TextStyle(
                         color: LingferTokens.coverInk,
                         fontSize: 9.5,
@@ -163,10 +155,7 @@ class GeneratedBookCover extends StatelessWidget {
 }
 
 class _ClothboundTypographicCover extends StatelessWidget {
-  const _ClothboundTypographicCover({
-    required this.title,
-    this.author,
-  });
+  const _ClothboundTypographicCover({required this.title, this.author});
 
   final String title;
   final String? author;
@@ -187,6 +176,9 @@ class _ClothboundTypographicCover extends StatelessWidget {
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
+          if (constraints.maxWidth < 76 || constraints.maxHeight < 108) {
+            return _MiniBinding(title: title);
+          }
           final compact = constraints.maxWidth < 92;
           return Padding(
             padding: EdgeInsets.fromLTRB(
@@ -216,8 +208,9 @@ class _ClothboundTypographicCover extends StatelessWidget {
                       fontFamily: LingferTokens.bodySerifFamily,
                       fontFamilyFallback: LingferTokens.displaySerifFallback,
                       color: LingferTokens.coverInk,
-                      fontSize:
-                          compact ? 10.5 : LingferTokens.fontSizeCaption + 1,
+                      fontSize: compact
+                          ? 10.5
+                          : LingferTokens.fontSizeCaption + 1,
                       fontWeight: FontWeight.w600,
                       height: 1.25,
                     ),
@@ -241,6 +234,73 @@ class _ClothboundTypographicCover extends StatelessWidget {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// The full title and author are already next to this decorative thumbnail.
+/// A two-letter imprint stays legible where a four-line title would be clipped.
+class _MiniBinding extends StatelessWidget {
+  const _MiniBinding({required this.title});
+  final String title;
+
+  String get _initials {
+    final words = title
+        .split(RegExp(r'\s+'))
+        .where(
+          (w) =>
+              w.isNotEmpty &&
+              !const {
+                'a',
+                'an',
+                'the',
+                'of',
+                'in',
+                'and',
+                'to',
+              }.contains(w.toLowerCase()),
+        )
+        .toList();
+    if (words.length > 1) {
+      return words.take(2).map((w) => w.characters.first.toUpperCase()).join();
+    }
+    return (words.firstOrNull ?? title.trim()).characters
+        .take(2)
+        .toString()
+        .toUpperCase();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ExcludeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(11, 7, 6, 7),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border.symmetric(
+              horizontal: BorderSide(
+                color: LingferTokens.coverInk.withValues(alpha: .55),
+                width: .7,
+              ),
+            ),
+          ),
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                _initials,
+                textScaler: TextScaler.noScaling,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  fontFamily: LingferTokens.bodySerifFamily,
+                  color: LingferTokens.coverInk,
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

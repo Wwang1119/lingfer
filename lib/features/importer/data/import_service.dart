@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
 
+import '../../../core/books/catalog_epub_ids.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/db/books_dao.dart';
 import '../../../core/db/providers.dart';
@@ -173,6 +174,14 @@ class ImportService {
           : overrideTitle,
       overrideAuthor: overrideAuthor,
     );
+  }
+
+  Future<String?> findExistingEdition(Iterable<String> digests) async {
+    for (final digest in digests) {
+      final book = await _booksDao.getBookByContentHash(digest);
+      if (book != null) return book.id;
+    }
+    return null;
   }
 
   Future<String> importEpubBytes({
@@ -366,6 +375,10 @@ class ImportService {
         paragraphEntries: paragraphCompanions,
       );
 
+      final catalogId = catalogEpubIds[contentHash];
+      if (catalogId != null) {
+        await _booksDao.copySamplePositions(bookId, catalogId);
+      }
       _checkActive(cancelled);
       return bookId;
     });

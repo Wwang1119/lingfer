@@ -263,7 +263,7 @@ abstract final class LingferStrings {
   static const String onboardingDensityLiveHint =
       '点选文中单词也可查词，阅读时觉得太密可随时调低或关掉';
   static const String onboardingStep3Title = '挑一本书马上开读';
-  static const String onboardingStep3Subtitle = '预置三本不同难度的经典公版英文读物，离线也能直接查词。';
+  static const String onboardingStep3Subtitle = '从一篇完整的英文短篇开始，离线也能查词。';
   static const String nextStep = '下一步';
   static const String startReadingNow = '开始阅读';
 

@@ -1,6 +1,6 @@
 import '../../../app/strings.dart';
+import '../../../core/books/catalog_editions.dart';
 import '../../../core/db/app_database.dart';
-import '../../library/ui/bookshelf_sheets.dart' show isCuratedCatalogBook;
 
 /// Three reader identities defined in `docs/v2_5_detailed_plan.md` Sections 1–3.
 enum ReadingMode {

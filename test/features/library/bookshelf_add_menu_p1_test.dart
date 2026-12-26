@@ -107,6 +107,8 @@ const List<BooklistItem> _kTestCatalog = <BooklistItem>[
     summaryZh: '科幻经典需联网下载',
     sourceUrl: 'https://gutenberg.example/2',
     downloadUrl: 'https://gutenberg.example/time_machine.epub',
+    digest: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    byteLength: 12345,
   ),
 ];
 

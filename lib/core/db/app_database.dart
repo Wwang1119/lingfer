@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqlite3/sqlite3.dart' as raw_sqlite;
 
+import '../books/catalog_editions.dart';
 import 'books_dao.dart';
 import 'reader_dao.dart';
 import 'tables.dart';
@@ -176,6 +177,16 @@ class AppDatabase extends _$AppDatabase {
           await m.addColumn(books, books.horizontalPaging);
           await m.addColumn(paragraphs, paragraphs.sourcePdfPage);
           await m.createTable(readingBookmarks);
+          for (final entry in previousEditions.entries) {
+            final edition = entry.value;
+            await (update(books)..where(
+                  (b) =>
+                      b.sourceType.equals('catalog') &
+                      b.contentHash.equals(entry.key) &
+                      b.title.equals(edition.previous),
+                ))
+                .write(BooksCompanion(title: Value(edition.corrected)));
+          }
         }
         await _createIndexes();
       });
