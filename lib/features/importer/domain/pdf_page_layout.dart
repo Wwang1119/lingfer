@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'pdf_paragraph_extractor.dart';
+import 'pdf_sentence.dart';
 
 /// Intrinsic PDF page dimensions in points (`Phase F` / `G0`).
 class PdfPageDimension {
@@ -186,23 +187,6 @@ String textFromPdfBoxes(Iterable<PdfWordBox> words) {
   return joinPdfLines(out.toString());
 }
 
-const Set<String> _commonAbbrevs = <String>{
-  'fig.',
-  'sec.',
-  'eq.',
-  'dr.',
-  'mr.',
-  'mrs.',
-  'ms.',
-  'vs.',
-  'al.',
-  'e.g.',
-  'i.e.',
-  'cf.',
-  'no.',
-  'vol.',
-};
-
 /// Extracted reading-order word coordinates and full text for a single PDF page (`Stage G0` & `V2.6 P0-5`).
 class PdfPageLayoutData {
   const PdfPageLayoutData({
@@ -263,28 +247,9 @@ class PdfPageLayoutData {
         word.charEnd > word.charStart &&
         word.charEnd <= pageText.length &&
         _hasConsistentCharOrder(wordIndex, wordIndex)) {
-      var start = word.charStart;
-      while (start > 0) {
-        final prev = pageText[start - 1];
-        if (prev == '\n' && start >= 2 && pageText[start - 2] == '\n') break;
-        if ('.!?;'.contains(prev) && !_endsAbbreviation(pageText, start)) break;
-        start--;
-      }
-      var end = word.charEnd;
-      while (end < pageText.length) {
-        final ch = pageText[end];
-        if (ch == '\n' &&
-            end + 1 < pageText.length &&
-            pageText[end + 1] == '\n') {
-          break;
-        }
-        if ('.!?;'.contains(ch) && !_endsAbbreviation(pageText, end + 1)) {
-          end++;
-          break;
-        }
-        end++;
-      }
-      final slice = joinPdfLines(pageText.substring(start, end));
+      final slice = joinPdfLines(
+        pdfSentenceAt(pageText, word.charStart, word.charEnd),
+      );
       if (slice.isNotEmpty) return slice;
     }
 
@@ -335,22 +300,22 @@ class PdfPageLayoutData {
     if (pageText.isNotEmpty && _hasConsistentCharOrder(s, e)) {
       final first = words[s];
       final last = words[e];
-      var charEnd = last.charEnd;
-      if (charEnd < pageText.length &&
-          ',.;:!?)]"\''.contains(pageText[charEnd])) {
-        charEnd += 1;
+      var start = first.charStart;
+      final prefix = first.leadingPunct;
+      if (start >= prefix.length &&
+          pageText.startsWith(prefix, start - prefix.length)) {
+        start -= prefix.length;
       }
-      return joinPdfLines(pageText.substring(first.charStart, charEnd));
+      var end = last.charEnd;
+      final suffix = last.trailingPunct;
+      if (suffix.isNotEmpty && pageText.startsWith(suffix, end)) {
+        end += suffix.length;
+      } else if (end < pageText.length &&
+          ',.;:!?)]"\'，。；：！？）》」』”'.contains(pageText[end])) {
+        end++;
+      }
+      return joinPdfLines(pageText.substring(start, end));
     }
     return textFromPdfBoxes(words.getRange(s, e + 1));
-  }
-
-  static bool _endsAbbreviation(String text, int periodAfterIdx) {
-    final start = math.max(0, periodAfterIdx - 6);
-    final snippet = text.substring(start, periodAfterIdx).toLowerCase();
-    for (final abbr in _commonAbbrevs) {
-      if (snippet.endsWith(abbr)) return true;
-    }
-    return false;
   }
 }
