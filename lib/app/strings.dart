@@ -75,7 +75,7 @@ abstract final class LingferStrings {
   static const String addDocCardTitle = '导入本地文档';
   static const String addDocCardDesc = '支持 PDF 学术论文、EPUB 电子书与 TXT 文本';
   static const String addOcrCardTitle = '拍照或相册识字';
-  static const String addOcrCardDesc = '拍摄纸质书页或讲义，离线 OCR 智能提取英文段落';
+  static const String addOcrCardDesc = '按原文语言在本机识别纸质书页或讲义';
   static const String addCatalogCardTitle = '浏览精选原著';
   static const String addCatalogCardDesc = '内置经典公版英文读物，按词汇量分级即点即读';
   static const String importFile = '导入文件（EPUB / TXT / PDF）';
@@ -300,7 +300,7 @@ abstract final class LingferStrings {
       '开启在线释义后，阅读英文停留时会自动预取当前及相邻段落难词的语境释义。切换到「对照」模式时会自动请求可见段落译文。未开启时不发送在线释义请求。';
   static const String privacyScopeManualAiTitle = '主动查词、段落解读与识字清洗';
   static const String privacyScopeManualAiDesc =
-      '开启后，查词、段落翻译、解读或清洗识别文字时，会通过加密连接发送相应文本，并在本机缓存结果。扫描识字在本机进行，论文导读的原文摘录也在本机生成。';
+      '开启后，查词、段落翻译、解读或清洗英文识别文字时，会通过加密连接发送相应文本，并在本机缓存结果。扫描识字在本机进行，论文导读的原文摘录也在本机生成。';
   static const String privacyScopeDeleteTitle = '账号与本机数据删除方式';
   static const String privacyScopeDeleteDesc =
       '可在设置的账号入口退出登录或删除云端账号。长按书架中的书可删除导入副本，原文件不受影响。生词和例句需在生词本中另行删除。已导出的文件、系统备份请到相应位置管理。';

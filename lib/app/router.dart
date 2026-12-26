@@ -3,10 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
 
-import '../core/db/app_database.dart';
-import '../features/importer/data/scan_import_service.dart';
 import '../features/library/ui/library_screen.dart';
 import '../features/onboarding/ui/onboarding_screen.dart';
 import '../features/reader/domain/reading_mode.dart';
@@ -142,8 +139,6 @@ final routerProvider = Provider<GoRouter>((ref) {
               bookId: bookId,
               initialParagraphId: paragraphId,
               initialHighlightWord: targetWord,
-              trailingToolbarActionBuilder: (ctx, book) =>
-                  _buildReaderSourceAction(ctx, ref, book),
             ),
           );
         },
@@ -180,33 +175,6 @@ Page<void> _buildPlatformFullScreenPage({
     return CupertinoPage<void>(key: state.pageKey, child: child);
   }
   return MaterialPage<void>(key: state.pageKey, child: child);
-}
-
-Widget? _buildReaderSourceAction(BuildContext context, Ref ref, Book book) {
-  final palette = LingferAppTheme.paletteOf(context);
-  if (book.sourceType == 'scan') {
-    return CupertinoButton(
-      padding: const EdgeInsets.symmetric(horizontal: LingferTokens.space8),
-      onPressed: () async {
-        try {
-          final picked = await ImagePicker().pickMultiImage();
-          if (picked.isEmpty) {
-            return;
-          }
-          await ref
-              .read(scanImportServiceProvider)
-              .appendImagesToScanBook(
-                bookId: book.id,
-                imagePaths: picked.map((f) => f.path).toList(),
-              );
-        } catch (_) {
-          // Ignore picker cancellation or denied photo library access.
-        }
-      },
-      child: Icon(CupertinoIcons.camera_on_rectangle, color: palette.brand),
-    );
-  }
-  return null;
 }
 
 class _BranchPrimaryScrollScope extends ConsumerStatefulWidget {

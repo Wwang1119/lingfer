@@ -44,6 +44,7 @@ class _Scan extends Fake implements ScanImportService {
     required String title,
     void Function(int, int)? onProgress,
     ScanCancelToken? cancelToken,
+    ConfirmPartialScan? confirmPartial,
   }) {
     token = cancelToken;
     return done.future;

@@ -15,19 +15,29 @@ import '../../../shared/widgets/widgets.dart';
 class PhotoSelectionPreviewSheet extends StatefulWidget {
   const PhotoSelectionPreviewSheet({
     required this.initialPaths,
+    this.append = false,
+    this.notice,
     super.key,
   });
 
   final List<String> initialPaths;
+  final bool append;
+  final String? notice;
 
   static Future<List<String>?> show({
     required BuildContext context,
     required List<String> initialPaths,
+    bool append = false,
+    String? notice,
   }) {
     return LingferBottomSheetShell.show<List<String>>(
       context: context,
       useRootNavigator: true,
-      builder: (_) => PhotoSelectionPreviewSheet(initialPaths: initialPaths),
+      builder: (_) => PhotoSelectionPreviewSheet(
+        initialPaths: initialPaths,
+        append: append,
+        notice: notice,
+      ),
     );
   }
 
@@ -39,6 +49,29 @@ class PhotoSelectionPreviewSheet extends StatefulWidget {
 class _PhotoSelectionPreviewSheetState
     extends State<PhotoSelectionPreviewSheet> {
   late final List<String> _paths = List<String>.of(widget.initialPaths);
+
+  Widget _description(LingferPalette palette) {
+    final style = TextStyle(
+      color: palette.inkSecondary,
+      fontSize: LingferTokens.fontSizeCaption,
+      height: 1.45,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          widget.append
+              ? LingferShelfStrings.appendPreview(_paths.length)
+              : LingferStrings.photoPreviewCountSummary(_paths.length),
+          style: style,
+        ),
+        if (widget.notice != null) ...[
+          const SizedBox(height: LingferTokens.space4),
+          Text(widget.notice!, style: style),
+        ],
+      ],
+    );
+  }
 
   void _removeAt(int index) {
     if (index < 0 || index >= _paths.length) return;
@@ -56,10 +89,10 @@ class _PhotoSelectionPreviewSheetState
     return LingferBottomSheetShell(
       key: const Key('p1_photo_preview_sheet'),
       title: LingferStrings.photoPreviewTitle,
-      maxHeightFactor: 0.76,
+      maxHeightFactor: 0.92,
       trailing: CupertinoButton(
         padding: EdgeInsets.zero,
-        minimumSize: const Size(48, 36),
+        minimumSize: const Size.square(48),
         onPressed: () => Navigator.of(context).pop(null),
         child: Text(
           LingferStrings.cancel,
@@ -74,14 +107,7 @@ class _PhotoSelectionPreviewSheetState
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Text(
-              LingferStrings.photoPreviewCountSummary(_paths.length),
-              style: TextStyle(
-                color: palette.inkSecondary,
-                fontSize: LingferTokens.fontSizeCaption,
-                height: 1.45,
-              ),
-            ),
+            _description(palette),
             const SizedBox(height: LingferTokens.space16),
             SizedBox(
               height: 164,
@@ -101,13 +127,16 @@ class _PhotoSelectionPreviewSheetState
             const SizedBox(height: LingferTokens.space24),
             LingferPrimaryButton(
               key: const Key('p1_photo_preview_confirm'),
-              label: LingferStrings.photoPreviewConfirmAction(_paths.length),
+              label: widget.append
+                  ? LingferShelfStrings.appendConfirm(_paths.length)
+                  : LingferStrings.photoPreviewConfirmAction(_paths.length),
               onPressed: _paths.isEmpty
                   ? null
                   : () {
                       HapticFeedback.mediumImpact();
-                      Navigator.of(context)
-                          .pop(List<String>.unmodifiable(_paths));
+                      Navigator.of(
+                        context,
+                      ).pop(List<String>.unmodifiable(_paths));
                     },
             ),
           ],
@@ -130,6 +159,21 @@ class _PhotoPreviewTile extends StatelessWidget {
   final LingferPalette palette;
   final VoidCallback onRemove;
 
+  Widget _thumbnail(BuildContext context, File file) {
+    final ratio = MediaQuery.devicePixelRatioOf(context).clamp(1.0, 3.5);
+    return Image(
+      image: ResizeImage(
+        FileImage(file),
+        width: (118 * ratio).ceil(),
+        height: (164 * ratio).ceil(),
+        policy: ResizeImagePolicy.fit,
+      ),
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) =>
+          _PlaceholderPreviewBody(fileName: p.basename(path), palette: palette),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final file = File(path);
@@ -148,14 +192,7 @@ class _PhotoPreviewTile extends StatelessWidget {
               ),
               clipBehavior: Clip.antiAlias,
               child: fileExists
-                  ? Image.file(
-                      file,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => _PlaceholderPreviewBody(
-                        fileName: p.basename(path),
-                        palette: palette,
-                      ),
-                    )
+                  ? _thumbnail(context, file)
                   : _PlaceholderPreviewBody(
                       fileName: p.basename(path),
                       palette: palette,
@@ -182,26 +219,31 @@ class _PhotoPreviewTile extends StatelessWidget {
             ),
           ),
           Positioned(
-            top: 6,
-            right: 6,
+            top: 0,
+            right: 0,
             child: Semantics(
               button: true,
-              label: LingferStrings.photoPreviewRemoveSemantics,
+              label: LingferShelfStrings.removePhoto(pageNumber),
               child: GestureDetector(
                 key: ValueKey<String>('p1_photo_remove_$pageNumber'),
                 behavior: HitTestBehavior.opaque,
                 onTap: onRemove,
-                child: Container(
-                  width: 26,
-                  height: 26,
-                  decoration: const BoxDecoration(
-                    color: LingferTokens.coverBadgeBg,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    CupertinoIcons.xmark,
-                    size: 13,
-                    color: LingferTokens.coverInk,
+                child: SizedBox.square(
+                  dimension: 48,
+                  child: Center(
+                    child: Container(
+                      width: 28,
+                      height: 28,
+                      decoration: const BoxDecoration(
+                        color: LingferTokens.coverBadgeBg,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        CupertinoIcons.xmark,
+                        size: 14,
+                        color: LingferTokens.coverInk,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -229,11 +271,7 @@ class _PlaceholderPreviewBody extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: <Widget>[
-          Icon(
-            CupertinoIcons.photo,
-            size: 26,
-            color: palette.inkSecondary,
-          ),
+          Icon(CupertinoIcons.photo, size: 26, color: palette.inkSecondary),
           const SizedBox(height: LingferTokens.space8),
           Text(
             fileName,

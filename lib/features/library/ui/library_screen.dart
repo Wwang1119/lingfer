@@ -10,11 +10,13 @@ import '../../../app/router.dart';
 import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
+import '../../../core/ai/ai_client.dart';
 import '../../../core/errors/app_error.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../importer/data/import_service.dart';
 import '../../importer/data/scan_import_service.dart';
 import '../../importer/data/v1_migration_service.dart';
+import '../../settings/data/reading_prefs.dart';
 import '../../vocab/data/review_schedule.dart';
 import '../data/books_stream.dart';
 import 'add_content_sheet.dart';
@@ -24,6 +26,7 @@ import 'bookshelf_add_button.dart';
 import 'bookshelf_sheets.dart';
 import 'library_pickers.dart';
 import 'photo_selection_preview_sheet.dart';
+import 'scan_confirmation.dart';
 import 'populated_bookshelf_view.dart';
 
 export '../../vocab/data/review_schedule.dart'
@@ -107,17 +110,19 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   Future<void> _captureCameraAndImport() async {
+    final token = ScanCancelToken(preview: ref.read(aiClientProvider));
+    final service = ref.read(scanImportServiceProvider);
     final String? capturedPath;
     try {
       capturedPath = await ref
           .read(libraryImagePickerProvider)
           .captureFromCamera();
     } on PlatformException catch (err) {
-      _setImagePickerError(err, fromCamera: true);
+      if (mounted) _showFailure(pickerFailure(err.code, fromCamera: true));
       return;
     }
     if (capturedPath == null || !mounted) return;
-    await _runScanImport(<String>[capturedPath]);
+    await _runScanImport([capturedPath], service, token);
   }
 
   Future<void> _pickPhotosPreviewAndImport() async {
@@ -127,36 +132,35 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           .read(libraryImagePickerProvider)
           .pickMultipleFromPhotos();
     } on PlatformException catch (err) {
-      _setImagePickerError(err, fromCamera: false);
+      if (mounted) _showFailure(pickerFailure(err.code, fromCamera: false));
       return;
     }
     if (selectedPaths.isEmpty || !mounted) return;
 
+    final token = ScanCancelToken(preview: ref.read(aiClientProvider));
+    final service = ref.read(scanImportServiceProvider);
     final confirmedPaths = await PhotoSelectionPreviewSheet.show(
       context: context,
       initialPaths: selectedPaths,
+      notice: scanLanguageNotice(
+        ref.read(readingPrefsProvider).readingLanguage,
+        ref.read(aiClientProvider).isConfigured,
+      ),
     );
     if (confirmedPaths == null || confirmedPaths.isEmpty || !mounted) return;
-    await _runScanImport(confirmedPaths);
+    await _runScanImport(confirmedPaths, service, token);
   }
 
-  void _setImagePickerError(PlatformException err, {required bool fromCamera}) {
-    if (!mounted) return;
-    final msg = switch (err.code) {
-      'camera_access_denied' => LingferShelfStrings.cameraDenied,
-      'photo_access_denied' => LingferShelfStrings.galleryDenied,
-      'no_available_camera' => LingferShelfStrings.missingCamera,
-      _ =>
-        fromCamera
-            ? LingferShelfStrings.cameraFailed
-            : LingferShelfStrings.galleryFailed,
-    };
-    _showFailure(msg);
-  }
-
-  Future<void> _runScanImport(List<String> imagePaths) async {
+  Future<void> _runScanImport(
+    List<String> imagePaths,
+    ScanImportService service,
+    ScanCancelToken token,
+  ) async {
+    if (ref.read(scanImportServiceProvider) != service) {
+      _showFailure(LingferShelfStrings.scanChanged);
+      return;
+    }
     _revealStatus();
-    final token = ScanCancelToken();
     setState(() {
       _scanCancelToken = token;
       _scanProgressText = LingferShelfStrings.scan(0, imagePaths.length);
@@ -165,21 +169,20 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     try {
       final now = DateTime.now();
       final title = LingferShelfStrings.scanTitle(now);
-      final bookId = await ref
-          .read(scanImportServiceProvider)
-          .importImagesAsBook(
-            imagePaths: imagePaths,
-            title: title,
-            cancelToken: token,
-            onProgress: (done, total) {
-              if (mounted) {
-                setState(
-                  () =>
-                      _scanProgressText = LingferShelfStrings.scan(done, total),
-                );
-              }
-            },
-          );
+      final bookId = await service.importImagesAsBook(
+        imagePaths: imagePaths,
+        title: title,
+        cancelToken: token,
+        confirmPartial: (missing, readable) =>
+            confirmPartialScan(context, missing, readable),
+        onProgress: (done, total) {
+          if (mounted) {
+            setState(
+              () => _scanProgressText = LingferShelfStrings.scan(done, total),
+            );
+          }
+        },
+      );
       if (mounted && bookId != null) {
         context.push(LingferRoutes.readerPath(bookId));
       }

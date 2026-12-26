@@ -81,6 +81,7 @@ class _SpyScanImportService extends ScanImportService {
     required String title,
     void Function(int completed, int total)? onProgress,
     ScanCancelToken? cancelToken,
+    ConfirmPartialScan? confirmPartial,
   }) async {
     importedBatches.add(List<String>.of(imagePaths));
     return null;

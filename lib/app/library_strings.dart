@@ -15,6 +15,34 @@ abstract final class LingferShelfStrings {
   static const missingCamera = '当前设备未检测到可用相机，可改用“从相册选取”。';
   static const cameraFailed = '无法打开相机，请改用“从相册选取”重试。';
   static const galleryFailed = '无法打开相册，请稍后重试。';
+  static const noScanText = '没有识别到文字，请核对原文语言或换一张清晰的图片。';
+  static String removePhoto(int page) => '移除第 $page 张图片';
+  static const appendScan = '追加扫描页';
+  static const scanChanged = '识字设置或书架已切换，请重新选择图片。';
+  static const appendLost = '原读物已变更，请从书架重新打开。';
+  static const appendView = '查看新增页';
+  static const partialTitle = '部分图片未识别到文字';
+  static const continueScan = '导入其余页面';
+  static String partialMessage(List<int> missing, int readable) {
+    final numbers = missing.take(8).join('、');
+    final more = missing.length > 8 ? '等 ${missing.length} 张图片' : '张图片';
+    return '第 $numbers $more没有识别到文字。继续将跳过这些图片，按原顺序导入其余 $readable 页。';
+  }
+
+  static String appended(int pages) => '已追加 $pages 页，保留了原来的阅读位置。';
+  static String appendPreview(int count) => '已选 $count 张，按顺序追加到当前读物末尾。';
+  static String appendConfirm(int count) => '开始追加（$count 页）';
+  static String scanLanguage(
+    String language, {
+    required bool cleanup,
+    required bool other,
+  }) {
+    if (other) return '本机识字支持的文字因系统而异，请核对原文语言。';
+    return cleanup
+        ? '原文语言为$language。识字在本机完成，英文结果会联网清洗。'
+        : '按原文语言「$language」在本机识字。';
+  }
+
   static const scanFailed = '拍照识字失败，请换清晰照片重试。';
   static String scan(int done, int total) => '正在识字导入 $done / $total 页…';
   static String scanTitle(DateTime date) =>

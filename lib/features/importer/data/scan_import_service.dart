@@ -1,7 +1,7 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../app/strings.dart';
 import '../../../core/ai/ai_client.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/db/books_dao.dart';
@@ -10,91 +10,107 @@ import '../../../core/db/reader_dao.dart';
 import '../../../core/db/tables.dart';
 import '../../../core/errors/app_error.dart';
 import '../../../core/storage/book_storage_paths.dart';
+import '../../settings/data/reading_prefs.dart';
 import '../domain/parsed_document.dart';
+import '../domain/pdf_page_layout.dart';
 import 'import_service.dart';
-import 'txt_importer.dart';
+import 'local_image_ocr.dart';
 
 class ScanCancelToken {
-  bool _cancelled = false;
-  bool get isCancelled => _cancelled;
-  void cancel() => _cancelled = true;
+  /// Bind cleanup permission when the camera or preview opens. A user can
+  /// revoke it during OCR. A later opt-in applies only to a new selection.
+  ScanCancelToken({AiClient? preview})
+    : _preview = preview,
+      _revision = preview?.consentRevision.value;
+
+  final AiClient? _preview;
+  final int? _revision;
+
+  bool _mayClean(AiClient client) =>
+      _preview == null ||
+      (identical(_preview, client) &&
+          client.consentRevision.value == _revision);
+
+  final _cleanup = AiCancellation();
+  bool get isCancelled => _cleanup.isCancelled;
+  void cancel() => _cleanup.cancel();
+
+  void _check() {
+    if (isCancelled) throw const ImportCancelled();
+  }
 }
 
 typedef OcrPageExtractor = Future<String> Function(String imagePath);
+typedef ConfirmPartialScan =
+    Future<bool> Function(List<int> missing, int readable);
 
-/// Multi-page camera & photo OCR import with offline fallback to raw OCR text,
-/// progress reporting, cancellation, and append-page support (`T4.2`).
+class AppendedScan {
+  const AppendedScan(this.firstParagraphId, this.pages);
+  final String firstParagraphId;
+  final int pages;
+}
+
+class _ScanPage {
+  const _ScanPage(this.number, this.paragraphs);
+
+  final int number;
+  final List<String> paragraphs;
+
+  ParsedChapter chapter([int offset = 0]) =>
+      ParsedChapter(title: 'Page ${offset + number}', paragraphs: paragraphs);
+}
+
+/// OCR never holds a database lock. The commit step checks the original book
+/// again and allocates its chapter and paragraph indices inside one transaction.
 class ScanImportService {
   ScanImportService({
     required ImportService importService,
     required BooksDao booksDao,
     required ReaderDao readerDao,
     required AiClient aiClient,
+    this.languageCode = 'en',
     OcrPageExtractor? ocrExtractor,
-  })  : _importService = importService,
-        _booksDao = booksDao,
-        _readerDao = readerDao,
-        _aiClient = aiClient,
-        _ocrExtractor = ocrExtractor ?? _defaultVisionOcr;
+  }) : _importService = importService,
+       _booksDao = booksDao,
+       _readerDao = readerDao,
+       _aiClient = aiClient,
+       _ocrExtractor = ocrExtractor;
 
   final ImportService _importService;
   final BooksDao _booksDao;
   final ReaderDao _readerDao;
   final AiClient _aiClient;
-  final OcrPageExtractor _ocrExtractor;
+  final String languageCode;
+  final OcrPageExtractor? _ocrExtractor;
 
-  static const MethodChannel _visionChannel = MethodChannel('lingfer/vision_ocr');
   static const Uuid _uuid = Uuid();
-
-  static Future<String> _defaultVisionOcr(String imagePath) async {
-    try {
-      final text = await _visionChannel.invokeMethod<String>(
-        'recognizeText',
-        <String, dynamic>{'path': imagePath, 'language': 'en'},
-      );
-      return (text ?? '').trim();
-    } on PlatformException catch (err) {
-      throw LingferError(
-        kind: LingferErrorKind.ocrUnavailable,
-        userMessage: '图片文字识别失败，请换一张清晰度更高的照片试试。',
-        cause: err,
-      );
-    }
-  }
 
   Future<String?> importImagesAsBook({
     required List<String> imagePaths,
     required String title,
     void Function(int completed, int total)? onProgress,
     ScanCancelToken? cancelToken,
+    ConfirmPartialScan? confirmPartial,
   }) async {
-    final chapters = await _extractChaptersFromImages(
-      imagePaths: imagePaths,
-      startingPageNumber: 1,
-      onProgress: onProgress,
-      cancelToken: cancelToken,
-    );
-    if (cancelToken?.isCancelled ?? false) {
+    final token = cancelToken ?? ScanCancelToken();
+    try {
+      final pages = await _read(imagePaths, token, onProgress, confirmPartial);
+      token._check();
+      final bookId = _uuid.v4();
+      return await _importService.persistParsedDocument(
+        bookId: bookId,
+        parsed: ParsedDocument(
+          title: title,
+          author: 'Scanned Notes',
+          chapters: [for (final page in pages) page.chapter()],
+        ),
+        sourceType: 'scan',
+        filePath: '${BookStoragePaths.scanLogicalScheme}$bookId',
+        cancelled: () => token.isCancelled,
+      );
+    } on ImportCancelled {
       return null;
     }
-    if (chapters.isEmpty) {
-      throw const LingferError(
-        kind: LingferErrorKind.corruptedFile,
-        userMessage: '未在所选图片中识别到英文文字，请换一张图片试试。',
-      );
-    }
-
-    final bookId = _uuid.v4();
-    return _importService.persistParsedDocument(
-      bookId: bookId,
-      parsed: ParsedDocument(
-        title: title,
-        author: 'Scanned Notes',
-        chapters: chapters,
-      ),
-      sourceType: 'scan',
-      filePath: '${BookStoragePaths.scanLogicalScheme}$bookId',
-    );
   }
 
   Future<bool> appendImagesToScanBook({
@@ -102,120 +118,178 @@ class ScanImportService {
     required List<String> imagePaths,
     void Function(int completed, int total)? onProgress,
     ScanCancelToken? cancelToken,
+    ConfirmPartialScan? confirmPartial,
+  }) async =>
+      (await appendPages(
+        bookId: bookId,
+        imagePaths: imagePaths,
+        onProgress: onProgress,
+        cancelToken: cancelToken,
+        confirmPartial: confirmPartial,
+      )) !=
+      null;
+
+  Future<AppendedScan?> appendPages({
+    required String bookId,
+    required List<String> imagePaths,
+    void Function(int completed, int total)? onProgress,
+    ScanCancelToken? cancelToken,
+    ConfirmPartialScan? confirmPartial,
   }) async {
-    final existingChapters = await _readerDao.getChaptersForBook(bookId);
-    final existingParaCount = await _readerDao.countParagraphsForBook(bookId);
-    final nextPageNum = existingChapters.length + 1;
-
-    final addedChapters = await _extractChaptersFromImages(
-      imagePaths: imagePaths,
-      startingPageNumber: nextPageNum,
-      onProgress: onProgress,
-      cancelToken: cancelToken,
-    );
-    if ((cancelToken?.isCancelled ?? false) || addedChapters.isEmpty) {
-      return false;
+    final token = cancelToken ?? ScanCancelToken();
+    try {
+      token._check();
+      final before = await _booksDao.getBookById(bookId);
+      if (before == null || before.sourceType != 'scan') return null;
+      final pages = await _read(imagePaths, token, onProgress, confirmPartial);
+      token._check();
+      return await _booksDao.transaction(() async {
+        token._check();
+        final current = await _booksDao.getBookById(bookId);
+        if (current == null ||
+            current.sourceType != 'scan' ||
+            current.filePath != before.filePath ||
+            current.addedAt != before.addedAt) {
+          return null;
+        }
+        return _append(bookId, pages, token);
+      });
+    } on ImportCancelled {
+      return null;
     }
+  }
 
-    final book = await _booksDao.getBookById(bookId);
-    if (book == null) {
-      return false;
+  Future<AppendedScan> _append(
+    String bookId,
+    List<_ScanPage> pages,
+    ScanCancelToken token,
+  ) async {
+    final old = await _readerDao.getChaptersForBook(bookId);
+    var paragraphIndex = await _readerDao.countParagraphsForBook(bookId);
+    var pageOffset = old.length;
+    final pageNumber = RegExp(r'^Page (\d+)$');
+    for (final chapter in old) {
+      final label = pageNumber.firstMatch(chapter.title);
+      final number = int.tryParse(label?.group(1) ?? '') ?? 0;
+      if (number > pageOffset) pageOffset = number;
     }
-
     final chapterRows = <ChaptersCompanion>[];
     final paragraphRows = <ParagraphsCompanion>[];
-    var globalParaIdx = existingParaCount;
-
-    for (var i = 0; i < addedChapters.length; i++) {
-      final chIdx = existingChapters.length + i;
-      final chId = '$bookId:ch:$chIdx';
-      final ch = addedChapters[i];
+    for (var i = 0; i < pages.length; i++) {
+      final index = old.length + i;
+      final chapterId = '$bookId:ch:$index';
+      final chapter = pages[i].chapter(pageOffset);
       chapterRows.add(
         ChaptersCompanion.insert(
-          id: chId,
+          id: chapterId,
           bookId: bookId,
-          index: chIdx,
-          title: ch.title,
+          index: index,
+          title: chapter.title,
         ),
       );
-      for (var pIdx = 0; pIdx < ch.paragraphs.length; pIdx++) {
+      for (var p = 0; p < chapter.paragraphs.length; p++) {
         paragraphRows.add(
           ParagraphsCompanion.insert(
             id: ParagraphIdGenerator.generate(
               bookId: bookId,
-              chapterIndex: chIdx,
-              paragraphIndex: pIdx,
+              chapterIndex: index,
+              paragraphIndex: p,
             ),
             bookId: bookId,
-            chapterId: chId,
-            index: globalParaIdx++,
-            content: ch.paragraphs[pIdx],
+            chapterId: chapterId,
+            index: paragraphIndex++,
+            content: chapter.paragraphs[p],
           ),
         );
       }
     }
-
-    await _booksDao.insertBookWithContent(
-      book: BooksCompanion.insert(
-        id: book.id,
-        title: book.title,
-        author: book.author,
-        sourceType: book.sourceType,
-        filePath: book.filePath,
-        addedAt: book.addedAt,
-      ),
-      chapterEntries: chapterRows,
-      paragraphEntries: paragraphRows,
-    );
-    return true;
+    token._check();
+    await _booksDao.batch((b) {
+      b.insertAll(_booksDao.chapters, chapterRows);
+      b.insertAll(_booksDao.paragraphs, paragraphRows);
+    });
+    token._check();
+    return AppendedScan(paragraphRows.first.id.value, pages.length);
   }
 
-  Future<List<ParsedChapter>> _extractChaptersFromImages({
-    required List<String> imagePaths,
-    required int startingPageNumber,
-    void Function(int completed, int total)? onProgress,
-    ScanCancelToken? cancelToken,
-  }) async {
-    final chapters = <ParsedChapter>[];
-    final total = imagePaths.length;
-
-    for (var i = 0; i < total; i++) {
-      if (cancelToken?.isCancelled ?? false) {
-        return const <ParsedChapter>[];
+  Future<List<_ScanPage>> _read(
+    List<String> paths,
+    ScanCancelToken token,
+    void Function(int, int)? onProgress,
+    ConfirmPartialScan? confirmPartial,
+  ) async {
+    final pages = <_ScanPage>[];
+    final missing = <int>[];
+    LingferError? recognitionFailure;
+    // The existing cleanup prompt is only for English pages. Never start
+    // sending a batch that was opened offline if consent changes mid-scan.
+    final revision = _aiClient.consentRevision.value;
+    final clean =
+        languageCode == 'en' &&
+        _aiClient.isConfigured &&
+        token._mayClean(_aiClient);
+    for (var i = 0; i < paths.length; i++) {
+      token._check();
+      String raw;
+      try {
+        raw =
+            await (_ocrExtractor?.call(paths[i]) ??
+                LocalImageOcr.read(paths[i], languageCode: languageCode));
+      } on LingferError catch (error) {
+        token._check();
+        if (error.kind != LingferErrorKind.ocrUnavailable) rethrow;
+        recognitionFailure ??= error;
+        raw = '';
       }
-      final rawOcr = await _ocrExtractor(imagePaths[i]);
-      if (cancelToken?.isCancelled ?? false) {
-        return const <ParsedChapter>[];
-      }
-
-      if (rawOcr.trim().isNotEmpty) {
-        var finalText = rawOcr;
-        if (_aiClient.isConfigured) {
-          try {
-            finalText = await _aiClient.cleanupOcr(text: rawOcr);
-          } catch (_) {
-            // Offline or quota exhausted: use raw OCR text directly (`T4.2`).
-            finalText = rawOcr;
-          }
-        }
-        final parsed = TxtImporter.parseString(
-          finalText,
-          fallbackTitle: 'Page ${startingPageNumber + i}',
-        );
-        final allParas = parsed.chapters.expand((c) => c.paragraphs).toList();
-        if (allParas.isNotEmpty) {
-          chapters.add(
-            ParsedChapter(
-              title: 'Page ${startingPageNumber + i}',
-              paragraphs: allParas,
-            ),
+      token._check();
+      var text = raw.trim();
+      if (text.isNotEmpty &&
+          clean &&
+          _aiClient.consentRevision.value == revision) {
+        try {
+          final suggestion = await _aiClient.cleanupOcr(
+            text: text,
+            cancellation: token._cleanup,
           );
+          if (suggestion.trim().isNotEmpty) text = suggestion;
+        } catch (_) {
+          // Keep the local text when cleanup is unavailable.
         }
       }
-      onProgress?.call(i + 1, total);
+      token._check();
+      final paragraphs = _paragraphs(text);
+      if (paragraphs.isEmpty) {
+        missing.add(i + 1);
+      } else {
+        pages.add(_ScanPage(i + 1, paragraphs));
+      }
+      onProgress?.call(i + 1, paths.length);
     }
-    return chapters;
+    token._check();
+    if (pages.isEmpty) {
+      if (recognitionFailure != null) throw recognitionFailure;
+      throw const LingferError(
+        kind: LingferErrorKind.ocrUnavailable,
+        userMessage: LingferShelfStrings.noScanText,
+      );
+    }
+    if (missing.isNotEmpty) {
+      if (confirmPartial == null ||
+          !await confirmPartial(List.unmodifiable(missing), pages.length)) {
+        throw const ImportCancelled();
+      }
+    }
+    return pages;
   }
+
+  static List<String> _paragraphs(String text) => [
+    for (final block
+        in text
+            .replaceAll('\r\n', '\n')
+            .replaceAll('\r', '\n')
+            .split(RegExp(r'\n\s*\n')))
+      if (block.trim().isNotEmpty) joinPdfLines(block),
+  ];
 }
 
 final scanImportServiceProvider = Provider<ScanImportService>((ref) {
@@ -224,5 +298,8 @@ final scanImportServiceProvider = Provider<ScanImportService>((ref) {
     booksDao: ref.watch(booksDaoProvider),
     readerDao: ref.watch(readerDaoProvider),
     aiClient: ref.watch(aiClientProvider),
+    languageCode: ref.watch(
+      readingPrefsProvider.select((p) => p.readingLanguage.code),
+    ),
   );
 });

@@ -1,6 +1,28 @@
 part of 'reader_screen.dart';
 
 extension _ReaderBody on _ReaderScreenState {
+  Future<void> _pagesAppended(AppendedScan result) async {
+    final here = _location;
+    if (!mounted || here == null || _isLoading) return;
+    await _navigate(
+      paragraph: here.paragraph.id,
+      offset: here.offset,
+      remember: false,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(LingferShelfStrings.appended(result.pages)),
+          action: SnackBarAction(
+            label: LingferShelfStrings.appendView,
+            onPressed: () => _navigate(paragraph: result.firstParagraphId),
+          ),
+        ),
+      );
+  }
+
   Widget _buildReaderBody(BuildContext context, ReaderWindowData window) {
     final prefs = ref.watch(readingPrefsProvider);
     final lexicon =
@@ -200,7 +222,14 @@ extension _ReaderBody on _ReaderScreenState {
           onToggleInlineZh: () => _toggleBookInlineZh(
             !(showNativePdf ? nativePdfInlineZh : showInlineZh),
           ),
-          trailingToolbarActionBuilder: widget.trailingToolbarActionBuilder,
+          trailingToolbarActionBuilder:
+              widget.trailingToolbarActionBuilder ??
+              (_, book) => book.sourceType == 'scan'
+                  ? ScanAppendAction(
+                      bookId: book.id,
+                      onAppended: _pagesAppended,
+                    )
+                  : null,
         ),
       ],
     );
