@@ -1,5 +1,8 @@
 part of 'learning_journal.dart';
 
+/// A stable cursor for paging. Replacing a remote snapshot changes its rowid.
+typedef ConflictCursor = ({int group, String key});
+
 class LearningConflict {
   const LearningConflict(
     this.key,
@@ -15,6 +18,7 @@ class LearningConflict {
   final SyncSnapshot? remote;
   final int pending;
   final String _localRevision;
+  ConflictCursor get cursor => (group: kind == 'word' ? 0 : 1, key: key);
   bool get removesCard =>
       kind == 'word' &&
       (remote?.payload == null || remote?.payload?['state'] == 'known');
@@ -23,7 +27,12 @@ class LearningConflict {
 }
 
 extension JournalResolution on LearningJournal {
-  Future<List<LearningConflict>> conflicts({int limit = 40}) async {
+  Future<List<LearningConflict>> conflicts({
+    int limit = 40,
+    ConflictCursor? after,
+  }) async {
+    const priority = "CASE WHEN c.kind='word' THEN 0 ELSE 1 END";
+    const seek = 'AND ($priority, c.object_key) > (?, ?)';
     final rows = await _read(
       '''SELECT c.*, (SELECT COUNT(*) FROM learning_pending p
       WHERE p.object_key=c.object_key) AS pending FROM learning_conflicts c WHERE $_visible
@@ -31,8 +40,12 @@ extension JournalResolution on LearningJournal {
         SELECT 1 FROM learning_conflicts parent
         WHERE parent.object_key=substr(c.object_key,1,instr(c.object_key,'@')-1)
       ))
-      ORDER BY CASE WHEN kind='word' THEN 0 ELSE 1 END, rowid LIMIT ?''',
-      [limit],
+      ${after == null ? '' : seek}
+      ORDER BY $priority, c.object_key LIMIT ?''',
+      [
+        if (after != null) ...[after.group, after.key],
+        limit,
+      ],
     );
     return [
       for (final row in rows)
@@ -48,6 +61,14 @@ extension JournalResolution on LearningJournal {
           ),
         ),
     ];
+  }
+
+  Future<SyncMap?> localPosition(LearningConflict item) async {
+    if (item.kind != 'position' || !_options(await _state()).positions) {
+      return null;
+    }
+    final book = await _book(item.key);
+    return book == null ? null : _positionPayload(book);
   }
 
   Future<String?> localExample(LearningConflict item) async {
@@ -79,6 +100,9 @@ extension JournalResolution on LearningJournal {
         if (local != null)
           for (final c in local.contexts) c.toJson(),
       ]);
+    } else if (kind == 'position') {
+      final book = await _book(key);
+      record.add(book == null ? null : await _positionPayload(book));
     } else if (kind == 'example') {
       final link = await _one(
         'SELECT context_id FROM learning_links WHERE object_key=? LIMIT 1',
@@ -97,7 +121,14 @@ extension JournalResolution on LearningJournal {
 
   SyncSnapshot? _snapshot(QueryRow row) {
     final raw = row.readNullable<String>('snapshot');
-    return raw == null ? null : SyncSnapshot.parse(jsonDecode(raw));
+    if (raw == null) return null;
+    final snapshot = SyncSnapshot.parse(jsonDecode(raw));
+    if (row.data['object_key'] != null &&
+            snapshot.key != row.data['object_key'] ||
+        row.data['kind'] != null && snapshot.kind != row.data['kind']) {
+      throw SyncFailure.malformed;
+    }
+    return snapshot;
   }
 
   /// Resolve against exactly the snapshot that was displayed. A different
