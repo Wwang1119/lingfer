@@ -6,13 +6,33 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-val hasLingferDevChannel: Boolean = (project.findProperty("dart-defines") as? String)
+// Read only the non-sensitive native build flags. Credential values never
+// become Android resources, Gradle properties or manifest placeholders.
+val nativeFlags = (project.findProperty("dart-defines") as? String)
     ?.split(",")
-    ?.any { token ->
-        runCatching {
-            String(Base64.getDecoder().decode(token)) == "LINGFER_DEV_CHANNEL=true"
-        }.getOrDefault(false)
-    } ?: false
+    ?.mapNotNull { token ->
+        val value = runCatching { String(Base64.getDecoder().decode(token)) }.getOrNull()
+            ?: return@mapNotNull null
+        val key = value.substringBefore('=')
+        if (key in setOf("LINGFER_DEV_CHANNEL", "LINGFER_GIT_SHA", "LINGFER_INTERNAL_BUILD")) {
+            key to value.substringAfter('=', "")
+        } else null
+    }?.toMap().orEmpty()
+val hasLingferDevChannel = nativeFlags["LINGFER_DEV_CHANNEL"] == "true"
+val buildCommit = nativeFlags["LINGFER_GIT_SHA"]?.takeIf { it.matches(Regex("[a-f0-9]{7,40}")) } ?: "unknown"
+
+// An unsigned local check is safe without a keystore. Never silently sign a
+// production artifact with the SDK's debug key.
+val signingEnvironment = listOf("KEYSTORE", "STORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD")
+    .associateWith { System.getenv("LINGFER_ANDROID_$it")?.takeIf(String::isNotBlank) }
+val hasSigningKey = signingEnvironment.values.all { it != null }
+val legacyCandidate = project.findProperty("lingferLegacyCandidate") == "true"
+require(!legacyCandidate || nativeFlags["LINGFER_INTERNAL_BUILD"] == "true") {
+    "Legacy debug signing requires an explicit internal candidate build."
+}
+require(hasSigningKey || signingEnvironment.values.all { it == null }) {
+    "Incomplete Android release signing configuration."
+}
 
 android {
     namespace = "com.wang.lingfer"
@@ -35,11 +55,27 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         resValue("bool", "lingfer_dev_channel", hasLingferDevChannel.toString())
+        manifestPlaceholders["lingferBuildId"] = "git-$buildCommit-dev-$hasLingferDevChannel"
+    }
+
+    signingConfigs {
+        if (hasSigningKey) {
+            create("lingferRelease") {
+                storeFile = file(signingEnvironment.getValue("KEYSTORE")!!)
+                storePassword = signingEnvironment.getValue("STORE_PASSWORD")
+                keyAlias = signingEnvironment.getValue("KEY_ALIAS")
+                keyPassword = signingEnvironment.getValue("KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = when {
+                legacyCandidate -> signingConfigs.getByName("debug")
+                hasSigningKey -> signingConfigs.getByName("lingferRelease")
+                else -> null
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

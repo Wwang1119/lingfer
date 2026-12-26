@@ -60,6 +60,9 @@ ios/LingferShare/RuntimeConfig.plist
 # Local signing material and private App Store Connect evidence.
 *.p8
 *.p12
+*.keystore
+*.jks
+config/*.local.json
 *.mobileprovision
 /docs/release-screenshots/
 /_private/
