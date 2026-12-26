@@ -1,20 +1,11 @@
 from __future__ import annotations
 
 import argparse
-import sqlite3
 import sys
 from pathlib import Path
 
-from .db import backup_database, run_migrations
-
-
-def verify_sqlite_integrity(db_path: Path) -> bool:
-    conn = sqlite3.connect(str(db_path))
-    try:
-        row = conn.execute("PRAGMA integrity_check;").fetchone()
-        return bool(row and row[0] == "ok")
-    finally:
-        conn.close()
+from .db import backup_database, run_migrations, verify_sqlite_integrity
+from .erasures import initialize_erasures, restore_database
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -31,9 +22,18 @@ def main(argv: list[str] | None = None) -> int:
     p_ver = sub.add_parser("verify", help="Run PRAGMA integrity_check on a SQLite backup")
     p_ver.add_argument("--db", required=True, type=Path, help="SQLite database/backup path")
 
+    p_restore = sub.add_parser("restore", help="Restore offline into a new location and revoke old sessions")
+    p_restore.add_argument("--src", required=True, type=Path)
+    p_restore.add_argument("--latest-ledger", required=True, type=Path)
+    p_restore.add_argument("--dst", required=True, type=Path)
     args = parser.parse_args(argv)
+    if args.cmd == "restore":
+        restore_database(args.src, args.latest_ledger, args.dst)
+        print("Restored with erasures applied and previous sessions revoked.")
+        return 0
     if args.cmd == "migrate":
         applied = run_migrations(args.db)
+        initialize_erasures(args.db)
         print(f"Applied migrations ({len(applied)}): {', '.join(applied) if applied else 'up-to-date'}")
         return 0
 

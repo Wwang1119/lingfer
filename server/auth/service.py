@@ -19,6 +19,7 @@ from .crypto_utils import (
     seal_value,
 )
 from .db import immediate_transaction, open_connection, run_migrations
+from .erasures import initialize_erasures, record_erasure
 from .mailer import MailDeliveryError, Mailer
 
 
@@ -68,6 +69,7 @@ class AuthService:
         self._clock = clock
         self._logger = logger or logging.getLogger("lingfer.auth")
         run_migrations(config.db_path)
+        initialize_erasures(config.db_path)
 
     @property
     def config(self) -> AuthConfig:
@@ -75,6 +77,9 @@ class AuthService:
 
     def _now(self) -> int:
         return int(self._clock())
+
+    def current_time(self) -> int:
+        return self._now()
 
     def _email_hmac(self, normalized_email: str) -> str:
         return hmac_sha256_hex(self._config.email_hmac_secret, f"email:v1:{normalized_email}")
@@ -906,15 +911,15 @@ class AuthService:
 
     def delete_account(self, *, access_token: str, request_id: str) -> dict[str, Any]:
         started = time.perf_counter()
-        user_row, _ = self._authenticate_access_token(access_token, request_id, started)
-        user_id = user_row["id"]
-        email_key = user_row["email_hmac"]
-        masked = user_row["masked_email"]
-        now = self._now()
-
         conn = open_connection(self._config.db_path)
         try:
             with immediate_transaction(conn):
+                user_row, _ = self.require_session(conn, access_token)
+                user_id = user_row["id"]
+                email_key = user_row["email_hmac"]
+                masked = user_row["masked_email"]
+                now = self._now()
+                record_erasure(conn, self._config.db_path, user_id, None, now)
                 conn.execute(
                     "DELETE FROM sessions WHERE user_id = ?;",
                     (user_id,),
@@ -950,38 +955,42 @@ class AuthService:
             "request_id": request_id,
         }
 
-    def _authenticate_access_token(
-        self,
-        access_token: str,
-        request_id: str,
-        started: float,
-    ) -> tuple[Any, Any]:
+    def require_session(self, conn, access_token: str) -> tuple[dict, dict]:
+        """Verify in the very transaction that consumes the account identity."""
         raw = (access_token or "").strip()
         if not raw:
             raise ApiError(401, "session_invalid", "未登录或会话凭据缺失")
 
         now = self._now()
         digest = self._token_digest(raw)
+        session_row = conn.execute(
+            "SELECT * FROM sessions WHERE access_token_digest = ? LIMIT 1;",
+            (digest,),
+        ).fetchone()
+        if session_row is None:
+            raise ApiError(401, "session_invalid", "会话无效，请重新登录")
+        if session_row["revoked_at"] is not None:
+            raise ApiError(401, "session_revoked", "会话已退出，请重新登录")
+        if now >= int(session_row["access_expires_at"]):
+            raise ApiError(401, "session_expired", "访问凭据已过期")
+
+        user_row = conn.execute(
+            "SELECT * FROM users WHERE id = ? AND status = 'active' LIMIT 1;",
+            (session_row["user_id"],),
+        ).fetchone()
+        if user_row is None:
+            raise ApiError(401, "account_not_found", "账号不存在或已删除")
+        return dict(user_row), dict(session_row)
+
+    def _authenticate_access_token(
+        self,
+        access_token: str,
+        request_id: str,
+        started: float,
+    ) -> tuple[Any, Any]:
         conn = open_connection(self._config.db_path)
         try:
-            session_row = conn.execute(
-                "SELECT * FROM sessions WHERE access_token_digest = ? LIMIT 1;",
-                (digest,),
-            ).fetchone()
-            if session_row is None:
-                raise ApiError(401, "session_invalid", "会话无效，请重新登录")
-            if session_row["revoked_at"] is not None:
-                raise ApiError(401, "session_revoked", "会话已退出，请重新登录")
-            if now >= int(session_row["access_expires_at"]):
-                raise ApiError(401, "session_expired", "访问凭据已过期")
-
-            user_row = conn.execute(
-                "SELECT * FROM users WHERE id = ? AND status = 'active' LIMIT 1;",
-                (session_row["user_id"],),
-            ).fetchone()
-            if user_row is None:
-                raise ApiError(401, "account_not_found", "账号不存在或已删除")
-            return dict(user_row), dict(session_row)
+            return self.require_session(conn, access_token)
         except ApiError as api_err:
             self._audit(
                 "auth_check_failed",

@@ -34,6 +34,7 @@ class AuthConfig:
     bind_port: int = 8787
     db_path: Path = Path("./data/lingfer_auth.sqlite3")
     trust_proxy_headers: bool = False
+    enable_learning_sync: bool = False
 
     # Independent cryptographic secrets (MUST be set in production/ECS env)
     challenge_hmac_secret: str = ""
@@ -93,6 +94,7 @@ class AuthConfig:
             bind_port=_parse_int("AUTH_BIND_PORT", 8787),
             db_path=Path(os.environ.get("AUTH_DB_PATH", "./data/lingfer_auth.sqlite3").strip()),
             trust_proxy_headers=_parse_bool("AUTH_TRUST_PROXY_HEADERS", False),
+            enable_learning_sync=_parse_bool("AUTH_ENABLE_LEARNING_SYNC", False),
             challenge_hmac_secret=secret("AUTH_CHALLENGE_HMAC_SECRET", "dev-only-challenge-secret-do-not-use-in-prod"),
             session_hmac_secret=secret("AUTH_SESSION_HMAC_SECRET", "dev-only-session-secret-do-not-use-in-prod"),
             email_hmac_secret=secret("AUTH_EMAIL_HMAC_SECRET", "dev-only-email-hmac-secret-do-not-use-in-prod"),
