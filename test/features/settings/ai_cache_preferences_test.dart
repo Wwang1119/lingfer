@@ -14,6 +14,7 @@ import 'package:lingfer/core/db/app_database.dart';
 import 'package:lingfer/core/errors/app_error.dart';
 import 'package:lingfer/features/settings/ui/settings_ai_status.dart';
 
+import '../../app/independent_profile.dart';
 import '../../app/shell_fixture.dart';
 
 AiClient _client(AppDatabase db, {MockClient? mock}) {
@@ -28,8 +29,8 @@ AiClient _client(AppDatabase db, {MockClient? mock}) {
   return ai;
 }
 
-Future<AppDatabase> _database() async {
-  final db = AppDatabase.inMemory();
+Future<AppDatabase> _database({bool separate = false}) async {
+  final db = separate ? independentProfile() : AppDatabase.inMemory();
   addTearDown(db.close);
   await db.vocabDao.putCachedAiResponse(
     key: 'fixture',
@@ -158,7 +159,9 @@ void main() {
     'a dialog for the previous local profile cannot clear either cache after a switch',
     (tester) async {
       final a = _client((await tester.runAsync(_database))!);
-      final b = _client((await tester.runAsync(_database))!);
+      final b = _client(
+        (await tester.runAsync(() => _database(separate: true)))!,
+      );
       final container = await _open(tester, a, TargetPlatform.android);
       await _press(tester, clear);
       container.updateOverrides([aiClientProvider.overrideWithValue(b)]);

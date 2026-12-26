@@ -6,7 +6,6 @@ import 'package:lingfer/app/app.dart';
 import 'package:lingfer/app/strings.dart';
 import 'package:lingfer/app/theme/app_theme.dart';
 import 'package:lingfer/app/theme/tokens.dart';
-import 'package:lingfer/core/db/app_database.dart';
 import 'package:lingfer/core/db/providers.dart';
 import 'package:lingfer/features/importer/data/v1_migration_service.dart';
 import 'package:lingfer/features/library/data/booklist_repository.dart';
@@ -146,10 +145,13 @@ void main() {
         );
         await tap(tester, find.text(LingferWelcomeStrings.toShelf));
         expect(find.byType(LibraryScreen), findsOneWidget);
+        // Restart the widget tree against the same on-device library.
+        final db = ProviderScope.containerOf(
+          tester.element(find.byType(LingferApp)),
+          listen: false,
+        ).read(appDatabaseProvider);
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pumpAndSettle();
-        final db = AppDatabase.inMemory();
-        addTearDown(db.close);
         final prefs = await SharedPreferences.getInstance();
         await prefs.reload();
         await tester.pumpWidget(

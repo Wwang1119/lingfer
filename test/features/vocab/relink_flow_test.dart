@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +10,7 @@ import 'package:lingfer/features/library/ui/library_pickers.dart';
 import 'package:lingfer/features/reader/ui/reader_screen.dart';
 import 'package:lingfer/features/vocab/ui/vocab_detail_sheet.dart';
 
+import '../../app/independent_profile.dart';
 import '../learning_sync/learning_journal_test.dart' show addEdition, save;
 import 'detail_fixture.dart';
 
@@ -176,11 +177,7 @@ void main() {
         tester.element(find.byType(VocabDetailSheet)),
         listen: false,
       );
-      // Both executors are independent, in-memory stores for different profiles.
-      final previous = driftRuntimeOptions.dontWarnAboutMultipleDatabases;
-      driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
-      final next = AppDatabase.inMemory();
-      driftRuntimeOptions.dontWarnAboutMultipleDatabases = previous;
+      final next = independentProfile();
       addTearDown(next.close);
       await save(next, book: 'private');
       try {
