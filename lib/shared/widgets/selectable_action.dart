@@ -10,6 +10,7 @@ class SelectableAction extends StatefulWidget {
   const SelectableAction({
     required this.label,
     required this.selected,
+    this.radio = false,
     required this.onTap,
     required this.child,
     super.key,
@@ -21,9 +22,11 @@ class SelectableAction extends StatefulWidget {
     required this.child,
     this.explicitChildren = false,
     super.key,
-  }) : selected = null;
+  }) : selected = null,
+       radio = false;
   final String label;
   final bool? selected;
+  final bool radio;
   final bool explicitChildren;
   final VoidCallback onTap;
   final Widget child;
@@ -48,9 +51,10 @@ class _SelectableActionState extends State<SelectableAction> {
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
     return Semantics(
-      button: true,
+      button: widget.radio ? null : true,
+      checked: widget.radio ? widget.selected : null,
       container: true,
-      selected: widget.selected,
+      selected: widget.radio ? null : widget.selected,
       excludeSemantics: !widget.explicitChildren,
       explicitChildNodes: widget.explicitChildren,
       focusable: true,

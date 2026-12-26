@@ -7,40 +7,40 @@ import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../shared/widgets/widgets.dart';
+import '../../../shared/widgets/selectable_action.dart';
 import '../data/reading_prefs.dart';
 
 const List<(ReadingLanguage, String, String, String)>
-    kSettingsLanguageDescriptors =
-    <(ReadingLanguage, String, String, String)>[
+kSettingsLanguageDescriptors = <(ReadingLanguage, String, String, String)>[
   (
     ReadingLanguage.english,
     LingferStrings.langEnglish,
     'Aa',
-    '分级词注 · 句中释义',
+    LingferStrings.langEnglishDesc,
   ),
   (
     ReadingLanguage.japanese,
     LingferStrings.langJapanese,
     'あ',
-    '纯净阅读 · 选段译导',
+    LingferStrings.langJapaneseDesc,
   ),
   (
     ReadingLanguage.european,
     LingferStrings.langEuropean,
     'Ä',
-    '纯净阅读 · 选段译导',
+    LingferStrings.langEuropeanDesc,
   ),
   (
     ReadingLanguage.chinese,
     LingferStrings.langChinese,
     '文',
-    '纯净阅读 · 白话释导',
+    LingferStrings.langChineseDesc,
   ),
   (
     ReadingLanguage.other,
     LingferStrings.langOther,
     '···',
-    '纯净阅读 · 选段译导',
+    LingferStrings.langOtherDesc,
   ),
 ];
 
@@ -103,9 +103,11 @@ class SettingsLanguagePickerSheet extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              for (var i = 0;
-                  i < kSettingsLanguageDescriptors.length;
-                  i++) ...<Widget>[
+              for (
+                var i = 0;
+                i < kSettingsLanguageDescriptors.length;
+                i++
+              ) ...<Widget>[
                 if (i > 0) Container(height: 1, color: palette.divider),
                 _LanguagePickerRow(
                   language: kSettingsLanguageDescriptors[i].$1,
@@ -116,11 +118,12 @@ class SettingsLanguagePickerSheet extends ConsumerWidget {
                   isAppleChecklist: isApple,
                   palette: palette,
                   onSelect: () {
+                    if (ModalRoute.of(context)?.isCurrent == false) return;
                     HapticFeedback.selectionClick();
                     ref
                         .read(readingPrefsProvider.notifier)
                         .setReadingLanguage(kSettingsLanguageDescriptors[i].$1);
-                    Navigator.of(context).maybePop();
+                    Navigator.of(context).pop();
                   },
                 ),
               ],
@@ -153,103 +156,105 @@ class _LanguagePickerRow extends StatelessWidget {
   final LingferPalette palette;
   final VoidCallback onSelect;
 
+  Widget _leading() {
+    if (!isAppleChecklist) {
+      return Icon(
+        isSelected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+        key: ValueKey(
+          'settings_lang_radio_${language.code}_${isSelected ? "on" : "off"}',
+        ),
+        size: 20,
+        color: isSelected ? palette.brand : palette.inkSecondary,
+      );
+    }
+    final dark = palette.brightness == Brightness.dark;
+    return Container(
+      width: 34,
+      height: 34,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: isSelected
+            ? (dark
+                  ? LingferTokens.brandPillDark
+                  : LingferTokens.brandPillLight)
+            : palette.background,
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(
+          color: isSelected
+              ? palette.brand.withValues(alpha: .35)
+              : palette.divider,
+        ),
+      ),
+      child: Text(
+        emblem,
+        textScaler: TextScaler.noScaling,
+        style: TextStyle(
+          fontFamily: LingferTokens.bodySerifFamily,
+          fontFamilyFallback: LingferTokens.mixedTextFallback,
+          color: isSelected ? palette.brand : palette.inkSecondary,
+          fontSize: 13.5,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final isDark = palette.brightness == Brightness.dark;
-    final badgeTint = isSelected
-        ? (isDark ? LingferTokens.brandPillDark : LingferTokens.brandPillLight)
-        : palette.background;
-
-    return GestureDetector(
-      key: ValueKey<String>('settings_lang_option_${language.code}'),
-      behavior: HitTestBehavior.opaque,
+    return SelectableAction(
+      key: ValueKey('settings_lang_option_${language.code}'),
+      selected: isSelected,
+      radio: !isAppleChecklist,
+      label: LingferLanguageStrings.description(label, subtitle),
       onTap: onSelect,
-      child: ConstrainedBox(
+      child: Container(
         constraints: const BoxConstraints(
           minHeight: LingferTokens.minTouchTarget + 8,
         ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: LingferTokens.space16,
-            vertical: 11,
-          ),
-          child: Row(
-            children: <Widget>[
-              if (!isAppleChecklist) ...<Widget>[
-                Icon(
-                  isSelected
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_unchecked,
-                  key: ValueKey<String>(
-                    'settings_lang_radio_${language.code}_${isSelected ? "on" : "off"}',
-                  ),
-                  size: 20,
-                  color: isSelected ? palette.brand : palette.inkSecondary,
-                ),
-                const SizedBox(width: LingferTokens.space12),
-              ] else ...<Widget>[
-                Container(
-                  width: 34,
-                  height: 34,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: badgeTint,
-                    borderRadius: BorderRadius.circular(9),
-                    border: Border.all(
-                      color: isSelected
-                          ? palette.brand.withValues(alpha: 0.35)
-                          : palette.divider,
-                    ),
-                  ),
-                  child: Text(
-                    emblem,
+        padding: const EdgeInsets.symmetric(
+          horizontal: LingferTokens.space16,
+          vertical: 11,
+        ),
+        child: Row(
+          children: [
+            _leading(),
+            const SizedBox(width: LingferTokens.space12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
                     style: TextStyle(
-                      fontFamily: LingferTokens.bodySerifFamily,
-                      color: isSelected ? palette.brand : palette.inkSecondary,
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
+                      color: palette.ink,
+                      fontSize: LingferTokens.fontSizeBody - 1,
+                      fontWeight: isSelected
+                          ? FontWeight.w600
+                          : FontWeight.w500,
                     ),
                   ),
-                ),
-                const SizedBox(width: LingferTokens.space12),
-              ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      label,
-                      style: TextStyle(
-                        color: palette.ink,
-                        fontSize: LingferTokens.fontSizeBody - 1,
-                        fontWeight:
-                            isSelected ? FontWeight.w600 : FontWeight.w500,
-                      ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      color: palette.inkSecondary,
+                      fontSize: LingferTokens.fontSizeCaption - 1,
+                      height: 1.4,
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: TextStyle(
-                        color: palette.inkSecondary,
-                        fontSize: LingferTokens.fontSizeCaption - 1,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              if (isAppleChecklist && isSelected) ...<Widget>[
-                const SizedBox(width: LingferTokens.space8),
-                Icon(
-                  CupertinoIcons.checkmark_alt,
-                  key: ValueKey<String>(
-                    'settings_lang_check_${language.code}',
-                  ),
-                  size: 19,
-                  color: palette.brand,
-                ),
-              ],
+            ),
+            if (isAppleChecklist && isSelected) ...[
+              const SizedBox(width: LingferTokens.space8),
+              Icon(
+                CupertinoIcons.checkmark_alt,
+                key: ValueKey('settings_lang_check_${language.code}'),
+                size: 19,
+                color: palette.brand,
+              ),
             ],
-          ),
+          ],
         ),
       ),
     );
@@ -280,78 +285,86 @@ class SettingsSourceLanguageRow extends StatefulWidget {
 class _SettingsSourceLanguageRowState extends State<SettingsSourceLanguageRow> {
   bool _menuOpen = false;
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _value(BuildContext context, String label) {
     final palette = widget.palette;
-    final isDark = palette.brightness == Brightness.dark;
-    final currentLabel = settingsLanguageDisplayLabel(widget.currentLanguage);
-    final pillBg = _menuOpen
-        ? (isDark ? LingferTokens.brandPillDark : LingferTokens.brandPillLight)
-        : palette.background;
-
-    final rowContent = ConstrainedBox(
-      constraints: const BoxConstraints(
-        minWidth: double.infinity,
-        minHeight: 40,
+    final dark = palette.brightness == Brightness.dark;
+    final background = dark
+        ? LingferTokens.brandPillDark
+        : LingferTokens.brandPillLight;
+    return AnimatedContainer(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 160),
+      curve: Curves.easeOutCubic,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: _menuOpen ? background : palette.background,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: _menuOpen
+              ? palette.brand.withValues(alpha: .45)
+              : palette.divider,
+        ),
       ),
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: LingferTokens.space12,
-        runSpacing: LingferTokens.space8,
-        children: <Widget>[
-          Text(
-            LingferStrings.readingLanguageSetting,
-            style: TextStyle(
-              color: palette.ink,
-              fontSize: LingferTokens.fontSizeCardTitle,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            curve: Curves.easeOutCubic,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: pillBg,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: _menuOpen
-                    ? palette.brand.withValues(alpha: 0.45)
-                    : palette.divider,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text(
+              label,
+              key: const Key('settings_source_language_value'),
+              style: TextStyle(
+                color: _menuOpen ? palette.brand : palette.ink,
+                fontSize: LingferTokens.fontSizeCaption + 2,
+                fontWeight: FontWeight.w500,
               ),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Text(
-                  currentLabel,
-                  key: const Key('settings_source_language_value'),
-                  style: TextStyle(
-                    color: _menuOpen ? palette.brand : palette.ink,
-                    fontSize: LingferTokens.fontSizeCaption + 2,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                const SizedBox(width: 5),
-                Icon(
-                  CupertinoIcons.chevron_up_chevron_down,
-                  size: 13.5,
-                  color: _menuOpen ? palette.brand : palette.inkSecondary,
-                ),
-              ],
-            ),
+          ),
+          const SizedBox(width: 5),
+          Icon(
+            CupertinoIcons.chevron_up_chevron_down,
+            size: 13.5,
+            color: _menuOpen ? palette.brand : palette.inkSecondary,
           ),
         ],
       ),
     );
+  }
 
+  @override
+  Widget build(BuildContext context) {
+    final currentLabel = settingsLanguageDisplayLabel(widget.currentLanguage);
+    final rowContent = Container(
+      width: double.infinity,
+      constraints: const BoxConstraints(
+        minHeight: LingferTokens.minTouchTarget,
+      ),
+      alignment: AlignmentDirectional.centerStart,
+      child: SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: LingferTokens.space12,
+          runSpacing: LingferTokens.space8,
+          children: [
+            Text(
+              LingferStrings.readingLanguageSetting,
+              style: TextStyle(
+                color: widget.palette.ink,
+                fontSize: LingferTokens.fontSizeCardTitle,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            _value(context, currentLabel),
+          ],
+        ),
+      ),
+    );
     return IosPullDownMenuAnchor(
       key: const Key('settings_source_language_row'),
-      accessibilityLabel:
-          '${LingferStrings.readingLanguageSetting}，$currentLabel',
-      sections:
-          buildSettingsLanguageNativeMenuSections(widget.currentLanguage),
+      accessibilityLabel: LingferLanguageStrings.current(currentLabel),
+      sections: buildSettingsLanguageNativeMenuSections(widget.currentLanguage),
       onMenuVisibilityChanged: (open) {
         if (mounted && _menuOpen != open) {
           setState(() => _menuOpen = open);

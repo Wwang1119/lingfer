@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../shared/widgets/editorial_segmented_bar.dart';
+import '../../../shared/widgets/selectable_action.dart';
 
 /// Crisp editorial grouped container with refined `1px` border and low visual
 /// weight across Light, Sepia, and Dark themes (`R3`).
@@ -40,7 +41,7 @@ class SettingsSectionSurface extends StatelessWidget {
   }
 }
 
-/// Adaptive option bar (`R3`): uses `CupertinoSlidingSegmentedControl` when all
+/// Adaptive option bar (`R3`) uses the shared segmented control when all
 /// labels fit comfortably on a single row, and automatically wraps into clean
 /// multi-line choice chips (`大字时分行`) under narrow width or large `TextScaler`.
 class SettingsAdaptiveOptionBar<T extends Object> extends StatelessWidget {
@@ -65,12 +66,17 @@ class SettingsAdaptiveOptionBar<T extends Object> extends StatelessWidget {
     );
     for (final (_, label) in options) {
       final tp = TextPainter(
+        locale: Localizations.maybeLocaleOf(context),
         text: TextSpan(text: label, style: style),
         textDirection: TextDirection.ltr,
         textScaler: scaler,
         maxLines: 1,
       )..layout();
-      if (tp.width + 18.0 > colWidth) {
+      final fits =
+          tp.width + 18.0 <= colWidth &&
+          colWidth >= LingferTokens.minTouchTarget;
+      tp.dispose();
+      if (!fits) {
         return false;
       }
     }
@@ -102,7 +108,8 @@ class SettingsAdaptiveOptionBar<T extends Object> extends StatelessWidget {
                 selected: optVal == value,
                 palette: palette,
                 onTap: () {
-                  if (optVal != value) HapticFeedback.selectionClick();
+                  if (optVal == value) return;
+                  HapticFeedback.selectionClick();
                   onChanged(optVal);
                 },
               ),
@@ -128,11 +135,15 @@ class _WrappedOptionChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return SelectableAction(
+      label: label,
+      selected: selected,
       onTap: onTap,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 38),
+        constraints: const BoxConstraints(
+          minHeight: LingferTokens.minTouchTarget,
+          minWidth: LingferTokens.minTouchTarget,
+        ),
         child: Container(
           padding: const EdgeInsets.symmetric(
             horizontal: LingferTokens.space12,
@@ -145,13 +156,17 @@ class _WrappedOptionChip extends StatelessWidget {
               color: selected ? palette.brand : palette.divider,
             ),
           ),
-          child: Text(
-            label,
-            softWrap: false,
-            style: TextStyle(
-              color: selected ? palette.onBrand : palette.ink,
-              fontSize: LingferTokens.fontSizeCaption + 1,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: selected ? palette.onBrand : palette.ink,
+                fontSize: LingferTokens.fontSizeCaption + 1,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              ),
             ),
           ),
         ),

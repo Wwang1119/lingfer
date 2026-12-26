@@ -1,5 +1,6 @@
 import 'auth_strings.dart';
 export 'auth_strings.dart';
+export 'language_strings.dart';
 export 'launch_strings.dart';
 export 'library_strings.dart';
 export 'lookup_strings.dart';
@@ -134,14 +135,13 @@ abstract final class LingferStrings {
   static const String settingsFontPreviewBody =
       'The difference was statistically significant across repeated trials.';
   static const String settingsSharedSampleBody =
-      'Repeated trials show a significant difference behind subtle daily '
-      'habit: calm patience preserves clarity through quiet accumulation, '
-      'even while ubiquitous noise fills every ordinary winter evening '
-      'across busy modern city streets.';
+      'A significant change can begin with a subtle daily habit. The quiet '
+      'accumulation of small decisions brings clarity, even when noise seems '
+      'ubiquitous in the streets of a busy modern city.';
   static const String settingsSharedSampleTranslation =
-      '多次试验表明，细微日常习惯背后存在显著差异：即使喧嚣噪音充满繁忙现代街巷的寻常冬夜，沉静耐心仍能借点滴积累保持明晰。';
+      '一个细微的日常习惯，也能带来显著的改变。一个个小决定慢慢积累，让人思路更清晰，哪怕置身喧闹声无处不在的繁华都市。';
   static const String settingsSampleTapHint =
-      '轻触英文单词可预览词卡并直接调字号（离线预览，不联网、不计入生词）';
+      '轻点单词预览词卡。调整字号会保存，试用收藏和标记认识只影响这段样文。';
   static const String settingsFontPreviewSense = '在这句话里的意思：adj. 统计显著的';
   static const String settingsFontPreviewExample =
       'She made a significant contribution.';
@@ -279,14 +279,14 @@ abstract final class LingferStrings {
   static const String myLevelSetting = '词汇等级';
   static const String myLevelSettingHint = '优先标注高于此等级的词';
   static const String nonEnglishSettingHint =
-      '已收起英语分级注释设置（原英语偏好已保留）；阅读时可长按或框选段落获取中文译文与导读。';
+      '下方样文用于预览字号。开启在线释义后，长按或框选原文可查看中文译文与导读。切回英语时会恢复原来的词注偏好。';
   static const String chineseSettingHint =
-      '已收起英语分级注释设置（原英语偏好已保留）；阅读时可长按或框选段落获取白话释读与脉络导读。';
+      '下方样文用于预览字号。开启在线释义后，长按或框选原文可查看白话释读与导读。切回英语时会恢复原来的词注偏好。';
   static const String glossDensitySetting = '注释密度';
   static const String replayOnboarding = '重新打开新手引导';
   static const String exportUsageStats = '导出本机使用统计（JSON）';
   static const String readingNetworkInlineNote =
-      '启用在线释义时，阅读停留预取语境释义、对照模式自动译文，以及点词、选段导读和识字清洗会发送相应文本片段；离线时自动使用本地词典。';
+      '开启后，停留预取和对照翻译会自动发送相关片段。点词、翻译或解读选段、清洗英文识字结果时，也会发送相应文字。关闭后仍可用本机词典。';
   static const String privacyAndAbout = '关于与隐私说明';
   static const String privacySummary =
       '书籍、阅读进度、生词与复习记录默认保存在本机。邮箱登录、在线释义和下载远程书目需要联网。';
@@ -360,8 +360,8 @@ abstract final class LingferStrings {
       '本次共复习 $total 个词，记住 $remembered 个';
 
   // P2 switchable iOS bottom bar prototype comparison labels
-  static const String iosBottomBarPrototypeTitle = '底栏实现对比';
-  static const String iosBottomBarFlutter = 'Flutter 胶囊';
+  static const String iosBottomBarPrototypeTitle = '底栏样式（调试）';
+  static const String iosBottomBarFlutter = '经典胶囊';
   static const String iosBottomBarNativeGlass = '原生玻璃';
   static const String iosBottomBarSystemTab = '系统标签栏';
 
