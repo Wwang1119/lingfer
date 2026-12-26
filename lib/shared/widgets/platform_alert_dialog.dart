@@ -45,6 +45,7 @@ Future<bool?> showLingferPlatformAlertDialog({
   return showDialog<bool>(
     context: context,
     builder: (dlgCtx) => AlertDialog(
+      scrollable: true,
       backgroundColor: palette.surface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(

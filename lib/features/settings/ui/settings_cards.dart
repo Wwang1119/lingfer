@@ -7,6 +7,7 @@ import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../lexicon/domain/lexicon_models.dart';
 import '../data/reading_prefs.dart';
+import 'settings_ai_status.dart';
 import 'settings_interactive_sample.dart';
 import 'settings_language_sheet.dart';
 import 'settings_option_controls.dart';
@@ -28,12 +29,71 @@ class SettingsReadingPreferencesSection extends ConsumerWidget {
   final ReadingPrefs prefs;
   final VoidCallback onOpenLanguagePicker;
 
+  List<Widget> _english(LingferPalette palette, ReadingPrefsNotifier notifier) {
+    final modeKey = prefs.newBookDefaultMode ?? 'auto';
+    return [
+      _SettingLabelBlock(
+        title: LingferStrings.myLevelSetting,
+        subtitle: LingferStrings.myLevelSettingHint,
+        palette: palette,
+      ),
+      const SizedBox(height: LingferTokens.space12),
+      SettingsAdaptiveOptionBar<int>(
+        key: const Key('settings_level_option_bar'),
+        value: prefs.userLevel.clamp(2, 6),
+        options: const <(int, String)>[
+          (2, LingferStrings.levelGk),
+          (3, LingferStrings.levelCet4),
+          (4, LingferStrings.levelCet6),
+          (5, LingferStrings.levelKy),
+          (6, LingferStrings.levelToefl),
+        ],
+        onChanged: notifier.setUserLevel,
+      ),
+      const SizedBox(height: LingferTokens.space16),
+      _SettingLabelBlock(
+        title: LingferStrings.glossDensitySetting,
+        palette: palette,
+      ),
+      const SizedBox(height: LingferTokens.space12),
+      SettingsAdaptiveOptionBar<GlossDensity>(
+        key: const Key('settings_density_option_bar'),
+        value: prefs.glossDensity,
+        options: const <(GlossDensity, String)>[
+          (GlossDensity.low, LingferStrings.settingsDensityLow),
+          (GlossDensity.medium, LingferStrings.settingsDensityMedium),
+          (GlossDensity.high, LingferStrings.settingsDensityHigh),
+        ],
+        onChanged: notifier.setGlossDensity,
+      ),
+      const SizedBox(height: LingferTokens.space16),
+      _SettingLabelBlock(
+        title: LingferStrings.newBookDefaultModeLabel,
+        subtitle: modeKey == 'auto' ? LingferStrings.modeAutoHint : null,
+        palette: palette,
+      ),
+      const SizedBox(height: LingferTokens.space12),
+      SettingsAdaptiveOptionBar<String>(
+        key: const Key('settings_mode_option_bar'),
+        value: modeKey,
+        options: const <(String, String)>[
+          ('auto', LingferStrings.modeAuto),
+          ('study', LingferStrings.modeStudy),
+          ('reading', LingferStrings.modeReading),
+          ('parallel', LingferStrings.modeParallel),
+        ],
+        onChanged: (val) =>
+            notifier.setNewBookDefaultMode(val == 'auto' ? null : val),
+      ),
+      const SizedBox(height: LingferTokens.space16),
+    ];
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = LingferAppTheme.paletteOf(context);
     final notifier = ref.read(readingPrefsProvider.notifier);
     final isEnglish = prefs.readingLanguage.isEnglish;
-    final modeKey = prefs.newBookDefaultMode ?? 'auto';
 
     return SettingsSectionSurface(
       child: Column(
@@ -49,60 +109,7 @@ class SettingsReadingPreferencesSection extends ConsumerWidget {
           Container(height: 1, color: palette.divider),
           const SizedBox(height: LingferTokens.space16),
           if (isEnglish) ...<Widget>[
-            _SettingLabelBlock(
-              title: LingferStrings.myLevelSetting,
-              subtitle: LingferStrings.myLevelSettingHint,
-              palette: palette,
-            ),
-            const SizedBox(height: LingferTokens.space12),
-            SettingsAdaptiveOptionBar<int>(
-              key: const Key('settings_level_option_bar'),
-              value: prefs.userLevel.clamp(2, 6),
-              options: const <(int, String)>[
-                (2, LingferStrings.levelGk),
-                (3, LingferStrings.levelCet4),
-                (4, LingferStrings.levelCet6),
-                (5, LingferStrings.levelKy),
-                (6, LingferStrings.levelToefl),
-              ],
-              onChanged: notifier.setUserLevel,
-            ),
-            const SizedBox(height: LingferTokens.space16),
-            _SettingLabelBlock(
-              title: LingferStrings.glossDensitySetting,
-              palette: palette,
-            ),
-            const SizedBox(height: LingferTokens.space12),
-            SettingsAdaptiveOptionBar<GlossDensity>(
-              key: const Key('settings_density_option_bar'),
-              value: prefs.glossDensity,
-              options: const <(GlossDensity, String)>[
-                (GlossDensity.low, LingferStrings.settingsDensityLow),
-                (GlossDensity.medium, LingferStrings.settingsDensityMedium),
-                (GlossDensity.high, LingferStrings.settingsDensityHigh),
-              ],
-              onChanged: notifier.setGlossDensity,
-            ),
-            const SizedBox(height: LingferTokens.space16),
-            _SettingLabelBlock(
-              title: LingferStrings.newBookDefaultModeLabel,
-              subtitle: modeKey == 'auto' ? LingferStrings.modeAutoHint : null,
-              palette: palette,
-            ),
-            const SizedBox(height: LingferTokens.space12),
-            SettingsAdaptiveOptionBar<String>(
-              key: const Key('settings_mode_option_bar'),
-              value: modeKey,
-              options: const <(String, String)>[
-                ('auto', LingferStrings.modeAuto),
-                ('study', LingferStrings.modeStudy),
-                ('reading', LingferStrings.modeReading),
-                ('parallel', LingferStrings.modeParallel),
-              ],
-              onChanged: (val) =>
-                  notifier.setNewBookDefaultMode(val == 'auto' ? null : val),
-            ),
-            const SizedBox(height: LingferTokens.space16),
+            ..._english(palette, notifier),
           ] else ...<Widget>[
             Text(
               prefs.readingLanguage.isChinese
@@ -133,6 +140,7 @@ class SettingsReadingPreferencesSection extends ConsumerWidget {
           const SizedBox(height: LingferTokens.space16),
           SettingsInteractiveSample(prefs: prefs),
           const SizedBox(height: LingferTokens.space12),
+          const SettingsAiStatus(),
           Text(
             LingferStrings.readingNetworkInlineNote,
             key: const Key('settings_near_action_network_note'),

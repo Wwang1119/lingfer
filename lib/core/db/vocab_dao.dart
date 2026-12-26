@@ -103,41 +103,31 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
     return row?.title;
   }
 
-  Future<VocabWithSource?> getVocabWithSourceByLemma(String lemma) async {
-    final query =
-        select(vocabEntries).join(<Join<HasResultSet, dynamic>>[
-            leftOuterJoin(books, books.id.equalsExp(vocabEntries.bookId)),
-            leftOuterJoin(
-              reviewStates,
-              reviewStates.vocabId.equalsExp(vocabEntries.id),
-            ),
-          ])
-          ..where(vocabEntries.lemma.equals(lemma.toLowerCase().trim()))
-          ..orderBy(<OrderingTerm>[OrderingTerm.asc(vocabEntries.createdAt)])
-          ..limit(1);
+  List<Join<HasResultSet, dynamic>> get _sourceJoins => [
+    leftOuterJoin(books, books.id.equalsExp(vocabEntries.bookId)),
+    leftOuterJoin(
+      reviewStates,
+      reviewStates.vocabId.equalsExp(vocabEntries.id),
+    ),
+  ];
 
+  Future<VocabWithSource?> getVocabWithSourceByLemma(String lemma) =>
+      _withSource(vocabEntries.lemma.equals(lemma.toLowerCase().trim()));
+
+  Future<VocabWithSource?> getVocabWithSourceById(String vocabId) =>
+      _withSource(vocabEntries.id.equals(vocabId));
+
+  Future<VocabWithSource?> _withSource(Expression<bool> match) async {
+    final query = select(vocabEntries).join(_sourceJoins)
+      ..where(match)
+      ..orderBy([
+        OrderingTerm.asc(vocabEntries.createdAt),
+        OrderingTerm.asc(vocabEntries.id),
+      ])
+      ..limit(1);
     final row = await query.getSingleOrNull();
     if (row == null) return null;
-    final hydrated = await _hydrateWithContexts(<TypedResult>[row]);
-    return hydrated.first;
-  }
-
-  Future<VocabWithSource?> getVocabWithSourceById(String vocabId) async {
-    final query =
-        select(vocabEntries).join(<Join<HasResultSet, dynamic>>[
-            leftOuterJoin(books, books.id.equalsExp(vocabEntries.bookId)),
-            leftOuterJoin(
-              reviewStates,
-              reviewStates.vocabId.equalsExp(vocabEntries.id),
-            ),
-          ])
-          ..where(vocabEntries.id.equals(vocabId))
-          ..limit(1);
-
-    final row = await query.getSingleOrNull();
-    if (row == null) return null;
-    final hydrated = await _hydrateWithContexts(<TypedResult>[row]);
-    return hydrated.first;
+    return (await _hydrateWithContexts([row])).first;
   }
 
   Stream<List<VocabWithSource>> watchAllVocabWithSource() {
@@ -154,14 +144,11 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
   }
 
   Future<List<VocabWithSource>> getAllVocabWithSource() async {
-    final query = select(vocabEntries).join(<Join<HasResultSet, dynamic>>[
-      leftOuterJoin(books, books.id.equalsExp(vocabEntries.bookId)),
-      leftOuterJoin(
-        reviewStates,
-        reviewStates.vocabId.equalsExp(vocabEntries.id),
-      ),
-    ])..orderBy(<OrderingTerm>[OrderingTerm.desc(vocabEntries.createdAt)]);
-
+    final query = select(vocabEntries).join(_sourceJoins)
+      ..orderBy([
+        OrderingTerm.desc(vocabEntries.createdAt),
+        OrderingTerm.asc(vocabEntries.id),
+      ]);
     final rows = await query.get();
     return _hydrateWithContexts(rows);
   }
@@ -379,6 +366,13 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
       await sink?.examplesChanged(vocabId);
     });
   }
+
+  Stream<int> watchAiCacheCount() => customSelect(
+    'SELECT COUNT(*) AS total FROM ai_cache',
+    readsFrom: {aiCache},
+  ).watchSingle().map((row) => row.read<int>('total')).distinct();
+
+  Future<int> clearAiCache() => delete(aiCache).go();
 
   Future<String?> getCachedAiResponse(String key) async {
     final row = await (select(

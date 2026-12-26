@@ -1,5 +1,6 @@
 export 'library_strings.dart';
 export 'onboarding_strings.dart';
+export 'privacy_strings.dart';
 export 'vocab_profile_strings.dart';
 
 /// Centralized user-facing UI strings for Lingfer v2 (`docs/PLAN.md` Rule 7).
@@ -283,7 +284,7 @@ abstract final class LingferStrings {
       '启用在线释义时，阅读停留预取语境释义、对照模式自动译文，以及点词、选段导读和识字清洗会发送相应文本片段；离线时自动使用本地词典。';
   static const String privacyAndAbout = '关于与隐私说明';
   static const String privacySummary =
-      '书籍、阅读进度、生词与复习记录保存在本机。联网仅用于邮箱登录会话，以及在线释义开启时的停留预取、对照翻译和主动查词导读、识字清洗。';
+      '书籍、阅读进度、生词与复习记录默认保存在本机。邮箱登录、在线释义和下载远程书目需要联网。';
   static const String privacyViewDetailsAction = '处理范围与删除说明';
   static const String privacyDetailSheetTitle = '隐私处理范围与删除说明';
   static const String privacyScopeLocalTitle = '保存在本机的内容';
@@ -292,12 +293,12 @@ abstract final class LingferStrings {
   static const String privacyScopeAutoAiTitle = '停留预取与对照翻译（自动联网）';
   static const String privacyScopeAutoAiDesc =
       '开启在线释义后，阅读英文停留时会自动预取当前及相邻段落难词的语境释义。切换到「对照」模式时会自动请求可见段落译文。未开启时不发送在线释义请求。';
-  static const String privacyScopeManualAiTitle = '主动查词、导读与识字清洗';
+  static const String privacyScopeManualAiTitle = '主动查词、段落解读与识字清洗';
   static const String privacyScopeManualAiDesc =
-      '开启在线释义后，点词、查看段落译文与导读或清洗 OCR 识别文字时，会通过加密连接发送相应文本，并在本机缓存结果。';
+      '开启后，查词、段落翻译、解读或清洗识别文字时，会通过加密连接发送相应文本，并在本机缓存结果。扫描识字在本机进行，论文导读的原文摘录也在本机生成。';
   static const String privacyScopeDeleteTitle = '账号与本机数据删除方式';
   static const String privacyScopeDeleteDesc =
-      '已登录用户可在设置顶部账号入口随时「退出登录」或「删除账号」（立即注销云端账号并撤销会话）。本机书籍可在书架长按删除，卸载应用可彻底清除全部本机数据。';
+      '可在设置的账号入口退出登录或删除云端账号。长按书架中的书可删除导入副本，原文件不受影响。生词和例句需在生词本中另行删除。已导出的文件、系统备份请到相应位置管理。';
   static const String debugComponentGallery = '基础组件预览（Debug）';
 
   // Account & Email Verification Auth

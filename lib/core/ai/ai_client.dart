@@ -76,6 +76,7 @@ class AiClient {
   void dispose() {
     if (_closed) return;
     _closed = true;
+    _allowedForSession = false;
     consentRevision.value++;
     consentRevision.dispose();
     if (_ownsClient) _httpClient.close();
@@ -87,11 +88,23 @@ class AiClient {
   bool get aliyunAllowed => canEnableAliyun && _allowedForSession;
 
   void allowAliyunForSession(bool value) {
+    if (_closed) return;
     final next = canEnableAliyun && value;
     if (_allowedForSession != next) {
       _allowedForSession = next;
       consentRevision.value += 1;
     }
+  }
+
+  Stream<int> watchCacheCount() => _vocabDao.watchAiCacheCount();
+
+  /// Revoke the production session and cancel queued/inflight jobs *before*
+  /// clearing just this profile's SQLite responses. Reopening is opt-in.
+  Future<int> clearLocalCache() {
+    if (_closed) throw StateError('AI session closed');
+    _allowedForSession = false;
+    consentRevision.value++;
+    return _vocabDao.clearAiCache();
   }
 
   bool get isConfigured => _usesAliyun

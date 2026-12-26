@@ -157,6 +157,68 @@ class _SettingsFooterGroup extends StatelessWidget {
   final VoidCallback onOpenPrivacyDetail;
   final VoidCallback? onVersionTap;
 
+  Widget _replay() => GestureDetector(
+    key: const Key('settings_replay_onboarding_row'),
+    behavior: HitTestBehavior.opaque,
+    onTap: onReplayOnboarding,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: LingferTokens.space16,
+        vertical: 14,
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(CupertinoIcons.sparkles, size: 17, color: palette.brand),
+          const SizedBox(width: LingferTokens.space12),
+          Expanded(
+            child: Text(
+              LingferStrings.replayOnboarding,
+              style: TextStyle(
+                color: palette.ink,
+                fontSize: LingferTokens.fontSizeBody - 1,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          Icon(
+            CupertinoIcons.chevron_right,
+            size: 16,
+            color: palette.inkSecondary,
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _title() => Wrap(
+    alignment: WrapAlignment.spaceBetween,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    spacing: LingferTokens.space8,
+    runSpacing: LingferTokens.space4,
+    children: <Widget>[
+      Text(
+        LingferStrings.privacyAndAbout,
+        style: TextStyle(
+          color: palette.ink,
+          fontSize: LingferTokens.fontSizeCardTitle,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onVersionTap,
+        child: Text(
+          versionLabel,
+          key: const Key('settings_version_badge_label'),
+          style: TextStyle(
+            color: palette.inkSecondary,
+            fontSize: LingferTokens.fontSizeCaption,
+          ),
+        ),
+      ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     return SettingsSectionSurface(
@@ -164,38 +226,7 @@ class _SettingsFooterGroup extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          GestureDetector(
-            key: const Key('settings_replay_onboarding_row'),
-            behavior: HitTestBehavior.opaque,
-            onTap: onReplayOnboarding,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: LingferTokens.space16,
-                vertical: 14,
-              ),
-              child: Row(
-                children: <Widget>[
-                  Icon(CupertinoIcons.sparkles, size: 17, color: palette.brand),
-                  const SizedBox(width: LingferTokens.space12),
-                  Expanded(
-                    child: Text(
-                      LingferStrings.replayOnboarding,
-                      style: TextStyle(
-                        color: palette.ink,
-                        fontSize: LingferTokens.fontSizeBody - 1,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                  Icon(
-                    CupertinoIcons.chevron_right,
-                    size: 16,
-                    color: palette.inkSecondary,
-                  ),
-                ],
-              ),
-            ),
-          ),
+          _replay(),
           Container(height: 1, color: palette.divider),
           GestureDetector(
             key: const Key('settings_privacy_about_row'),
@@ -206,38 +237,11 @@ class _SettingsFooterGroup extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: LingferTokens.space8,
-                    runSpacing: LingferTokens.space4,
-                    children: <Widget>[
-                      Text(
-                        LingferStrings.privacyAndAbout,
-                        style: TextStyle(
-                          color: palette.ink,
-                          fontSize: LingferTokens.fontSizeCardTitle,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: onVersionTap,
-                        child: Text(
-                          versionLabel,
-                          key: const Key('settings_version_badge_label'),
-                          style: TextStyle(
-                            color: palette.inkSecondary,
-                            fontSize: LingferTokens.fontSizeCaption,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                  _title(),
                   const SizedBox(height: LingferTokens.space8),
                   Text(
                     pilot
-                        ? '原书保存在本机。登录、学习同步和在线释义可分别使用，登录不会自动上传学习记录。'
+                        ? LingferPrivacyStrings.pilotSummary
                         : LingferStrings.privacySummary,
                     style: TextStyle(
                       color: palette.inkSecondary,
