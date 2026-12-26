@@ -22,6 +22,28 @@ import 'epub_importer.dart';
 import 'pdf_importer.dart';
 import 'txt_importer.dart';
 
+part 'managed_book_files.dart';
+
+/// The controller canceled before the SQLite commit point.
+class ImportCancelled implements Exception {
+  const ImportCancelled();
+}
+
+void _checkActive(bool Function()? cancelled) {
+  if (cancelled?.call() == true) throw const ImportCancelled();
+}
+
+Future<ParsedDocument> _parseTextOrEpub(
+  Uint8List bytes,
+  String ext,
+  String title,
+) => Isolate.run(() async {
+  if (ext == '.epub') {
+    return EpubImporter.parseBytes(bytes, fallbackTitle: title);
+  }
+  return TxtImporter.parseBytes(bytes, fallbackTitle: title);
+});
+
 /// Validates file header magic bytes (`%PDF-`, EPUB ZIP, or plain text),
 /// returning `'.pdf'`, `'.epub'`, `'.txt'`, or `null` if unsupported (e.g. `.docx`).
 String? detectSupportedDocumentFormat(Uint8List bytes, {String fileName = ''}) {
@@ -114,91 +136,43 @@ class ImportService {
       );
     }
 
-    final bytes = await sourceFile.readAsBytes();
-    final contentHash = sha256.convert(bytes).toString();
-
-    // SHA-256 deduplication (`Phase B`): reuse existing book & resume progress
-    final existing = await _booksDao.getBookByContentHash(contentHash);
-    if (existing != null) {
-      await _booksDao.touchLastOpened(existing.id, DateTime.now());
-      return existing.id;
+    final handle = await sourceFile.open();
+    late Uint8List head;
+    try {
+      head = await handle.read(4096);
+    } finally {
+      await handle.close();
     }
-
-    final detectedExt = detectSupportedDocumentFormat(
-      bytes,
-      fileName: sourceFile.path,
-    );
-    if (detectedExt == null) {
+    final pdf = latin1.decode(head.take(1024).toList()).contains('%PDF-');
+    // Large PDFs are streamed to disk. Never retain a second full-length
+    // byte array while PDFKit / PdfRenderer is processing the document.
+    final bytes = pdf ? null : await sourceFile.readAsBytes();
+    final ext = pdf
+        ? '.pdf'
+        : detectSupportedDocumentFormat(bytes!, fileName: sourceFile.path);
+    if (ext == null) {
       throw const LingferError(
         kind: LingferErrorKind.unsupportedFormat,
-        userMessage: '不支持此格式，语渡目前仅支持打开 PDF、EPUB 与 TXT 文档。',
+        userMessage: '请选择可阅读的 PDF、EPUB 或 TXT 文件。',
       );
     }
-
-    final baseTitle = overrideTitle?.trim().isNotEmpty == true
+    final base = overrideTitle?.trim().isNotEmpty == true
         ? overrideTitle!.trim()
         : p
               .basenameWithoutExtension(sourceFile.path)
               .replaceAll('_', ' ')
               .trim();
-
-    final String sourceType;
-    final ParsedDocument parsed;
-
-    if (detectedExt == '.epub') {
-      sourceType = 'epub';
-      parsed = await Isolate.run(
-        () => EpubImporter.parseBytes(bytes, fallbackTitle: baseTitle),
-      );
-    } else if (detectedExt == '.txt') {
-      sourceType = 'txt';
-      parsed = await Isolate.run(
-        () => TxtImporter.parseBytes(bytes, fallbackTitle: baseTitle),
-      );
-    } else {
-      sourceType = 'pdf';
-      parsed = await _pdfImporter.parseFile(
-        sourceFile,
-        fallbackTitle: baseTitle,
-      );
-    }
-
-    final bookId = _uuid.v4();
-    final storageDir = await _prepareStorageDir();
-
-    final relativeFileName = '$bookId$detectedExt';
-    final destPath = p.join(storageDir.path, relativeFileName);
-    await File(destPath).writeAsBytes(bytes, flush: true);
-
-    String? relativeCoverName;
-    if (parsed.coverBytes != null && parsed.coverBytes!.isNotEmpty) {
-      relativeCoverName = '${bookId}_cover.img';
-      await File(
-        p.join(storageDir.path, relativeCoverName),
-      ).writeAsBytes(parsed.coverBytes!, flush: true);
-    }
-
-    final resolvedTitle = preferFilenameAsTitle && baseTitle.isNotEmpty
-        ? baseTitle
-        : (overrideTitle ?? parsed.title);
-
-    final savedId = await persistParsedDocument(
-      bookId: bookId,
-      parsed: ParsedDocument(
-        title: resolvedTitle,
-        author: overrideAuthor ?? parsed.author,
-        chapters: parsed.chapters,
-      ),
-      sourceType: sourceType,
-      filePath: relativeFileName,
-      coverPath: relativeCoverName,
-      contentHash: contentHash,
+    return _importDocument(
+      bytes: bytes,
+      pdfFile: pdf ? sourceFile : null,
+      ext: ext,
+      sourceType: ext.substring(1),
+      fallbackTitle: base,
+      overrideTitle: preferFilenameAsTitle && base.isNotEmpty
+          ? base
+          : overrideTitle,
+      overrideAuthor: overrideAuthor,
     );
-
-    if (sourceType == 'pdf' && relativeCoverName == null) {
-      unawaited(_generatePdfThumbnailCover(bookId, destPath, storageDir));
-    }
-    return savedId;
   }
 
   Future<String> importEpubBytes({
@@ -206,47 +180,105 @@ class ImportService {
     String? overrideTitle,
     String? overrideAuthor,
     String sourceType = 'catalog',
+    bool Function()? cancelled,
+  }) => _importDocument(
+    bytes: bytes,
+    ext: '.epub',
+    sourceType: sourceType,
+    fallbackTitle: overrideTitle ?? 'Untitled',
+    overrideTitle: overrideTitle,
+    overrideAuthor: overrideAuthor,
+    cancelled: cancelled,
+  );
+
+  Future<String> importTextBytes({
+    required Uint8List bytes,
+    required String title,
+    required String author,
+    String sourceType = 'catalog',
+    bool Function()? cancelled,
+  }) => _importDocument(
+    bytes: bytes,
+    ext: '.txt',
+    sourceType: sourceType,
+    fallbackTitle: title,
+    overrideTitle: title,
+    overrideAuthor: author,
+    cancelled: cancelled,
+  );
+
+  Future<String> _importDocument({
+    required String ext,
+    required String sourceType,
+    required String fallbackTitle,
+    required Uint8List? bytes,
+    File? pdfFile,
+    String? overrideTitle,
+    String? overrideAuthor,
+    bool Function()? cancelled,
   }) async {
-    final contentHash = sha256.convert(bytes).toString();
+    _checkActive(cancelled);
+    final contentHash = bytes == null
+        ? (await sha256.bind(pdfFile!.openRead()).single).toString()
+        : sha256.convert(bytes).toString();
     final existing = await _booksDao.getBookByContentHash(contentHash);
+    _checkActive(cancelled);
     if (existing != null) {
       await _booksDao.touchLastOpened(existing.id, DateTime.now());
       return existing.id;
     }
-
-    final parsed = await Isolate.run(
-      () => EpubImporter.parseBytes(
-        bytes,
-        fallbackTitle: overrideTitle ?? 'Untitled',
-      ),
-    );
-    final bookId = _uuid.v4();
-    final storageDir = await _prepareStorageDir();
-
-    final relativeFileName = '$bookId.epub';
-    final destPath = p.join(storageDir.path, relativeFileName);
-    await File(destPath).writeAsBytes(bytes, flush: true);
-
-    String? relativeCoverName;
-    if (parsed.coverBytes != null && parsed.coverBytes!.isNotEmpty) {
-      relativeCoverName = '${bookId}_cover.img';
-      await File(
-        p.join(storageDir.path, relativeCoverName),
-      ).writeAsBytes(parsed.coverBytes!, flush: true);
+    final id = _uuid.v4();
+    final directory = await _prepareStorageDir();
+    final main = File(p.join(directory.path, '$id$ext'));
+    final cover = File(p.join(directory.path, '${id}_cover.img'));
+    var committed = false;
+    try {
+      final ParsedDocument parsed;
+      if (bytes != null) {
+        parsed = await _parseTextOrEpub(bytes, ext, fallbackTitle);
+        _checkActive(cancelled);
+        await main.writeAsBytes(bytes, flush: true);
+      } else {
+        await pdfFile!.copy(main.path);
+        if ((await sha256.bind(main.openRead()).single).toString() !=
+            contentHash) {
+          throw const LingferError(
+            kind: LingferErrorKind.corruptedFile,
+            userMessage: '复制时文件发生了变化，请重新选择。',
+          );
+        }
+        parsed = await _pdfImporter.parseFile(
+          main,
+          fallbackTitle: fallbackTitle,
+        );
+      }
+      _checkActive(cancelled);
+      final hasCover = parsed.coverBytes?.isNotEmpty ?? false;
+      if (hasCover) await cover.writeAsBytes(parsed.coverBytes!, flush: true);
+      final savedId = await persistParsedDocument(
+        bookId: id,
+        parsed: ParsedDocument(
+          title: overrideTitle ?? parsed.title,
+          author: overrideAuthor ?? parsed.author,
+          chapters: parsed.chapters,
+        ),
+        sourceType: sourceType,
+        filePath: p.basename(main.path),
+        coverPath: hasCover ? p.basename(cover.path) : null,
+        contentHash: contentHash,
+        cancelled: cancelled,
+      );
+      committed = savedId == id;
+      if (committed && sourceType == 'pdf' && !hasCover) {
+        unawaited(_generatePdfThumbnailCover(id, main.path, directory));
+      }
+      return savedId;
+    } finally {
+      if (!committed) {
+        await _discard(main);
+        await _discard(cover);
+      }
     }
-
-    return persistParsedDocument(
-      bookId: bookId,
-      parsed: ParsedDocument(
-        title: overrideTitle ?? parsed.title,
-        author: overrideAuthor ?? parsed.author,
-        chapters: parsed.chapters,
-      ),
-      sourceType: sourceType,
-      filePath: relativeFileName,
-      coverPath: relativeCoverName,
-      contentHash: contentHash,
-    );
   }
 
   Future<String> persistParsedDocument({
@@ -257,7 +289,9 @@ class ImportService {
     String? coverPath,
     String? contentHash,
     DateTime? now,
+    bool Function()? cancelled,
   }) async {
+    _checkActive(cancelled);
     final timestamp = now ?? DateTime.now();
     final chapterCompanions = <ChaptersCompanion>[];
     final paragraphCompanions = <ParagraphsCompanion>[];
@@ -295,148 +329,46 @@ class ImportService {
       }
     }
 
-    final firstParaId = paragraphCompanions.isNotEmpty
-        ? paragraphCompanions.first.id.value
-        : null;
+    if (paragraphCompanions.isEmpty) {
+      throw const LingferError(
+        kind: LingferErrorKind.corruptedFile,
+        userMessage: '没有找到可阅读的正文或页面，请检查原文件。',
+      );
+    }
+    final firstParaId = paragraphCompanions.first.id.value;
 
     final storedFilePath = BookStoragePaths.toStoredRelativePath(filePath);
     final storedCoverPath = coverPath == null
         ? null
         : BookStoragePaths.toStoredRelativePath(coverPath);
 
-    await _booksDao.insertBookWithContent(
-      book: BooksCompanion.insert(
-        id: bookId,
-        title: parsed.title,
-        author: parsed.author,
-        sourceType: sourceType,
-        filePath: storedFilePath,
-        coverPath: Value<String?>(storedCoverPath),
-        addedAt: timestamp,
-        progressParagraphId: Value<String?>(firstParaId),
-        contentHash: Value<String?>(contentHash),
-      ),
-      chapterEntries: chapterCompanions,
-      paragraphEntries: paragraphCompanions,
-    );
-
-    return bookId;
-  }
-
-  Future<void> _generatePdfThumbnailCover(
-    String bookId,
-    String pdfPath,
-    Directory storageDir,
-  ) async {
-    try {
-      final png = await _pdfImporter.renderPagePng(
-        path: pdfPath,
-        pageIndex: 0,
-        width: 540,
+    // Independent imports may finish parsing the same file concurrently.
+    // Check the digest again in the same write transaction as the insert.
+    return _booksDao.transaction(() async {
+      _checkActive(cancelled);
+      if (contentHash != null) {
+        final existing = await _booksDao.getBookByContentHash(contentHash);
+        if (existing != null) return existing.id;
+      }
+      await _booksDao.insertBookWithContent(
+        book: BooksCompanion.insert(
+          id: bookId,
+          title: parsed.title,
+          author: parsed.author,
+          sourceType: sourceType,
+          filePath: storedFilePath,
+          coverPath: Value<String?>(storedCoverPath),
+          addedAt: timestamp,
+          progressParagraphId: Value<String?>(firstParaId),
+          contentHash: Value<String?>(contentHash),
+        ),
+        chapterEntries: chapterCompanions,
+        paragraphEntries: paragraphCompanions,
       );
-      if (png != null && png.isNotEmpty) {
-        final relativeCoverName = '${bookId}_cover.png';
-        final coverFile = File(p.join(storageDir.path, relativeCoverName));
-        await coverFile.writeAsBytes(png, flush: true);
-        await _booksDao.updateBookCoverPath(
-          bookId: bookId,
-          coverPath: relativeCoverName,
-        );
-      }
-    } catch (_) {
-      // Fall back silently to generated cover if thumbnail rendering fails.
-    }
-  }
 
-  /// Backfills missing covers for existing PDF/EPUB books and normalizes any
-  /// legacy absolute paths in SQLite to relative filenames (`Phase D`).
-  Future<void> generateMissingCoversInBackground() async {
-    try {
-      final storageDir = await _prepareStorageDir();
-      final books = await _booksDao.getAllBooks();
-
-      for (final b in books) {
-        final normalizedFile = BookStoragePaths.toStoredRelativePath(
-          b.filePath,
-          booksRoot: storageDir.path,
-        );
-        final normalizedCover = b.coverPath == null
-            ? null
-            : BookStoragePaths.toStoredRelativePath(
-                b.coverPath!,
-                booksRoot: storageDir.path,
-              );
-        if (normalizedFile != b.filePath || normalizedCover != b.coverPath) {
-          await _booksDao.updateBookStoragePaths(
-            bookId: b.id,
-            filePath: normalizedFile,
-            coverPath: normalizedCover,
-            updateCover: true,
-          );
-        }
-
-        final resolvedCoverFile = BookStoragePaths.resolveFile(
-          normalizedCover,
-          booksRoot: storageDir.path,
-        );
-        final hasCover =
-            resolvedCoverFile != null && resolvedCoverFile.existsSync();
-        if (hasCover) continue;
-
-        final srcFile = BookStoragePaths.resolveFile(
-          normalizedFile,
-          booksRoot: storageDir.path,
-        );
-        if (srcFile == null || !srcFile.existsSync()) continue;
-
-        if (b.sourceType == 'pdf') {
-          await _generatePdfThumbnailCover(b.id, srcFile.path, storageDir);
-        } else if (b.sourceType == 'epub' || b.sourceType == 'catalog') {
-          try {
-            final bytes = await srcFile.readAsBytes();
-            final parsed = await Isolate.run(
-              () => EpubImporter.parseBytes(bytes, fallbackTitle: b.title),
-            );
-            if (parsed.coverBytes != null && parsed.coverBytes!.isNotEmpty) {
-              final relativeCoverName = '${b.id}_cover.img';
-              final cf = File(p.join(storageDir.path, relativeCoverName));
-              await cf.writeAsBytes(parsed.coverBytes!, flush: true);
-              await _booksDao.updateBookCoverPath(
-                bookId: b.id,
-                coverPath: relativeCoverName,
-              );
-            }
-          } catch (_) {
-            // Keep generated cover on failure.
-          }
-        }
-      }
-    } catch (_) {
-      // Non-critical background task.
-    }
-  }
-
-  Future<void> deleteBookAndFiles(Book book) async {
-    final storageDir = await _prepareStorageDir();
-    await _booksDao.deleteBookCascade(book.id);
-    try {
-      final f = BookStoragePaths.resolveFile(
-        book.filePath,
-        booksRoot: storageDir.path,
-      );
-      if (f != null && f.existsSync()) {
-        await f.delete();
-      }
-      final cf = BookStoragePaths.resolveFile(
-        book.coverPath,
-        booksRoot: storageDir.path,
-      );
-      if (cf != null && cf.existsSync()) {
-        await cf.delete();
-      }
-    } catch (_) {
-      // Ignore file-system cleanup errors after DB cascade succeeds.
-    }
+      _checkActive(cancelled);
+      return bookId;
+    });
   }
 }
 

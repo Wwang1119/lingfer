@@ -13,6 +13,9 @@ abstract final class BookStoragePaths {
   static const String managedSubdir = 'LingferV2/Books';
   static const String scanLogicalScheme = 'scan://';
 
+  static bool validManagedId(String id) =>
+      RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(id);
+
   static String? _cachedBooksRootPath;
 
   static String? get booksRootPath => _cachedBooksRootPath;
@@ -34,16 +37,15 @@ abstract final class BookStoragePaths {
   }
 
   /// Converts a file path inside [booksRoot] to a clean relative path for SQLite storage.
-  static String toStoredRelativePath(
-    String pathOrName, {
-    String? booksRoot,
-  }) {
+  static String toStoredRelativePath(String pathOrName, {String? booksRoot}) {
     final trimmed = pathOrName.trim();
     if (trimmed.isEmpty || trimmed.startsWith(scanLogicalScheme)) {
       return trimmed;
     }
     if (!p.isAbsolute(trimmed)) {
-      return _stripLeadingManagedPrefix(p.posix.normalize(trimmed.replaceAll(r'\', '/')));
+      return _stripLeadingManagedPrefix(
+        p.posix.normalize(trimmed.replaceAll(r'\', '/')),
+      );
     }
 
     final activeRoot = booksRoot ?? _cachedBooksRootPath;
@@ -71,10 +73,7 @@ abstract final class BookStoragePaths {
 
   /// Resolves a stored SQLite `filePath` or `coverPath` (relative or legacy absolute)
   /// to an absolute local filesystem path in the active container.
-  static String? resolvePath(
-    String? storedPath, {
-    String? booksRoot,
-  }) {
+  static String? resolvePath(String? storedPath, {String? booksRoot}) {
     if (storedPath == null) return null;
     final trimmed = storedPath.trim();
     if (trimmed.isEmpty || trimmed.startsWith(scanLogicalScheme)) {
@@ -84,9 +83,15 @@ abstract final class BookStoragePaths {
     final activeRoot = booksRoot ?? _cachedBooksRootPath;
 
     if (!p.isAbsolute(trimmed)) {
-      final cleanedRel = _stripLeadingManagedPrefix(
-        trimmed.replaceAll(r'\', '/'),
+      final cleanedRel = p.posix.normalize(
+        _stripLeadingManagedPrefix(trimmed.replaceAll(r'\', '/')),
       );
+      if (cleanedRel == '.' ||
+          cleanedRel == '..' ||
+          cleanedRel.startsWith('../') ||
+          p.posix.isAbsolute(cleanedRel)) {
+        return null;
+      }
       if (activeRoot != null && activeRoot.isNotEmpty) {
         return p.join(activeRoot, cleanedRel);
       }
@@ -108,10 +113,7 @@ abstract final class BookStoragePaths {
     return trimmed;
   }
 
-  static File? resolveFile(
-    String? storedPath, {
-    String? booksRoot,
-  }) {
+  static File? resolveFile(String? storedPath, {String? booksRoot}) {
     final resolved = resolvePath(storedPath, booksRoot: booksRoot);
     return resolved == null ? null : File(resolved);
   }
