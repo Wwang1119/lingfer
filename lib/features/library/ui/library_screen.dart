@@ -31,6 +31,7 @@ import 'booklist_sheet.dart';
 import 'bookshelf_add_button.dart';
 import 'bookshelf_sheets.dart';
 import 'library_pickers.dart';
+import 'legacy_recovery_sheet.dart';
 import 'photo_selection_preview_sheet.dart';
 import 'scan_confirmation.dart';
 import 'scan_recovery_notice.dart';
@@ -179,6 +180,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
         ref.invalidate(v1MigrationReportProvider);
         ref.invalidate(v1MigrationBannerProvider);
       },
+      onOpenPreserved: _isBusy
+          ? null
+          : (files) => LegacyRecoverySheet.show(context, files),
       onDismissPreservedNotice: () async {
         try {
           await ref.read(v1MigrationServiceProvider).dismissPreservedNotice();

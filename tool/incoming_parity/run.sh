@@ -13,9 +13,12 @@ stdlib="$(find "$libs" -maxdepth 1 -name 'kotlin-stdlib-[0-9]*.jar' -print -quit
 java -Xmx256m -cp "$libs/*" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
   -no-stdlib -no-reflect -classpath "$stdlib" -d "$scratch" \
   "$root/android/app/src/main/kotlin/com/wang/lingfer/IncomingDocument.kt" \
+  "$root/android/app/src/main/kotlin/com/wang/lingfer/LegacyOriginal.kt" \
+  "$root/tool/incoming_parity/LegacyCheck.kt" \
   "$root/tool/incoming_parity/InboxCheck.kt"
 java -cp "$scratch:$stdlib" com.wang.lingfer.InboxCheckKt
 if command -v swiftc >/dev/null && [ "$(uname -s)" = Darwin ]; then
-  swiftc "$root/ios/Runner/IncomingDocument.swift" "$root/tool/incoming_parity/main.swift" -o "$scratch/swift-inbox"
+  swiftc "$root/ios/Runner/IncomingDocument.swift" "$root/ios/Runner/LegacyOriginal.swift" \
+    "$root/tool/incoming_parity/LegacyCheck.swift" "$root/tool/incoming_parity/main.swift" -o "$scratch/swift-inbox"
   "$scratch/swift-inbox"
 fi

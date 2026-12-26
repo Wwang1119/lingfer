@@ -262,6 +262,9 @@ enum IncomingFileBridge {
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "PdfKitPlugin") {
       PdfKitPlugin.register(with: registrar)
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "LegacyExportPlugin") {
+      LegacyExportPlugin.register(with: registrar)
+    }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "IncomingFileBridge") {
       IncomingFileBridge.register(with: registrar)
     }

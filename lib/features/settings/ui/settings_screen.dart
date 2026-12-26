@@ -15,6 +15,7 @@ import '../../../shared/widgets/widgets.dart';
 import '../../auth/ui/settings_account_card.dart';
 import '../../learning_sync/domain/learning_scope.dart';
 import '../../learning_sync/ui/learning_sheet.dart';
+import '../../library/ui/legacy_recovery_sheet.dart';
 import '../../reader/ui/gloss_foreground_painter.dart';
 import '../../reader/ui/pdf_pure_marks_painter.dart';
 import '../data/reading_prefs.dart';
@@ -104,6 +105,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 const SizedBox(height: LingferTokens.space16),
                 SettingsThemeSection(currentKind: currentKind),
                 const SizedBox(height: LingferTokens.space16),
+                const SettingsLegacyRecovery(),
                 _SettingsFooterGroup(
                   pilot: ref.watch(learningPilotProvider),
                   palette: palette,
@@ -112,21 +114,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       context.push(LingferRoutes.onboarding),
                   onOpenPrivacyDetail: () => _openPrivacyDetail(context),
                 ),
-                if (kEnableDevAiChannel) ...[
-                  const SizedBox(height: LingferTokens.space12),
-                  LingferSecondaryButton(
-                    label: LingferDeveloperStrings.panel,
-                    icon: CupertinoIcons.lock_shield,
-                    onPressed: () => LingferBottomSheetShell.show<void>(
-                      context: context,
-                      builder: (_) => const DevAiConfigSheet(),
-                    ),
-                  ),
-                ],
-                if (kDebugMode) ...<Widget>[
-                  const SizedBox(height: LingferTokens.space16),
-                  const _SettingsDebugToolsSection(),
-                ],
+                if (kEnableDevAiChannel || kDebugMode)
+                  const _DeveloperSection(),
               ],
             ),
           ),
@@ -134,6 +123,32 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       ),
     );
   }
+}
+
+class _DeveloperSection extends StatelessWidget {
+  const _DeveloperSection();
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (kEnableDevAiChannel) ...[
+        const SizedBox(height: LingferTokens.space12),
+        LingferSecondaryButton(
+          label: LingferDeveloperStrings.panel,
+          icon: CupertinoIcons.lock_shield,
+          onPressed: () => LingferBottomSheetShell.show<void>(
+            context: context,
+            builder: (_) => const DevAiConfigSheet(),
+          ),
+        ),
+      ],
+      if (kDebugMode) ...<Widget>[
+        const SizedBox(height: LingferTokens.space16),
+        const _SettingsDebugToolsSection(),
+      ],
+    ],
+  );
 }
 
 class _SettingsFooterGroup extends StatelessWidget {

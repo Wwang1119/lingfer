@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../app/theme/app_theme.dart';
@@ -14,6 +13,7 @@ import '../../../core/db/vocab_dao.dart';
 import '../../learning_sync/domain/learning_scope.dart';
 import '../../settings/data/reading_prefs.dart';
 import 'import_service.dart';
+import 'legacy_folders.dart';
 import 'v1_migration_history.dart';
 import 'v1_migration_models.dart';
 import 'v1_sources.dart';
@@ -56,15 +56,8 @@ class V1MigrationService {
   final Future<List<Directory>> Function() _legacyDirsProvider;
   final Future<Uint8List?> Function(String assetPath) _assetBytesLoader;
 
-  static Future<List<Directory>> _defaultLegacyDirs() async {
-    final support = await getApplicationSupportDirectory();
-    final docs = await getApplicationDocumentsDirectory();
-    return <Directory>[
-      Directory(p.join(support.path, 'Lingfer', 'ImportedBooks')),
-      Directory(p.join(support.path, 'Lingfer', 'ScanBooks')),
-      docs,
-    ];
-  }
+  static Future<List<Directory>> _defaultLegacyDirs() async =>
+      (await legacyFolders()).values.toList();
 
   static Future<Uint8List?> _defaultAssetBytesLoader(String assetPath) async {
     try {

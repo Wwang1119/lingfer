@@ -14,6 +14,7 @@ import 'package:lingfer/features/importer/data/v1_migration_service.dart';
 import 'package:lingfer/features/library/data/booklist_repository.dart';
 import 'package:lingfer/features/library/ui/bookshelf_add_button.dart';
 import 'package:lingfer/features/library/ui/bookshelf_sheets.dart';
+import 'package:lingfer/features/library/ui/legacy_recovery_sheet.dart';
 import 'package:lingfer/features/library/ui/library_pickers.dart';
 import 'package:lingfer/features/library/ui/library_screen.dart';
 import 'package:lingfer/features/library/ui/populated_bookshelf_view.dart';
@@ -176,6 +177,15 @@ void main() {
           find.byKey(const Key('v1_migration_preserved_dismiss')),
         );
         expect(find.textContaining('private-directory'), findsNothing);
+        final takeCopy = find.byKey(const Key('legacy_recovery_open'));
+        await _show(tester, takeCopy);
+        await tester.tap(takeCopy);
+        await tester.pumpAndSettle();
+        expect(find.byType(LegacyRecoverySheet), findsOneWidget);
+        expect(find.textContaining('private-directory'), findsNothing);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.byType(LegacyRecoverySheet), findsNothing);
         await _show(tester, find.text(LingferStrings.migratedBooksBanner(4)));
         if (!wide) {
           await _show(tester, find.text(LingferStrings.emptyLibraryTitle));

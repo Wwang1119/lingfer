@@ -22,6 +22,7 @@ import java.util.Collections
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
+    private var legacyExport: LegacyExport? = null
     private val ioWorker = Executors.newFixedThreadPool(2)
     private val inboxWorker = Executors.newSingleThreadExecutor()
     private val pdfWorker = Executors.newFixedThreadPool(2)
@@ -49,6 +50,19 @@ class MainActivity : FlutterActivity() {
         captureIncomingIntentIfPresent(intent)
     }
 
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (legacyExport?.handle(requestCode, resultCode, data) != true) {
+            super.onActivityResult(requestCode, resultCode, data)
+        }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        legacyExport?.detach()
+        legacyExport = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
     override fun onDestroy() {
         inboxWorker.shutdownNow()
         pdfWorker.shutdownNow()
@@ -61,6 +75,7 @@ class MainActivity : FlutterActivity() {
         PDFBoxResourceLoader.init(applicationContext)
 
         val messenger = flutterEngine.dartExecutor.binaryMessenger
+        legacyExport = LegacyExport(this, ioWorker, messenger)
         if (isDevChannelEnabled) {
             MethodChannel(
                 messenger,

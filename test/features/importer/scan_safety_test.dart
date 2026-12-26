@@ -319,4 +319,66 @@ void main() {
     expect(await db.readerDao.getChaptersForBook(id), hasLength(1));
     expect(await saved(id), ['First page']);
   });
+  test(
+    'Explicit 1.2.9 recovery is always offline, preserves gaps, deduplicates and keeps the old copy intact',
+    () async {
+      final prior = await create();
+      ai.allowAliyunForSession(true);
+      final service = scanner(
+        read: (path) async => path == 'blank' ? '' : path,
+      );
+      Future<String?> recover({bool accept = true}) =>
+          service.recoverLegacyScan(
+            title: 'Original · 恢复副本',
+            imagePaths: const ['one', 'blank', 'eight'],
+            legacyPageNumbers: const [1, 5, 8],
+            confirmPartial: (missing, count) async {
+              expect(missing, [5]);
+              expect(count, 2);
+              return accept;
+            },
+          );
+      expect(await recover(accept: false), isNull);
+      expect(await db.booksDao.getAllBooks(), hasLength(1));
+      final id = (await recover())!;
+      expect(await recover(), id);
+      expect(await db.booksDao.getAllBooks(), hasLength(2));
+      expect(id, isNot(prior));
+      expect(await saved(prior), ['First page']);
+      expect(await saved(id), ['one', 'eight']);
+      expect((await db.readerDao.getChaptersForBook(id)).map((c) => c.title), [
+        'Page 1',
+        'Page 8',
+      ]);
+      expect(calls, isEmpty);
+      ai.allowAliyunForSession(false);
+      await service.appendPages(bookId: id, imagePaths: const ['nine']);
+      expect((await db.readerDao.getChaptersForBook(id)).last.title, 'Page 9');
+    },
+  );
+
+  test(
+    'Mismatched page labels are rejected before decoding any original',
+    () async {
+      final service = scanner(read: (_) async => fail('Unexpected OCR'));
+      for (final invalid in [
+        [1],
+        [1, 1],
+        [0, 2],
+        [7, 4],
+        <int>[],
+      ]) {
+        await expectLater(
+          service.recoverLegacyScan(
+            imagePaths: const ['one', 'two'],
+            title: 'copy',
+            legacyPageNumbers: invalid,
+          ),
+          throwsArgumentError,
+        );
+      }
+      expect(await db.booksDao.getAllBooks(), isEmpty);
+      expect(calls, isEmpty);
+    },
+  );
 }

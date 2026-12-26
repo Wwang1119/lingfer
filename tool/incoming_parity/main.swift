@@ -61,3 +61,4 @@ precondition(IncomingDocument.stage(inside, baseDirectory: temp, limit: 5)["erro
 let leftovers = try fm.contentsOfDirectory(atPath: folder.path)
 precondition(leftovers.isEmpty)
 print("iOS Foundation staging checks passed")
+try checkLegacyCopy(root)

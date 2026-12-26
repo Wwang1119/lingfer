@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
@@ -91,17 +94,74 @@ class ScanImportService {
     void Function(int completed, int total)? onProgress,
     ScanCancelToken? cancelToken,
     ConfirmPartialScan? confirmPartial,
+  }) => _newBook(
+    imagePaths: imagePaths,
+    title: title,
+    onProgress: onProgress,
+    cancelToken: cancelToken,
+    confirmPartial: confirmPartial,
+  );
+
+  /// An explicit path for the guest's old scans. Preserving the source
+  /// numbers also opts out of network processing at the point of OCR.
+  Future<String?> recoverLegacyScan({
+    required List<String> imagePaths,
+    required List<int> legacyPageNumbers,
+    required String title,
+    void Function(int completed, int total)? onProgress,
+    ScanCancelToken? cancelToken,
+    ConfirmPartialScan? confirmPartial,
+  }) => _newBook(
+    imagePaths: List.unmodifiable(imagePaths),
+    title: title,
+    legacyPageNumbers: legacyPageNumbers,
+    onProgress: onProgress,
+    cancelToken: cancelToken,
+    confirmPartial: confirmPartial,
+  );
+
+  Future<String?> _newBook({
+    required List<String> imagePaths,
+    required String title,
+    List<int>? legacyPageNumbers,
+    void Function(int completed, int total)? onProgress,
+    ScanCancelToken? cancelToken,
+    ConfirmPartialScan? confirmPartial,
   }) async {
     final token = cancelToken ?? ScanCancelToken();
     try {
-      final pages = await _read(imagePaths, token, onProgress, confirmPartial);
+      // A user can re-read preserved local photos without enabling cleanup
+      // or overwriting any earlier migration, annotations or reading state.
+      final numbers = legacyPageNumbers == null
+          ? null
+          : List<int>.unmodifiable(legacyPageNumbers);
+      if (numbers != null) {
+        if (numbers.length != imagePaths.length ||
+            numbers.isEmpty ||
+            numbers.first < 1) {
+          throw ArgumentError('Missing original page numbers');
+        }
+        for (var i = 1; i < numbers.length; i++) {
+          if (numbers[i] <= numbers[i - 1]) {
+            throw ArgumentError('Unordered original pages');
+          }
+        }
+      }
+      final pages = await _read(
+        imagePaths,
+        token,
+        onProgress,
+        confirmPartial,
+        original: numbers,
+      );
       token._check();
       final bookId = _uuid.v4();
       return await _importService.persistParsedDocument(
         bookId: bookId,
+        contentHash: numbers == null ? null : _recoveryHash(title, pages),
         parsed: ParsedDocument(
           title: title,
-          author: 'Scanned Notes',
+          author: numbers == null ? 'Scanned Notes' : '旧扫描册 · 本机识别',
           chapters: [for (final page in pages) page.chapter()],
         ),
         sourceType: 'scan',
@@ -111,6 +171,15 @@ class ScanImportService {
     } on ImportCancelled {
       return null;
     }
+  }
+
+  String _recoveryHash(String title, List<_ScanPage> pages) {
+    final input = jsonEncode([
+      title,
+      languageCode,
+      for (final page in pages) [page.number, page.paragraphs],
+    ]);
+    return 'recovered-scan:${sha256.convert(utf8.encode(input))}';
   }
 
   Future<bool> appendImagesToScanBook({
@@ -223,8 +292,9 @@ class ScanImportService {
     List<String> paths,
     ScanCancelToken token,
     void Function(int, int)? onProgress,
-    ConfirmPartialScan? confirmPartial,
-  ) async {
+    ConfirmPartialScan? confirmPartial, {
+    List<int>? original,
+  }) async {
     final pages = <_ScanPage>[];
     final missing = <int>[];
     LingferError? recognitionFailure;
@@ -232,6 +302,7 @@ class ScanImportService {
     // sending a batch that was opened offline if consent changes mid-scan.
     final revision = _aiClient.consentRevision.value;
     final clean =
+        original == null &&
         languageCode == 'en' &&
         _aiClient.isConfigured &&
         token._mayClean(_aiClient);
@@ -265,10 +336,11 @@ class ScanImportService {
       }
       token._check();
       final paragraphs = _paragraphs(text);
+      final number = original?[i] ?? i + 1;
       if (paragraphs.isEmpty) {
-        missing.add(i + 1);
+        missing.add(number);
       } else {
-        pages.add(_ScanPage(i + 1, paragraphs));
+        pages.add(_ScanPage(number, paragraphs));
       }
       onProgress?.call(i + 1, paths.length);
     }

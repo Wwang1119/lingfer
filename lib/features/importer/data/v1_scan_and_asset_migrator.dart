@@ -1,14 +1,13 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:crypto/crypto.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/storage/book_storage_paths.dart';
 import '../domain/parsed_document.dart';
 import 'import_service.dart';
+import 'legacy_scan_manifest.dart';
 import 'txt_importer.dart';
 import 'v1_migration_models.dart';
 import 'v1_vocab_migrator.dart';
@@ -72,24 +71,16 @@ class V1ScanAndAssetMigrator {
     }
 
     try {
-      final manifest = await manifestFile.readAsBytes();
-      final decoded = jsonDecode(utf8.decode(manifest));
-      if (decoded is! Map<String, dynamic>) {
-        throw const FormatException('Invalid 1.2.9 scan manifest');
-      }
+      final manifest = await LegacyScanManifest.load(manifestFile);
       final title = meta?.title.isNotEmpty == true
           ? meta!.title
-          : (decoded['title'] as String? ?? '扫描文稿').trim();
-      final pagesRaw = decoded['pages'];
-      if (pagesRaw is! List || pagesRaw.isEmpty) {
-        throw const FormatException('Empty 1.2.9 scan pages');
-      }
-
+          : manifest.title.isNotEmpty
+          ? manifest.title
+          : '扫描文稿';
+      final pagesRaw = manifest.pages;
       final chapters = <ParsedChapter>[];
       for (var i = 0; i < pagesRaw.length; i++) {
-        final page = pagesRaw[i];
-        if (page is! Map) continue;
-        final text = _extractScanPageText(page);
+        final text = pagesRaw[i].text;
         if (text.isEmpty) continue;
         final parsed = TxtImporter.parseString(
           text,
@@ -116,7 +107,7 @@ class V1ScanAndAssetMigrator {
       final proposedId = _uuid.v4();
       final bookId = await importService.persistParsedDocument(
         bookId: proposedId,
-        contentHash: 'scan:${sha256.convert(manifest)}',
+        contentHash: 'scan:${manifest.digest}',
         parsed: ParsedDocument(
           title: title,
           author: chapters.length == pagesRaw.length
@@ -223,23 +214,5 @@ class V1ScanAndAssetMigrator {
       ledger.retryableFailures[key] = '旧版书目尚未恢复（${err.runtimeType}）';
       return (migratedNew: false, restoredHighlights: 0);
     }
-  }
-
-  static String _extractScanPageText(Map<dynamic, dynamic> page) {
-    final cache = page['cache'];
-    if (cache is! Map) return '';
-    final cleaned = (cache['cleanedText'] as String? ?? '').trim();
-    if (cleaned.isNotEmpty) return cleaned;
-    final raw = (cache['rawText'] as String? ?? '').trim();
-    if (raw.isNotEmpty) return raw;
-    final lines = cache['lines'];
-    if (lines is List) {
-      return lines
-          .whereType<Map>()
-          .map((l) => (l['text'] as String? ?? '').trim())
-          .where((s) => s.isNotEmpty)
-          .join('\n');
-    }
-    return '';
   }
 }

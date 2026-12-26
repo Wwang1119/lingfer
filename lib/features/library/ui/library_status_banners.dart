@@ -1,9 +1,11 @@
 import 'package:flutter/cupertino.dart';
 
+import '../../../app/legacy_strings.dart';
 import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../shared/widgets/widgets.dart';
+import '../../importer/data/legacy_recovery.dart';
 import '../../importer/data/v1_migration_models.dart';
 
 /// Import notices live inside the shelf's primary scroll view. A long file
@@ -17,6 +19,7 @@ class LibraryStatusBanners extends StatelessWidget {
     this.migrationReport,
     this.migrationFailed = false,
     this.onRetryMigration,
+    this.onOpenPreserved,
     this.onDismissPreservedNotice,
     this.onDismissError,
     super.key,
@@ -29,6 +32,7 @@ class LibraryStatusBanners extends StatelessWidget {
   final V1MigrationReport? migrationReport;
   final bool migrationFailed;
   final VoidCallback? onRetryMigration;
+  final ValueChanged<List<V1UnsupportedPreservedFile>>? onOpenPreserved;
   final VoidCallback? onDismissPreservedNotice;
   final VoidCallback? onDismissError;
 
@@ -67,15 +71,16 @@ class LibraryStatusBanners extends StatelessWidget {
         _Notice(
           key: const Key('v1_migration_preserved_banner'),
           message: LingferShelfStrings.preserved(
-            report.unsupportedPreserved.map((e) => e.fileName).toList(),
-            scan: report.unsupportedPreserved.any(
-              (e) => e.preservedPath.endsWith('.lingfer_scan.json'),
-            ),
+            report.unsupportedPreserved.map((e) => e.label).toList(),
+            scan: report.unsupportedPreserved.any((e) => e.isScan),
           ),
           color: palette.inkSecondary,
           actionKey: const Key('v1_migration_preserved_dismiss'),
           action: LingferShelfStrings.gotIt,
           onAction: onDismissPreservedNotice,
+          onOpen: onOpenPreserved == null
+              ? null
+              : () => onOpenPreserved!(report.unsupportedPreserved),
         ),
       if (migratedCount > 0)
         _Notice(
@@ -118,6 +123,7 @@ class _Notice extends StatelessWidget {
     this.action,
     this.actionKey,
     this.onAction,
+    this.onOpen,
     this.progress = false,
     super.key,
   });
@@ -126,10 +132,10 @@ class _Notice extends StatelessWidget {
   final String? action;
   final Key? actionKey;
   final VoidCallback? onAction;
+  final VoidCallback? onOpen;
   final bool progress;
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _message() {
     final text = Semantics(
       liveRegion: true,
       child: Text(
@@ -141,7 +147,7 @@ class _Notice extends StatelessWidget {
         ),
       ),
     );
-    final description = progress
+    return progress
         ? Row(
             children: [
               const CupertinoActivityIndicator(),
@@ -150,6 +156,11 @@ class _Notice extends StatelessWidget {
             ],
           )
         : text;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final description = _message();
     return LingferSurfaceCard(
       padding: const EdgeInsets.all(LingferTokens.space12),
       child: onAction == null
@@ -172,6 +183,21 @@ class _Notice extends StatelessWidget {
                     ),
                   ),
                 );
+                if (onOpen != null) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      description,
+                      const SizedBox(height: LingferTokens.space8),
+                      LingferSecondaryButton(
+                        key: const Key('legacy_recovery_open'),
+                        label: LegacyStrings.title,
+                        onPressed: onOpen,
+                      ),
+                      Align(alignment: Alignment.centerRight, child: button),
+                    ],
+                  );
+                }
                 final unit = MediaQuery.textScalerOf(
                   context,
                 ).scale(LingferTokens.fontSizeCaption);

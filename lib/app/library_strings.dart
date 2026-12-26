@@ -78,10 +78,8 @@ abstract final class LingferShelfStrings {
   static String preserved(List<String> files, {required bool scan}) {
     final names = files.take(2).map((name) => '《$name》').join('、');
     final suffix = files.length > 2 ? '等 ${files.length} 份文件' : '';
-    final next = scan
-        ? '旧扫描册中部分页面缺少文字，可在书架中重新导入原图识别。'
-        : '可转为 PDF、EPUB 或 TXT 后重新导入。';
-    return '已保留 $names$suffix 的原文件。$next';
+    final next = scan ? '可尝试取回扫描原图并在本机重新识字。' : '可转为 PDF、EPUB 或 TXT 后重新导入。';
+    return '已保留 $names$suffix 的原文件。$next稍后也可从设置中取回。';
   }
 }
 

@@ -62,6 +62,7 @@ fun main() {
         check(IncomingDocument.sharedFile(symlink, downloads) == null)
         check(original.readBytes().contentEquals(text))
         println("Android staging checks passed")
+        checkLegacyCopy(base)
     } finally {
         base.deleteRecursively()
     }
