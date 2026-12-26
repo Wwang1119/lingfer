@@ -6,7 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../features/library/ui/library_screen.dart';
 import '../features/onboarding/ui/onboarding_screen.dart';
-import '../features/reader/domain/reading_mode.dart';
+import '../features/library/domain/shelf_mode.dart';
 import '../features/reader/ui/reader_screen.dart';
 import '../features/learning_sync/domain/learning_scope.dart';
 import '../features/settings/data/reading_prefs.dart';
@@ -257,14 +257,12 @@ class _MainTabScaffold extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = LingferAppTheme.paletteOf(context);
     final dueCount = ref.watch(dueReviewCountStreamProvider).asData?.value ?? 0;
-    final books = ref.watch(booksStreamProvider).asData?.value;
     final iosBarMode = ref.watch(
       readingPrefsProvider.select((p) => p.iosBottomBarMode),
     );
-    final topMode = (books != null && books.isNotEmpty)
-        ? ReadingMode.resolveForBook(books.first)
-        : ReadingMode.study;
-    final badgeCount = topMode.showReviewBadge ? dueCount : 0;
+    final badgeCount = ref.watch(shelfModeProvider).showReviewBadge
+        ? dueCount
+        : 0;
 
     final isAndroid = defaultTargetPlatform == TargetPlatform.android;
     final isAndroidWideRail =

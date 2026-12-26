@@ -42,7 +42,7 @@ extension _ReaderBody on _ReaderScreenState {
     final isEnglish = prefs.readingLanguage.isEnglish;
     final activeMode = ReadingMode.resolveForBook(
       window.book,
-      newBookDefaultOverride: ReadingMode.tryParse(prefs.newBookDefaultMode),
+      newBookDefaultOverride: prefs.defaultReadingMode,
     );
     final showWordMarks = isEnglish && activeMode.showWordMarks;
     final showInlineZh =

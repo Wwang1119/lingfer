@@ -5,7 +5,6 @@ import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../core/db/app_database.dart';
 import '../../../shared/widgets/widgets.dart';
-import '../../reader/domain/reading_mode.dart';
 import 'bookshelf_sheets.dart';
 import 'continue_reading_card.dart';
 import 'shelf_grid.dart';
@@ -167,10 +166,6 @@ class PopulatedBookshelfView extends StatelessWidget {
       filter: filter,
       sort: sort,
     );
-    final heroDueCount =
-        ReadingMode.resolveForBook(allBooks.first) == ReadingMode.study
-        ? dueReviewCount
-        : 0;
 
     return CustomScrollView(
       primary: true,
@@ -181,7 +176,7 @@ class PopulatedBookshelfView extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: LingferTokens.space16),
             child: ContinueReadingCard(
               book: allBooks.first,
-              dueReviewCount: heroDueCount,
+              dueReviewCount: dueReviewCount,
               onOpenBook: () => onOpenBook(allBooks.first),
               onOpenReview: onOpenReview,
             ),

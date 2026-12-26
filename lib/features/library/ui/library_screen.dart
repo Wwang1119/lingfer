@@ -19,10 +19,12 @@ import '../../importer/data/import_service.dart';
 import '../../importer/data/scan_import_service.dart';
 import '../../importer/data/v1_migration_service.dart';
 import '../../learning_sync/domain/learning_scope.dart';
+import '../../reader/domain/reading_mode.dart';
 import '../../settings/data/reading_prefs.dart';
 import '../../vocab/data/review_schedule.dart';
 import '../data/books_stream.dart';
 import '../data/scan_recovery.dart';
+import '../domain/shelf_mode.dart';
 import 'add_content_sheet.dart';
 import 'shelf_status_view.dart';
 import 'booklist_sheet.dart';
@@ -226,7 +228,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
         ScanRecoveryNotice(busy: _isBusy, onReview: _reviewRecovered),
       ],
     );
-    final dueCount = ref.watch(dueReviewCountStreamProvider).asData?.value ?? 0;
+    final dueCount = ref.watch(shelfModeProvider) == ReadingMode.study
+        ? ref.watch(dueReviewCountStreamProvider).asData?.value ?? 0
+        : 0;
     return ref
         .watch(booksStreamProvider)
         .when(

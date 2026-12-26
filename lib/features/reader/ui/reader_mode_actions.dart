@@ -214,7 +214,7 @@ void dispatchViewportPrefetchAndParallel({
   final prefs = ref.read(readingPrefsProvider);
   final mode = ReadingMode.resolveForBook(
     window.book,
-    newBookDefaultOverride: ReadingMode.tryParse(prefs.newBookDefaultMode),
+    newBookDefaultOverride: prefs.defaultReadingMode,
   );
   if (mode.showWordMarks &&
       prefs.readingLanguage.isEnglish &&

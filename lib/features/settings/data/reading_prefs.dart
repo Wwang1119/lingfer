@@ -147,6 +147,8 @@ class ReadingPrefs {
 
   /// `null` = auto-derive by `sourceType` (`catalog` -> `study`, else `reading`).
   final String? newBookDefaultMode;
+  ReadingMode? get defaultReadingMode =>
+      ReadingMode.tryParse(newBookDefaultMode);
   final bool typographyHintShown;
   final IosBottomBarMode iosBottomBarMode;
 
