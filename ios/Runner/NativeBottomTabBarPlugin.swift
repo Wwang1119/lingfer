@@ -108,6 +108,10 @@ final class NativeBottomTabBarPlatformView: NSObject, FlutterPlatformView {
     }
   }
 
+  deinit {
+    channel.setMethodCallHandler(nil)
+  }
+
   func view() -> UIView {
     hostView
   }
@@ -122,6 +126,8 @@ final class LingferNativeBottomBarHostView: UIView, UITabBarDelegate {
   private var themeKind: String = "light"
 
   private var systemTabBar: UITabBar?
+  private var systemAppearance: UITabBarAppearance?
+  private var systemEdgeAppearance: UITabBarAppearance?
   private var glassBarView: LingferGlassCapsuleBarView?
 
   override init(frame: CGRect) {
@@ -140,6 +146,12 @@ final class LingferNativeBottomBarHostView: UIView, UITabBarDelegate {
       self,
       selector: #selector(accessibilityChanged),
       name: UIAccessibility.reduceMotionStatusDidChangeNotification,
+      object: nil
+    )
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(accessibilityChanged),
+      name: UIContentSizeCategory.didChangeNotification,
       object: nil
     )
   }
@@ -204,14 +216,20 @@ final class LingferNativeBottomBarHostView: UIView, UITabBarDelegate {
   }
 
   private func rebuildHierarchy() {
+    systemTabBar?.delegate = nil
+    systemAppearance = nil
+    systemEdgeAppearance = nil
     systemTabBar?.removeFromSuperview()
     systemTabBar = nil
+    glassBarView?.onSelectTab = nil
     glassBarView?.removeFromSuperview()
     glassBarView = nil
 
     if mode == "uitabbar" {
       let tb = UITabBar()
       tb.delegate = self
+      systemAppearance = tb.standardAppearance
+      systemEdgeAppearance = tb.scrollEdgeAppearance
       let symCfg = UIImage.SymbolConfiguration(pointSize: 16.5, weight: .medium)
       let item0 = UITabBarItem(
         title: "书架",
@@ -236,8 +254,10 @@ final class LingferNativeBottomBarHostView: UIView, UITabBarDelegate {
       systemTabBar = tb
     } else {
       let gb = LingferGlassCapsuleBarView()
-      gb.onSelectTab = { [weak self] idx in
-        self?.onSelectTab?(idx)
+      gb.onSelectTab = { [weak self, weak gb] idx in
+        guard let self, let gb, self.glassBarView === gb,
+              self.isUserInteractionEnabled, !self.accessibilityElementsHidden else { return }
+        self.onSelectTab?(idx)
       }
       addSubview(gb)
       glassBarView = gb
@@ -280,15 +300,20 @@ final class LingferNativeBottomBarHostView: UIView, UITabBarDelegate {
     let amber = UIColor(red: 0.788, green: 0.541, blue: 0.106, alpha: 1.0)
 
     if let tb = systemTabBar, let items = tb.items, items.count == 3 {
+      tb.isUserInteractionEnabled = isUserInteractionEnabled
+      tb.accessibilityElementsHidden = accessibilityElementsHidden
       tb.tintColor = brand
       tb.unselectedItemTintColor = secondary
       items[1].badgeValue = badgeCount > 0 ? (badgeCount > 99 ? "99+" : "\(badgeCount)") : nil
       items[1].badgeColor = amber
+      items[1].accessibilityValue = badgeCount > 0 ? "今天待复习 \(badgeCount) 个词" : nil
       tb.selectedItem = items[selectedIndex]
 
       let useSolid = UIAccessibility.isReduceTransparencyEnabled
       if #available(iOS 26.0, *), !useSolid {
         // Allow iOS 26+ UITabBar to render authentic system Liquid Glass capsule.
+        if let appearance = systemAppearance { tb.standardAppearance = appearance }
+        tb.scrollEdgeAppearance = systemEdgeAppearance
         tb.layer.cornerRadius = 0
         tb.clipsToBounds = false
       } else {
@@ -304,6 +329,8 @@ final class LingferNativeBottomBarHostView: UIView, UITabBarDelegate {
     }
 
     if let gb = glassBarView {
+      gb.isUserInteractionEnabled = isUserInteractionEnabled
+      gb.accessibilityElementsHidden = accessibilityElementsHidden
       gb.configure(
         selectedIndex: selectedIndex,
         badgeCount: badgeCount,
@@ -319,11 +346,11 @@ final class LingferNativeBottomBarHostView: UIView, UITabBarDelegate {
   override func layoutSubviews() {
     super.layoutSubviews()
     let maxW: CGFloat = bounds.width >= 560 ? 340 : 360
-    let targetW = min(max(240, bounds.width - 48), maxW)
+    let targetW = min(bounds.width, max(240, bounds.width - 48), maxW)
     let x = (bounds.width - targetW) / 2.0
 
     if let tb = systemTabBar {
-      let tbW = min(max(260, bounds.width - 32), bounds.width >= 560 ? 360 : 380)
+      let tbW = min(bounds.width, max(260, bounds.width - 32), bounds.width >= 560 ? 360 : 380)
       let tbX = (bounds.width - tbW) / 2.0
       let naturalH = tb.sizeThatFits(CGSize(width: tbW, height: bounds.height)).height
       let h = min(bounds.height, max(54, naturalH))
@@ -337,332 +364,17 @@ final class LingferNativeBottomBarHostView: UIView, UITabBarDelegate {
   // Forward only touches landing inside the centered bar so outer margins
   // pass taps cleanly to underlying scroll views.
   override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+    guard isUserInteractionEnabled, bounds.contains(point) else { return false }
     if let tb = systemTabBar, tb.frame.contains(point) { return true }
     if let gb = glassBarView, gb.frame.contains(point) { return true }
     return false
   }
 
   func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
+    guard tabBar === systemTabBar, isUserInteractionEnabled, !accessibilityElementsHidden,
+          (0..<3).contains(item.tag), tabBar.items?[item.tag] === item else { return }
     let generator = UISelectionFeedbackGenerator()
     generator.selectionChanged()
-    onSelectTab?(max(0, min(2, item.tag)))
-  }
-}
-
-/// Localized native Liquid Glass capsule (`UIGlassContainerEffect` + `UIGlassEffect`
-/// on iOS 26+) with mid-flight interruptible pill animation and finger scrubbing.
-final class LingferGlassCapsuleBarView: UIView {
-  var onSelectTab: ((Int) -> Void)?
-
-  private let solidBackdropView = UIView()
-  private var glassContainerView: UIVisualEffectView?
-  private var glassCapsuleView: UIVisualEffectView?
-  private let interactiveContent = UIView()
-  private let selectionPill = UIView()
-
-  private var iconViews: [UIImageView] = []
-  private var titleLabels: [UILabel] = []
-  private let badgeLabel = UILabel()
-
-  private var selectedIndex: Int = 0
-  private var badgeCount: Int = 0
-  private var pillSlotPos: CGFloat = 0.0
-  private var pillAnimator: UIViewPropertyAnimator?
-  private var lastPanReportedIdx: Int = 0
-  private let feedback = UISelectionFeedbackGenerator()
-
-  private let titles = ["书架", "生词", "设置"]
-  private let icons = ["book", "bookmark", "slider.horizontal.3"]
-  private let activeIcons = ["book.fill", "bookmark.fill", "slider.horizontal.3"]
-
-  override init(frame: CGRect) {
-    super.init(frame: frame)
-    backgroundColor = .clear
-    isOpaque = false
-    clipsToBounds = false
-
-    solidBackdropView.layer.cornerCurve = .continuous
-    solidBackdropView.layer.borderWidth = 0.85
-    addSubview(solidBackdropView)
-
-    if #available(iOS 26.0, *) {
-      let containerEffect = UIGlassContainerEffect()
-      containerEffect.spacing = 8
-      let outer = UIVisualEffectView(effect: containerEffect)
-      let glass = UIGlassEffect(style: .regular)
-      glass.isInteractive = true
-      let inner = UIVisualEffectView(effect: glass)
-      inner.cornerConfiguration = .capsule()
-      outer.contentView.addSubview(inner)
-      addSubview(outer)
-      glassContainerView = outer
-      glassCapsuleView = inner
-    }
-
-    interactiveContent.backgroundColor = .clear
-    addSubview(interactiveContent)
-
-    selectionPill.layer.cornerCurve = .continuous
-    selectionPill.layer.borderWidth = 0.75
-    interactiveContent.addSubview(selectionPill)
-
-    for i in 0..<3 {
-      let iv = UIImageView()
-      iv.contentMode = .scaleAspectFit
-      iv.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 17.5, weight: .medium)
-      interactiveContent.addSubview(iv)
-      iconViews.append(iv)
-
-      let lbl = UILabel()
-      lbl.text = titles[i]
-      lbl.textAlignment = .center
-      lbl.font = UIFont.systemFont(ofSize: 11, weight: .medium)
-      interactiveContent.addSubview(lbl)
-      titleLabels.append(lbl)
-    }
-
-    badgeLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 9.5, weight: .bold)
-    badgeLabel.textColor = UIColor(red: 0.969, green: 0.961, blue: 0.937, alpha: 1.0)
-    badgeLabel.backgroundColor = UIColor(red: 0.788, green: 0.541, blue: 0.106, alpha: 1.0)
-    badgeLabel.textAlignment = .center
-    badgeLabel.layer.cornerRadius = 8.0
-    badgeLabel.layer.borderWidth = 1.2
-    badgeLabel.layer.masksToBounds = true
-    badgeLabel.isHidden = true
-    interactiveContent.addSubview(badgeLabel)
-
-    let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
-    interactiveContent.addGestureRecognizer(tap)
-
-    let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
-    interactiveContent.addGestureRecognizer(pan)
-  }
-
-  @available(*, unavailable)
-  required init?(coder: NSCoder) {
-    fatalError("init(coder:) has not been implemented")
-  }
-
-  private var lastThemeKind: String = "light"
-
-  override func didMoveToWindow() {
-    super.didMoveToWindow()
-    if window != nil {
-      rebindGlassEffectIfNeeded(themeKind: lastThemeKind)
-      setNeedsLayout()
-    }
-  }
-
-  private func rebindGlassEffectIfNeeded(themeKind: String) {
-    let reduceTransparency = UIAccessibility.isReduceTransparencyEnabled
-    if #available(iOS 26.0, *), !reduceTransparency, let inner = glassCapsuleView {
-      glassContainerView?.isHidden = false
-      solidBackdropView.isHidden = true
-      let glass = UIGlassEffect(style: .regular)
-      glass.isInteractive = true
-      switch themeKind {
-      case "sepia":
-        glass.tintColor = UIColor(red: 0.98, green: 0.95, blue: 0.87, alpha: 0.28)
-      case "dark":
-        glass.tintColor = UIColor(red: 0.11, green: 0.12, blue: 0.15, alpha: 0.34)
-      default:
-        glass.tintColor = UIColor(white: 1.0, alpha: 0.18)
-      }
-      inner.effect = glass
-    }
-  }
-
-  func configure(
-    selectedIndex: Int,
-    badgeCount: Int,
-    themeKind: String,
-    brand: UIColor,
-    secondary: UIColor,
-    solidSurface: UIColor,
-    animated: Bool
-  ) {
-    let prevIdx = self.selectedIndex
-    self.selectedIndex = max(0, min(2, selectedIndex))
-    self.badgeCount = badgeCount
-    self.lastThemeKind = themeKind
-
-    let reduceTransparency = UIAccessibility.isReduceTransparencyEnabled
-    let isDark = (themeKind == "dark")
-
-    if #available(iOS 26.0, *), !reduceTransparency, glassCapsuleView != nil {
-      rebindGlassEffectIfNeeded(themeKind: themeKind)
-    } else {
-      glassContainerView?.isHidden = true
-      solidBackdropView.isHidden = false
-      solidBackdropView.backgroundColor = solidSurface
-      solidBackdropView.layer.borderColor = (
-        isDark ? UIColor(white: 1.0, alpha: 0.12) : UIColor(red: 0.086, green: 0.157, blue: 0.255, alpha: 0.08)
-      ).cgColor
-    }
-
-    switch themeKind {
-    case "dark":
-      selectionPill.backgroundColor = UIColor(red: 0.561, green: 0.659, blue: 0.784, alpha: 0.22)
-      selectionPill.layer.borderColor = UIColor(white: 1.0, alpha: 0.16).cgColor
-    case "sepia":
-      selectionPill.backgroundColor = UIColor(red: 1.0, green: 0.992, blue: 0.969, alpha: 0.82)
-      selectionPill.layer.borderColor = UIColor(red: 0.086, green: 0.157, blue: 0.255, alpha: 0.08).cgColor
-    default:
-      selectionPill.backgroundColor = UIColor(white: 1.0, alpha: 0.84)
-      selectionPill.layer.borderColor = UIColor(red: 0.086, green: 0.157, blue: 0.255, alpha: 0.08).cgColor
-    }
-
-    for i in 0..<3 {
-      let active = (i == self.selectedIndex)
-      iconViews[i].image = UIImage(systemName: active ? activeIcons[i] : icons[i])
-      iconViews[i].tintColor = active ? brand : secondary
-      titleLabels[i].textColor = active ? brand : secondary
-      titleLabels[i].font = UIFont.systemFont(ofSize: 11, weight: active ? .semibold : .medium)
-    }
-
-    if badgeCount > 0 {
-      badgeLabel.isHidden = false
-      badgeLabel.text = badgeCount > 99 ? "99+" : "\(badgeCount)"
-      badgeLabel.layer.borderColor = solidSurface.withAlphaComponent(1.0).cgColor
-    } else {
-      badgeLabel.isHidden = true
-    }
-
-    if animated && prevIdx != self.selectedIndex {
-      animatePill(to: CGFloat(self.selectedIndex))
-    } else if pillAnimator?.isRunning != true {
-      pillSlotPos = CGFloat(self.selectedIndex)
-      layoutPillFrame()
-    }
-    rebuildAccessibilityElements()
-  }
-
-  private func animatePill(to target: CGFloat) {
-    let clamped = max(0, min(2, target))
-    if let running = pillAnimator, running.isRunning {
-      if let presFrame = selectionPill.layer.presentation()?.frame {
-        let inset: CGFloat = 5.0
-        let slotW = max(1, (bounds.width - inset * 2) / 3.0)
-        pillSlotPos = max(0, min(2, (presFrame.minX - inset) / slotW))
-      }
-      running.stopAnimation(true)
-      selectionPill.frame = pillFrame(for: pillSlotPos)
-    }
-
-    pillSlotPos = clamped
-    let targetFrame = pillFrame(for: clamped)
-    selectionPill.layer.cornerRadius = targetFrame.height / 2.0
-    if UIAccessibility.isReduceMotionEnabled {
-      selectionPill.frame = targetFrame
-      return
-    }
-
-    let animator = UIViewPropertyAnimator(duration: 0.24, dampingRatio: 0.88) { [weak self] in
-      guard let self = self else { return }
-      self.selectionPill.frame = targetFrame
-    }
-    animator.isUserInteractionEnabled = true
-    pillAnimator = animator
-    animator.startAnimation()
-  }
-
-  private func pillFrame(for slotPos: CGFloat) -> CGRect {
-    let inset: CGFloat = 5.0
-    let slotW = max(1, (bounds.width - inset * 2) / 3.0)
-    let h = max(10, bounds.height - inset * 2)
-    return CGRect(x: inset + slotPos * slotW, y: inset, width: slotW, height: h)
-  }
-
-  private func layoutPillFrame() {
-    let frame = pillFrame(for: pillSlotPos)
-    selectionPill.frame = frame
-    selectionPill.layer.cornerRadius = frame.height / 2.0
-  }
-
-  @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
-    let pt = recognizer.location(in: interactiveContent)
-    let slotW = max(1, bounds.width / 3.0)
-    let idx = max(0, min(2, Int(pt.x / slotW)))
-    feedback.selectionChanged()
-    animatePill(to: CGFloat(idx))
-    onSelectTab?(idx)
-  }
-
-  @objc private func handlePan(_ recognizer: UIPanGestureRecognizer) {
-    let inset: CGFloat = 5.0
-    let slotW = max(1, (bounds.width - inset * 2) / 3.0)
-    let pt = recognizer.location(in: interactiveContent)
-
-    switch recognizer.state {
-    case .began:
-      pillAnimator?.stopAnimation(true)
-      lastPanReportedIdx = selectedIndex
-      feedback.prepare()
-    case .changed:
-      let raw = ((pt.x - inset) / slotW) - 0.5
-      pillSlotPos = max(0, min(2, raw))
-      layoutPillFrame()
-      let nearest = max(0, min(2, Int(round(pillSlotPos))))
-      if nearest != lastPanReportedIdx {
-        lastPanReportedIdx = nearest
-        feedback.selectionChanged()
-        onSelectTab?(nearest)
-      }
-    case .ended, .cancelled, .failed:
-      animatePill(to: CGFloat(selectedIndex))
-    default:
-      break
-    }
-  }
-
-  override func layoutSubviews() {
-    super.layoutSubviews()
-    solidBackdropView.frame = bounds
-    solidBackdropView.layer.cornerRadius = bounds.height / 2.0
-    glassContainerView?.frame = bounds
-    glassCapsuleView?.frame = bounds
-    interactiveContent.frame = bounds
-
-    if pillAnimator?.isRunning != true {
-      layoutPillFrame()
-    }
-
-    let inset: CGFloat = 5.0
-    let slotW = max(1, (bounds.width - inset * 2) / 3.0)
-    for i in 0..<3 {
-      let cx = inset + (CGFloat(i) + 0.5) * slotW
-      iconViews[i].frame = CGRect(x: cx - 11, y: 11, width: 22, height: 21)
-      titleLabels[i].frame = CGRect(x: inset + CGFloat(i) * slotW, y: 35, width: slotW, height: 15)
-    }
-
-    if !badgeLabel.isHidden {
-      let textW = max(15, (badgeLabel.text as NSString?)?.size(withAttributes: [.font: badgeLabel.font!]).width ?? 10) + 7
-      let cx1 = inset + 1.5 * slotW
-      badgeLabel.frame = CGRect(x: cx1 + 2, y: 7, width: textW, height: 15)
-    }
-    rebuildAccessibilityElements()
-  }
-
-  private func rebuildAccessibilityElements() {
-    guard bounds.width > 0 else { return }
-    let slotW = bounds.width / 3.0
-    var elems: [UIAccessibilityElement] = []
-    for i in 0..<3 {
-      let el = UIAccessibilityElement(accessibilityContainer: self)
-      if i == 1 && badgeCount > 0 {
-        el.accessibilityLabel = "\(titles[i])，待复习 \(badgeCount) 个"
-      } else {
-        el.accessibilityLabel = titles[i]
-      }
-      el.accessibilityTraits = (i == selectedIndex) ? [.button, .selected] : [.button]
-      el.accessibilityFrameInContainerSpace = CGRect(
-        x: CGFloat(i) * slotW,
-        y: 0,
-        width: slotW,
-        height: bounds.height
-      )
-      elems.append(el)
-    }
-    accessibilityElements = elems
+    onSelectTab?(item.tag)
   }
 }

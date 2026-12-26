@@ -43,3 +43,66 @@ final class RunnerTests: XCTestCase {
     XCTAssertNil(PdfPageGeometry.rasterSize(scan, targetWidth: .nan))
   }
 }
+
+@MainActor
+final class NativeTabBarTests: XCTestCase {
+  func testGlassTabsKeepVoiceOverFocusAndDisableStaleActivation() throws {
+    let host = LingferNativeBottomBarHostView(frame: CGRect(x: 0, y: 0, width: 228, height: 62))
+    var choices: [Int] = []
+    host.onSelectTab = { choices.append($0) }
+    host.applyState(["mode": "glass", "selectedIndex": 0, "badgeCount": 174], animated: false)
+    host.layoutIfNeeded()
+    let tabs = try XCTUnwrap(host.subviews.first as? LingferGlassCapsuleBarView)
+    tabs.layoutIfNeeded()
+    XCTAssertTrue(host.bounds.contains(tabs.frame))
+    let initial = try XCTUnwrap(tabs.accessibilityElements as? [UIAccessibilityElement])
+    XCTAssertEqual(initial.count, 3)
+    XCTAssertTrue(initial[0].accessibilityTraits.contains(.selected))
+    XCTAssertEqual(initial[1].accessibilityLabel, "生词")
+    XCTAssertEqual(initial[1].accessibilityValue, "今天待复习 174 个词")
+    XCTAssertEqual(initial[1].accessibilityFrameInContainerSpace.width, 76, accuracy: 0.01)
+    XCTAssertTrue(initial[1].accessibilityActivate())
+    host.applyState(["selectedIndex": 1, "badgeCount": 0, "themeKind": "dark"], animated: false)
+    host.frame.size.width = 394
+    host.layoutIfNeeded()
+    tabs.layoutIfNeeded()
+    let updated = try XCTUnwrap(tabs.accessibilityElements as? [UIAccessibilityElement])
+    XCTAssertTrue(initial[1] === updated[1])
+    XCTAssertNil(initial[1].accessibilityValue)
+    XCTAssertTrue(initial[1].accessibilityTraits.contains(.selected))
+    XCTAssertFalse(initial[0].accessibilityTraits.contains(.selected))
+    XCTAssertGreaterThan(updated[1].accessibilityFrameInContainerSpace.width, 76)
+    host.applyState(["isRouteCurrent": false], animated: false)
+    XCTAssertFalse(tabs.isUserInteractionEnabled)
+    XCTAssertTrue(tabs.accessibilityElementsHidden)
+    XCTAssertFalse(initial[2].accessibilityActivate())
+    host.applyState(["isRouteCurrent": true], animated: false)
+    XCTAssertTrue(initial[2].accessibilityActivate())
+    host.applyState(["mode": "uitabbar"], animated: false)
+    XCTAssertFalse(initial[1].accessibilityActivate())
+    XCTAssertEqual(choices, [1, 2])
+  }
+
+  func testSystemTabsForwardOnlyVisibleOwnedItemsAndKeepFullBadge() throws {
+    let host = LingferNativeBottomBarHostView(frame: CGRect(x: 0, y: 0, width: 230, height: 64))
+    var choices: [Int] = []
+    host.onSelectTab = { choices.append($0) }
+    host.applyState(["mode": "uitabbar", "selectedIndex": 1, "badgeCount": 205], animated: false)
+    host.layoutIfNeeded()
+    let tabs = try XCTUnwrap(host.subviews.first as? UITabBar)
+    XCTAssertTrue(host.bounds.contains(tabs.frame))
+    let item = try XCTUnwrap(tabs.selectedItem)
+    XCTAssertEqual(item.tag, 1)
+    XCTAssertEqual(item.badgeValue, "99+")
+    XCTAssertEqual(item.accessibilityValue, "今天待复习 205 个词")
+    host.tabBar(tabs, didSelect: item)
+    host.tabBar(tabs, didSelect: UITabBarItem(title: "Other", image: nil, tag: 1))
+    host.applyState(["isRouteCurrent": false, "badgeCount": 0], animated: false)
+    XCTAssertNil(item.badgeValue)
+    XCTAssertNil(item.accessibilityValue)
+    host.tabBar(tabs, didSelect: item)
+    host.applyState(["mode": "glass", "isRouteCurrent": true], animated: false)
+    host.tabBar(tabs, didSelect: item)
+    XCTAssertEqual(choices, [1])
+  }
+}
