@@ -40,67 +40,70 @@ extension VocabProfileDaoOps on VocabDao {
         vocabProfiles,
       },
     ).watch().asyncMap(
-          (_) => getStandaloneKnownProfiles(
-            profileId: profileId,
-            language: language,
-          ),
-        );
+      (_) =>
+          getStandaloneKnownProfiles(profileId: profileId, language: language),
+    );
   }
 
   Future<List<VocabProfile>> getStandaloneKnownProfiles({
     String profileId = 'local',
     String language = 'en',
   }) async {
-    final knownRows = await (select(knownWords)
-          ..orderBy(<OrderingTerm Function(KnownWords)>[
-            (t) => OrderingTerm.desc(t.markedAt),
-          ]))
-        .get();
+    final knownRows =
+        await (select(knownWords)..orderBy(<OrderingTerm Function(KnownWords)>[
+              (t) => OrderingTerm.desc(t.markedAt),
+            ]))
+            .get();
     if (knownRows.isEmpty) return const <VocabProfile>[];
 
     final savedRows = await select(vocabEntries).get();
-    final savedLemmas = savedRows.map((r) => r.lemma.toLowerCase().trim()).toSet();
-    final standaloneKnown =
-        knownRows.where((k) => !savedLemmas.contains(k.lemma)).toList();
+    final savedLemmas = savedRows
+        .map((r) => r.lemma.toLowerCase().trim())
+        .toSet();
+    final standaloneKnown = knownRows
+        .where((k) => !savedLemmas.contains(k.lemma))
+        .toList();
     if (standaloneKnown.isEmpty) return const <VocabProfile>[];
 
     final lemmas = standaloneKnown.map((k) => k.lemma).toList();
-    final profRows = await (select(vocabProfiles)
-          ..where(
-            (t) =>
-                t.profileId.equals(profileId) &
-                t.language.equals(language) &
-                t.lemma.isIn(lemmas),
-          ))
-        .get();
+    final profRows =
+        await (select(vocabProfiles)..where(
+              (t) =>
+                  t.profileId.equals(profileId) &
+                  t.language.equals(language) &
+                  t.lemma.isIn(lemmas),
+            ))
+            .get();
     final byLemma = <String, VocabProfile>{
       for (final p in profRows) p.lemma: p,
     };
 
-    return standaloneKnown.map((kw) {
-      final existing = byLemma[kw.lemma];
-      if (existing != null) return existing;
-      return VocabProfile(
-        profileId: profileId,
-        language: language,
-        lemma: kw.lemma,
-        surface: kw.lemma,
-        legacyVocabId: null,
-        lastBookId: '',
-        lastBookTitle: '',
-        userState: VocabProfileUserState.known,
-        lastAction: VocabProfileAction.known,
-        stateSource: VocabStateSource.unknown,
-        stateUpdatedAt: kw.markedAt,
-        recentLookupDays: '',
-        lastLookupDay: '',
-        lastReviewOutcome: VocabReviewOutcome.none,
-        lastReviewedAt: null,
-        recentFirstAttemptLapses: 0,
-        ruleVersion: kVocabProfileRuleVersion,
-        revision: 1,
-      );
-    }).toList(growable: false);
+    return standaloneKnown
+        .map((kw) {
+          final existing = byLemma[kw.lemma];
+          if (existing != null) return existing;
+          return VocabProfile(
+            profileId: profileId,
+            language: language,
+            lemma: kw.lemma,
+            surface: kw.lemma,
+            legacyVocabId: null,
+            lastBookId: '',
+            lastBookTitle: '',
+            userState: VocabProfileUserState.known,
+            lastAction: VocabProfileAction.known,
+            stateSource: VocabStateSource.unknown,
+            stateUpdatedAt: kw.markedAt,
+            recentLookupDays: '',
+            lastLookupDay: '',
+            lastReviewOutcome: VocabReviewOutcome.none,
+            lastReviewedAt: null,
+            recentFirstAttemptLapses: 0,
+            ruleVersion: kVocabProfileRuleVersion,
+            revision: 1,
+          );
+        })
+        .toList(growable: false);
   }
 
   /// Streams lemmas eligible for personal hint promotion (`近 14 天 >= 2 学习日`
@@ -151,7 +154,9 @@ extension VocabProfileDaoOps on VocabDao {
             profileId: Value<String>(profileId),
             language: Value<String>(language),
             lemma: norm,
-            surface: Value<String>(surface.trim().isNotEmpty ? surface.trim() : norm),
+            surface: Value<String>(
+              surface.trim().isNotEmpty ? surface.trim() : norm,
+            ),
             lastBookId: Value<String>(bookId.trim()),
             lastBookTitle: Value<String>(resolvedTitle),
             userState: const Value<String>(VocabProfileUserState.none),
@@ -164,33 +169,46 @@ extension VocabProfileDaoOps on VocabDao {
             revision: const Value<int>(1),
           ),
         );
+        if (profileId == 'local' && language == 'en') {
+          await attachedDatabase.learningChanges?.wordChanged(
+            norm,
+            WordChange.observe,
+          );
+        }
         return;
       }
 
       final daysChanged = mergedDays != prev.recentLookupDays;
-      await (update(vocabProfiles)
-            ..where(
-              (t) =>
-                  t.profileId.equals(profileId) &
-                  t.language.equals(language) &
-                  t.lemma.equals(norm),
-            ))
+      await (update(vocabProfiles)..where(
+            (t) =>
+                t.profileId.equals(profileId) &
+                t.language.equals(language) &
+                t.lemma.equals(norm),
+          ))
           .write(
-        VocabProfilesCompanion(
-          surface: surface.trim().isNotEmpty
-              ? Value<String>(surface.trim())
-              : const Value<String>.absent(),
-          lastBookId: bookId.trim().isNotEmpty
-              ? Value<String>(bookId.trim())
-              : const Value<String>.absent(),
-          lastBookTitle: resolvedTitle.isNotEmpty
-              ? Value<String>(resolvedTitle)
-              : const Value<String>.absent(),
-          recentLookupDays: Value<String>(mergedDays),
-          lastLookupDay: Value<String>(dayToken),
-          revision: Value<int>(daysChanged ? prev.revision + 1 : prev.revision),
-        ),
-      );
+            VocabProfilesCompanion(
+              surface: surface.trim().isNotEmpty
+                  ? Value<String>(surface.trim())
+                  : const Value<String>.absent(),
+              lastBookId: bookId.trim().isNotEmpty
+                  ? Value<String>(bookId.trim())
+                  : const Value<String>.absent(),
+              lastBookTitle: resolvedTitle.isNotEmpty
+                  ? Value<String>(resolvedTitle)
+                  : const Value<String>.absent(),
+              recentLookupDays: Value<String>(mergedDays),
+              lastLookupDay: Value<String>(dayToken),
+              revision: Value<int>(
+                daysChanged ? prev.revision + 1 : prev.revision,
+              ),
+            ),
+          );
+      if (daysChanged && profileId == 'local' && language == 'en') {
+        await attachedDatabase.learningChanges?.wordChanged(
+          norm,
+          WordChange.observe,
+        );
+      }
     });
   }
 
@@ -221,8 +239,10 @@ extension VocabProfileDaoOps on VocabDao {
     );
     final nextLapses = resetLapses
         ? 0
-        : ((prev?.recentFirstAttemptLapses ?? 0) + (lapseDelta ?? 0))
-            .clamp(0, 999);
+        : ((prev?.recentFirstAttemptLapses ?? 0) + (lapseDelta ?? 0)).clamp(
+            0,
+            999,
+          );
     final cleanSurface = (surface != null && surface.trim().isNotEmpty)
         ? surface.trim()
         : (prev?.surface.isNotEmpty == true ? prev!.surface : norm);
@@ -248,8 +268,9 @@ extension VocabProfileDaoOps on VocabDao {
         stateUpdatedAt: Value<DateTime?>(updatedAt),
         recentLookupDays: Value<String>(prev?.recentLookupDays ?? ''),
         lastLookupDay: Value<String>(prev?.lastLookupDay ?? ''),
-        lastReviewOutcome:
-            Value<String>(reviewOutcome ?? prev?.lastReviewOutcome ?? VocabReviewOutcome.none),
+        lastReviewOutcome: Value<String>(
+          reviewOutcome ?? prev?.lastReviewOutcome ?? VocabReviewOutcome.none,
+        ),
         lastReviewedAt: Value<DateTime?>(reviewedAt ?? prev?.lastReviewedAt),
         recentFirstAttemptLapses: Value<int>(nextLapses),
         ruleVersion: const Value<int>(kVocabProfileRuleVersion),
@@ -271,21 +292,26 @@ extension VocabProfileDaoOps on VocabDao {
             r.recentFirstAttemptLapses == 0) {
           continue;
         }
-        await (update(vocabProfiles)
-              ..where(
-                (t) =>
-                    t.profileId.equals(r.profileId) &
-                    t.language.equals(r.language) &
-                    t.lemma.equals(r.lemma),
-              ))
+        await (update(vocabProfiles)..where(
+              (t) =>
+                  t.profileId.equals(r.profileId) &
+                  t.language.equals(r.language) &
+                  t.lemma.equals(r.lemma),
+            ))
             .write(
-          VocabProfilesCompanion(
-            recentLookupDays: const Value<String>(''),
-            lastLookupDay: const Value<String>(''),
-            recentFirstAttemptLapses: const Value<int>(0),
-            revision: Value<int>(r.revision + 1),
-          ),
-        );
+              VocabProfilesCompanion(
+                recentLookupDays: const Value<String>(''),
+                lastLookupDay: const Value<String>(''),
+                recentFirstAttemptLapses: const Value<int>(0),
+                revision: Value<int>(r.revision + 1),
+              ),
+            );
+        if (r.profileId == 'local' && r.language == 'en') {
+          await attachedDatabase.learningChanges?.wordChanged(
+            r.lemma,
+            WordChange.reset,
+          );
+        }
         touched++;
       }
       return touched;
@@ -307,8 +333,9 @@ extension VocabProfileDaoOps on VocabDao {
       );
       final existingEntry = await getVocabByLemma(normalized);
       if (existingEntry != null) {
-        await (update(vocabEntries)..where((t) => t.lemma.equals(normalized)))
-            .write(
+        await (update(
+          vocabEntries,
+        )..where((t) => t.lemma.equals(normalized))).write(
           VocabEntriesCompanion(
             status: const Value<String>(VocabStatus.mastered),
             masteredAt: Value<DateTime?>(markedAt),
@@ -333,6 +360,12 @@ extension VocabProfileDaoOps on VocabDao {
         stateSource: source,
         updatedAt: markedAt,
       );
+      await attachedDatabase.learningChanges?.wordChanged(
+        normalized,
+        source == VocabStateSource.algorithm
+            ? WordChange.review
+            : WordChange.manual,
+      );
     });
   }
 
@@ -347,12 +380,16 @@ extension VocabProfileDaoOps on VocabDao {
         legacyVocabId: existingEntry?.id,
         userState: existingEntry != null
             ? (existingEntry.status == VocabStatus.mastered
-                ? VocabProfileUserState.mastered
-                : VocabProfileUserState.saved)
+                  ? VocabProfileUserState.mastered
+                  : VocabProfileUserState.saved)
             : VocabProfileUserState.none,
         lastAction: VocabProfileAction.undoKnown,
         stateSource: VocabStateSource.manual,
         updatedAt: ts,
+      );
+      await attachedDatabase.learningChanges?.wordChanged(
+        normalized,
+        WordChange.manual,
       );
     });
   }
@@ -372,8 +409,9 @@ extension VocabProfileDaoOps on VocabDao {
           masteredAt: Value<DateTime?>(null),
         ),
       );
-      await (update(reviewStates)..where((t) => t.vocabId.equals(vocabId)))
-          .write(
+      await (update(
+        reviewStates,
+      )..where((t) => t.vocabId.equals(vocabId))).write(
         ReviewStatesCompanion(
           repetitions: const Value<int>(0),
           intervalDays: const Value<int>(0),
@@ -387,6 +425,10 @@ extension VocabProfileDaoOps on VocabDao {
         lastAction: VocabProfileAction.relearn,
         stateSource: VocabStateSource.manual,
         updatedAt: updatedAt ?? DateTime.now(),
+      );
+      await attachedDatabase.learningChanges?.wordChanged(
+        normalized,
+        WordChange.manual,
       );
     });
   }

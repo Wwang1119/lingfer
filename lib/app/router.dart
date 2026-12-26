@@ -11,6 +11,7 @@ import '../features/library/ui/library_screen.dart';
 import '../features/onboarding/ui/onboarding_screen.dart';
 import '../features/reader/domain/reading_mode.dart';
 import '../features/reader/ui/reader_screen.dart';
+import '../features/learning_sync/domain/learning_scope.dart';
 import '../features/settings/data/reading_prefs.dart';
 import '../features/settings/ui/component_preview_screen.dart';
 import '../features/settings/ui/settings_screen.dart';
@@ -70,17 +71,20 @@ class TabRetapCounterNotifier extends Notifier<List<int>> {
 
 final tabRetapCounterProvider =
     NotifierProvider<TabRetapCounterNotifier, List<int>>(
-  TabRetapCounterNotifier.new,
-);
+      TabRetapCounterNotifier.new,
+    );
 
 final routerProvider = Provider<GoRouter>((ref) {
+  // Drop the complete navigation stack on an account-space transition.
+  ref.watch(activeProfileProvider);
   final hasPrefs = ref.read(sharedPreferencesProvider) != null;
   final onboardingDone = ref.read(readingPrefsProvider).onboardingCompleted;
   final startAtOnboarding = hasPrefs && !onboardingDone;
 
-  return GoRouter(
-    initialLocation:
-        startAtOnboarding ? LingferRoutes.onboarding : LingferRoutes.library,
+  final router = GoRouter(
+    initialLocation: startAtOnboarding
+        ? LingferRoutes.onboarding
+        : LingferRoutes.library,
     routes: <RouteBase>[
       GoRoute(
         path: LingferRoutes.onboarding,
@@ -161,13 +165,16 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
     ],
   );
+  ref.onDispose(router.dispose);
+  return router;
 });
 
 Page<void> _buildPlatformFullScreenPage({
   required GoRouterState state,
   required Widget child,
 }) {
-  final isApple = defaultTargetPlatform == TargetPlatform.iOS ||
+  final isApple =
+      defaultTargetPlatform == TargetPlatform.iOS ||
       defaultTargetPlatform == TargetPlatform.macOS;
   if (isApple) {
     return CupertinoPage<void>(key: state.pageKey, child: child);
@@ -175,11 +182,7 @@ Page<void> _buildPlatformFullScreenPage({
   return MaterialPage<void>(key: state.pageKey, child: child);
 }
 
-Widget? _buildReaderSourceAction(
-  BuildContext context,
-  Ref ref,
-  Book book,
-) {
+Widget? _buildReaderSourceAction(BuildContext context, Ref ref, Book book) {
   final palette = LingferAppTheme.paletteOf(context);
   if (book.sourceType == 'scan') {
     return CupertinoButton(
@@ -190,7 +193,9 @@ Widget? _buildReaderSourceAction(
           if (picked.isEmpty) {
             return;
           }
-          await ref.read(scanImportServiceProvider).appendImagesToScanBook(
+          await ref
+              .read(scanImportServiceProvider)
+              .appendImagesToScanBook(
                 bookId: book.id,
                 imagePaths: picked.map((f) => f.path).toList(),
               );
@@ -289,7 +294,8 @@ class _MainTabScaffold extends ConsumerWidget {
     final badgeCount = topMode.showReviewBadge ? dueCount : 0;
 
     final isAndroid = defaultTargetPlatform == TargetPlatform.android;
-    final isAndroidWideRail = isAndroid &&
+    final isAndroidWideRail =
+        isAndroid &&
         MediaQuery.sizeOf(context).width >=
             LingferTokens.androidWideRailBreakpoint;
 

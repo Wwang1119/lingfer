@@ -1,12 +1,16 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../features/learning_sync/domain/learning_scope.dart';
 import 'app_database.dart';
 import 'books_dao.dart';
 import 'reader_dao.dart';
 import 'vocab_dao.dart';
 
 final appDatabaseProvider = Provider<AppDatabase>((ref) {
-  final db = AppDatabase();
+  final profile = ref.watch(activeProfileProvider);
+  final db = profile == null
+      ? AppDatabase()
+      : ref.watch(learningProfilesProvider).open(profile);
   ref.onDispose(db.close);
   return db;
 });

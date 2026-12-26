@@ -24,6 +24,15 @@ class MobilePreflight(unittest.TestCase):
         with self.assertRaises(build.ConfigError):
             build.validate({}, "release", False)
 
+    def test_sync_is_an_explicit_pilot_that_requires_accounts(self):
+        entry = {"LINGFER_LEARNING_SYNC": True}
+        self.assertEqual(build.validate({}, "candidate", False)["LINGFER_LEARNING_SYNC"], "false")
+        with self.assertRaises(build.ConfigError):
+            build.validate(entry, "candidate", False)
+        with self.assertRaises(build.ConfigError):
+            build.validate({**self.live, **entry}, "release", True)
+        self.assertEqual(build.validate({**self.live, **entry}, "candidate", True)["LINGFER_LEARNING_SYNC"], "true")
+
     def test_release_cannot_enable_developer_tools_or_mirror(self):
         for key, value in (("LINGFER_DEV_CHANNEL", True), ("LINGFER_DEV_CHANNEL", "1"),
                            ("LINGFER_CATALOG_BASE_URL", "https://example.invalid/")):

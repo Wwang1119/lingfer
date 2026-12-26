@@ -125,6 +125,21 @@ class LearningSyncTest(unittest.TestCase):
         self.assertEqual(state["payload"]["days"], days)
         self.assertEqual(state["last_action"], "manual")
 
+    def test_statistics_reset_rejects_pre_reset_observations_and_preserves_reviews(self):
+        self.enable(self.b)
+        save = word(answer=True, days=["2026-12-01"])
+        save["payload"]["lapses"] = 3
+        self.push(self.a, save)
+        self.reject("invalid_sync_object", self.push, self.b,
+                    word(base=1, action="reset", days=["2026-12-01"]))
+        self.push(self.a, word(base=1, action="reset"))
+        late = word(base=1, action="observe", days=["2026-12-01", "2026-12-02"])
+        self.assertEqual(self.push(self.b, late)[0]["status"], "conflict")
+        result = self.pull(self.b)["changes"][0]["payload"]
+        self.assertEqual(result["days"], [])
+        self.assertEqual(result["lapses"], 0)
+        self.assertEqual(result["review"], save["payload"]["review"])
+
     def test_context_priority_scope_and_deletions(self):
         self.enable(self.a, examples=True, positions=True)
         self.enable(self.b)

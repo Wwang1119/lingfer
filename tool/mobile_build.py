@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "artifacts/mobile"
 PROXY = "https://api.lingfer.cn/v1/ai"
 AUTH = "https://api.lingfer.cn"
-FIELDS = ("DEEPSEEK_PROXY_URL", "APP_SECRET", "AUTH_BASE_URL", "LINGFER_DEV_CHANNEL", "LINGFER_CATALOG_BASE_URL")
+FIELDS = ("DEEPSEEK_PROXY_URL", "APP_SECRET", "AUTH_BASE_URL", "LINGFER_DEV_CHANNEL", "LINGFER_CATALOG_BASE_URL", "LINGFER_LEARNING_SYNC")
 SIGNING = tuple("LINGFER_ANDROID_" + s for s in ("KEYSTORE", "STORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD"))
 LEGACY = "ORG_GRADLE_PROJECT_lingferLegacyCandidate"
 
@@ -57,9 +57,14 @@ def validate(values, mode, online, server_key=""):
         raise ConfigError("正式包必须关闭 LINGFER_DEV_CHANNEL。")
     settings = {key: values.get(key, "") for key in FIELDS}
     settings["LINGFER_DEV_CHANNEL"] = str(dev).lower()
+    sync = flag(values.get("LINGFER_LEARNING_SYNC", "false"), "LINGFER_LEARNING_SYNC")
+    if sync and (mode == "release" or not settings["AUTH_BASE_URL"]):
+        raise ConfigError("学习同步仅供配置独立账号服务的内测候选包使用。")
+    settings["LINGFER_LEARNING_SYNC"] = str(sync).lower()
     if not all(isinstance(v, str) for v in settings.values()):
         raise ConfigError("服务地址与客户端令牌应为字符串。")
-    proxy, secret, auth, _, mirror = (settings[key] for key in FIELDS)
+    proxy, secret = settings["DEEPSEEK_PROXY_URL"], settings["APP_SECRET"]
+    auth, mirror = settings["AUTH_BASE_URL"], settings["LINGFER_CATALOG_BASE_URL"]
     if mode == "release" or online or proxy or secret:
         if not proxy:
             raise ConfigError("联网释义缺少 DEEPSEEK_PROXY_URL。")
@@ -206,7 +211,7 @@ def verify_ios(path, settings):
 def redact(line, settings):
     # The Flutter/Xcode tools can report their full arguments on failures.
     for key, value in settings.items():
-        if key in FIELDS and key != "LINGFER_DEV_CHANNEL" and value:
+        if key in FIELDS and key not in ("LINGFER_DEV_CHANNEL", "LINGFER_LEARNING_SYNC") and value:
             line = line.replace(value, "[redacted]").replace(
                 base64.b64encode(f"{key}={value}".encode()).decode(), "[redacted]")
     if re.search("DART_DEFINES=|dart-defines=|APP_SECRET=|DEEPSEEK_API_KEY=", line, re.I):
@@ -259,6 +264,7 @@ def build(args, settings):
         "platform": args.action, "commit": settings["LINGFER_GIT_SHA"],
         "version": settings["LINGFER_BUILD_NAME"], "build": settings["LINGFER_BUILD_NUMBER"],
         "channel": args.mode, "development": settings["LINGFER_DEV_CHANNEL"] == "true",
+        "learning_sync_pilot": settings["LINGFER_LEARNING_SYNC"] == "true",
         "ai_configured": bool(settings["APP_SECRET"]), "auth_configured": bool(settings["AUTH_BASE_URL"]),
         "catalog_count": count, "signing": sign, "path": str(path.relative_to(ROOT)),
     }

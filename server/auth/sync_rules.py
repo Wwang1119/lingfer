@@ -152,10 +152,12 @@ def validate_operation(op: dict) -> None:
         if row is not None:
             reject()
         return
-    if action not in ("put", "resolve") and (kind != "word" or action not in ("manual", "review", "observe")):
+    if action not in ("put", "resolve") and (kind != "word" or action not in ("manual", "review", "observe", "reset")):
         reject()
     if kind == "word":
         _word(row, action)
+        if action == "reset" and (row["days"] or row["lapses"]):
+            reject()
     elif kind == "example":
         _example(key, row)
     else:
@@ -183,6 +185,13 @@ def merge(op: dict, current: dict | None) -> tuple[str, dict | None]:
     if not current and action in ("review", "observe"):
         return "conflict", None
     if kind == "word" and incoming and body:
+        if action == "reset":
+            if op["base"] != revision:
+                return "conflict", body
+            reset = dict(body, days=[], lapses=0)
+            return ("unchanged" if reset == body else "applied"), reset
+        if current["last_action"] == "reset" and op["base"] < revision:
+            return "conflict", body
         days = sorted(set(incoming["days"]) | set(body["days"]))[-31:]
         if action == "observe":
             observed = dict(body, days=days)

@@ -44,6 +44,7 @@ extension VocabContextsOps on VocabDao {
       if (makePrimary) {
         await _syncPrimaryContextToEntry(vId);
       }
+      await attachedDatabase.learningChanges?.examplesChanged(vId);
     });
   }
 
@@ -153,6 +154,19 @@ extension VocabContextsOps on VocabDao {
           ),
         );
       }
+      if (cleanLemma != null &&
+          cleanLemma.isNotEmpty &&
+          cleanLemma != oldLemma) {
+        await attachedDatabase.learningChanges?.wordChanged(
+          oldLemma,
+          WordChange.save,
+        );
+        await attachedDatabase.learningChanges?.wordChanged(
+          cleanLemma,
+          WordChange.save,
+        );
+      }
+      await attachedDatabase.learningChanges?.examplesChanged(vocabId);
     });
   }
 
@@ -180,6 +194,7 @@ extension VocabContextsOps on VocabDao {
       if (row.isPrimary) {
         await _syncPrimaryContextToEntry(vocabId);
       }
+      await attachedDatabase.learningChanges?.examplesChanged(vocabId);
     });
   }
 
@@ -211,6 +226,7 @@ extension VocabContextsOps on VocabDao {
           ),
         );
       }
+      await attachedDatabase.learningChanges?.examplesChanged(vocabId);
     });
   }
 
@@ -235,6 +251,7 @@ extension VocabContextsOps on VocabDao {
             paragraphId: Value<String>(''),
           ),
         );
+        await attachedDatabase.learningChanges?.examplesChanged(vocabId);
         return;
       }
       if (!remaining.any((c) => c.isPrimary)) {
@@ -243,6 +260,7 @@ extension VocabContextsOps on VocabDao {
             .write(const VocabContextsCompanion(isPrimary: Value<bool>(true)));
       }
       await _syncPrimaryContextToEntry(vocabId);
+      await attachedDatabase.learningChanges?.examplesChanged(vocabId);
     });
   }
 

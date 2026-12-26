@@ -8,9 +8,12 @@ import 'package:sqlite3/sqlite3.dart' as raw_sqlite;
 
 import '../books/catalog_editions.dart';
 import 'books_dao.dart';
+import 'learning_changes.dart';
 import 'reader_dao.dart';
 import 'tables.dart';
 import 'vocab_dao.dart';
+
+export 'learning_changes.dart';
 
 part 'app_database.g.dart';
 
@@ -33,6 +36,9 @@ part 'app_database.g.dart';
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
+  // Installed before the first query only for an isolated account database.
+  LearningChanges? learningChanges;
+
   factory AppDatabase.inMemory() {
     return AppDatabase(
       DatabaseConnection(
@@ -47,6 +53,9 @@ class AppDatabase extends _$AppDatabase {
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
+    beforeOpen: (_) async {
+      await learningChanges?.beforeOpen();
+    },
     onCreate: (Migrator m) async {
       await m.createAll();
       await _createIndexes();

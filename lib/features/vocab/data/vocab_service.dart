@@ -396,6 +396,11 @@ class VocabService {
         bookId: item.entry.bookId,
         bookTitle: item.displaySourceTitle,
       );
+    } else {
+      await vocabDao.attachedDatabase.learningChanges?.wordChanged(
+        item.entry.lemma,
+        WordChange.review,
+      );
     }
     return nextSm2;
   }

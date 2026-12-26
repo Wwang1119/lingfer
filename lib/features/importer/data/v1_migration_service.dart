@@ -11,6 +11,7 @@ import '../../../core/db/books_dao.dart';
 import '../../../core/db/providers.dart';
 import '../../../core/db/reader_dao.dart';
 import '../../../core/db/vocab_dao.dart';
+import '../../learning_sync/domain/learning_scope.dart';
 import '../../settings/data/reading_prefs.dart';
 import 'import_service.dart';
 import 'v1_migration_models.dart';
@@ -413,6 +414,9 @@ final v1MigrationServiceProvider = Provider<V1MigrationService>((ref) {
 final v1MigrationReportProvider = FutureProvider<V1MigrationReport>((
   ref,
 ) async {
+  if (ref.watch(activeProfileProvider) != null) {
+    return const V1MigrationReport();
+  }
   final notifier = ref.read(readingPrefsProvider.notifier);
   return ref
       .read(v1MigrationServiceProvider)

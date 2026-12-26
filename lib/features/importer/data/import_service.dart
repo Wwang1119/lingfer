@@ -17,6 +17,7 @@ import '../../../core/db/providers.dart';
 import '../../../core/db/tables.dart';
 import '../../../core/errors/app_error.dart';
 import '../../../core/storage/book_storage_paths.dart';
+import '../../learning_sync/domain/learning_scope.dart';
 import '../domain/parsed_document.dart';
 import 'epub_importer.dart';
 import 'pdf_importer.dart';
@@ -91,11 +92,13 @@ class ImportService {
   ImportService({
     required BooksDao booksDao,
     PdfImporter? pdfImporter,
+    this.profile,
     Future<Directory> Function()? storageDirProvider,
   }) : _booksDao = booksDao,
        _pdfImporter = pdfImporter ?? const PdfImporter(),
        _storageDirProvider = storageDirProvider ?? _defaultBooksDir;
 
+  final String? profile;
   final BooksDao _booksDao;
   final PdfImporter _pdfImporter;
   final Future<Directory> Function() _storageDirProvider;
@@ -109,7 +112,27 @@ class ImportService {
     final storageDir = await _storageDirProvider();
     await storageDir.create(recursive: true);
     BookStoragePaths.setBooksRootPath(storageDir.path);
-    return storageDir;
+    final owner = profile;
+    if (owner == null) return storageDir;
+    if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(owner)) {
+      throw ArgumentError('Invalid profile');
+    }
+    final books = Directory(
+      p.join(storageDir.path, 'profiles', owner, 'books'),
+    );
+    await books.create(recursive: true);
+    if (!p.equals(
+      await books.resolveSymbolicLinks(),
+      p.join(
+        await storageDir.resolveSymbolicLinks(),
+        'profiles',
+        owner,
+        'books',
+      ),
+    )) {
+      throw const FileSystemException('Invalid account shelf');
+    }
+    return books;
   }
 
   Future<String> importFromFile(
@@ -279,8 +302,8 @@ class ImportService {
           chapters: parsed.chapters,
         ),
         sourceType: sourceType,
-        filePath: p.basename(main.path),
-        coverPath: hasCover ? p.basename(cover.path) : null,
+        filePath: main.path,
+        coverPath: hasCover ? cover.path : null,
         contentHash: contentHash,
         cancelled: cancelled,
       );
@@ -395,6 +418,7 @@ class ImportService {
 final importServiceProvider = Provider<ImportService>((ref) {
   return ImportService(
     booksDao: ref.watch(booksDaoProvider),
+    profile: ref.watch(activeProfileProvider),
     pdfImporter: ref.watch(pdfImporterProvider),
   );
 });

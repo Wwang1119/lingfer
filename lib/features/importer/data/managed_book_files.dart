@@ -22,7 +22,7 @@ extension ManagedBookFiles on ImportService {
       if (await _booksDao.getBookById(bookId) == null) return false;
       await _booksDao.updateBookCoverPath(
         bookId: bookId,
-        coverPath: p.basename(file.path),
+        coverPath: BookStoragePaths.toStoredRelativePath(file.path),
       );
       return true;
     });
@@ -62,13 +62,13 @@ extension ManagedBookFiles on ImportService {
       for (final b in books) {
         final normalizedFile = BookStoragePaths.toStoredRelativePath(
           b.filePath,
-          booksRoot: storageDir.path,
+          booksRoot: BookStoragePaths.booksRootPath,
         );
         final normalizedCover = b.coverPath == null
             ? null
             : BookStoragePaths.toStoredRelativePath(
                 b.coverPath!,
-                booksRoot: storageDir.path,
+                booksRoot: BookStoragePaths.booksRootPath,
               );
         if (normalizedFile != b.filePath || normalizedCover != b.coverPath) {
           await _booksDao.updateBookStoragePaths(
@@ -81,7 +81,7 @@ extension ManagedBookFiles on ImportService {
 
         final resolvedCoverFile = BookStoragePaths.resolveFile(
           normalizedCover,
-          booksRoot: storageDir.path,
+          booksRoot: BookStoragePaths.booksRootPath,
         );
         final hasCover =
             resolvedCoverFile != null && resolvedCoverFile.existsSync();
@@ -89,7 +89,7 @@ extension ManagedBookFiles on ImportService {
 
         final srcFile = BookStoragePaths.resolveFile(
           normalizedFile,
-          booksRoot: storageDir.path,
+          booksRoot: BookStoragePaths.booksRootPath,
         );
         if (srcFile == null || !srcFile.existsSync()) continue;
 
@@ -133,10 +133,13 @@ extension ManagedBookFiles on ImportService {
       if (stored == null) continue;
       final name = BookStoragePaths.toStoredRelativePath(
         stored,
-        booksRoot: storageDir.path,
+        booksRoot: BookStoragePaths.booksRootPath,
       );
-      if (expected.contains(name)) {
-        await _discard(File(p.join(storageDir.path, name)));
+      final base = p.posix.basename(name);
+      final managed = File(p.join(storageDir.path, base));
+      if (expected.contains(base) &&
+          BookStoragePaths.toStoredRelativePath(managed.path) == name) {
+        await _discard(managed);
       }
     }
   }

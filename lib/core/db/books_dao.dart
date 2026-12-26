@@ -143,16 +143,22 @@ class BooksDao extends DatabaseAccessor<AppDatabase> with _$BooksDaoMixin {
     int? pdfPage,
     double? pdfFraction,
   }) {
-    return (update(books)..where((t) => t.id.equals(bookId))).write(
-      BooksCompanion(
-        progressParagraphId: Value<String?>(paragraphId),
-        progressOffset: Value(textOffset),
-        progressPdfPage: Value(pdfPage),
-        progressPdfFraction: Value(pdfFraction?.clamp(0.0, 1.0)),
-        progressPercent: Value<double>(progressPercent.clamp(0.0, 1.0)),
-        lastOpenedAt: Value<DateTime?>(openedAt),
-      ),
-    );
+    Future<int> save() =>
+        (update(books)..where((t) => t.id.equals(bookId))).write(
+          BooksCompanion(
+            progressParagraphId: Value<String?>(paragraphId),
+            progressOffset: Value(textOffset),
+            progressPdfPage: Value(pdfPage),
+            progressPdfFraction: Value(pdfFraction?.clamp(0.0, 1.0)),
+            progressPercent: Value<double>(progressPercent.clamp(0.0, 1.0)),
+            lastOpenedAt: Value<DateTime?>(openedAt),
+          ),
+        );
+    final sink = attachedDatabase.learningChanges;
+    if (sink == null) return save();
+    return transaction(() async {
+      if (await save() > 0) await sink.positionChanged(bookId);
+    });
   }
 
   Future<void> touchLastOpened(String bookId, DateTime openedAt) {

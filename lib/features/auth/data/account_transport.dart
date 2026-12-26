@@ -21,6 +21,7 @@ Future<({int status, Map<String, dynamic> data})> sendAccountJson({
   Map<String, dynamic>? body,
   String? accessToken,
   int maxBytes = 64 * 1024,
+  int? syncProtocol,
   Future<void>? cancel,
 }) async {
   final abort = Completer<void>();
@@ -31,6 +32,7 @@ Future<({int status, Map<String, dynamic> data})> sendAccountJson({
           ..followRedirects = false
           ..headers.addAll({
             'Accept': 'application/json',
+            if (syncProtocol != null) 'X-Lingfer-Sync': '$syncProtocol',
             if (accessToken != null && accessToken.isNotEmpty)
               'Authorization': 'Bearer $accessToken',
           });

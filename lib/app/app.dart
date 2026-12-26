@@ -5,7 +5,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../features/auth/domain/auth_controller.dart';
 import '../features/importer/data/incoming_file_service.dart';
+import '../features/learning_sync/domain/learning_scope.dart';
 import '../features/settings/data/reading_prefs.dart';
 import '../shared/widgets/widgets.dart';
 import 'router.dart';
@@ -28,14 +30,18 @@ class LingferApp extends ConsumerStatefulWidget {
 class _LingferAppState extends ConsumerState<LingferApp> {
   StreamSubscription<IncomingFileOutcome>? _incomingSub;
 
-  @override
-  void initState() {
-    super.initState();
+  IncomingFileService? _incomingService;
+
+  void _listenToInbox(IncomingFileService service) {
+    if (identical(_incomingService, service)) return;
+    _incomingService = service;
+    _incomingSub?.cancel();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final svc = ref.read(incomingFileServiceProvider);
-      _incomingSub = svc.outcomes.listen(_onIncomingOutcome);
-      svc.initialize();
+      if (!mounted || !identical(_incomingService, service)) return;
+      _incomingSub = service.outcomes.listen((event) {
+        if (identical(_incomingService, service)) _onIncomingOutcome(event);
+      });
+      service.initialize();
     });
   }
 
@@ -50,7 +56,7 @@ class _LingferAppState extends ConsumerState<LingferApp> {
             .read(readingPrefsProvider.notifier)
             .setOnboardingCompleted(true);
       }
-      if (!mounted) return;
+      if (!mounted || !identical(router, ref.read(routerProvider))) return;
       router.go(LingferRoutes.library);
       router.push(LingferRoutes.readerPath(outcome.bookId));
     } else if (outcome is IncomingFileRejected) {
@@ -76,12 +82,25 @@ class _LingferAppState extends ConsumerState<LingferApp> {
 
   @override
   Widget build(BuildContext context) {
+    final pilot = ref.watch(learningPilotProvider);
+    if (pilot &&
+        ref.watch(authControllerProvider.select((s) => s.status)) ==
+            AuthStatus.initializing) {
+      // Do not drain native imports into the guest shelf during session restore.
+      return const ColoredBox(
+        color: Color(0xFFF5F3ED),
+        child: Center(child: CircularProgressIndicator.adaptive()),
+      );
+    }
+    final profile = ref.watch(activeProfileProvider);
+    _listenToInbox(ref.watch(incomingFileServiceProvider));
     final themeKind = ref.watch(themeKindProvider);
     final router = ref.watch(routerProvider);
     final overlayStyle = LingferAppTheme.systemOverlayStyleFor(themeKind);
     SystemChrome.setSystemUIOverlayStyle(overlayStyle);
 
     return MaterialApp.router(
+      key: ValueKey(profile),
       title: LingferStrings.appFullTitle,
       debugShowCheckedModeBanner: false,
       theme: LingferAppTheme.buildMaterialTheme(themeKind),
