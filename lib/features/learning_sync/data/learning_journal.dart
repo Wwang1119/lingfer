@@ -91,6 +91,9 @@ class LearningJournal implements LearningChanges {
   final String owner;
   String Function(String)? dictionary;
 
+  // Also stop this process when storage is completely unavailable.
+  String? _pausing;
+
   @override
   Future<void> beforeOpen() async {
     for (final sql in _schema) {
@@ -177,94 +180,125 @@ class LearningJournal implements LearningChanges {
     );
   }
 
-  Future<bool> matchesSession(String session) async =>
-      (await _state()).readNullable<String>('grant_hash') ==
-      syncDigest(session);
+  Future<({bool granted, bool revoking})> permission(String session) async {
+    final hash = syncDigest(session);
+    final row = (await _one(
+      '''
+      SELECT enabled, grant_hash,
+        EXISTS(SELECT 1 FROM learning_revocation WHERE session_hash=?) AS revoked
+      FROM learning_state WHERE singleton=1
+    ''',
+      [hash],
+    ))!;
+    final revoking = _pausing == hash || row.read<int>('revoked') == 1;
+    return (
+      revoking: revoking,
+      granted:
+          !revoking &&
+          row.read<int>('enabled') == 1 &&
+          row.readNullable<String>('grant_hash') == hash,
+    );
+  }
 
-  /// Local opt-out commits before attempting remote revocation. A restart or
-  /// offline failure must not make an unconfirmed revocation disappear.
-  Future<void> pause({String? revokeSession}) => db.transaction(() async {
-    if (revokeSession != null) {
-      await _write('INSERT OR REPLACE INTO learning_revocation VALUES(1,?)', [
-        syncDigest(revokeSession),
-      ]);
+  Future<bool> matchesSession(String session) async =>
+      (await permission(session)).granted;
+
+  /// Persist intent separately, before changing the grant. If the second
+  /// write is interrupted, even a fresh process still sees the suspension.
+  Future<void> pause({String? revokeSession}) async {
+    if (revokeSession == null) {
+      await _write('UPDATE learning_state SET enabled=0,grant_hash=NULL');
+      return;
     }
-    await _write('UPDATE learning_state SET enabled=0,grant_hash=NULL');
-  });
+    final hash = _pausing = syncDigest(revokeSession);
+    try {
+      await _write('INSERT OR REPLACE INTO learning_revocation VALUES(1,?)', [
+        hash,
+      ]);
+    } finally {
+      // Try this even if the marker failed. Either write blocks a restart.
+      await _write('UPDATE learning_state SET enabled=0,grant_hash=NULL');
+    }
+  }
 
   Future<bool> needsRevocation(String session) async =>
-      await _one('SELECT 1 FROM learning_revocation WHERE session_hash=?', [
-        syncDigest(session),
-      ]) !=
-      null;
+      (await permission(session)).revoking;
 
-  Future<void> confirmRevocation(String session) => _write(
-    'DELETE FROM learning_revocation WHERE session_hash=?',
-    [syncDigest(session)],
-  );
+  Future<void> confirmRevocation(String session) async {
+    final hash = syncDigest(session);
+    await _write(
+      'DELETE FROM learning_revocation WHERE session_hash=? AND NOT EXISTS '
+      '(SELECT 1 FROM learning_state WHERE enabled=1 AND grant_hash=?)',
+      [hash, hash],
+    );
+    if (_pausing == hash) _pausing = null;
+  }
 
   Future<void> configure({
     required String generation,
     required String session,
     required SyncOptions options,
     bool confirmReset = false,
-  }) => db.transaction(() async {
-    if (!SyncKeys.epoch.hasMatch(generation) || session.isEmpty) {
-      throw SyncFailure.malformed;
-    }
-    final state = await _state();
-    final prior = state.readNullable<String>('generation');
-    final old = _options(state);
-    if (prior != null && prior != generation && !confirmReset) {
-      throw SyncFailure.changed;
-    }
-    final fresh = prior != generation;
-    await _write('DELETE FROM learning_revocation');
-    if (fresh) {
-      // Explicitly confirmed re-merge seeds a new generation from current local rows.
-      // A previous generation's operation IDs can never be sent to the new one.
-      for (final table in [
-        'pending',
-        'versions',
-        'links',
-        'conflicts',
-        'deferred',
-        'seed',
-        'skipped',
-      ]) {
-        await _write('DELETE FROM learning_$table');
+  }) async {
+    await db.transaction(() async {
+      if (!SyncKeys.epoch.hasMatch(generation) || session.isEmpty) {
+        throw SyncFailure.malformed;
       }
-    }
-    await _write(
-      '''UPDATE learning_state SET generation=?,grant_hash=?,enabled=1,
+      final state = await _state();
+      final prior = state.readNullable<String>('generation');
+      final old = _options(state);
+      if (prior != null && prior != generation && !confirmReset) {
+        throw SyncFailure.changed;
+      }
+      final fresh = prior != generation;
+      await _write('DELETE FROM learning_revocation');
+      if (fresh) {
+        // Explicitly confirmed re-merge seeds a new generation from current local rows.
+        // A previous generation's operation IDs can never be sent to the new one.
+        for (final table in [
+          'pending',
+          'versions',
+          'links',
+          'conflicts',
+          'deferred',
+          'seed',
+          'skipped',
+        ]) {
+          await _write('DELETE FROM learning_$table');
+        }
+      }
+      await _write(
+        '''UPDATE learning_state SET generation=?,grant_hash=?,enabled=1,
       examples=?,positions=?,cursor=?,success=?''',
-      [
-        generation,
-        syncDigest(session),
-        options.examples ? 1 : 0,
-        options.positions ? 1 : 0,
-        fresh || options != old ? '' : state.read<String>('cursor'),
-        fresh || options != old ? null : state.readNullable<int>('success'),
-      ],
-    );
-    if (fresh) {
-      await _write(
-        """INSERT OR IGNORE INTO learning_seed
-        SELECT 'word',lemma FROM vocab_entries UNION SELECT 'word',lemma FROM known_words""",
+        [
+          generation,
+          syncDigest(session),
+          options.examples ? 1 : 0,
+          options.positions ? 1 : 0,
+          fresh || options != old ? '' : state.read<String>('cursor'),
+          fresh || options != old ? null : state.readNullable<int>('success'),
+        ],
       );
-    }
-    if (options.examples && (fresh || !old.examples)) {
-      await _write("""INSERT OR IGNORE INTO learning_seed
+      if (fresh) {
+        await _write(
+          """INSERT OR IGNORE INTO learning_seed
+        SELECT 'word',lemma FROM vocab_entries UNION SELECT 'word',lemma FROM known_words""",
+        );
+      }
+      if (options.examples && (fresh || !old.examples)) {
+        await _write("""INSERT OR IGNORE INTO learning_seed
         SELECT 'example',id FROM vocab_entries""");
-    }
-    if (options.positions && (fresh || !old.positions)) {
-      await _write(
-        """INSERT OR IGNORE INTO learning_seed
+      }
+      if (options.positions && (fresh || !old.positions)) {
+        await _write(
+          """INSERT OR IGNORE INTO learning_seed
         SELECT 'position',id FROM books WHERE content_hash IS NOT NULL
           AND last_opened_at IS NOT NULL AND progress_paragraph_id IS NOT NULL""",
-      );
-    }
-  });
+        );
+      }
+    });
+    _pausing = null;
+  }
 
   /// Bounded local transactions keep large initial merges resumable.
   Future<int> captureBatch({int limit = 48}) => db.transaction(() async {

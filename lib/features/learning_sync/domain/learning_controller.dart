@@ -15,12 +15,8 @@ import '../data/sync_engine.dart';
 import 'learning_scope.dart';
 import 'sync_models.dart';
 
-typedef SyncPreview = ({
-  LearningCounts counts,
-  String? generation,
-  bool newProfile,
-  bool reset,
-});
+part 'learning_consent.dart';
+
 typedef RemoteFactory = LearningRemote Function();
 
 /// One controller per active session. Local changes continue even when the
@@ -54,6 +50,12 @@ class LearningController extends ChangeNotifier {
   Timer? _poll;
   Timer? _debounce;
   bool _pendingPoll = false;
+  SyncPreview? _lastPreview;
+  static const _incompletePause = SyncFailure(
+    'pause_incomplete',
+    '本次已停止发送，但暂停设置未完整保存。请检查本机空间并重试撤销授权。',
+  );
+  bool get canRetryPause => issue == _incompletePause || issue == _unconfirmed;
   static const _unconfirmed = SyncFailure(
     'revocation_pending',
     '本机已暂停。服务端未确认撤销这次授权，请联网后重试。',
@@ -104,14 +106,17 @@ class LearningController extends ChangeNotifier {
     if (!_current || log == null) return;
     try {
       final info = await log.summary();
-      final match = await log.matchesSession(identity.sessionId);
-      final revoke =
-          !info.enabled && await log.needsRevocation(identity.sessionId);
+      final permission = await log.permission(identity.sessionId);
       _check(serial);
       summary = info;
-      granted = match;
-      if (info.enabled && !match) issue = SyncFailure.unauthorized;
-      if (revoke) issue = _unconfirmed;
+      granted = permission.granted;
+      if (permission.revoking) {
+        if (issue != _incompletePause) {
+          issue = info.enabled ? _incompletePause : _unconfirmed;
+        }
+      } else if (info.enabled && !granted) {
+        issue = SyncFailure.unauthorized;
+      }
       if (start) {
         _schedule(const Duration(seconds: 1));
       } else if (info.pending > 0 && info.conflicts == 0 && _failures == 0) {
@@ -227,157 +232,6 @@ class LearningController extends ChangeNotifier {
       }
     } finally {
       await _end(serial);
-    }
-  }
-
-  Future<SyncPreview> preview() async {
-    final serial = _begin(inspecting: true);
-    try {
-      final api = _remote = remoteFactory();
-      final status = await api.status();
-      _check(serial);
-      final hasCopy = profiles.exists(identity.owner);
-      final prepared = journal == null && hasCopy
-          ? profiles.open(identity.owner)
-          : null;
-      try {
-        final source = prepared ?? db;
-        final counts = await LearningJournal.counts(source);
-        final last = await (source.learningChanges as LearningJournal?)
-            ?.summary();
-        _check(serial);
-        final old = last?.generation;
-        if (journal != null &&
-            last?.enabled == true &&
-            granted &&
-            (old != status.generation ||
-                !status.enabled ||
-                status.options != last!.options)) {
-          issue = old != status.generation
-              ? SyncFailure.changed
-              : const SyncFailure('scope_disabled', '授权范围已变化，请重新确认同步内容。');
-          await journal!.pause();
-          _check(serial);
-        }
-        return (
-          counts: counts,
-          generation: status.generation,
-          newProfile: !hasCopy && journal == null,
-          reset: old != null && old != status.generation,
-        );
-      } finally {
-        await prepared?.close();
-      }
-    } catch (e) {
-      throw _problem(e);
-    } finally {
-      await _end(serial);
-    }
-  }
-
-  Future<void> enable(
-    SyncPreview preview,
-    SyncOptions options, {
-    required bool copyGuest,
-    required bool confirmReset,
-  }) async {
-    final serial = _begin();
-    try {
-      if (preview.reset && !confirmReset) throw SyncFailure.changed;
-      if (copyGuest && (!preview.newProfile || journal != null)) {
-        throw SyncFailure.stopped;
-      }
-      final api = _remote = remoteFactory();
-      final grant = await api.enable(preview.generation, options);
-      _check(serial);
-      try {
-        final first = journal == null;
-        if (first) {
-          if (profiles.exists(identity.owner) == preview.newProfile) {
-            throw SyncFailure.stopped;
-          }
-          await profiles.prepare(
-            guest: db,
-            owner: identity.owner,
-            copyGuest: copyGuest,
-            check: () => _check(serial),
-          );
-          _check(serial);
-        }
-        final target = first ? profiles.open(identity.owner) : db;
-        try {
-          final log = target.learningChanges! as LearningJournal;
-          await log.configure(
-            generation: grant.generation!,
-            session: identity.sessionId,
-            options: options,
-            confirmReset: confirmReset,
-          );
-        } finally {
-          if (first) await target.close();
-        }
-        _check(serial);
-        if (first) await activate(identity.owner);
-        _failures = 0;
-      } catch (e) {
-        // Do not leave an unrecorded remote permission on a failed local setup.
-        if (_current && _serial == serial) {
-          try {
-            await api.disable();
-          } catch (_) {}
-          await journal?.pause();
-        }
-        rethrow;
-      }
-    } catch (e) {
-      throw _problem(e);
-    } finally {
-      await _end(serial);
-    }
-    if (_current) await sync();
-  }
-
-  Future<void> pause() async {
-    if (!_current || journal == null || busy && !_syncing) return;
-    _stop();
-    final serial = _begin();
-    try {
-      await journal!.pause(revokeSession: identity.sessionId);
-      granted = false;
-      _check(serial);
-      final api = _remote = remoteFactory();
-      try {
-        await api.disable();
-        _check(serial);
-        await journal!.confirmRevocation(identity.sessionId);
-      } catch (_) {
-        throw _unconfirmed;
-      }
-    } catch (e) {
-      if (_current && _serial == serial) issue = _problem(e);
-    } finally {
-      await _end(serial, schedule: false);
-    }
-  }
-
-  Future<void> erase(String generation) async {
-    if (!_current || busy && !_syncing) throw SyncFailure.stopped;
-    _stop();
-    final serial = _begin();
-    try {
-      await journal?.pause();
-      granted = false;
-      _check(serial);
-      final api = _remote = remoteFactory();
-      await api.erase(generation);
-      _check(serial);
-      await journal?.confirmRevocation(identity.sessionId);
-      _check(serial);
-      issue = const SyncFailure('erased', '云端副本已删除。其他设备需要重新确认，本机记录仍保留。');
-    } catch (e) {
-      throw _problem(e);
-    } finally {
-      await _end(serial, schedule: false);
     }
   }
 
