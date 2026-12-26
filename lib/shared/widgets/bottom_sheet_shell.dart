@@ -36,16 +36,50 @@ class LingferBottomSheetShell extends StatelessWidget {
     );
   }
 
+  Widget _heading(LingferPalette palette, bool compact) {
+    return Row(
+      children: [
+        if (title != null)
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(
+                title!,
+                maxLines: compact ? 1 : 2,
+                overflow: TextOverflow.ellipsis,
+                style: LingferTokens.sheetTitleStyle(palette, title!),
+              ),
+            ),
+          ),
+        ?trailing,
+      ],
+    );
+  }
+
   Widget _buildSheetSurface(
     BuildContext context,
     LingferPalette palette,
     bool isDark,
     bool isWide,
     double bottomInset,
+    double height,
   ) {
+    // A keyboard, split view or a large text setting can leave only one
+    // editable row. Drop the grabber before taking height from the form.
+    final bottomSafe = bottomInset == 0
+        ? MediaQuery.paddingOf(context).bottom
+        : 0;
+    final usable = height - bottomSafe;
+    final titleHeight =
+        MediaQuery.textScalerOf(
+          context,
+        ).scale(LingferTokens.fontSizePageTitle) *
+        1.5;
+    final compact = usable < 205 + 2 * titleHeight;
+    final minimal = usable < 110 + titleHeight && trailing == null;
     final hPad = LingferTokens.pageHorizontalPadding(context);
     return Container(
-      margin: isWide
+      margin: isWide && !compact
           ? const EdgeInsets.only(bottom: LingferTokens.space16)
           : EdgeInsets.zero,
       decoration: BoxDecoration(
@@ -76,41 +110,42 @@ class LingferBottomSheetShell extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             hPad,
-            LingferTokens.space12,
+            compact ? LingferTokens.space4 : LingferTokens.space12,
             hPad,
-            LingferTokens.space24,
+            compact ? LingferTokens.space4 : LingferTokens.space24,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4.5,
-                  decoration: BoxDecoration(
-                    color: LingferTokens.grabberColor,
-                    borderRadius: BorderRadius.circular(LingferTokens.space4),
+              if (!compact) ...[
+                Center(
+                  child: Container(
+                    width: 38,
+                    height: 4.5,
+                    decoration: BoxDecoration(
+                      color: LingferTokens.grabberColor,
+                      borderRadius: BorderRadius.circular(LingferTokens.space4),
+                    ),
                   ),
                 ),
-              ),
-              if (title != null || trailing != null) ...<Widget>[
                 const SizedBox(height: LingferTokens.space16),
-                Row(
-                  children: <Widget>[
-                    if (title != null)
-                      Expanded(
-                        child: Text(
-                          title!,
-                          style: LingferTokens.sheetTitleStyle(palette, title!),
-                        ),
-                      ),
-                    ?trailing,
-                  ],
+              ],
+              if ((title != null || trailing != null) && !minimal) ...[
+                _heading(palette, compact),
+                SizedBox(
+                  height: compact
+                      ? LingferTokens.space4
+                      : LingferTokens.space16,
                 ),
               ],
-              const SizedBox(height: LingferTokens.space16),
-              Flexible(child: child),
+              Flexible(
+                child: Semantics(
+                  label: minimal ? title : null,
+                  container: minimal,
+                  child: child,
+                ),
+              ),
             ],
           ),
         ),
@@ -135,7 +170,7 @@ class LingferBottomSheetShell extends StatelessWidget {
             ? mqSize.height
             : (constraints.hasBoundedHeight ? constraints.maxHeight : 852.0);
         final availableAboveKeyboard = math.max(
-          180.0,
+          0.0,
           effH - bottomInset - topPadding - LingferTokens.space12,
         );
         final maxHeight = math.min(
@@ -145,7 +180,9 @@ class LingferBottomSheetShell extends StatelessWidget {
         final isWide = effW >= 560;
 
         return AnimatedPadding(
-          duration: const Duration(milliseconds: 180),
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 180),
           curve: LingferTokens.animationCurve,
           padding: EdgeInsets.only(bottom: bottomInset),
           child: Align(
@@ -154,17 +191,22 @@ class LingferBottomSheetShell extends StatelessWidget {
             child: ConstrainedBox(
               constraints: BoxConstraints(
                 maxHeight: maxHeight,
-                maxWidth: isWide ? LingferTokens.sheetMaxWidth : double.infinity,
+                maxWidth: isWide
+                    ? LingferTokens.sheetMaxWidth
+                    : double.infinity,
               ),
               child: GestureDetector(
                 behavior: HitTestBehavior.translucent,
                 onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-                child: _buildSheetSurface(
-                  context,
-                  palette,
-                  isDark,
-                  isWide,
-                  bottomInset,
+                child: LayoutBuilder(
+                  builder: (context, box) => _buildSheetSurface(
+                    context,
+                    palette,
+                    isDark,
+                    isWide,
+                    bottomInset,
+                    box.maxHeight,
+                  ),
                 ),
               ),
             ),

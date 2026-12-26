@@ -1,6 +1,8 @@
 import 'package:flutter/cupertino.dart';
 
+import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
+import '../../../app/theme/tokens.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../data/booklist_repository.dart';
 
@@ -44,59 +46,71 @@ class CatalogControls extends StatelessWidget {
     if (context.mounted && updated != null) onFilters(updated);
   }
 
+  Widget _searchBar(BuildContext context, LingferPalette p) {
+    final field = CupertinoSearchTextField(
+      key: const ValueKey('catalog_search'),
+      controller: search,
+      placeholder: LingferCatalogStrings.search,
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+      backgroundColor: p.surface,
+      itemColor: p.inkSecondary,
+      style: TextStyle(color: p.ink, fontSize: 16),
+      placeholderStyle: TextStyle(color: p.inkSecondary, fontSize: 16),
+      onChanged: (_) => onSearch(),
+      onSubmitted: (_) => FocusScope.of(context).unfocus(),
+      onSuffixTap: () {
+        search.clear();
+        onSearch();
+      },
+    );
+    final button = CupertinoButton(
+      key: const ValueKey('catalog_filters'),
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      onPressed: () => _filter(context),
+      child: Text(
+        LingferCatalogStrings.filters(filters.labels.length),
+        style: TextStyle(
+          fontSize: 15,
+          color: p.brand,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final unit = MediaQuery.textScalerOf(context).scale(16);
+        if (bounds.maxWidth < unit * 11 + 40) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              field,
+              Align(alignment: Alignment.centerRight, child: button),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: field),
+            const SizedBox(width: 8),
+            button,
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = LingferAppTheme.paletteOf(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: CupertinoSearchTextField(
-                key: const ValueKey('catalog_search'),
-                controller: search,
-                placeholder: '书名或作者',
-                padding: const EdgeInsets.symmetric(
-                  vertical: 12,
-                  horizontal: 6,
-                ),
-                backgroundColor: p.surface,
-                itemColor: p.inkSecondary,
-                style: TextStyle(color: p.ink, fontSize: 16),
-                placeholderStyle: TextStyle(
-                  color: p.inkSecondary,
-                  fontSize: 16,
-                ),
-                onChanged: (_) => onSearch(),
-                onSubmitted: (_) => FocusScope.of(context).unfocus(),
-                onSuffixTap: () {
-                  search.clear();
-                  onSearch();
-                },
-              ),
-            ),
-            const SizedBox(width: 8),
-            CupertinoButton(
-              key: const ValueKey('catalog_filters'),
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              onPressed: () => _filter(context),
-              child: Text(
-                filters.labels.isEmpty ? '筛选' : '筛选 ${filters.labels.length}',
-                style: TextStyle(
-                  fontSize: 15,
-                  color: p.brand,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-        ),
+        _searchBar(context, p),
         const SizedBox(height: 4),
         Wrap(
           spacing: 8,
           children: [
-            for (final (i, label) in const ['全部', '一口气读完', '分章慢读'].indexed)
+            for (final (i, label) in LingferCatalogStrings.quick.indexed)
               _Option(
                 label: label,
                 selected: quick == i,

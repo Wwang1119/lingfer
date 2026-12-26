@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,15 +10,15 @@ import '../../../app/router.dart';
 import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
-import '../../../core/db/app_database.dart';
-import '../../../core/db/providers.dart';
 import '../../../core/errors/app_error.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../importer/data/import_service.dart';
 import '../../importer/data/scan_import_service.dart';
 import '../../importer/data/v1_migration_service.dart';
 import '../../vocab/data/review_schedule.dart';
+import '../data/books_stream.dart';
 import 'add_content_sheet.dart';
+import 'shelf_status_view.dart';
 import 'booklist_sheet.dart';
 import 'bookshelf_add_button.dart';
 import 'bookshelf_sheets.dart';
@@ -27,11 +26,10 @@ import 'library_pickers.dart';
 import 'photo_selection_preview_sheet.dart';
 import 'populated_bookshelf_view.dart';
 
-export '../../vocab/data/review_schedule.dart' show dueReviewCountStreamProvider;
+export '../../vocab/data/review_schedule.dart'
+    show dueReviewCountStreamProvider;
 
-final booksStreamProvider = StreamProvider<List<Book>>(
-  (ref) => ref.watch(booksDaoProvider).watchAllBooks(),
-);
+export '../data/books_stream.dart' show booksStreamProvider;
 
 /// Bookshelf tab (`T2.2`, `T4.2`, `T4.3`, `Phase D`, & `P1` Scheme A):
 /// Continue Reading, native iOS `UIMenu` / adaptive Android '+' menu, photo
@@ -48,6 +46,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   BookshelfFilter _filter = BookshelfFilter.all;
   BookshelfSort _sort = BookshelfSort.recentRead;
   bool _isBusy = false;
+  bool _savingFile = false;
   bool _isAddMenuOpen = false;
   String? _scanProgressText;
   ScanCancelToken? _scanCancelToken;
@@ -57,47 +56,62 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       unawaited(
         ref.read(importServiceProvider).generateMissingCoversInBackground(),
       );
     });
   }
 
+  @override
+  void dispose() {
+    _scanCancelToken?.cancel();
+    super.dispose();
+  }
+
+  void _revealStatus() {
+    FocusScope.of(context).unfocus();
+    final scroll = PrimaryScrollController.maybeOf(context);
+    if (scroll != null && scroll.hasClients) scroll.jumpTo(0);
+  }
+
+  void _showFailure(String message) {
+    if (!mounted) return;
+    setState(() => _errorBanner = message);
+    _revealStatus();
+  }
+
   Future<void> _pickAndImportFile() async {
-    setState(() => _errorBanner = null);
     final String? pickedPath;
     try {
-      pickedPath =
-          await ref.read(libraryFilePickerProvider).pickVerifiedBookFile();
-    } on PlatformException {
-      if (mounted) {
-        setState(() => _errorBanner = '无法打开系统文件选择器，请稍后重试。');
-      }
+      pickedPath = await ref
+          .read(libraryFilePickerProvider)
+          .pickVerifiedBookFile();
+    } catch (_) {
+      _showFailure(LingferShelfStrings.filePickerFailed);
       return;
     }
     if (pickedPath == null || !mounted) return;
+    setState(() => _savingFile = true);
 
-    setState(() => _isBusy = true);
     try {
       final bookId = await ref
           .read(importServiceProvider)
-          .importFromFile(File(pickedPath));
+          .importFromFile(File(pickedPath), cancelled: () => !mounted);
       if (mounted) context.push(LingferRoutes.readerPath(bookId));
     } on LingferError catch (err) {
-      if (mounted) setState(() => _errorBanner = err.userMessage);
+      _showFailure(err.userMessage);
     } catch (_) {
-      if (mounted) setState(() => _errorBanner = '导入失败，请检查文件后重试。');
-    } finally {
-      if (mounted) setState(() => _isBusy = false);
+      _showFailure(LingferShelfStrings.importFailed);
     }
   }
 
   Future<void> _captureCameraAndImport() async {
-    setState(() => _errorBanner = null);
     final String? capturedPath;
     try {
-      capturedPath =
-          await ref.read(libraryImagePickerProvider).captureFromCamera();
+      capturedPath = await ref
+          .read(libraryImagePickerProvider)
+          .captureFromCamera();
     } on PlatformException catch (err) {
       _setImagePickerError(err, fromCamera: true);
       return;
@@ -107,11 +121,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   Future<void> _pickPhotosPreviewAndImport() async {
-    setState(() => _errorBanner = null);
     final List<String> selectedPaths;
     try {
-      selectedPaths =
-          await ref.read(libraryImagePickerProvider).pickMultipleFromPhotos();
+      selectedPaths = await ref
+          .read(libraryImagePickerProvider)
+          .pickMultipleFromPhotos();
     } on PlatformException catch (err) {
       _setImagePickerError(err, fromCamera: false);
       return;
@@ -129,26 +143,28 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   void _setImagePickerError(PlatformException err, {required bool fromCamera}) {
     if (!mounted) return;
     final msg = switch (err.code) {
-      'camera_access_denied' => '请在系统设置中允许语渡访问相机后再试。',
-      'photo_access_denied' => '请在系统设置中允许语渡访问相册后再试。',
-      'no_available_camera' => '当前设备未检测到可用相机，可改用“从相册选取”。',
-      _ => fromCamera ? '无法打开相机，请改用“从相册选取”重试。' : '无法打开相册，请稍后重试。',
+      'camera_access_denied' => LingferShelfStrings.cameraDenied,
+      'photo_access_denied' => LingferShelfStrings.galleryDenied,
+      'no_available_camera' => LingferShelfStrings.missingCamera,
+      _ =>
+        fromCamera
+            ? LingferShelfStrings.cameraFailed
+            : LingferShelfStrings.galleryFailed,
     };
-    setState(() => _errorBanner = msg);
+    _showFailure(msg);
   }
 
   Future<void> _runScanImport(List<String> imagePaths) async {
+    _revealStatus();
     final token = ScanCancelToken();
     setState(() {
-      _isBusy = true;
       _scanCancelToken = token;
-      _scanProgressText = '正在识字导入 0 / ${imagePaths.length} 页…';
+      _scanProgressText = LingferShelfStrings.scan(0, imagePaths.length);
     });
 
     try {
       final now = DateTime.now();
-      final title =
-          '拍照读物 ${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+      final title = LingferShelfStrings.scanTitle(now);
       final bookId = await ref
           .read(scanImportServiceProvider)
           .importImagesAsBook(
@@ -157,7 +173,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             cancelToken: token,
             onProgress: (done, total) {
               if (mounted) {
-                setState(() => _scanProgressText = '正在识字导入 $done / $total 页…');
+                setState(
+                  () =>
+                      _scanProgressText = LingferShelfStrings.scan(done, total),
+                );
               }
             },
           );
@@ -165,13 +184,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         context.push(LingferRoutes.readerPath(bookId));
       }
     } on LingferError catch (err) {
-      if (mounted) setState(() => _errorBanner = err.userMessage);
+      _showFailure(err.userMessage);
     } catch (_) {
-      if (mounted) setState(() => _errorBanner = '拍照识字失败，请换清晰照片重试。');
+      _showFailure(LingferShelfStrings.scanFailed);
     } finally {
       if (mounted) {
         setState(() {
-          _isBusy = false;
           _scanProgressText = null;
           _scanCancelToken = null;
         });
@@ -191,15 +209,34 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   Future<void> _dispatchAddAction(BookshelfAddAction action) async {
     if (_isBusy || !mounted) return;
-    switch (action) {
-      case BookshelfAddAction.importFile:
-        await _pickAndImportFile();
-      case BookshelfAddAction.cameraOcr:
-        await _captureCameraAndImport();
-      case BookshelfAddAction.pickPhotos:
-        await _pickPhotosPreviewAndImport();
-      case BookshelfAddAction.browseCatalog:
-        _openCatalogSheet();
+    if (action == BookshelfAddAction.browseCatalog) {
+      _openCatalogSheet();
+      return;
+    }
+    setState(() {
+      _isBusy = true;
+      _errorBanner = null;
+    });
+    try {
+      switch (action) {
+        case BookshelfAddAction.importFile:
+          await _pickAndImportFile();
+        case BookshelfAddAction.cameraOcr:
+          await _captureCameraAndImport();
+        case BookshelfAddAction.pickPhotos:
+          await _pickPhotosPreviewAndImport();
+        case BookshelfAddAction.browseCatalog:
+          break;
+      }
+    } catch (_) {
+      _showFailure(LingferShelfStrings.importFailed);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _savingFile = false;
+          _isBusy = false;
+        });
+      }
     }
   }
 
@@ -220,56 +257,108 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     }
   }
 
-  void _openBookMenu(BuildContext context, Book book) {
-    showBookManagementMenu(
-      context: context,
-      book: book,
-      onRename: () => LingferBottomSheetShell.show<void>(
-        context: context,
-        builder: (_) => RenameBookSheet(
-          book: book,
-          onSave: (title, author) => ref
-              .read(booksDaoProvider)
-              .updateBookMetadata(bookId: book.id, title: title, author: author),
-        ),
-      ),
-      onDelete: () => _confirmDeleteBook(context, book),
-    );
-  }
-
-  Future<void> _confirmDeleteBook(BuildContext context, Book book) async {
-    final confirmed = await showLingferPlatformAlertDialog(
-      context: context,
-      title: LingferStrings.deleteBookTitle,
-      message: '《${book.title}》\n${LingferStrings.deleteBookMessage}',
-      cancelLabel: LingferStrings.cancel,
-      confirmLabel: LingferStrings.delete,
-      isDestructive: true,
-    );
-    if (confirmed == true && mounted) {
-      await ref.read(importServiceProvider).deleteBookAndFiles(book);
-    }
-  }
-
   void _cycleSort() {
     HapticFeedback.selectionClick();
     setState(() {
-      _sort = BookshelfSort
-          .values[(_sort.index + 1) % BookshelfSort.values.length];
+      _sort =
+          BookshelfSort.values[(_sort.index + 1) % BookshelfSort.values.length];
     });
+  }
+
+  Widget _notices() {
+    final migration = ref.watch(v1MigrationReportProvider);
+    return LibraryStatusBanners(
+      scanProgressText: _scanProgressText,
+      migratedCount: ref.watch(v1MigrationBannerProvider).asData?.value ?? 0,
+      errorBanner: _errorBanner,
+      onDismissError: () => setState(() => _errorBanner = null),
+      onCancelScan: () => _scanCancelToken?.cancel(),
+      migrationReport: migration.asData?.value,
+      migrationFailed: migration.hasError,
+      onRetryMigration: () {
+        ref.invalidate(v1MigrationReportProvider);
+        ref.invalidate(v1MigrationBannerProvider);
+      },
+      onDismissPreservedNotice: () async {
+        try {
+          await ref.read(v1MigrationServiceProvider).dismissPreservedNotice();
+          if (mounted) ref.invalidate(v1MigrationReportProvider);
+        } catch (_) {
+          _showFailure(LingferShelfStrings.noticeFailed);
+        }
+      },
+    );
+  }
+
+  Widget _header(LingferPalette palette, {required bool isWide}) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: <Widget>[
+        Text(
+          LingferStrings.tabLibrary,
+          style: LingferTokens.largeDisplayTitleStyle(palette),
+        ),
+        TactileBookshelfAddButton(
+          anchorKey: _addButtonKey,
+          palette: palette,
+          isWide: isWide,
+          isBusy: _isBusy,
+          showSpinner: _savingFile,
+          isMenuOpen: _isAddMenuOpen,
+          onMenuVisibilityChanged: (open) {
+            if (mounted && _isAddMenuOpen != open) {
+              setState(() => _isAddMenuOpen = open);
+            }
+          },
+          onNativeActionSelected: (id) {
+            final action = BookshelfAddAction.tryParse(id);
+            if (action != null) unawaited(_dispatchAddAction(action));
+          },
+          onFallbackTap: _openFallbackAddMenu,
+        ),
+      ],
+    );
+  }
+
+  Widget _shelf() {
+    final notices = _notices();
+    final dueCount = ref.watch(dueReviewCountStreamProvider).asData?.value ?? 0;
+    return ref
+        .watch(booksStreamProvider)
+        .when(
+          loading: () => ShelfStatusView(notices: notices, loading: true),
+          error: (_, _) => ShelfStatusView(notices: notices),
+          data: (books) => books.isEmpty
+              ? EmptyShelfBooklistView(
+                  notices: notices,
+                  onBookOpened: (id) =>
+                      context.push(LingferRoutes.readerPath(id)),
+                )
+              : PopulatedBookshelfView(
+                  allBooks: books,
+                  notices: notices,
+                  filter: _filter,
+                  sort: _sort,
+                  dueReviewCount: dueCount,
+                  onFilterChanged: (f) {
+                    HapticFeedback.selectionClick();
+                    setState(() => _filter = f);
+                  },
+                  onCycleSort: _cycleSort,
+                  onOpenBook: (b) =>
+                      context.push(LingferRoutes.readerPath(b.id)),
+                  onManageBook: (b) =>
+                      manageShelfBook(context, ref, b, onFailure: _showFailure),
+                  onOpenReview: () => context.push(LingferRoutes.review),
+                  onBrowseCatalog: _openCatalogSheet,
+                  onOpenAddMenu: _openFallbackAddMenu,
+                ),
+        );
   }
 
   @override
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
-    final booksAsync = ref.watch(booksStreamProvider);
-    final dueCount = ref.watch(dueReviewCountStreamProvider).asData?.value ?? 0;
-    final migratedCount =
-        ref.watch(v1MigrationBannerProvider).asData?.value ?? 0;
-    final migrationReport =
-        ref.watch(v1MigrationReportProvider).asData?.value;
-    final isWide = MediaQuery.sizeOf(context).width >= 560;
-
     return Scaffold(
       backgroundColor: palette.background,
       body: SafeArea(
@@ -285,91 +374,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
+                children: [
                   const SizedBox(height: LingferTokens.space16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: <Widget>[
-                      Text(
-                        LingferStrings.tabLibrary,
-                        style: LingferTokens.largeDisplayTitleStyle(palette),
-                      ),
-                      TactileBookshelfAddButton(
-                        anchorKey: _addButtonKey,
-                        palette: palette,
-                        isWide: isWide,
-                        isBusy: _isBusy,
-                        showSpinner: _isBusy && _scanProgressText == null,
-                        isMenuOpen: _isAddMenuOpen,
-                        onMenuVisibilityChanged: (open) {
-                          if (mounted && _isAddMenuOpen != open) {
-                            setState(() => _isAddMenuOpen = open);
-                          }
-                        },
-                        onNativeActionSelected: (id) {
-                          final action = BookshelfAddAction.tryParse(id);
-                          if (action != null) unawaited(_dispatchAddAction(action));
-                        },
-                        onFallbackTap: _openFallbackAddMenu,
-                      ),
-                    ],
+                  _header(
+                    palette,
+                    isWide: MediaQuery.sizeOf(context).width >= 560,
                   ),
-                  if (_scanProgressText != null ||
-                      migratedCount > 0 ||
-                      (migrationReport?.hasRetryableFailures ?? false) ||
-                      (migrationReport?.showUnsupportedNotice ?? false) ||
-                      _errorBanner != null)
-                    LibraryStatusBanners(
-                      scanProgressText: _scanProgressText,
-                      migratedCount: migratedCount,
-                      errorBanner: _errorBanner,
-                      onCancelScan: () => _scanCancelToken?.cancel(),
-                      migrationReport: migrationReport,
-                      onRetryMigration: () {
-                        ref.invalidate(v1MigrationReportProvider);
-                        ref.invalidate(v1MigrationBannerProvider);
-                      },
-                      onDismissPreservedNotice: () async {
-                        await ref
-                            .read(v1MigrationServiceProvider)
-                            .dismissPreservedNotice();
-                        ref.invalidate(v1MigrationReportProvider);
-                      },
-                    ),
                   const SizedBox(height: LingferTokens.space16),
-                  Expanded(
-                    child: booksAsync.when(
-                      loading: () =>
-                          const Center(child: CupertinoActivityIndicator()),
-                      error: (_, _) => EmptyShelfBooklistView(
-                        onBookOpened: (id) =>
-                            context.push(LingferRoutes.readerPath(id)),
-                      ),
-                      data: (books) => books.isEmpty
-                          ? EmptyShelfBooklistView(
-                              onBookOpened: (id) =>
-                                  context.push(LingferRoutes.readerPath(id)),
-                            )
-                          : PopulatedBookshelfView(
-                              allBooks: books,
-                              filter: _filter,
-                              sort: _sort,
-                              dueReviewCount: dueCount,
-                              onFilterChanged: (f) {
-                                HapticFeedback.selectionClick();
-                                setState(() => _filter = f);
-                              },
-                              onCycleSort: _cycleSort,
-                              onOpenBook: (b) =>
-                                  context.push(LingferRoutes.readerPath(b.id)),
-                              onManageBook: (b) => _openBookMenu(context, b),
-                              onOpenReview: () =>
-                                  context.push(LingferRoutes.review),
-                              onBrowseCatalog: _openCatalogSheet,
-                              onOpenAddMenu: _openFallbackAddMenu,
-                            ),
-                    ),
-                  ),
+                  Expanded(child: _shelf()),
                 ],
               ),
             ),

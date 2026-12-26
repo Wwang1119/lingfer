@@ -1,3 +1,4 @@
+export 'library_strings.dart';
 export 'onboarding_strings.dart';
 export 'vocab_profile_strings.dart';
 

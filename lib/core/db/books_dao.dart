@@ -47,13 +47,33 @@ class BooksDao extends DatabaseAccessor<AppDatabase> with _$BooksDaoMixin {
     required String bookId,
     required String title,
     required String author,
-  }) {
-    return (update(books)..where((t) => t.id.equals(bookId))).write(
+    Book? expected,
+  }) async {
+    if (title.trim().isEmpty) throw ArgumentError('Book title is required');
+    if (expected != null && expected.id != bookId) {
+      throw ArgumentError('Mismatched shelf entry');
+    }
+    // Progress updates may race with editing. Only a changed book or
+    // another metadata edit invalidates the original title and author.
+    final updateBook = update(books)
+      ..where((t) {
+        final sameId = t.id.equals(bookId);
+        if (expected == null) return sameId;
+        final hash = expected.contentHash;
+        return sameId &
+            t.title.equals(expected.title) &
+            t.author.equals(expected.author) &
+            (hash == null
+                ? t.contentHash.isNull()
+                : t.contentHash.equals(hash));
+      });
+    final written = await updateBook.write(
       BooksCompanion(
         title: Value<String>(title.trim()),
         author: Value<String>(author.trim()),
       ),
     );
+    if (written != 1) throw StateError('Shelf entry unavailable or changed');
   }
 
   Future<void> updateBookCoverPath({

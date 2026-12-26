@@ -23,10 +23,12 @@ class LingferSecondaryButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
-    final isCompact = MediaQuery.sizeOf(context).width <
+    final isCompact =
+        MediaQuery.sizeOf(context).width <
         LingferTokens.compactOuterWidthBreakpoint;
-    final fontSize =
-        isCompact ? LingferTokens.fontSizeBody - 1.5 : LingferTokens.fontSizeBody;
+    final fontSize = isCompact
+        ? LingferTokens.fontSizeBody - 1.5
+        : LingferTokens.fontSizeBody;
     final fg = isDestructive ? palette.danger : palette.ink;
     final enabled = onPressed != null;
 
@@ -34,15 +36,18 @@ class LingferSecondaryButton extends StatelessWidget {
       duration: LingferTokens.animationDuration,
       curve: LingferTokens.animationCurve,
       opacity: enabled ? 1.0 : 0.45,
-      child: GestureDetector(
-        onTap: onPressed,
-        behavior: HitTestBehavior.opaque,
+      child: CupertinoButton(
+        onPressed: onPressed,
+        minimumSize: const Size.square(LingferTokens.minTouchTarget),
+        padding: EdgeInsets.zero,
         child: Container(
           constraints: const BoxConstraints(
             minHeight: LingferTokens.primaryButtonHeight,
           ),
           padding: EdgeInsets.symmetric(
-            horizontal: isCompact ? LingferTokens.space12 : LingferTokens.space16,
+            horizontal: isCompact
+                ? LingferTokens.space12
+                : LingferTokens.space16,
             vertical: LingferTokens.space12,
           ),
           decoration: BoxDecoration(
@@ -74,9 +79,7 @@ class LingferSecondaryButton extends StatelessWidget {
               Flexible(
                 child: Text(
                   label,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
                   style: TextStyle(
                     color: fg,
                     fontSize: fontSize,

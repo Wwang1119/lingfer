@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../shared/widgets/widgets.dart';
@@ -24,40 +25,36 @@ class CatalogPreview extends StatelessWidget {
     required this.onBack,
     required this.onCancel,
     required this.bottom,
+    this.notices,
     super.key,
   });
   final BooklistItem item;
   final bool existing, hasSample, loading;
+  final Widget? notices;
   final double bottom;
   final String? status;
   final VoidCallback onBack, onCancel, onConfirm;
 
-  @override
-  Widget build(BuildContext context) {
-    final p = LingferAppTheme.paletteOf(context);
-    final secondary = TextStyle(
-      color: p.inkSecondary,
-      fontSize: 14,
-      height: 1.5,
-    );
+  Widget _actions(LingferPalette p, TextStyle secondary) {
     final action = loading
         ? LingferSecondaryButton(
             key: ValueKey('booklist_cancel_${item.id}'),
-            label: '取消',
+            label: LingferStrings.cancel,
             onPressed: onCancel,
           )
         : LingferPrimaryButton(
             key: ValueKey('catalog_add_${item.id}'),
             label: existing
-                ? '继续阅读'
+                ? LingferCatalogStrings.read
                 : status != null
-                ? '重试'
+                ? LingferStrings.retry
                 : item.isBundled
-                ? '加入书架并阅读'
-                : '下载并阅读',
+                ? LingferCatalogStrings.add
+                : LingferCatalogStrings.fetch,
             onPressed: onConfirm,
           );
-    final actions = Padding(
+
+    return Padding(
       padding: EdgeInsets.only(top: 10, bottom: bottom),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -69,7 +66,10 @@ class CatalogPreview extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
-                  status ?? (item.isBundled ? '正在加入书架…' : '正在下载并校验…'),
+                  status ??
+                      (item.isBundled
+                          ? LingferCatalogStrings.adding
+                          : LingferCatalogStrings.fetching),
                   style: secondary.copyWith(
                     color: status != null ? p.danger : p.inkSecondary,
                   ),
@@ -80,6 +80,51 @@ class CatalogPreview extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  List<Widget> _metadata(LingferPalette p, TextStyle secondary) {
+    return <Widget>[
+      Text(
+        item.title,
+        style: TextStyle(
+          color: p.ink,
+          fontFamily: LingferTokens.bodySerifFamily,
+          fontSize: 18,
+          height: 1.45,
+        ),
+      ),
+      const SizedBox(height: 4),
+      Text('${item.author}  ·  ${item.authorZh}', style: secondary),
+      if (item.translator != null)
+        Text(
+          LingferCatalogStrings.byTranslator(item.translator!),
+          style: secondary,
+        ),
+      Wrap(
+        spacing: 12,
+        children: [
+          Text(item.scope, style: secondary),
+          if (item.chapterCount > 1)
+            Text(
+              LingferCatalogStrings.chapters(item.chapterCount),
+              style: secondary,
+            ),
+          Text(item.wordLabel, style: secondary),
+          Text(item.language, style: secondary),
+        ],
+      ),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = LingferAppTheme.paletteOf(context);
+    final secondary = TextStyle(
+      color: p.inkSecondary,
+      fontSize: 14,
+      height: 1.5,
+    );
+    final actions = _actions(p, secondary);
     return LayoutBuilder(
       builder: (context, box) {
         final pin =
@@ -88,42 +133,19 @@ class CatalogPreview extends StatelessWidget {
         final compact =
             box.maxHeight < 370 ||
             MediaQuery.textScalerOf(context).scale(16) > 20;
-        final metadata = <Widget>[
-          Text(
-            item.title,
-            style: TextStyle(
-              color: p.ink,
-              fontFamily: LingferTokens.bodySerifFamily,
-              fontSize: 18,
-              height: 1.45,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text('${item.author}  ·  ${item.authorZh}', style: secondary),
-          if (item.translator != null)
-            Text('英译  ${item.translator}', style: secondary),
-          Wrap(
-            spacing: 12,
-            children: [
-              Text(item.scope, style: secondary),
-              if (item.chapterCount > 1)
-                Text('${item.chapterCount} 节', style: secondary),
-              Text(item.wordLabel, style: secondary),
-              Text(item.language, style: secondary),
-            ],
-          ),
-        ];
+        final metadata = _metadata(p, secondary);
         final preview = ListView(
           key: ValueKey('booklist_preview_${item.id}'),
           padding: EdgeInsets.zero,
           children: [
+            ?notices,
             Align(
               alignment: Alignment.centerLeft,
               child: CupertinoButton(
                 padding: EdgeInsets.zero,
                 onPressed: onBack,
                 child: Text(
-                  '‹  返回书目',
+                  LingferCatalogStrings.back,
                   style: TextStyle(fontSize: 15, color: p.brand),
                 ),
               ),
@@ -142,7 +164,7 @@ class CatalogPreview extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 10),
                 child: Text(
-                  '旧版选读会保留。能唯一匹配原文的进度、书签和高亮会复制到完整版。',
+                  LingferCatalogStrings.oldEditionDetail,
                   style: secondary.copyWith(color: p.brand),
                 ),
               ),
@@ -151,7 +173,10 @@ class CatalogPreview extends StatelessWidget {
             if (compact) ...[const SizedBox(height: 12), ...metadata],
             const SizedBox(height: 12),
             Text(
-              '难度参考  ${item.tierLabel}。按本机词典估算，全文每千词约有 ${item.glossPer1k.round()} 个四级以上、带释义的词次。',
+              LingferCatalogStrings.estimate(
+                item.tierLabel,
+                item.glossPer1k.round(),
+              ),
               style: secondary,
             ),
             if (!pin) actions,

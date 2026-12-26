@@ -21,15 +21,8 @@ class LingferPrimaryButton extends StatelessWidget {
   final bool isLoading;
   final bool expand;
 
-  @override
-  Widget build(BuildContext context) {
-    final palette = LingferAppTheme.paletteOf(context);
-    final isCompact = MediaQuery.sizeOf(context).width <
-        LingferTokens.compactOuterWidthBreakpoint;
-    final fontSize =
-        isCompact ? LingferTokens.fontSizeBody - 1.5 : LingferTokens.fontSizeBody;
-    final enabled = onPressed != null && !isLoading;
-    final content = Row(
+  Widget _content(LingferPalette palette, double fontSize, bool isCompact) {
+    return Row(
       mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: <Widget>[
@@ -37,19 +30,13 @@ class LingferPrimaryButton extends StatelessWidget {
           CupertinoActivityIndicator(color: palette.onBrand),
           const SizedBox(width: LingferTokens.space8),
         ] else if (icon != null) ...<Widget>[
-          Icon(
-            icon,
-            size: fontSize,
-            color: palette.onBrand,
-          ),
+          Icon(icon, size: fontSize, color: palette.onBrand),
           SizedBox(width: isCompact ? 6 : LingferTokens.space8),
         ],
         Flexible(
           child: Text(
             label,
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
             style: TextStyle(
               color: palette.onBrand,
               fontSize: fontSize,
@@ -59,6 +46,19 @@ class LingferPrimaryButton extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = LingferAppTheme.paletteOf(context);
+    final isCompact =
+        MediaQuery.sizeOf(context).width <
+        LingferTokens.compactOuterWidthBreakpoint;
+    final fontSize = isCompact
+        ? LingferTokens.fontSizeBody - 1.5
+        : LingferTokens.fontSizeBody;
+    final enabled = onPressed != null && !isLoading;
+    final content = _content(palette, fontSize, isCompact);
 
     return AnimatedOpacity(
       duration: LingferTokens.animationDuration,
@@ -83,7 +83,9 @@ class LingferPrimaryButton extends StatelessWidget {
           ),
           child: CupertinoButton(
             padding: EdgeInsets.symmetric(
-              horizontal: isCompact ? LingferTokens.space12 : LingferTokens.space16,
+              horizontal: isCompact
+                  ? LingferTokens.space12
+                  : LingferTokens.space16,
               vertical: LingferTokens.space12,
             ),
             minimumSize: const Size(
