@@ -99,18 +99,21 @@ class _PdfNativeReaderViewState extends ConsumerState<PdfNativeReaderView> {
   }
 
   void _updateActiveSelection(int pageIdx, bool active, VoidCallback clearer) {
+    if (!mounted) return;
     if (active) {
       widget.onDismissToolbar?.call();
       if (_activeSelectionPage != null && _activeSelectionPage != pageIdx) {
         _activeSelectionClearer?.call();
       }
-      if (_activeSelectionPage != pageIdx || _activeSelectionClearer == null) {
+      if (_activeSelectionPage != pageIdx ||
+          _activeSelectionClearer != clearer) {
         setState(() {
           _activeSelectionPage = pageIdx;
           _activeSelectionClearer = clearer;
         });
       }
-    } else if (_activeSelectionPage == pageIdx) {
+    } else if (_activeSelectionPage == pageIdx &&
+        _activeSelectionClearer == clearer) {
       setState(() {
         _activeSelectionPage = null;
         _activeSelectionClearer = null;

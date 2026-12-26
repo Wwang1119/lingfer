@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui';
 
+import '../../../core/errors/app_error.dart';
 import '../../importer/domain/pdf_page_layout.dart';
 import 'pdf_crop_ocr_helper.dart';
 import 'pdf_handle_geometry.dart';
@@ -31,6 +32,14 @@ class PdfPageSelectionState {
   String boxExtractedText = '';
   bool boxUsedOcr = false;
   bool isEvaluatingBox = false;
+  int _evaluation = 0;
+
+  void _invalidateBox() {
+    _evaluation++;
+    isEvaluatingBox = false;
+    boxExtractedText = '';
+    boxUsedOcr = false;
+  }
 
   bool get hasActiveState => mode != PdfSelectMode.idle;
 
@@ -70,9 +79,7 @@ class PdfPageSelectionState {
     rangeStart = rangeEnd = null;
     marqueeNorm = null;
     marqueeAnchorNorm = null;
-    boxExtractedText = '';
-    boxUsedOcr = false;
-    isEvaluatingBox = false;
+    _invalidateBox();
   }
 
   void enterMarqueeArmed() {
@@ -123,6 +130,7 @@ class PdfPageSelectionState {
           pageSize,
         );
         if (corner != null) {
+          _invalidateBox();
           activeCorner = corner;
           dragKind = PdfActiveDragKind.cornerHandle;
           mode = PdfSelectMode.marqueeDragging;
@@ -206,18 +214,33 @@ class PdfPageSelectionState {
     return (needsEval: false, cancelledByTap: false);
   }
 
-  Future<void> evaluateMarquee({
+  /// A resize, cancellation, or a new box invalidates all older recognition,
+  /// including results that arrive for identical coordinates on another drag.
+  Future<String?> evaluateMarquee({
     required PdfPageLayoutData? layout,
     required Uint8List? pagePngBytes,
+    String languageCode = 'en',
   }) async {
     final norm = marqueeNorm;
-    if (norm == null) return;
-    final res = await PdfCropOcrHelper.evaluateBoxSelection(
-      normalizedRect: norm,
-      layout: layout,
-      pagePngBytes: pagePngBytes,
-    );
-    boxExtractedText = res.text;
-    boxUsedOcr = res.usedOcr;
+    if (norm == null || !isBoxSelectMode || isEvaluatingBox) return null;
+    _invalidateBox();
+    final token = _evaluation;
+    isEvaluatingBox = true;
+    try {
+      final result = await PdfCropOcrHelper.evaluateBoxSelection(
+        normalizedRect: norm,
+        layout: layout,
+        pagePngBytes: pagePngBytes,
+        languageCode: languageCode,
+      );
+      if (token != _evaluation || marqueeNorm != norm) return null;
+      boxExtractedText = result.text;
+      boxUsedOcr = result.usedOcr;
+    } on LingferError catch (error) {
+      if (token == _evaluation) return error.userMessage;
+    } finally {
+      if (token == _evaluation) isEvaluatingBox = false;
+    }
+    return null;
   }
 }

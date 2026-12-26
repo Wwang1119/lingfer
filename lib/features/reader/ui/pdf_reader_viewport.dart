@@ -111,6 +111,7 @@ extension _PdfViewport on _PdfNativeReaderViewState {
             )
           : PdfInteractivePageSurface(
               pageIndex: pageIdx,
+              languageCode: widget.languageCode,
               totalPages: totalPages,
               pageSize: Size(scaledW, scaledH),
               visibleLeftInPage: math.max(0.0, -effPanX),

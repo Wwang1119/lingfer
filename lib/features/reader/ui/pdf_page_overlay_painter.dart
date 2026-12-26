@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart' show ScaffoldMessenger, SnackBar;
 import 'package:flutter/services.dart';
 
 import '../../../app/ai_status_strings.dart';
@@ -33,9 +34,11 @@ class PdfInteractivePageSurface extends StatefulWidget {
     required this.onDoubleTapLocal,
     required this.onTapLocal,
     required this.onPassageSelected,
+    this.languageCode = 'en',
     super.key,
   });
 
+  final String languageCode;
   final int pageIndex;
   final int totalPages;
   final Size pageSize;
@@ -48,11 +51,11 @@ class PdfInteractivePageSurface extends StatefulWidget {
   final int? selectedWordIndex;
   final ValueChanged<bool> onSelectionDragChanged;
   final void Function(bool active, VoidCallback clearSelection)
-      onActiveSelectionChanged;
+  onActiveSelectionChanged;
   final ValueChanged<Offset> onDoubleTapLocal;
   final void Function(Offset localPos, Size renderedSize) onTapLocal;
   final void Function(String selectedText, {required bool openGuideTab})
-      onPassageSelected;
+  onPassageSelected;
 
   @override
   State<PdfInteractivePageSurface> createState() =>
@@ -69,12 +72,35 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
   bool _suppressNextTapUp = false;
 
   @override
-  void dispose() {
-    _longPressTimer?.cancel();
-    if (_sel.hasActiveState) {
-      widget.onSelectionDragChanged(false);
+  void didUpdateWidget(covariant PdfInteractivePageSurface oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.pageIndex != widget.pageIndex ||
+        oldWidget.languageCode != widget.languageCode ||
+        (oldWidget.layout != null && oldWidget.layout != widget.layout)) {
+      _release(oldWidget);
     }
+  }
+
+  @override
+  void dispose() {
+    _release(widget);
     super.dispose();
+  }
+
+  void _release(PdfInteractivePageSurface owner) {
+    _longPressTimer?.cancel();
+    _downPointers.clear();
+    _pressDownPos = null;
+    if (!_sel.hasActiveState) return;
+    _sel.clear();
+    owner.onSelectionDragChanged(false);
+    // A sliver may dispose this page during layout. Release the back-button
+    // lock after that frame and only if it still belongs to this surface.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_sel.hasActiveState) {
+        owner.onActiveSelectionChanged(false, _clearSelection);
+      }
+    });
   }
 
   void _syncHostSelectionLocks() {
@@ -105,6 +131,12 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
   void _onPointerDown(PointerDownEvent e) {
     _downPointers.add(e.pointer);
     _suppressNextTapUp = false;
+    if (_downPointers.length > 1 && _sel.dragKind != PdfActiveDragKind.none) {
+      _longPressTimer?.cancel();
+      _suppressNextTapUp = true;
+      _clearSelection();
+      return;
+    }
     final local = e.localPosition;
     if (_downPointers.length == 1 &&
         _sel.handlePointerDown(local, widget.pageSize, widget.layout)) {
@@ -130,13 +162,25 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
       _longPressTimer?.cancel();
       _pressDownPos = null;
     }
-    if (_sel.handlePointerMove(e.localPosition, widget.pageSize, widget.layout)) {
+    if (_sel.handlePointerMove(
+      e.localPosition,
+      widget.pageSize,
+      widget.layout,
+    )) {
       setState(() {});
     }
   }
 
-  Future<void> _onPointerUpOrCancel(int pointer) async {
-    _downPointers.remove(pointer);
+  void _onPointerCancel(int pointer) {
+    if (!_downPointers.remove(pointer)) return;
+    _longPressTimer?.cancel();
+    _pressDownPos = null;
+    _suppressNextTapUp = true;
+    if (_sel.dragKind != PdfActiveDragKind.none) _clearSelection();
+  }
+
+  Future<void> _onPointerUp(int pointer) async {
+    if (!_downPointers.remove(pointer)) return;
     _longPressTimer?.cancel();
     _pressDownPos = null;
     final up = _sel.handlePointerUp(widget.pageSize);
@@ -147,13 +191,19 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
       return;
     }
     if (up.needsEval) {
-      setState(() => _sel.isEvaluatingBox = true);
-      await _sel.evaluateMarquee(
+      final pending = _sel.evaluateMarquee(
         layout: widget.layout,
         pagePngBytes: widget.pngBytes,
+        languageCode: widget.languageCode,
       );
-      if (mounted) {
-        setState(() => _sel.isEvaluatingBox = false);
+      setState(() {});
+      final message = await pending;
+      if (!mounted) return;
+      setState(() {});
+      if (message != null) {
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(SnackBar(content: Text(message)));
       }
     }
   }
@@ -179,11 +229,48 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
     _syncHostSelectionLocks();
   }
 
+  Widget _pageLayer(LingferPalette palette) => Positioned.fill(
+    child: Listener(
+      onPointerDown: _onPointerDown,
+      onPointerMove: _onPointerMove,
+      onPointerUp: (e) => _onPointerUp(e.pointer),
+      onPointerCancel: (e) => _onPointerCancel(e.pointer),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onDoubleTapDown: (d) => _doubleTapLocal = d.localPosition,
+        onDoubleTap: _handleDoubleTap,
+        onTapUp: (d) {
+          if (_suppressNextTapUp) {
+            _suppressNextTapUp = false;
+            return;
+          }
+          if (_sel.mode != PdfSelectMode.idle) {
+            _clearSelection();
+            return;
+          }
+          widget.onTapLocal(d.localPosition, widget.pageSize);
+        },
+        child: PdfPagePaperCanvas(
+          pngBytes: widget.pngBytes,
+          layout: widget.layout,
+          overlays: widget.overlays,
+          selectedWordIndex: widget.selectedWordIndex,
+          rangeStart: _sel.rangeStart,
+          rangeEnd: _sel.rangeEnd,
+          marqueeNorm: _sel.marqueeNorm,
+          palette: palette,
+        ),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
-    final clampedLeft = widget.visibleLeftInPage
-        .clamp(0.0, math.max(0.0, widget.pageSize.width - 80.0));
+    final clampedLeft = widget.visibleLeftInPage.clamp(
+      0.0,
+      math.max(0.0, widget.pageSize.width - 80.0),
+    );
     final availW = math.max(
       120.0,
       math.min(widget.visibleWidth, widget.pageSize.width - clampedLeft),
@@ -192,40 +279,7 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
     return Stack(
       clipBehavior: Clip.none,
       children: <Widget>[
-        Positioned.fill(
-          child: Listener(
-            onPointerDown: _onPointerDown,
-            onPointerMove: _onPointerMove,
-            onPointerUp: (e) => _onPointerUpOrCancel(e.pointer),
-            onPointerCancel: (e) => _onPointerUpOrCancel(e.pointer),
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onDoubleTapDown: (d) => _doubleTapLocal = d.localPosition,
-              onDoubleTap: _handleDoubleTap,
-              onTapUp: (d) {
-                if (_suppressNextTapUp) {
-                  _suppressNextTapUp = false;
-                  return;
-                }
-                if (_sel.mode != PdfSelectMode.idle) {
-                  _clearSelection();
-                  return;
-                }
-                widget.onTapLocal(d.localPosition, widget.pageSize);
-              },
-              child: PdfPagePaperCanvas(
-                pngBytes: widget.pngBytes,
-                layout: widget.layout,
-                overlays: widget.overlays,
-                selectedWordIndex: widget.selectedWordIndex,
-                rangeStart: _sel.rangeStart,
-                rangeEnd: _sel.rangeEnd,
-                marqueeNorm: _sel.marqueeNorm,
-                palette: palette,
-              ),
-            ),
-          ),
-        ),
+        _pageLayer(palette),
         if (!_sel.showArmedMarqueeBanner &&
             !_sel.showSelectionCapsule &&
             widget.layout != null &&
@@ -233,16 +287,20 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
           Positioned(
             left: clampedLeft + 12,
             width: math.max(100.0, availW - 24),
-            top: (widget.visibleTopInPage + 12.0)
-                .clamp(12.0, math.max(12.0, widget.pageSize.height - 52.0)),
+            top: (widget.visibleTopInPage + 12.0).clamp(
+              12.0,
+              math.max(12.0, widget.pageSize.height - 52.0),
+            ),
             child: Center(
               child: GestureDetector(
                 key: const Key('pdf_no_text_layer_hint'),
                 behavior: HitTestBehavior.opaque,
                 onTap: _enterMarqueeArmed,
                 child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
                   decoration: BoxDecoration(
                     color: palette.surface.withValues(alpha: 0.92),
                     borderRadius: BorderRadius.circular(16),
@@ -264,8 +322,10 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
           Positioned(
             left: clampedLeft + 12,
             width: math.max(100.0, availW - 24),
-            top: (widget.visibleTopInPage + 12.0)
-                .clamp(12.0, math.max(12.0, widget.pageSize.height - 52.0)),
+            top: (widget.visibleTopInPage + 12.0).clamp(
+              12.0,
+              math.max(12.0, widget.pageSize.height - 52.0),
+            ),
             child: Center(
               child: PdfArmedMarqueeBanner(
                 palette: palette,

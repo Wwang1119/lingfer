@@ -41,7 +41,17 @@ class SelectionFloatingCapsule extends StatelessWidget {
     final trimmed = selectedText.trim();
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (trimmed.isNotEmpty) {
-      await Clipboard.setData(ClipboardData(text: trimmed));
+      try {
+        await Clipboard.setData(ClipboardData(text: trimmed));
+      } on PlatformException {
+        if (context.mounted) {
+          messenger?.showSnackBar(
+            const SnackBar(content: Text(LingferReaderStrings.copyFailed)),
+          );
+        }
+        return;
+      }
+      if (!context.mounted) return;
       HapticFeedback.selectionClick();
       messenger
         ?..hideCurrentSnackBar()
@@ -79,7 +89,7 @@ class SelectionFloatingCapsule extends StatelessWidget {
     bool solidFallback,
   ) {
     final body = Container(
-      height: 46,
+      height: 50,
       padding: const EdgeInsets.symmetric(horizontal: 6),
       decoration: BoxDecoration(
         color: bg,
@@ -101,8 +111,9 @@ class SelectionFloatingCapsule extends StatelessWidget {
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
-        children: isRecognizing
-            ? _buildRecognizingChildren(palette)
+        children:
+            isRecognizing || (isBoxSelectMode && selectedText.trim().isEmpty)
+            ? _buildRecognitionStatus(palette)
             : [
                 for (final item in _buildActionChildren(context, palette))
                   if (item is _CapsuleActionBtn)
@@ -122,27 +133,51 @@ class SelectionFloatingCapsule extends StatelessWidget {
     );
   }
 
-  List<Widget> _buildRecognizingChildren(LingferPalette palette) {
-    return <Widget>[
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            const CupertinoActivityIndicator(radius: 7),
-            const SizedBox(width: 8),
-            Text(
-              LingferStrings.boxSelectRecognizing,
-              style: TextStyle(
-                color: palette.inkSecondary,
-                fontSize: LingferTokens.fontSizeCaption + 1,
-                fontWeight: FontWeight.w600,
+  List<Widget> _buildRecognitionStatus(LingferPalette palette) {
+    return [
+      Flexible(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: LingferTokens.space8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (isRecognizing) ...[
+                const CupertinoActivityIndicator(radius: 7),
+                const SizedBox(width: LingferTokens.space8),
+              ],
+              Flexible(
+                child: Semantics(
+                  liveRegion: true,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      isRecognizing
+                          ? LingferStrings.boxSelectRecognizing
+                          : LingferReaderStrings.emptyBox,
+                      style: TextStyle(
+                        color: palette.inkSecondary,
+                        fontSize: LingferTokens.fontSizeCaption + 1,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-      if (onDismiss != null) ...<Widget>[
+      if (!isRecognizing && onEnterBoxSelect != null) ...[
+        _VerticalHairline(color: palette.divider),
+        Flexible(
+          child: _CapsuleActionBtn(
+            label: LingferReaderStrings.reselect,
+            onTap: onEnterBoxSelect!,
+            primary: true,
+          ),
+        ),
+      ],
+      if (onDismiss != null) ...[
         _VerticalHairline(color: palette.divider),
         _CapsuleActionBtn(label: '×', onTap: onDismiss!),
       ],
@@ -209,14 +244,14 @@ class _CapsuleActionBtn extends StatelessWidget {
     final palette = LingferAppTheme.paletteOf(context);
     return Semantics(
       button: true,
-      label: label == '×' ? '关闭' : label,
+      label: label == '×' ? LingferStrings.close : label,
       onTap: onTap,
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Container(
-          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
           child: Center(
             widthFactor: 1,

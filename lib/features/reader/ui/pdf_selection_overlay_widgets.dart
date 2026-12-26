@@ -71,16 +71,20 @@ class PdfUnscaledCapsuleLayer extends StatelessWidget {
   final PdfPageLayoutData? layout;
   final PdfPageSelectionState selection;
   final void Function(String selectedText, {required bool openGuideTab})
-      onPassageSelected;
+  onPassageSelected;
   final VoidCallback onEnterBoxSelect;
   final VoidCallback onDismiss;
 
   @override
   Widget build(BuildContext context) {
-    final clampedLeft =
-        visibleLeftInPage.clamp(0.0, math.max(0.0, pageSize.width - 80.0));
-    final availW =
-        math.max(120.0, math.min(visibleWidth, pageSize.width - clampedLeft));
+    final clampedLeft = visibleLeftInPage.clamp(
+      0.0,
+      math.max(0.0, pageSize.width - 80.0),
+    );
+    final availW = math.max(
+      120.0,
+      math.min(visibleWidth, pageSize.width - clampedLeft),
+    );
     final baseTop = PdfCropOcrHelper.computeZoomedCapsuleTopOffset(
       pageSize: pageSize,
       zoomScale: 1.0,
@@ -108,7 +112,7 @@ class PdfUnscaledCapsuleLayer extends StatelessWidget {
             selection.currentSelectedText(layout),
             openGuideTab: true,
           ),
-          onEnterBoxSelect: selection.isBoxSelectMode ? null : onEnterBoxSelect,
+          onEnterBoxSelect: onEnterBoxSelect,
           onDismiss: onDismiss,
         ),
       ),
@@ -157,9 +161,7 @@ class PdfCornerPageIndicator extends StatelessWidget {
                 color: palette.inkSecondary,
                 fontSize: LingferTokens.fontSizeGloss,
                 fontWeight: FontWeight.w600,
-                fontFeatures: const <FontFeature>[
-                  FontFeature.tabularFigures(),
-                ],
+                fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
               ),
             ),
           ),

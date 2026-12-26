@@ -5,10 +5,7 @@ import 'pdf_paragraph_extractor.dart';
 
 /// Intrinsic PDF page dimensions in points (`Phase F` / `G0`).
 class PdfPageDimension {
-  const PdfPageDimension({
-    required this.width,
-    required this.height,
-  });
+  const PdfPageDimension({required this.width, required this.height});
 
   final double width;
   final double height;
@@ -135,6 +132,60 @@ String joinPdfTokens(Iterable<String> tokens) {
   return buf.toString();
 }
 
+/// Join physical line wraps without losing number signs, ranges or CJK
+/// adjacency. A hyphen inside a line is never treated as a split word.
+String joinPdfLines(String raw) {
+  final lines = raw
+      .split(RegExp(r'\r\n?|\n'))
+      .map((line) => line.trim().replaceAll(RegExp(r'\s+'), ' '));
+  final result = <String>[];
+  var paragraphBreak = false;
+  for (final line in lines) {
+    if (line.isEmpty) {
+      paragraphBreak = true;
+      continue;
+    }
+    if (result.isNotEmpty &&
+        !paragraphBreak &&
+        RegExp(r'[a-zA-Z]{2}-$').hasMatch(result.last) &&
+        RegExp(r'^[a-z]').hasMatch(line)) {
+      result.last = result.last.substring(0, result.last.length - 1);
+      result.add(line);
+    } else {
+      if (result.isNotEmpty && needsSpaceBetweenPdfTokens(result.last, line)) {
+        result.add(' ');
+      }
+      result.add(line);
+    }
+    paragraphBreak = false;
+  }
+  return result.join();
+}
+
+/// PdfXyCutAnalyzer already orders columns, spanning headings and lines.
+/// Preserve that order when only a subset of the boxes is selected.
+String textFromPdfBoxes(Iterable<PdfWordBox> words) {
+  final out = StringBuffer();
+  PdfWordBox? previous;
+  for (final word in words) {
+    if (previous != null) {
+      if (word.columnIndex != previous.columnIndex) {
+        out.write('\n\n');
+      } else if (word.lineIndex != previous.lineIndex) {
+        out.write('\n');
+      } else if (needsSpaceBetweenPdfTokens(
+        previous.reconstructedToken,
+        word.reconstructedToken,
+      )) {
+        out.write(' ');
+      }
+    }
+    out.write(word.reconstructedToken);
+    previous = word;
+  }
+  return joinPdfLines(out.toString());
+}
+
 const Set<String> _commonAbbrevs = <String>{
   'fig.',
   'sec.',
@@ -233,11 +284,7 @@ class PdfPageLayoutData {
         }
         end++;
       }
-      final slice = pageText
-          .substring(start, end)
-          .replaceAll(RegExp(r'-\s*\n\s*'), '')
-          .replaceAll(RegExp(r'\s+'), ' ')
-          .trim();
+      final slice = joinPdfLines(pageText.substring(start, end));
       if (slice.isNotEmpty) return slice;
     }
 
@@ -293,30 +340,9 @@ class PdfPageLayoutData {
           ',.;:!?)]"\''.contains(pageText[charEnd])) {
         charEnd += 1;
       }
-      return pageText
-          .substring(first.charStart, charEnd)
-          .replaceAll(RegExp(r'-\s*\n\s*'), '')
-          .replaceAll(RegExp(r'\s+'), ' ')
-          .trim();
+      return joinPdfLines(pageText.substring(first.charStart, charEnd));
     }
-    final buf = StringBuffer();
-    String? prevTok;
-    for (var i = s; i <= e; i++) {
-      final tok = words[i].reconstructedToken;
-      final cur = buf.toString();
-      if (cur.endsWith('-') &&
-          i > s &&
-          words[i].lineIndex > words[i - 1].lineIndex) {
-        buf
-          ..clear()
-          ..write(cur.substring(0, cur.length - 1));
-      } else if (prevTok != null && needsSpaceBetweenPdfTokens(prevTok, tok)) {
-        buf.write(' ');
-      }
-      buf.write(tok);
-      prevTok = tok;
-    }
-    return buf.toString().trim();
+    return textFromPdfBoxes(words.getRange(s, e + 1));
   }
 
   static bool _endsAbbreviation(String text, int periodAfterIdx) {

@@ -1,18 +1,14 @@
-import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/services.dart';
-import 'package:path/path.dart' as p;
-
+import '../../../core/errors/app_error.dart';
 import '../../importer/domain/pdf_page_layout.dart';
 import 'pdf_handle_geometry.dart';
+import 'pdf_region_ocr.dart';
 
 class PdfMarqueeExtractionResult {
-  const PdfMarqueeExtractionResult({
-    required this.text,
-    required this.usedOcr,
-  });
+  const PdfMarqueeExtractionResult({required this.text, required this.usedOcr});
 
   final String text;
   final bool usedOcr;
@@ -34,8 +30,6 @@ class _VisualLineBand {
 /// Crops a normalized `[0..1]` region out of a rendered PDF page PNG and runs
 /// offline on-device OCR via `lingfer/vision_ocr`, plus free-flowing handle word snapping.
 abstract final class PdfCropOcrHelper {
-  static const MethodChannel _ocrChannel = MethodChannel('lingfer/vision_ocr');
-
   static bool needsAutoOcrFallback(String extractedBoxText) {
     final trimmed = extractedBoxText.trim();
     if (trimmed.isEmpty) return true;
@@ -62,9 +56,12 @@ abstract final class PdfCropOcrHelper {
     final screenY = anchorY * pageSize.height * zoomScale + zoomTranslateY;
     final rawTop = screenY - 54.0;
     if (rawTop < 8.0) {
-      return (screenY + 28.0 * zoomScale).clamp(8.0, pageSize.height - 92.0);
+      return (screenY + 28.0 * zoomScale).clamp(
+        8.0,
+        math.max(8.0, pageSize.height - 92.0),
+      );
     }
-    return rawTop.clamp(8.0, pageSize.height - 92.0);
+    return rawTop.clamp(8.0, math.max(8.0, pageSize.height - 92.0));
   }
 
   /// Free-flowing page-wide word snapping for teardrop handles:
@@ -82,8 +79,9 @@ abstract final class PdfCropOcrHelper {
     }
     const handleOffsetPx =
         PdfHandleGeometry.stemGap + PdfHandleGeometry.knobRadius;
-    final adjustedDy =
-        isStartHandle ? localPos.dy + handleOffsetPx : localPos.dy - handleOffsetPx;
+    final adjustedDy = isStartHandle
+        ? localPos.dy + handleOffsetPx
+        : localPos.dy - handleOffsetPx;
     final nx = (localPos.dx / pageSize.width).clamp(0.0, 1.0);
     final ny = (adjustedDy / pageSize.height).clamp(0.0, 1.0);
 
@@ -156,12 +154,13 @@ abstract final class PdfCropOcrHelper {
   /// 2. Splits horizontal X-clusters across any column gutter (`gap > 0.022`) and drops only tiny
   ///    accidental neighbor-column edge slivers (`width < 40%` of primary boxed column width),
   ///    preserving 100% of lines (including 1-word paragraph tails like `lation.`) in the boxed column.
-  /// 3. Automatically falls back to cropped offline PNG OCR when `< 2` alphabetic words exist (figures/scans).
+  /// 3. Use offline recognition only when no selected text is available or explicitly requested.
   static Future<PdfMarqueeExtractionResult> evaluateBoxSelection({
     required ui.Rect normalizedRect,
     required PdfPageLayoutData? layout,
     required Uint8List? pagePngBytes,
     bool forceOcr = false,
+    String languageCode = 'en',
   }) async {
     var coordText = '';
     if (!forceOcr && layout != null && layout.words.isNotEmpty) {
@@ -179,56 +178,27 @@ abstract final class PdfCropOcrHelper {
       }
 
       if (hits.isNotEmpty) {
-        final kept = _filterStrayGutterSlivers(hits);
-        // Cluster kept words into top-to-bottom visual rows and sort left-to-right per row
-        kept.sort((a, b) {
-          final ay = a.y + a.h * 0.5;
-          final by = b.y + b.h * 0.5;
-          final tol = math.max(a.h, b.h) * 0.55;
-          return (ay - by).abs() <= tol ? a.x.compareTo(b.x) : ay.compareTo(by);
-        });
-        final rows = <List<PdfWordBox>>[];
-        for (final w in kept) {
-          final wy = w.y + w.h * 0.5;
-          var placed = false;
-          for (var i = rows.length - 1; i >= 0 && i >= rows.length - 3; i--) {
-            final r = rows[i];
-            final ry = r.first.y + r.first.h * 0.5;
-            if ((wy - ry).abs() <= math.max(w.h, r.first.h) * 0.55) {
-              r.add(w);
-              placed = true;
-              break;
-            }
-          }
-          if (!placed) rows.add(<PdfWordBox>[w]);
-        }
-        final orderedTokens = <String>[];
-        for (final r in rows) {
-          r.sort((a, b) => a.x.compareTo(b.x));
-          for (final w in r) {
-            orderedTokens.add(w.reconstructedToken);
-          }
-        }
-        coordText =
-            joinPdfTokens(orderedTokens).replaceAll(RegExp(r'-\s+'), '').trim();
+        final kept = _filterStrayGutterSlivers(hits).toSet();
+        coordText = textFromPdfBoxes(hits.where(kept.contains));
       }
     }
 
-    if (!forceOcr &&
-        (coordText.runes.length >= 4 || !needsAutoOcrFallback(coordText))) {
+    // A single native word, a minus sign or a number is valid text.
+    if (coordText.isNotEmpty || pagePngBytes == null) {
       return PdfMarqueeExtractionResult(text: coordText, usedOcr: false);
     }
-    if (pagePngBytes == null) {
-      return PdfMarqueeExtractionResult(text: coordText, usedOcr: false);
+    try {
+      final text = await PdfRegionOcr.read(
+        pagePngBytes: pagePngBytes,
+        normalizedRect: normalizedRect,
+        languageCode: languageCode,
+      );
+      return PdfMarqueeExtractionResult(text: text, usedOcr: text.isNotEmpty);
+    } on LingferError {
+      rethrow;
+    } catch (_) {
+      return const PdfMarqueeExtractionResult(text: '', usedOcr: false);
     }
-    final ocrText = await recognizeNormalizedRegion(
-      pagePngBytes: pagePngBytes,
-      normalizedRect: normalizedRect,
-    );
-    return PdfMarqueeExtractionResult(
-      text: ocrText.isNotEmpty ? ocrText : coordText,
-      usedOcr: ocrText.isNotEmpty,
-    );
   }
 
   /// Groups boxed words into horizontal X-intervals (`gap > 0.022` = column gutter)
@@ -273,65 +243,5 @@ abstract final class PdfCropOcrHelper {
       for (final b in bands)
         if (bandWidth(b) >= maxW * 0.40) ...b,
     ];
-  }
-
-  static Future<String> recognizeNormalizedRegion({
-    required Uint8List pagePngBytes,
-    required ui.Rect normalizedRect,
-  }) async {
-    try {
-      final codec = await ui.instantiateImageCodec(pagePngBytes);
-      final frame = await codec.getNextFrame();
-      final srcImg = frame.image;
-      final imgW = srcImg.width.toDouble();
-      final imgH = srcImg.height.toDouble();
-
-      final left = (normalizedRect.left.clamp(0.0, 0.98) * imgW);
-      final top = (normalizedRect.top.clamp(0.0, 0.98) * imgH);
-      final right = (normalizedRect.right.clamp(0.02, 1.0) * imgW);
-      final bottom = (normalizedRect.bottom.clamp(0.02, 1.0) * imgH);
-      final cropW = (right - left).clamp(16.0, imgW);
-      final cropH = (bottom - top).clamp(16.0, imgH);
-
-      final recorder = ui.PictureRecorder();
-      final canvas = ui.Canvas(recorder);
-      canvas.drawImageRect(
-        srcImg,
-        ui.Rect.fromLTWH(left, top, cropW, cropH),
-        ui.Rect.fromLTWH(0, 0, cropW, cropH),
-        ui.Paint(),
-      );
-      final picture = recorder.endRecording();
-      final cropped = await picture.toImage(cropW.round(), cropH.round());
-      final byteData =
-          await cropped.toByteData(format: ui.ImageByteFormat.png);
-      srcImg.dispose();
-      cropped.dispose();
-      if (byteData == null) return '';
-
-      final tmpFile = File(
-        p.join(
-          Directory.systemTemp.path,
-          'lingfer_pdf_box_${DateTime.now().microsecondsSinceEpoch}.png',
-        ),
-      );
-      await tmpFile.writeAsBytes(byteData.buffer.asUint8List(), flush: true);
-      try {
-        final rawText = await _ocrChannel.invokeMethod<String>(
-          'recognizeText',
-          <String, dynamic>{'path': tmpFile.path},
-        );
-        return (rawText ?? '')
-            .replaceAll(RegExp(r'-\s*\n\s*'), '')
-            .replaceAll(RegExp(r'\s+'), ' ')
-            .trim();
-      } finally {
-        if (tmpFile.existsSync()) {
-          await tmpFile.delete();
-        }
-      }
-    } catch (_) {
-      return '';
-    }
   }
 }
