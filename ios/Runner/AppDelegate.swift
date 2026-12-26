@@ -153,8 +153,6 @@ enum SecureDevStoreBridge {
 /// `consumePendingEvents` at least once, so multiple files shared during cold
 /// start are never dropped by the 1-slot platform channel buffer.
 enum IncomingFileBridge {
-  static let maxBytes: Int64 = 150 * 1024 * 1024
-
   private static var pendingEvents: [[String: Any]] = []
   private static var channel: FlutterMethodChannel?
   private static var dartReady = false
@@ -163,6 +161,7 @@ enum IncomingFileBridge {
   static func register(with registrar: FlutterPluginRegistrar) {
     let ch = FlutterMethodChannel(name: "lingfer/incoming_files", binaryMessenger: registrar.messenger())
     channel = ch
+    dartReady = false
     ch.setMethodCallHandler { call, result in
       if call.method == "consumePendingEvents" {
         let snapshot = pendingEvents
@@ -183,100 +182,12 @@ enum IncomingFileBridge {
     }
   }
 
-  /// Copies [url] into `tmp/incoming_imports` and validates it. Returns a channel event.
   static func stage(_ url: URL) -> [String: Any] {
-    let accessed = url.startAccessingSecurityScopedResource()
-    defer {
-      if accessed { url.stopAccessingSecurityScopedResource() }
-      cleanupInboxFileIfNeeded(url)
-    }
-
-    let rawName = url.lastPathComponent
-    let baseTitle = stripKnownExtension(rawName)
-    let fm = FileManager.default
-
-    let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) }
-      ?? ((try? fm.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value ?? 0)
-    if size > maxBytes {
-      return ["error": "file_too_large", "displayName": rawName]
-    }
-
-    let inboxDir = fm.temporaryDirectory.appendingPathComponent("incoming_imports", isDirectory: true)
-    try? fm.createDirectory(at: inboxDir, withIntermediateDirectories: true)
-    let staged = inboxDir.appendingPathComponent(UUID().uuidString)
-    do {
-      try fm.copyItem(at: url, to: staged)
-    } catch {
-      return ["error": "read_failed", "displayName": rawName]
-    }
-
-    guard let ext = detectSupportedExtension(fileURL: staged, displayName: rawName) else {
-      try? fm.removeItem(at: staged)
-      return ["error": "unsupported_format", "displayName": rawName]
-    }
-    let finalURL = inboxDir.appendingPathComponent("\(UUID().uuidString)_\(sanitize(baseTitle))\(ext)")
-    do {
-      try fm.moveItem(at: staged, to: finalURL)
-    } catch {
-      try? fm.removeItem(at: staged)
-      return ["error": "read_failed", "displayName": rawName]
-    }
-    return ["path": finalURL.path, "displayName": baseTitle, "extension": ext]
+    IncomingDocument.stage(url)
   }
 
-  /// Content sniffing identical to Android `IncomingFileInbox.detectSupportedExtension`.
   static func detectSupportedExtension(fileURL: URL, displayName: String) -> String? {
-    guard let handle = try? FileHandle(forReadingFrom: fileURL) else { return nil }
-    defer { try? handle.close() }
-    let prefix = handle.readData(ofLength: 8192)
-    let lowerName = displayName.lowercased()
-
-    // 1. PDF magic `%PDF-` (may be preceded by whitespace/BOM within the first 1 KB)
-    let head1k = prefix.prefix(1024)
-    if String(decoding: head1k, as: UTF8.self).contains("%PDF-")
-      || String(data: head1k, encoding: .isoLatin1)?.contains("%PDF-") == true {
-      return ".pdf"
-    }
-
-    // 2. ZIP: accept only valid EPUB (reject .docx/.pptx/.xlsx/.zip)
-    if prefix.count >= 4, prefix[0] == 0x50, prefix[1] == 0x4B, prefix[2] == 0x03, prefix[3] == 0x04 {
-      let headLatin = String(data: prefix, encoding: .isoLatin1) ?? ""
-      if headLatin.contains("mimetypeapplication/epub+zip") { return ".epub" }
-      let fileSize = (try? handle.seekToEnd()) ?? 0
-      let tailLen: UInt64 = min(fileSize, 256 * 1024)
-      try? handle.seek(toOffset: fileSize - tailLen)
-      let tail = handle.readData(ofLength: Int(tailLen))
-      let tailLatin = String(data: tail, encoding: .isoLatin1) ?? ""
-      if tailLatin.contains("META-INF/container.xml") && !tailLatin.contains("word/document.xml") {
-        return ".epub"
-      }
-      return nil
-    }
-
-    // 3. Plain text: `.txt` name without binary NUL bytes
-    if lowerName.hasSuffix(".txt") && !prefix.contains(0x00) {
-      return ".txt"
-    }
-    return nil
-  }
-
-  static func stripKnownExtension(_ name: String) -> String {
-    let lower = name.lowercased()
-    for ext in [".pdf", ".epub", ".txt"] where lower.hasSuffix(ext) {
-      return String(name.dropLast(ext.count))
-    }
-    return name
-  }
-
-  private static func sanitize(_ title: String) -> String {
-    let cleaned = title.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: ":", with: "_")
-    return String(cleaned.prefix(80))
-  }
-
-  private static func cleanupInboxFileIfNeeded(_ url: URL) {
-    if url.path.contains("/Documents/Inbox/") {
-      try? FileManager.default.removeItem(at: url)
-    }
+    IncomingDocument.detectSupportedExtension(fileURL: fileURL, displayName: displayName)
   }
 
   private static func emit(_ event: [String: Any]) {

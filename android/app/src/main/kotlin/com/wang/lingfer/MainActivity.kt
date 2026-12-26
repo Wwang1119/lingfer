@@ -26,6 +26,7 @@ import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val ioWorker = Executors.newFixedThreadPool(2)
+    private val inboxWorker = Executors.newSingleThreadExecutor()
     private val pdfWorker = Executors.newFixedThreadPool(2)
     private val pendingIncomingEvents =
         Collections.synchronizedList(mutableListOf<Map<String, Any?>>())
@@ -42,30 +43,20 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        captureSeedKeyIfAllowed(intent)
         captureIncomingIntentIfPresent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        captureSeedKeyIfAllowed(intent)
         captureIncomingIntentIfPresent(intent)
     }
 
     override fun onDestroy() {
+        inboxWorker.shutdownNow()
         pdfWorker.shutdownNow()
         ioWorker.shutdownNow()
         super.onDestroy()
-    }
-
-    private fun captureSeedKeyIfAllowed(incoming: Intent?) {
-        if (!isDevChannelEnabled) return
-        val seedKey = incoming?.getStringExtra("lingfer_seed_deepseek_key")?.trim()
-        if (!seedKey.isNullOrEmpty()) {
-            SecureDevStore.write(applicationContext, "dev_deepseek_api_key", seedKey)
-            incoming.removeExtra("lingfer_seed_deepseek_key")
-        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -229,7 +220,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun captureIncomingIntentIfPresent(incoming: Intent?) {
-        val uri = IncomingFileInbox.extractUri(incoming) ?: return
+        val uri = runCatching { IncomingFileInbox.extractUri(incoming) }.getOrNull() ?: return
         val mimeHint = incoming?.type
         // Clear action/stream/clipData so Fold/rotation configuration changes do not re-import
         incoming?.action = Intent.ACTION_MAIN
@@ -237,7 +228,7 @@ class MainActivity : FlutterActivity() {
         incoming?.removeExtra(Intent.EXTRA_STREAM)
         incoming?.clipData = null
 
-        ioWorker.execute {
+        inboxWorker.execute {
             val event = IncomingFileInbox.stageAndValidate(applicationContext, uri, mimeHint)
             runOnUiThread {
                 val ch = incomingChannel

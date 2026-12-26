@@ -32,6 +32,7 @@ class _LingferAppState extends ConsumerState<LingferApp> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final svc = ref.read(incomingFileServiceProvider);
       _incomingSub = svc.outcomes.listen(_onIncomingOutcome);
       svc.initialize();
@@ -49,6 +50,7 @@ class _LingferAppState extends ConsumerState<LingferApp> {
             .read(readingPrefsProvider.notifier)
             .setOnboardingCompleted(true);
       }
+      if (!mounted) return;
       router.go(LingferRoutes.library);
       router.push(LingferRoutes.readerPath(outcome.bookId));
     } else if (outcome is IncomingFileRejected) {

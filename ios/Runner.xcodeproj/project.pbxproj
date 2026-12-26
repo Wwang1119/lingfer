@@ -12,6 +12,7 @@
 		3245B272A8CC92B0A272D42E /* PdfWordGrouper.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABEAC85D4E2FAA4F9A3E9B6A /* PdfWordGrouper.swift */; };
 		331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* RunnerTests.swift */; };
 		35CFB5B5ED665E428D14CD9D /* PdfPageGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7162594D99FEA62164841A5 /* PdfPageGeometry.swift */; };
+		C1248857177E53C22FC19095 /* IncomingDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1248857177E53C22FC19094 /* IncomingDocument.swift */; };
 		4C91E2A871D44B3C9E10F5A2 /* NativePullDownMenuPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C91E2A771D44B3C9E10F5A1 /* NativePullDownMenuPlugin.swift */; };
 		5D82F3B982E54C4DA021E6B4 /* NativeBottomTabBarPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D82F3B882E54C4DA021E6B3 /* NativeBottomTabBarPlugin.swift */; };
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
@@ -79,6 +80,7 @@
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		9A273D4183AB42C580A58802 /* IncomingAndAuthBridgeTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = IncomingAndAuthBridgeTests.swift; sourceTree = "<group>"; };
 		A7162594D99FEA62164841A5 /* PdfPageGeometry.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PdfPageGeometry.swift; sourceTree = "<group>"; };
+		C1248857177E53C22FC19094 /* IncomingDocument.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = IncomingDocument.swift; sourceTree = "<group>"; };
 		A7F5E2D03A9C4D7B8E21A101 /* VisionOcrPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisionOcrPlugin.swift; sourceTree = "<group>"; };
 		ABEAC85D4E2FAA4F9A3E9B6A /* PdfWordGrouper.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PdfWordGrouper.swift; sourceTree = "<group>"; };
 		D499289DCDABEA6396BFA77E /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
@@ -190,6 +192,7 @@
 				97B5A95EDADF37B69EA70515 /* Runner.entitlements */,
 				ABEAC85D4E2FAA4F9A3E9B6A /* PdfWordGrouper.swift */,
 				A7162594D99FEA62164841A5 /* PdfPageGeometry.swift */,
+				C1248857177E53C22FC19094 /* IncomingDocument.swift */,
 				4C91E2A771D44B3C9E10F5A1 /* NativePullDownMenuPlugin.swift */,
 				5D82F3B882E54C4DA021E6B3 /* NativeBottomTabBarPlugin.swift */,
 			);
@@ -455,6 +458,7 @@
 				A7F5E2D13A9C4D7B8E21A101 /* VisionOcrPlugin.swift in Sources */,
 				3245B272A8CC92B0A272D42E /* PdfWordGrouper.swift in Sources */,
 				35CFB5B5ED665E428D14CD9D /* PdfPageGeometry.swift in Sources */,
+				C1248857177E53C22FC19095 /* IncomingDocument.swift in Sources */,
 				4C91E2A871D44B3C9E10F5A2 /* NativePullDownMenuPlugin.swift in Sources */,
 				5D82F3B982E54C4DA021E6B4 /* NativeBottomTabBarPlugin.swift in Sources */,
 			);

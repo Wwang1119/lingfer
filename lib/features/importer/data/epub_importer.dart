@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:epubx/epubx.dart';
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
@@ -22,10 +23,57 @@ abstract final class EpubImporter {
     'blockquote',
   };
 
+  /// Inspect central directory metadata before epubx decompresses the book.
+  /// Container metadata is mandatory, even if the filename ends in ".epub".
+  static void validatePackage(Uint8List bytes) {
+    const invalid = LingferError(
+      kind: LingferErrorKind.unsupportedFormat,
+      userMessage: '无法识别 EPUB 目录。请选择有效的 EPUB、PDF 或 TXT 文件。',
+    );
+    const tooLarge = LingferError(
+      kind: LingferErrorKind.inputTooLong,
+      userMessage: '这本 EPUB 解压后太大，建议拆分章节或压缩插图后再导入。',
+    );
+    try {
+      final directory = ZipDirectory.read(InputStream(bytes));
+      if (directory.fileHeaders.length > 30000) throw tooLarge;
+      var total = 0;
+      var foundContainer = false;
+      for (final entry in directory.fileHeaders) {
+        final size = entry.uncompressedSize;
+        final name = entry.filename;
+        if (size == null ||
+            size < 0 ||
+            entry.file?.filename != name ||
+            name.startsWith('/') ||
+            name.split('/').contains('..') ||
+            ((entry.externalFileAttributes ?? 0) >> 16) & 0xf000 == 0xa000 ||
+            const {
+              'word/document.xml',
+              'ppt/presentation.xml',
+              'xl/workbook.xml',
+            }.contains(name)) {
+          throw invalid;
+        }
+        total += size;
+        if (size > 128 * 1024 * 1024 || total > 384 * 1024 * 1024) {
+          throw tooLarge;
+        }
+        if (name == 'META-INF/container.xml') foundContainer = true;
+      }
+      if (!foundContainer) throw invalid;
+    } on LingferError {
+      rethrow;
+    } catch (_) {
+      throw invalid;
+    }
+  }
+
   static Future<ParsedDocument> parseBytes(
     Uint8List bytes, {
     String fallbackTitle = 'Untitled',
   }) async {
+    validatePackage(bytes);
     final EpubBook book;
     try {
       book = await EpubReader.readBook(bytes);
@@ -49,7 +97,8 @@ abstract final class EpubImporter {
     final tocTitleMap = _buildTocTitleMap(book.Chapters);
 
     final chapters = <ParsedChapter>[];
-    final spineItems = book.Schema?.Package?.Spine?.Items ?? const <EpubSpineItemRef>[];
+    final spineItems =
+        book.Schema?.Package?.Spine?.Items ?? const <EpubSpineItemRef>[];
     final manifestItems =
         book.Schema?.Package?.Manifest?.Items ?? const <EpubManifestItem>[];
     final idToHref = <String, String>{
@@ -71,14 +120,12 @@ abstract final class EpubImporter {
       if (extracted.paragraphs.isEmpty) {
         continue;
       }
-      final chapterTitle = tocTitleMap[_normalizeHref(href)] ??
+      final chapterTitle =
+          tocTitleMap[_normalizeHref(href)] ??
           extracted.firstHeading ??
           'Chapter $fallbackIdx';
       chapters.add(
-        ParsedChapter(
-          title: chapterTitle,
-          paragraphs: extracted.paragraphs,
-        ),
+        ParsedChapter(title: chapterTitle, paragraphs: extracted.paragraphs),
       );
       fallbackIdx++;
     }
@@ -116,7 +163,7 @@ abstract final class EpubImporter {
   }
 
   static ({String? firstHeading, List<String> paragraphs})
-      extractParagraphsFromHtml(String rawHtml) {
+  extractParagraphsFromHtml(String rawHtml) {
     final doc = html_parser.parse(rawHtml);
     final body = doc.body;
     if (body == null) {

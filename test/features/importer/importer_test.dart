@@ -205,7 +205,10 @@ BT (Attention Is All You Need introduces transformer self-attention architecture
     final incomingPdf = File(p.join(tempDir.path, 'temp_1.pdf'));
     await incomingPdf.writeAsBytes(pdfBytes, flush: true);
 
-    final incomingSvc = IncomingFileService(importService: importService);
+    final incomingSvc = IncomingFileService(
+      importService: importService,
+      stagingDirectory: () async => tempDir,
+    );
     addTearDown(incomingSvc.dispose);
 
     final outcomes = <IncomingFileOutcome>[];

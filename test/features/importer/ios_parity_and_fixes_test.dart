@@ -320,6 +320,7 @@ void main() {
       final incomingSvc = IncomingFileService(
         importService: importSvc,
         channel: ch,
+        stagingDirectory: () async => tempDir,
         forceChannelForTesting: true,
       );
       addTearDown(incomingSvc.dispose);

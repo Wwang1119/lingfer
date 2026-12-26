@@ -4,7 +4,6 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -64,19 +63,8 @@ String? detectSupportedDocumentFormat(Uint8List bytes, {String fileName = ''}) {
       bytes[2] == 0x03 &&
       bytes[3] == 0x04) {
     try {
-      final archive = ZipDecoder().decodeBytes(bytes, verify: false);
-      final hasContainer = archive.files.any(
-        (f) => f.name == 'META-INF/container.xml',
-      );
-      final hasEpubMime = archive.files.any((f) {
-        if (f.name != 'mimetype' || !f.isFile) return false;
-        final content = utf8.decode(
-          f.content as List<int>,
-          allowMalformed: true,
-        );
-        return content.contains('epub');
-      });
-      return (hasContainer || hasEpubMime) ? '.epub' : null;
+      EpubImporter.validatePackage(bytes);
+      return '.epub';
     } catch (_) {
       return null;
     }
@@ -129,7 +117,9 @@ class ImportService {
     String? overrideTitle,
     String? overrideAuthor,
     bool preferFilenameAsTitle = false,
+    bool Function()? cancelled,
   }) async {
+    _checkActive(cancelled);
     if (!sourceFile.existsSync()) {
       throw const LingferError(
         kind: LingferErrorKind.corruptedFile,
@@ -144,12 +134,28 @@ class ImportService {
     } finally {
       await handle.close();
     }
-    final pdf = latin1.decode(head.take(1024).toList()).contains('%PDF-');
+    final zip =
+        head.length >= 4 &&
+        head[0] == 0x50 &&
+        head[1] == 0x4b &&
+        head[2] == 3 &&
+        head[3] == 4;
+    final pdf =
+        !zip && latin1.decode(head.take(1024).toList()).contains('%PDF-');
+    if (!pdf && await sourceFile.length() > 150 * 1024 * 1024) {
+      throw const LingferError(
+        kind: LingferErrorKind.inputTooLong,
+        userMessage: '这份文件超过 150 MB，建议拆分或压缩后再导入。',
+      );
+    }
     // Large PDFs are streamed to disk. Never retain a second full-length
     // byte array while PDFKit / PdfRenderer is processing the document.
     final bytes = pdf ? null : await sourceFile.readAsBytes();
     final ext = pdf
         ? '.pdf'
+        // EPUB validation happens in the same background isolate as parsing.
+        : zip
+        ? '.epub'
         : detectSupportedDocumentFormat(bytes!, fileName: sourceFile.path);
     if (ext == null) {
       throw const LingferError(
@@ -166,6 +172,7 @@ class ImportService {
     return _importDocument(
       bytes: bytes,
       pdfFile: pdf ? sourceFile : null,
+      cancelled: cancelled,
       ext: ext,
       sourceType: ext.substring(1),
       fallbackTitle: base,
