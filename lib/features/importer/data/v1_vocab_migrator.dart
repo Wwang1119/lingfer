@@ -8,9 +8,11 @@ import '../../../core/db/app_database.dart';
 import '../../../core/db/books_dao.dart';
 import '../../../core/db/reader_dao.dart';
 import '../../../core/db/vocab_dao.dart';
+import '../../../core/db/tables.dart';
 import 'v1_bookmarks.dart';
+import 'v1_text_anchors.dart';
 
-/// Migrates 1.2.9 (`origin/main`) reading progress, highlights, bookmarks,
+/// Restores 1.2.9 reading state as well as 2.1.x companion data including
 /// known words (`companion_known_v1`), and saved vocabulary + review states
 /// (`companion_saved_v1` & `companion_reviews_v1`) into v2 SQLite (`G1`).
 class V1LegacyStateMigrator {
@@ -27,8 +29,8 @@ class V1LegacyStateMigrator {
 
   static int? mapV1VocabularyLevel(String? v1Name) {
     return switch (v1Name?.trim()) {
-      'middleSchool' => 1,
-      'highSchool' => 2,
+      'middleSchool' || 'zhongkao' => 1,
+      'highSchool' || 'gaokao' => 2,
       'cet4' => 3,
       'cet6' => 4,
       'kaoyan' || 'postgraduate' => 5,
@@ -45,6 +47,17 @@ class V1LegacyStateMigrator {
     required List<String> candidateStableKeys,
   }) async {
     if (prefs == null || candidateStableKeys.isEmpty) return 0;
+    final stored = prefs.getKeys();
+    final relevant = candidateStableKeys
+        .where(
+          (key) => stored.any(
+            (name) =>
+                name.endsWith('_$key') ||
+                name.startsWith('progress_page_${key}_'),
+          ),
+        )
+        .toList();
+    if (relevant.isEmpty) return 0;
     final totalParas = await readerDao.countParagraphsForBook(bookId);
     if (totalParas <= 0) return 0;
 
@@ -55,11 +68,23 @@ class V1LegacyStateMigrator {
     );
     if (paragraphs.isEmpty) return 0;
 
+    final book = await booksDao.getBookById(bookId);
+    final needChunks = relevant.any(
+      (key) =>
+          stored.contains('progress_topChunk_$key') ||
+          stored.contains('bookmarks_chunk_$key') ||
+          stored.contains('bookmark_chunk_$key'),
+    );
+    final anchors = book != null && needChunks
+        ? await LegacyTextAnchors.load(book, paragraphs)
+        : const <int, LegacyAnchor>{};
     await restoreLegacyBookmarks(
+      anchors: anchors,
+      preserveUnknownProgress: true,
       reader: readerDao,
       prefs: prefs,
       bookId: bookId,
-      stableKeys: candidateStableKeys,
+      stableKeys: relevant,
     );
     final existingHighlights = await readerDao.getHighlightedParagraphIds(
       bookId,
@@ -67,9 +92,9 @@ class V1LegacyStateMigrator {
     var insertedHighlights = 0;
     int? bestAnchorChunk;
 
-    for (final stableKey in candidateStableKeys) {
-      final chunkProgress = prefs.getInt('progress_topChunk_$stableKey');
-      if (chunkProgress != null && chunkProgress >= 0) {
+    for (final stableKey in relevant) {
+      final chunkProgress = prefs.get('progress_topChunk_$stableKey');
+      if (chunkProgress is int && chunkProgress >= 0) {
         bestAnchorChunk ??= chunkProgress;
       }
       for (final key in <String>[
@@ -87,16 +112,16 @@ class V1LegacyStateMigrator {
       }
     }
 
-    if (bestAnchorChunk != null && bestAnchorChunk > 0) {
-      final targetIdx = bestAnchorChunk.clamp(0, paragraphs.length - 1);
-      final para = paragraphs[targetIdx];
-      final pct = paragraphs.length <= 1
-          ? 0.0
-          : (targetIdx / (paragraphs.length - 1)).clamp(0.0, 1.0);
+    final found = anchors[bestAnchorChunk];
+    if (found != null &&
+        book != null &&
+        book.progressPercent == 0 &&
+        book.progressOffset == null) {
       await booksDao.updateReadingProgress(
         bookId: bookId,
-        paragraphId: para.id,
-        progressPercent: pct,
+        paragraphId: found.paragraphId,
+        textOffset: found.offset,
+        progressPercent: (found.index + found.fraction) / totalParas,
         openedAt: DateTime.now(),
       );
     }
@@ -148,11 +173,17 @@ class V1LegacyStateMigrator {
     final probe = rawExcerpt
         .replaceFirst(RegExp(r'…$'), '')
         .trim()
+        .replaceAll(RegExp(r'\s+'), ' ')
         .toLowerCase();
     if (probe.isEmpty) return null;
     Paragraph? match;
     for (final p in paragraphs) {
-      if (!p.content.toLowerCase().contains(probe)) continue;
+      if (!p.content
+          .toLowerCase()
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .contains(probe)) {
+        continue;
+      }
       if (match != null) return null;
       match = p;
     }
@@ -174,7 +205,11 @@ class V1LegacyStateMigrator {
         prefs.getStringList('companion_known_v1') ?? const <String>[];
     for (final raw in rawKnown) {
       final lemma = raw.trim().toLowerCase();
-      if (lemma.isEmpty || existingKnown.contains(lemma)) continue;
+      if (lemma.isEmpty ||
+          existingKnown.contains(lemma) ||
+          await vocabDao.getVocabByLemma(lemma) != null) {
+        continue;
+      }
       await vocabDao.markWordKnown(lemma, now);
       existingKnown.add(lemma);
       knownAdded++;
@@ -188,48 +223,75 @@ class V1LegacyStateMigrator {
       return (knownCount: knownAdded, vocabCount: 0);
     }
 
-    final allBooks = await booksDao.getAllBooks();
-    final bookParas = <String, List<Paragraph>>{};
-    for (final b in allBooks) {
-      final cnt = await readerDao.countParagraphsForBook(b.id);
-      if (cnt > 0 && cnt <= 8000) {
-        bookParas[b.id] = await readerDao.getParagraphsForBookPaginated(
-          bookId: b.id,
-          limit: cnt,
-          offset: 0,
-        );
-      }
-    }
-
     final decoded = jsonDecode(rawSaved);
-    if (decoded is! List) return (knownCount: knownAdded, vocabCount: 0);
-
+    if (decoded is! List) {
+      throw const FormatException('Invalid saved vocabulary');
+    }
+    var malformed = false;
+    String field(Object? value) => value is String ? value.trim() : '';
     for (final item in decoded) {
-      if (item is! Map) continue;
-      final word = (item['word'] as String? ?? '').trim().toLowerCase();
-      final translation = (item['translation'] as String? ?? '').trim();
-      if (word.isEmpty || translation.isEmpty) continue;
-      if (await vocabDao.getVocabByLemma(word) != null) continue;
-
-      final surface = (item['surface'] as String? ?? word).trim();
-      final contextSentence = (item['context'] as String? ?? '').trim();
-      final annotation = (item['annotation'] as String? ?? '').trim();
-      final studyKey = (item['studyKey'] as String? ?? word).trim();
-
-      var linkedBookId = '';
-      var linkedParaId = '';
-      if (contextSentence.length >= 6) {
-        final lowerCtx = contextSentence.toLowerCase();
-        outer:
-        for (final entry in bookParas.entries) {
-          for (final para in entry.value) {
-            if (para.content.toLowerCase().contains(lowerCtx)) {
-              linkedBookId = entry.key;
-              linkedParaId = para.id;
-              break outer;
-            }
+      if (item is! Map) {
+        malformed = true;
+        continue;
+      }
+      final word = field(item['word']).toLowerCase();
+      final translation = field(item['translation']);
+      if (word.isEmpty || translation.isEmpty) {
+        malformed = true;
+        continue;
+      }
+      final surface = field(item['surface']);
+      final contextSentence = field(item['context']);
+      final annotation = field(item['annotation']);
+      final studyKey = field(item['studyKey']);
+      final found = await readerDao.uniqueLegacySentence(contextSentence);
+      final linkedBookId = found?.bookId ?? '';
+      final linkedParaId = found?.id ?? '';
+      final existing = await vocabDao.getVocabByLemma(word);
+      final sense = annotation.isEmpty ? translation : annotation;
+      final source = annotation.isEmpty
+          ? VocabSenseSource.dictionary
+          : VocabSenseSource.none;
+      if (existing != null) {
+        if (contextSentence.isEmpty) continue;
+        final contexts = await vocabDao.getContextsForVocab(existing.id);
+        final same = contexts
+            .where((c) => c.sentence.trim() == contextSentence)
+            .firstOrNull;
+        if (same != null) {
+          if (same.bookId.isEmpty &&
+              same.paragraphId.isEmpty &&
+              found != null) {
+            await vocabDao.relinkVocabContextSource(
+              vocabId: existing.id,
+              contextId: same.id,
+              bookId: found.bookId,
+              paragraphId: found.id,
+              bookTitleSnapshot:
+                  (await booksDao.getBookById(found.bookId))?.title ?? '',
+            );
           }
+          continue;
         }
+        final title = found == null
+            ? ''
+            : (await booksDao.getBookById(found.bookId))?.title ?? '';
+        await vocabDao.insertVocabContext(
+          contextCompanion: VocabContextsCompanion.insert(
+            id: _uuid.v4(),
+            vocabId: existing.id,
+            surface: surface.isEmpty ? word : surface,
+            sentence: contextSentence,
+            bookId: linkedBookId,
+            bookTitleSnapshot: Value(title),
+            paragraphId: linkedParaId,
+            contextSense: sense,
+            senseSource: Value(source),
+            createdAt: now,
+          ),
+          makePrimary: contexts.isEmpty,
+        );
+        continue;
       }
 
       final rev = reviewsByKey[studyKey] ?? reviewsByKey[word];
@@ -247,7 +309,8 @@ class V1LegacyStateMigrator {
           bookId: linkedBookId,
           paragraphId: linkedParaId,
           dictSense: translation,
-          contextSense: annotation.isNotEmpty ? annotation : translation,
+          contextSense: sense,
+          senseSource: Value(source),
           createdAt: rev?.lastReviewed ?? now,
         ),
         initialReview: ReviewStatesCompanion.insert(
@@ -262,6 +325,9 @@ class V1LegacyStateMigrator {
       vocabAdded++;
     }
 
+    if (malformed) {
+      throw const FormatException('Invalid saved vocabulary entry');
+    }
     return (knownCount: knownAdded, vocabCount: vocabAdded);
   }
 

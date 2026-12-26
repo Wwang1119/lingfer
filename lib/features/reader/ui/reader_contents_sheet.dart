@@ -62,8 +62,11 @@ class _ReaderContentsSheetState extends ConsumerState<ReaderContentsSheet> {
     }
   }
 
-  String _oldLabel(ReadingBookmark mark) =>
-      '旧版第 ${(mark.legacyIndex ?? 0) + 1} ${mark.legacyUnit == 'page' ? '页' : '段'}';
+  String _oldLabel(ReadingBookmark mark) {
+    final resume = mark.legacyUnit?.startsWith('resume') ?? false;
+    final page = mark.legacyUnit == 'page' || mark.legacyUnit == 'resumePage';
+    return '${resume ? '旧版进度 · ' : ''}旧版第 ${(mark.legacyIndex ?? 0) + 1} ${page ? '页' : '段'}';
+  }
 
   Future<void> _reanchor(ReadingBookmark mark) async {
     final ok = await showLingferPlatformAlertDialog(

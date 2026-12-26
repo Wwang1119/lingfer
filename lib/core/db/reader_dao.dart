@@ -155,6 +155,19 @@ class ReaderDao extends DatabaseAccessor<AppDatabase> with _$ReaderDaoMixin {
     return query.map((row) => paragraphs.map(row.data)).get();
   }
 
+  /// Legacy vocabulary has the sentence but no reliable book ID. Only an
+  /// unambiguous occurrence across the library is safe to attach.
+  Future<Paragraph?> uniqueLegacySentence(String sentence) async {
+    final text = sentence.trim();
+    if (text.length < 6) return null;
+    final rows = await customSelect(
+      'SELECT * FROM paragraphs WHERE instr(lower("text"),lower(?))>0 LIMIT 2',
+      variables: [Variable(text)],
+      readsFrom: {paragraphs},
+    ).map((row) => paragraphs.map(row.data)).get();
+    return rows.length == 1 ? rows.single : null;
+  }
+
   Future<Paragraph?> findCaption(
     String bookId, {
     required bool table,

@@ -83,7 +83,7 @@ class LibraryStatusBanners extends StatelessWidget {
               children: <Widget>[
                 Expanded(
                   child: Text(
-                    '有 ${report.retryableFailures.length} 本旧版书籍尚未恢复。请检查存储空间和原文件后重试。',
+                    _retryHint(report.retryableFailures),
                     style: TextStyle(
                       color: palette.danger,
                       fontSize: LingferTokens.fontSizeCaption,
@@ -176,11 +176,25 @@ class LibraryStatusBanners extends StatelessWidget {
     );
   }
 
+  static String _retryHint(List<V1RetryableFailure> failures) {
+    final first = failures.first;
+    final count = failures.length > 1 ? '另有 ${failures.length - 1} 项尚未恢复。' : '';
+    if (first.key.startsWith('asset:') ||
+        first.key == 'legacy-shelf' ||
+        first.key == 'legacy-vocabulary') {
+      return '${first.reason}$count';
+    }
+    return '《${first.displayName}》尚未恢复，请检查存储空间和原文件后重试。$count';
+  }
+
   static String _preservedSummaryText(
     List<V1UnsupportedPreservedFile> preserved,
   ) {
     final names = preserved.take(2).map((e) => '《${e.fileName}》').join('、');
     final suffix = preserved.length > 2 ? '等 ${preserved.length} 份文件' : '';
-    return '已为您原样保留旧版中的 $names$suffix（当前版本仅直接打开 PDF、EPUB 与 TXT；原文件未删除，转为上述格式后即可重新导入）。';
+    if (preserved.any((e) => e.preservedPath.endsWith('.lingfer_scan.json'))) {
+      return '已保留 $names$suffix 的原文件。旧扫描册中部分页面缺少文字，可在书架中重新导入原图识别。';
+    }
+    return '已保留 $names$suffix 的原文件。可转为 PDF、EPUB 或 TXT 后重新导入。';
   }
 }

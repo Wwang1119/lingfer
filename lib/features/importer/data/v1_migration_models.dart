@@ -30,10 +30,10 @@ class V1UnsupportedPreservedFile {
   final String extension;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'fileName': fileName,
-        'preservedPath': preservedPath,
-        'extension': extension,
-      };
+    'fileName': fileName,
+    'preservedPath': preservedPath,
+    'extension': extension,
+  };
 }
 
 @immutable
@@ -60,10 +60,10 @@ class V1MigrationLedger {
     List<V1UnsupportedPreservedFile>? unsupportedPreserved,
     this.vocabMigrated = false,
     this.preservedNoticeDismissed = false,
-  })  : succeededBooks = succeededBooks ?? <String, String>{},
-        retryableFailures = retryableFailures ?? <String, String>{},
-        unsupportedPreserved =
-            unsupportedPreserved ?? <V1UnsupportedPreservedFile>[];
+  }) : succeededBooks = succeededBooks ?? <String, String>{},
+       retryableFailures = retryableFailures ?? <String, String>{},
+       unsupportedPreserved =
+           unsupportedPreserved ?? <V1UnsupportedPreservedFile>[];
 
   factory V1MigrationLedger.load(SharedPreferences? prefs) {
     final raw = prefs?.getString(kV1MigrationLedgerPrefsKey);
@@ -118,8 +118,9 @@ class V1MigrationLedger {
     final payload = <String, dynamic>{
       'succeededBooks': succeededBooks,
       'retryableFailures': retryableFailures,
-      'unsupportedPreserved':
-          unsupportedPreserved.map((e) => e.toJson()).toList(growable: false),
+      'unsupportedPreserved': unsupportedPreserved
+          .map((e) => e.toJson())
+          .toList(growable: false),
       'vocabMigrated': vocabMigrated,
       'preservedNoticeDismissed': preservedNoticeDismissed,
     };
@@ -182,9 +183,34 @@ class V1LegacyShelfEntry {
     final normLevel = levelLabel.trim().replaceAll(RegExp(r'\s+'), ' ');
     return '${normTitle}_$normLevel';
   }
+
+  // The shipped enum labels are part of the persisted key. Also accept
+  // abbreviated labels produced by earlier migration builds and fixtures.
+  Iterable<String> get stableKeys sync* {
+    yield stableKey;
+    final alternate = _shortLabels[levelName];
+    if (alternate != null && alternate != levelLabel) {
+      final norm = title.trim().replaceAll(RegExp(r'\s+'), ' ');
+      yield '${norm}_$alternate';
+    }
+  }
 }
 
-const Map<String, String> _v1LevelLabels = <String, String>{
+const _v1LevelLabels = {
+  'zhongkao': '中考词汇',
+  'gaokao': '高考词汇',
+  'cet4': '四级考点',
+  'cet6': '六级考点',
+  'kaoyan': '考研英语',
+  'ielts': '雅思核心',
+  'toefl': '托福高频',
+  'middleSchool': '初中',
+  'highSchool': '高中',
+  'postgraduate': '考研',
+  'gre': 'GRE',
+};
+
+const Map<String, String> _shortLabels = <String, String>{
   'middleSchool': '初中',
   'highSchool': '高中',
   'cet4': '四级',
@@ -196,36 +222,59 @@ const Map<String, String> _v1LevelLabels = <String, String>{
   'gre': 'GRE',
 };
 
-List<V1LegacyShelfEntry> parseV1ShelfEntries(SharedPreferences? prefs) {
-  final raw = prefs?.getString('lens_shelf_v2');
-  if (raw == null || raw.isEmpty) return const <V1LegacyShelfEntry>[];
+Iterable<String> legacyKeysForTitle(String title) sync* {
+  final norm = title.trim().replaceAll(RegExp(r'\s+'), ' ');
+  for (final label in {..._v1LevelLabels.values, ..._shortLabels.values}) {
+    yield '${norm}_$label';
+  }
+}
+
+List<V1LegacyShelfEntry> parseV1ShelfEntries(
+  SharedPreferences? prefs, {
+  void Function()? onInvalid,
+}) {
+  final raw = prefs?.get('lens_shelf_v2');
+  if (raw == null || raw == '') return const <V1LegacyShelfEntry>[];
   try {
-    final decoded = jsonDecode(raw);
-    if (decoded is! List) return const <V1LegacyShelfEntry>[];
+    final decoded = jsonDecode(raw as String);
+    if (decoded is! List) throw const FormatException('Invalid shelf');
     final out = <V1LegacyShelfEntry>[];
     for (final item in decoded) {
-      if (item is! Map) continue;
-      final title = (item['title'] as String? ?? '').trim();
-      final author = (item['author'] as String? ?? '').trim();
-      final level =
-          ((item['level'] ?? item['defaultLevel']) as String? ?? 'cet4').trim();
-      final source = (item['source'] as String? ?? '').trim();
-      final locator = (item['locator'] as String? ?? '').trim();
-      if (title.isEmpty || locator.isEmpty || source == 'mock') continue;
-      out.add(
-        V1LegacyShelfEntry(
-          title: title,
-          author: author.isEmpty ? '本地导入' : author,
-          levelName: level,
-          levelLabel: _v1LevelLabels[level] ?? level,
-          source: source,
-          locator: locator,
-          coverFilePath: item['coverFilePath'] as String?,
-        ),
-      );
+      if (item is! Map) {
+        onInvalid?.call();
+        continue;
+      }
+      try {
+        final title = (item['title'] as String? ?? '').trim();
+        final author = (item['author'] as String? ?? '').trim();
+        final level =
+            ((item['level'] ?? item['defaultLevel']) as String? ?? 'cet4')
+                .trim();
+        final source = (item['source'] as String? ?? '').trim();
+        final locator = (item['locator'] as String? ?? '').trim();
+        if (source == 'mock') continue;
+        if (title.isEmpty || locator.isEmpty) {
+          onInvalid?.call();
+          continue;
+        }
+        out.add(
+          V1LegacyShelfEntry(
+            title: title,
+            author: author.isEmpty ? '本地导入' : author,
+            levelName: level,
+            levelLabel: _v1LevelLabels[level] ?? level,
+            source: source,
+            locator: locator,
+            coverFilePath: item['coverFilePath'] as String?,
+          ),
+        );
+      } catch (_) {
+        onInvalid?.call();
+      }
     }
     return out;
   } catch (_) {
+    onInvalid?.call();
     return const <V1LegacyShelfEntry>[];
   }
 }
@@ -246,17 +295,28 @@ File? resolveV1RelocatedFile(String locator, List<Directory> searchDirs) {
     final idx = normalized.lastIndexOf(marker);
     if (idx < 0) continue;
     final rel = normalized.substring(idx + marker.length);
-    if (rel.isEmpty || rel.contains('..')) continue;
-    final folderTail = marker.replaceAll('/', '');
-    for (final dir in searchDirs) {
-      final dirNorm = dir.path.replaceAll('\\', '/');
-      if (dirNorm.endsWith(folderTail) || marker == '/Documents/') {
-        final candidate = File(p.join(dir.path, rel));
-        if (candidate.existsSync()) return candidate;
-      }
-      final baseNameCandidate = File(p.join(dir.path, p.basename(rel)));
-      if (baseNameCandidate.existsSync()) return baseNameCandidate;
+    if (rel.isEmpty ||
+        p.posix.isAbsolute(rel) ||
+        rel.split('/').contains('..')) {
+      return null;
     }
+    final exact = <String, File>{};
+    final possible = <String, File>{};
+    for (final dir in searchDirs) {
+      final candidate = File(p.join(dir.path, rel));
+      if (candidate.existsSync()) {
+        final normalized = p.normalize(dir.path).replaceAll(r'\', '/');
+        final matches = normalized.endsWith(
+          marker.substring(0, marker.length - 1),
+        );
+        (matches ? exact : possible)[candidate.absolute.path] = candidate;
+      }
+      final byName = File(p.join(dir.path, p.basename(rel)));
+      if (byName.existsSync()) possible[byName.absolute.path] = byName;
+    }
+    if (exact.length == 1) return exact.values.single;
+    if (possible.length == 1) return possible.values.single;
+    return null;
   }
   return null;
 }

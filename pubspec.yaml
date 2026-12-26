@@ -62,6 +62,10 @@ flutter:
 
   assets:
     - assets/books/SOURCES.md
+    # Full texts used by the 2.1.x shelf. Their exact digests are in assets/licenses.
+    - assets/books/alice_in_wonderland.txt
+    - assets/books/pride_and_prejudice.txt
+    - assets/books/sherlock_holmes_adventures.txt
     - assets/books/alice_in_wonderland.epub
     - assets/books/booklist.json
     - assets/books/gift_of_the_magi.epub

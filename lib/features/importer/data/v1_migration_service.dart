@@ -100,7 +100,22 @@ class V1MigrationService {
     required Future<void> Function() markMigrated,
   }) async {
     final ledger = V1MigrationLedger.load(_prefs);
+    final stateMigrator =
+        (_booksDao != null && _readerDao != null && _vocabDao != null)
+        ? V1LegacyStateMigrator(
+            booksDao: _booksDao,
+            readerDao: _readerDao,
+            vocabDao: _vocabDao,
+          )
+        : null;
     await backfillCompletedBookmarks(
+      restoreRealKeys: stateMigrator == null
+          ? null
+          : (id, keys) => stateMigrator.restoreBookProgressAndMarks(
+              bookId: id,
+              prefs: _prefs,
+              candidateStableKeys: keys,
+            ),
       ledger: ledger,
       books: _booksDao,
       reader: _readerDao,
@@ -118,7 +133,24 @@ class V1MigrationService {
     }
 
     final dirs = await _legacyDirsProvider();
-    final shelfEntries = parseV1ShelfEntries(_prefs);
+    const shelfProblem = 'legacy-shelf';
+    ledger.retryableFailures.remove(shelfProblem);
+    final shelfEntries = parseV1ShelfEntries(
+      _prefs,
+      onInvalid: () {
+        ledger.retryableFailures[shelfProblem] =
+            '旧书架中有无法读取的条目。其余书籍仍可使用，原记录已保留。';
+      },
+    );
+    final owners = <String, Set<String>>{};
+    for (final entry in shelfEntries) {
+      for (final key in entry.stableKeys) {
+        (owners[key] ??= {}).add(entry.locator);
+      }
+    }
+    final ambiguousKeys = owners.keys
+        .where((key) => owners[key]!.length > 1)
+        .toSet();
     final shelfByPath = <String, List<V1LegacyShelfEntry>>{};
     final assetEntries = <V1LegacyShelfEntry>[];
 
@@ -151,19 +183,12 @@ class V1MigrationService {
     await ledger.save(_prefs);
     var newlyMigrated = 0;
     var migratedHighlights = 0;
-    final stateMigrator =
-        (_booksDao != null && _readerDao != null && _vocabDao != null)
-        ? V1LegacyStateMigrator(
-            booksDao: _booksDao,
-            readerDao: _readerDao,
-            vocabDao: _vocabDao,
-          )
-        : null;
     final scanAndAssetMigrator = V1ScanAndAssetMigrator(
       importService: _importService,
       isBookVerifiedInDb: _isBookVerifiedInDb,
       assetBytesLoader: _assetBytesLoader,
       stateMigrator: stateMigrator,
+      ambiguousKeys: ambiguousKeys,
     );
 
     for (final entry in candidateFiles.entries) {
@@ -200,10 +225,12 @@ class V1MigrationService {
           linkedShelf: linkedShelf,
           ledger: ledger,
           stateMigrator: stateMigrator,
+          ambiguousKeys: ambiguousKeys,
           onNewBook: () => newlyMigrated++,
           onHighlightsRestored: (c) => migratedHighlights += c,
         );
-      } else if (_isUnsupportedExtension(ext)) {
+      } else if (_isUnsupportedExtension(ext) || linkedShelf.isNotEmpty) {
+        ledger.retryableFailures.remove(canonicalPath);
         _recordUnsupported(
           ledger,
           fileName: _stripLegacyHashPrefix(p.basename(canonicalPath)),
@@ -226,11 +253,18 @@ class V1MigrationService {
 
     var migratedKnown = 0;
     var migratedVocab = 0;
-    if (stateMigrator != null) {
-      final vocabRes = await stateMigrator.migrateKnownAndSavedVocab(_prefs);
-      migratedKnown = vocabRes.knownCount;
-      migratedVocab = vocabRes.vocabCount;
-      ledger.vocabMigrated = true;
+    if (stateMigrator != null && !ledger.vocabMigrated) {
+      try {
+        final vocabRes = await stateMigrator.migrateKnownAndSavedVocab(_prefs);
+        migratedKnown = vocabRes.knownCount;
+        migratedVocab = vocabRes.vocabCount;
+        ledger.retryableFailures.remove('legacy-vocabulary');
+        // Failed book imports may contain the source of an as-yet unlinked word.
+        ledger.vocabMigrated = ledger.retryableFailures.isEmpty;
+      } catch (_) {
+        ledger.retryableFailures['legacy-vocabulary'] =
+            '旧版生词或复习记录尚未全部恢复，原始记录已保留。';
+      }
       await ledger.save(_prefs);
     }
 
@@ -280,6 +314,7 @@ class V1MigrationService {
     required List<V1LegacyShelfEntry> linkedShelf,
     required V1MigrationLedger ledger,
     required V1LegacyStateMigrator? stateMigrator,
+    required Set<String> ambiguousKeys,
     required void Function() onNewBook,
     required void Function(int) onHighlightsRestored,
   }) async {
@@ -311,6 +346,7 @@ class V1MigrationService {
           cleanTitle,
           linkedShelf,
         );
+        keys.removeWhere(ambiguousKeys.contains);
         final hl = await stateMigrator.restoreBookProgressAndMarks(
           prefs: _prefs,
           bookId: bookId,

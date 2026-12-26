@@ -8,6 +8,7 @@ import '../../../core/db/app_database.dart';
 import '../../../core/db/books_dao.dart';
 import '../../../core/db/reader_dao.dart';
 import 'v1_migration_models.dart';
+import 'v1_text_anchors.dart';
 
 const _completedKey = 'lingfer.v2.legacy_bookmarks_v6';
 
@@ -18,6 +19,8 @@ Future<void> restoreLegacyBookmarks({
   required SharedPreferences prefs,
   required String bookId,
   required Iterable<String> stableKeys,
+  Map<int, LegacyAnchor> anchors = const {},
+  bool preserveUnknownProgress = false,
 }) async {
   final marks = <String, ReadingBookmarksCompanion>{};
   for (final unit in ['chunk', 'page']) {
@@ -29,7 +32,11 @@ Future<void> restoreLegacyBookmarks({
             ? time
             : 0;
         if (millis == 0 && marks.containsKey(id)) return;
+        final location = unit == 'chunk' ? anchors[index] : null;
         marks[id] = ReadingBookmarksCompanion.insert(
+          paragraphId: Value(location?.paragraphId),
+          textOffset: Value(location?.offset ?? 0),
+          excerpt: Value(location?.excerpt ?? ''),
           id: id,
           bookId: bookId,
           legacyUnit: Value(unit),
@@ -52,6 +59,41 @@ Future<void> restoreLegacyBookmarks({
       }
     }
   }
+  // A horizontal page depends on the original viewport and type size.
+  // Preserve distinct resume points without pretending they are paragraphs.
+  final keys = prefs.getKeys();
+  for (final key in stableKeys) {
+    void unresolved(String unit, Object? index) {
+      if (index is! int ||
+          index < 0 ||
+          marks.containsKey('v1:$bookId:$unit:$index')) {
+        return;
+      }
+      final label = unit == 'chunk' ? 'resumeChunk' : 'resumePage';
+      final id = 'v1:$bookId:$label:$index';
+      marks[id] = ReadingBookmarksCompanion.insert(
+        id: id,
+        bookId: bookId,
+        legacyUnit: Value(label),
+        legacyIndex: Value(index),
+        createdAt: DateTime.fromMillisecondsSinceEpoch(0),
+      );
+    }
+
+    if (preserveUnknownProgress) {
+      final index = prefs.get('progress_topChunk_$key');
+      if (index is int && index > 0 && !anchors.containsKey(index)) {
+        unresolved('chunk', index);
+      }
+    }
+    final prefix = 'progress_page_${key}_';
+    for (final name in keys.where((s) => s.startsWith(prefix))) {
+      final suffix = name.substring(prefix.length);
+      if (RegExp(r'^p(?:0|_\d+)$').hasMatch(suffix)) {
+        unresolved('page', prefs.get(name));
+      }
+    }
+  }
   if (marks.isEmpty) return;
   await reader.transaction(() async {
     for (final mark in marks.values) {
@@ -64,6 +106,7 @@ Future<void> restoreLegacyBookmarks({
 /// imports, resetting current progress, or bringing deleted books back.
 Future<void> backfillCompletedBookmarks({
   required V1MigrationLedger ledger,
+  Future<int> Function(String id, List<String> keys)? restoreRealKeys,
   required BooksDao? books,
   required ReaderDao? reader,
   required SharedPreferences? prefs,
@@ -77,6 +120,19 @@ Future<void> backfillCompletedBookmarks({
   final shelf = parseV1ShelfEntries(prefs);
   final existing = await books.getAllBooks();
   final links = <String, Set<String>>{};
+  final actualKeys = {
+    for (final entry in shelf)
+      if (entry.stableKeys.length > 1 ||
+          entry.levelName == 'zhongkao' ||
+          entry.levelName == 'gaokao')
+        entry.stableKey,
+  };
+  final sources = <String, Set<String>>{};
+  for (final item in shelf) {
+    for (final key in item.stableKeys) {
+      (sources[key] ??= {}).add(item.locator);
+    }
+  }
   for (final item in ledger.succeededBooks.entries) {
     if (!existing.any((b) => b.id == item.value)) continue;
     for (final old in shelf) {
@@ -84,18 +140,28 @@ Future<void> backfillCompletedBookmarks({
           item.key == old.locator ||
           (old.source != 'asset' &&
               p.basename(old.locator) == p.basename(item.key))) {
-        (links[old.stableKey] ??= {}).add(item.value);
+        for (final key in old.stableKeys) {
+          (links[key] ??= {}).add(item.value);
+        }
       }
     }
   }
+  final grouped = <String, List<String>>{};
   for (final entry in links.entries) {
-    if (entry.value.length != 1) continue;
+    if (entry.value.length != 1 || sources[entry.key]?.length != 1) continue;
+    if (restoreRealKeys != null && actualKeys.contains(entry.key)) {
+      (grouped[entry.value.single] ??= []).add(entry.key);
+      continue;
+    }
     await restoreLegacyBookmarks(
       reader: reader,
       prefs: prefs,
       bookId: entry.value.single,
       stableKeys: [entry.key],
     );
+  }
+  for (final entry in grouped.entries) {
+    await restoreRealKeys!(entry.key, entry.value);
   }
   await prefs.setBool(_completedKey, true);
 }
