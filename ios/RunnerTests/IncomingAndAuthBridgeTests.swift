@@ -72,17 +72,19 @@ final class IncomingAndAuthBridgeTests: XCTestCase {
     let defaults = UserDefaults(suiteName: suiteName)!
     defer { defaults.removePersistentDomain(forName: suiteName) }
 
-    SecureAuthStoreBridge.store.write("test_reinstall_probe", value: "stale_token")
-    defer { SecureAuthStoreBridge.store.delete("test_reinstall_probe") }
+    // A test reinstall must never purge the app's own credentials.
+    let store = KeychainStore(service: suiteName)
+    XCTAssertTrue(store.write("test_reinstall_probe", value: "stale_token"))
+    defer { store.clearAll() }
 
     // 1. Fresh install (marker absent in UserDefaults) -> purges Keychain and sets marker
-    SecureAuthStoreBridge.purgeKeychainIfFreshInstall(defaults: defaults)
-    XCTAssertEqual(SecureAuthStoreBridge.store.read("test_reinstall_probe"), "")
+    SecureAuthStoreBridge.purgeKeychainIfFreshInstall(defaults: defaults, store: store)
+    XCTAssertEqual(store.read("test_reinstall_probe"), "")
     XCTAssertTrue(defaults.bool(forKey: SecureAuthStoreBridge.installMarkerKey))
 
     // 2. Normal cold restart (marker present) -> preserves saved session in Keychain
-    SecureAuthStoreBridge.store.write("test_reinstall_probe", value: "active_token")
-    SecureAuthStoreBridge.purgeKeychainIfFreshInstall(defaults: defaults)
-    XCTAssertEqual(SecureAuthStoreBridge.store.read("test_reinstall_probe"), "active_token")
+    XCTAssertTrue(store.write("test_reinstall_probe", value: "active_token"))
+    SecureAuthStoreBridge.purgeKeychainIfFreshInstall(defaults: defaults, store: store)
+    XCTAssertEqual(store.read("test_reinstall_probe"), "active_token")
   }
 }

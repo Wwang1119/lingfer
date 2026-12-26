@@ -70,7 +70,10 @@ enum SecureAuthStoreBridge {
   static let store = KeychainStore(service: "com.wang.yudu.auth")
   static let installMarkerKey = "lingfer.auth.keychainInstallMarker.v1"
 
-  static func purgeKeychainIfFreshInstall(defaults: UserDefaults = .standard) {
+  static func purgeKeychainIfFreshInstall(
+    defaults: UserDefaults = .standard,
+    store: KeychainStore = SecureAuthStoreBridge.store
+  ) {
     guard !defaults.bool(forKey: installMarkerKey) else { return }
     if store.clearAll() { defaults.set(true, forKey: installMarkerKey) }
   }
