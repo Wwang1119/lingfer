@@ -1,8 +1,11 @@
 # 语渡 Lingfer v2
 
+> **2026-12-26 双端开发检查点 · 2.7.1+45**
+> [完成范围、实测记录、已知限制和接手顺序](docs/checkpoint-2026-12-26.md) · [产品路线图](https://github.com/Wwang1119/lingfer/tree/main/docs/roadmap)。此分支供开发验证，尚未完成真机验收。
+
 **帮中国大学生读得下英文原著、论文与教材，顺手把生词带走。**
 
-语渡 Lingfer v2 是一款使用 Flutter 构建的 iOS（含 iPad）英文原文阅读应用：阅读英文时自动为超出你当前水平（四级 / 六级 / 考研 / 雅思 / 托福）的难词标上**离线轻量中文小字注释**，支持点词查看词典与 AI 语境释义、一键连同原句收进生词本、SM-2 原句挖空间隔复习，以及跨书阅读时的「再遇见」点状下划线提醒。
+语渡 Lingfer v2 是一款使用 Flutter 构建的 Android 和 iOS（含 iPad）英文原文阅读应用：阅读英文时自动为超出你当前水平（四级 / 六级 / 考研 / 雅思 / 托福）的难词标上**离线轻量中文小字注释**，支持点词查看词典与 AI 语境释义、一键连同原句收进生词本、SM-2 原句挖空间隔复习，以及跨书阅读时的「再遇见」点状下划线提醒。
 
 ---
 
@@ -24,22 +27,16 @@
 
 ## 快速开始
 
-环境要求：Flutter `3.41.9`（见 `.fvmrc`）、Xcode、CocoaPods 及 iOS 模拟器或真机。
+使用 Flutter `3.41.9`。Android 需要 Android SDK 和 JDK 17，iOS 需要 Xcode 和 CocoaPods。先用本地词典和自备的测试文档验证离线阅读。
 
 ```bash
 flutter pub get
-flutter run -d ios
+flutter run
 ```
 
-启用 AI 语境释义、按需段落翻译与 OCR 清洗时传入代理参数：
+[开发说明](docs/DEVELOPMENT.md)列出候选包构建命令、代理配置和测试入口。模型密钥只保留在服务端，学习同步默认关闭。
 
-```bash
-flutter run -d ios \
-  --dart-define=DEEPSEEK_PROXY_URL=https://your-proxy.example.com \
-  --dart-define=APP_SECRET=your-development-secret
-```
-
-运行静态检查与自动化测试套件：
+运行静态检查与自动化测试套件
 
 ```bash
 flutter analyze

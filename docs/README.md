@@ -1,6 +1,6 @@
 # 语渡 v2 文档索引
 
-本分支维护重构后的 Flutter 客户端、本地阅读数据和 AI 代理。跨版本的架构图与部署计划集中在默认分支。
+[2026-12-26 双端检查点](checkpoint-2026-12-26.md)记录当前代码、验证范围及待办。此分支维护 Flutter 客户端、离线数据、AI 代理和账号服务。[产品路线图](https://github.com/Wwang1119/lingfer/tree/main/docs/roadmap)在 `main` 分支。
 
 ## 发布与维护
 

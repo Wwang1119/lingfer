@@ -1,91 +1,64 @@
 # 语渡 Lingfer 开发说明
 
-## 本地准备
+本页适用于 2.7.1+45 工作分支。接手先看[双端检查点](checkpoint-2026-12-26.md)，按记录区分自动化测试、已构建版本和待验项目。
 
-在根目录运行 `flutter doctor`、`flutter pub get` 与 `flutter devices`，先解决目标平台环境问题。Dart 约束见 [pubspec.yaml](../pubspec.yaml)，依赖锁定见 [pubspec.lock](../pubspec.lock)。目前没有项目级 Flutter 版本固定文件，验证后应记录实际 SDK 和 Xcode 版本。
+## 本地环境
 
-iOS/macOS 原生依赖有变更时，进入对应目录执行 `pod install`。优先用文件导入验证本地阅读，再单独接通 AI。
+本次使用 Flutter 3.41.9、Dart 3.11.5、JDK 17、Android SDK、Xcode 27.2、CocoaPods、Node 24 和 Python 3.13。依赖见 [pubspec.yaml](../pubspec.yaml) 和 [pubspec.lock](../pubspec.lock)。在仓库根目录执行以下命令。
 
-## 配置 AI
-
-客户端有两个编译期变量：
-
-| 变量 | 用途 |
-| --- | --- |
-| `DEEPSEEK_PROXY_URL` | CloudBase HTTP 云函数的完整地址 |
-| `APP_SECRET` | 发送给代理的 `X-App-Secret`，需与服务端一致 |
-
-在本地终端设置变量，再运行：
-
-```bash
-flutter run -d macos \
-  --dart-define=DEEPSEEK_PROXY_URL="$DEEPSEEK_PROXY_URL" \
-  --dart-define=APP_SECRET="$APP_SECRET"
-```
-
-仓库未实现自动加载 `.env`；只新建该文件不会启用配置。修改编译期值后重新运行。不要把真实配置写入提交或日志。代理部署与服务端变量见[云函数说明](../cloudbase/deepseek_proxy/README.md)。
-
-## 找代码
-
-- 应用入口：`lib/main.dart`。
-- 全局状态与应用壳：`lib/app/`。
-- 文件导入和文本解析：`lib/services/book_text_service.dart`、`imported_file_store.dart`。
-- 翻译调用：`lib/services/ai_translation_service.dart`；扫描页也包含 AI 配置读取。
-- 正文阅读：`lib/screens/reading/reading_screen.dart`；PDF 页面在同目录。
-- 扫描流程：`lib/screens/scan/scan_reader_page.dart`。
-- 本地清理：`lib/services/book_storage_cleaner.dart`。
-- 探索页数据：`lib/catalog/catalog_data.dart`。
-
-阅读页与扫描页文件较大；修改时优先围绕一个行为，避免同时改变解析、存储和界面结构。
-
-## 资源管理
-
-`assets/books/` 放预置内容，`assets/covers/` 放封面，`assets/branding/` 放图标与启动图。新增资源时同时检查：
-
-1. 文件确实在仓库中，路径和大小写一致。
-2. `pubspec.yaml` 已声明相应文件或目录。
-3. 探索页书目、封面路径和实际资源一致。
-4. 书籍及图片来源与使用条件明确。
-
-当前探索页部分引用与实际文件不匹配，不能将所有书目视为可正常打开，详见[项目状态](PROJECT_STATUS.md)。
-
-## 提交前验证
-
-```bash
-flutter analyze
-flutter test
+```sh
+flutter doctor
+flutter pub get
+flutter analyze --no-pub
+dart tool/source_limits.dart
+flutter test --no-pub --concurrency=2
 git diff --check
 ```
 
-按改动范围在目标设备检查以下流程，记录通过、失败或未运行：
+iOS 插件或原生依赖有变更时，再进入 `ios` 执行 `pod install`。本地使用模拟器可指定 `flutter run -d <模拟器编号>`。不要用唯一的真实书库做迁移测试。更多服务端、离线书目、词典、原生组件和联调命令见[检查点](checkpoint-2026-12-26.md)。
 
-- TXT / EPUB / PDF / DOCX 各导入一份，打开并恢复阅读进度。
-- 相册和相机入口、权限拒绝，以及 OCR 识别。
-- 选词、整段翻译、生词难度与中英模式。
-- 缺少 AI 配置、网络断开和代理拒绝时的界面反馈。
-- 书签、高亮、重启恢复，以及删除书籍后的缓存清理。
+## 代码入口
 
-设备交互还需在对应平台实测。Fold5 各构建已验证的阅读流程见[真机记录](LIVE_READING_2_1.md)。
+| 范围 | 目录 |
+| --- | --- |
+| 启动、偏好、主题、文案 | [应用层](../lib/app) |
+| 书架、精选原著、旧文件找回 | [书架](../lib/features/library) |
+| 导入、迁移、扫描 | [导入](../lib/features/importer) |
+| 阅读位置、排版、PDF、词卡与论文 | [阅读](../lib/features/reader) · [论文导读](../lib/features/paper_guide) |
+| 词库、学习档案与复习 | [词库](../lib/features/lexicon) · [生词本](../lib/features/vocab) |
+| SQLite、网络、AI 缓存与授权 | [核心模块](../lib/core) · [AI 代理](../server/proxy/README.md) |
+| 账号与学习同步 | [客户端账号](../lib/features/auth) · [同步](../lib/features/learning_sync) · [账号服务](../server/auth/README.md) |
+| 平台桥接 | [Android](../android/app/src) · [iOS](../ios/Runner) |
 
-## iOS 发布
+## 候选构建
 
-先检查版本与构建号、签名、权限说明、隐私政策及实际 AI 配置。当前脚本入口：
+统一从 [mobile_build.py](../tool/mobile_build.py) 进入，先核对干净工作树、同一提交及磁盘空间。以下离线流程使用空客户端配置，不访问模型或账号服务。依赖下载可能需要网络。候选包默认不签名，不上传。
 
-- `sh tool/export_ipa.sh`：配置并归档、导出 IPA。
-- `sh tool/upload_ipa.sh <IPA路径>`：上传已有 IPA。
-- `sh tool/build_and_upload_ipa.sh`：连续导出并上传。
-
-导出脚本使用 `DEEPSEEK_PROXY_URL`、`APP_SECRET`；上传脚本读取 `APP_STORE_CONNECT_KEY_ID`、`APP_STORE_CONNECT_ISSUER_ID`、`APP_STORE_CONNECT_P8_PATH`。
-
-脚本仍带现有部署地址、团队 ID、Key ID、Issuer ID 和本机私钥路径的默认配置，导出脚本还会生成固定团队的导出选项。运行前逐项核对，避免误用旧配置；这是待整理事项。私钥只放本机，不上传仓库。文档整理不会执行这些发布脚本。
-
-## 名称与远端
-
-仓库地址为 `https://github.com/Wwang1119/lingfer.git`，应用名为「语渡」，英文品牌为 Lingfer，Dart 包名为 `lingfer`。已有工作副本可在确认当前目录后更新远端：
-
-```bash
-git remote set-url origin https://github.com/Wwang1119/lingfer.git
-git remote -v
+```sh
+(
+  set -eu
+  config=$(mktemp)
+  trap 'rm -f "$config"' EXIT
+  printf '{}\n' > "$config"
+  export EXPECT_ONLINE_AI=false
+  python3 -B tool/mobile_build.py check --mode candidate --config "$config"
+  python3 -B tool/mobile_build.py android --mode candidate --config "$config"
+  python3 -B tool/mobile_build.py ios --mode candidate --config "$config"
+)
 ```
 
-改仓库名不需要改动现有应用的 Bundle Identifier、数据目录或签名身份。
+Android 候选包只构建 arm64，默认含拉丁、中、日文识别。仅拉丁对照包可加 `--latin-ocr-only`。需要兼容旧调试签名时先核对签名和测试机，平时不用 `--legacy-android`。iOS 使用无签名设备构建。核对 `artifacts/mobile/` 中两份摘要的版本、提交和开关。不能把无签名产物当作可安装的发布包。
+
+## 联网与隐私
+
+联网候选使用仓库外的客户端 JSON 文件，明确传入 `--config`。也可以只提供下表中的同名环境变量。不要把 .env 当作自动配置。修改编译期值后重新构建。
+
+| 字段 | 使用边界 |
+| --- | --- |
+| `DEEPSEEK_PROXY_URL`、`APP_SECRET` | 成对提供。使用受支持的 HTTPS 代理和独立的客户端令牌。令牌会进入包内，模型密钥只能保留在服务端 |
+| `AUTH_BASE_URL` | 账号服务 HTTPS 根地址，留空隐藏账号服务 |
+| `LINGFER_LEARNING_SYNC` | 仅内部候选，默认关闭。还需要服务端开关及用户授权 |
+| `LINGFER_CATALOG_BASE_URL` | 仅内部候选的 HTTPS 书目镜像目录，以斜杠结尾 |
+| `LINGFER_DEV_CHANNEL` | 调试工具，仅开发用途，正式构建禁用 |
+
+保留服务端限流和校验。勿提交运行配置、签名、个人文件、邮件地址、数据库快照、原始日志或带凭据的构建参数。生产环境变更、商店签名与上传需单独安排。
