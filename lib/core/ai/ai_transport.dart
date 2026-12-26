@@ -149,7 +149,7 @@ extension _AiTransport on AiClient {
   }) async* {
     final cacheKey = AiCacheKeyGenerator.forComprehension(
       task: task,
-      promptVersion: promptVersion,
+      promptVersion: _cacheVersion(promptVersion),
       bookId: envelope.bookId,
       paragraphHash: envelope.paragraphHash,
       contextHash: envelope.contextHash,
@@ -261,25 +261,21 @@ extension _AiTransport on AiClient {
   }) async {
     // A disabled session must not fall back to a debug credential.
     _checkAliyunConsent();
-    var devCreds = const DevAiCredentials();
-    if (!isConfigured && kEnableDevAiChannel) {
-      devCreds = await _devStore.readAll();
-    }
-    if (!isConfigured && !devCreds.hasAnyActiveCredential) {
-      _checkAliyunConsent();
+    if (!isConfigured) {
       throw const LingferError(
         kind: LingferErrorKind.unconfiguredAi,
         userMessage: LingferAiStatusStrings.unconfigured,
       );
     }
+    final devCreds = _development;
     final installId = await getOrCreateInstallId();
-    if (!devCreds.hasAnyActiveCredential) _checkAliyunConsent();
+    _checkAliyunConsent();
     return buildAiHttpSpec(
-      isConfigured: isConfigured,
+      isConfigured: devCreds == null,
       proxyUrl: _proxyUrl,
       appSecret: _appSecret,
       installId: installId,
-      devCreds: devCreds,
+      devCreds: devCreds ?? const DevAiCredentials(),
       task: task,
       promptVersion: promptVersion,
       input: input,
@@ -297,7 +293,7 @@ extension _AiTransport on AiClient {
     operation.check();
     final cacheKey = AiCacheKeyGenerator.generate(
       task: task,
-      promptVersion: promptVersion,
+      promptVersion: _cacheVersion(promptVersion),
       input: jsonEncode(input),
     );
     final cachedMap = tryDecodeCompleteCachedPayload(

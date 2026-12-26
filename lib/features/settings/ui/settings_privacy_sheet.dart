@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/developer_strings.dart';
 import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
@@ -58,6 +59,29 @@ class SettingsPrivacySheet extends ConsumerWidget {
       LingferStrings.privacyScopeManualAiTitle,
       LingferStrings.privacyScopeManualAiDesc,
     ),
+    if (ai.developerProxyActive)
+      ValueListenableBuilder(
+        valueListenable: ai.consentRevision,
+        builder: (_, _, _) {
+          final target = ai.developerDestination;
+          return target == null
+              ? const SizedBox.shrink()
+              : Column(
+                  children: [
+                    _scope(
+                      palette,
+                      CupertinoIcons.cloud,
+                      LingferDeveloperStrings.active,
+                      LingferDeveloperStrings.disclosure(target),
+                    ),
+                    LingferSecondaryButton(
+                      label: LingferDeveloperStrings.stop,
+                      onPressed: ai.stopDeveloperProxy,
+                    ),
+                  ],
+                );
+        },
+      ),
     if (ai.canEnableAliyun)
       Column(
         children: [

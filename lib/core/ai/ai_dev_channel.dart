@@ -1,127 +1,163 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// Compile-time flag: `true` only in debug builds or explicit developer test builds.
-/// Standard `--release` builds evaluate this to `false` and tree-shake all dev UI/channels.
+/// Both native bridges apply the same build gate. A public build has neither
+/// a developer entry point nor access to the device's development store.
 const bool kEnableDevAiChannel =
     kDebugMode || bool.fromEnvironment('LINGFER_DEV_CHANNEL');
 
-/// Gateway wire protocol selectable in developer/internal test builds (`AI1`).
 enum DevGatewayProtocol {
   auto,
   v2Proxy,
-  legacyMessagesProxy,
-  directDeepSeek;
+  legacyMessagesProxy;
 
-  static DevGatewayProtocol fromStorage(String raw) {
-    for (final p in DevGatewayProtocol.values) {
-      if (p.name == raw.trim()) return p;
-    }
-    return DevGatewayProtocol.auto;
+  static DevGatewayProtocol? fromStorage(String raw) {
+    if (raw.isEmpty) return auto;
+    return values.where((p) => p.name == raw).firstOrNull;
   }
 }
 
-/// Snapshot of developer-configured AI credentials stored in Keychain / AndroidKeyStore.
+enum DeveloperProxyIssue { gateway, credential, model }
+
+/// This is a client-to-proxy credential. Model access stays on the server.
 @immutable
 class DevAiCredentials {
   const DevAiCredentials({
-    this.deepSeekApiKey = '',
     this.customGateway = '',
     this.proxyAppSecret = '',
     this.modelName = '',
     this.protocol = DevGatewayProtocol.auto,
   });
 
-  final String deepSeekApiKey;
   final String customGateway;
   final String proxyAppSecret;
   final String modelName;
   final DevGatewayProtocol protocol;
 
   String get effectiveModel =>
-      modelName.trim().isNotEmpty ? modelName.trim() : 'deepseek-chat';
+      modelName.isNotEmpty ? modelName : 'deepseek-chat';
 
-  bool get hasProxyOverride =>
-      customGateway.trim().isNotEmpty && proxyAppSecret.trim().isNotEmpty;
+  DevGatewayProtocol get effectiveProtocol {
+    if (protocol != DevGatewayProtocol.auto) return protocol;
+    final path = Uri.tryParse(customGateway)?.path ?? '';
+    return path.replaceFirst(RegExp(r'/+$'), '').endsWith('/v1/ai')
+        ? DevGatewayProtocol.v2Proxy
+        : DevGatewayProtocol.legacyMessagesProxy;
+  }
 
-  bool get hasDirectKey => deepSeekApiKey.trim().isNotEmpty;
+  static final _printableToken = RegExp(r'^[!-~]{1,1024}$');
+  static final _nonProxy = RegExp(r'^(sk[-_]|your-)', caseSensitive: false);
+  static bool acceptsProxySecret(String token) =>
+      _printableToken.hasMatch(token) && !_nonProxy.hasMatch(token);
 
-  bool get hasAnyActiveCredential => hasProxyOverride || hasDirectKey;
+  DeveloperProxyIssue? get issue {
+    final uri = Uri.tryParse(customGateway);
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasFragment ||
+        uri.hasQuery ||
+        customGateway.length > 2048 ||
+        customGateway.contains(RegExp(r'[\s\\@]')) ||
+        uri.host.replaceFirst(RegExp(r'\.$'), '') == 'api.deepseek.com' ||
+        uri.port < 1 ||
+        uri.port > 65535) {
+      return DeveloperProxyIssue.gateway;
+    }
+    if (!acceptsProxySecret(proxyAppSecret)) {
+      return DeveloperProxyIssue.credential;
+    }
+    if (modelName.isNotEmpty &&
+        !RegExp(r'^[A-Za-z0-9._:/-]{1,128}$').hasMatch(modelName)) {
+      return DeveloperProxyIssue.model;
+    }
+    return null;
+  }
+
+  String encode() => jsonEncode({
+    'v': 1,
+    'gateway': customGateway,
+    'secret': proxyAppSecret,
+    'model': modelName,
+    'protocol': protocol.name,
+  });
+
+  static DevAiCredentials decode(String text) {
+    try {
+      final data = jsonDecode(text) as Map<String, dynamic>;
+      if (data['v'] == 1) {
+        final result = DevAiCredentials(
+          customGateway: data['gateway'] as String,
+          proxyAppSecret: data['secret'] as String,
+          modelName: data['model'] as String,
+          protocol: DevGatewayProtocol.fromStorage(data['protocol'] as String)!,
+        );
+        if (result.issue == null) return result;
+      }
+    } catch (_) {
+      // Never include stored values in an exception or log.
+    }
+    throw const FormatException('Invalid development proxy settings');
+  }
 }
 
-/// Debug/developer secure credential helper (`Phase C3` & `AI1`).
-/// Unified across Dart entry, settings sheet, iOS Keychain, and Android KeyStore.
-/// Never active in standard production `--release` builds (`!kEnableDevAiChannel`).
+/// Store the endpoint, protocol and credential in one secure item. A failed
+/// write never produces a usable in-memory configuration.
 class DebugAiCredentialStore {
   const DebugAiCredentialStore({MethodChannel? channel}) : _channel = channel;
-
   final MethodChannel? _channel;
-  static final Map<String, String> _memoryCache = <String, String>{};
-
+  static const snapshot = 'dev_proxy_snapshot_v2';
   MethodChannel get _devChannel =>
       _channel ?? const MethodChannel('lingfer/secure_dev_store');
 
-  Future<String> _readKey(String storageKey) async {
-    if (!kEnableDevAiChannel) return '';
-    final mem = _memoryCache[storageKey];
-    if (mem != null && mem.isNotEmpty) return mem;
-    try {
-      final res = await _devChannel.invokeMethod<String>(
-        'readSecret',
-        <String, dynamic>{'key': storageKey},
-      );
-      final trimmed = (res ?? '').trim();
-      _memoryCache[storageKey] = trimmed;
-      return trimmed;
-    } catch (_) {
-      return _memoryCache[storageKey] ?? '';
-    }
+  Future<String> _read(String key) async {
+    final result = await _devChannel
+        .invokeMethod<String>('readSecret', {'key': key})
+        .timeout(const Duration(seconds: 8));
+    return result?.trim() ?? '';
   }
-
-  Future<void> _writeKey(String storageKey, String rawValue) async {
-    if (!kEnableDevAiChannel) return;
-    final trimmed = rawValue.trim();
-    _memoryCache[storageKey] = trimmed;
-    try {
-      await _devChannel.invokeMethod<void>(
-        'writeSecret',
-        <String, dynamic>{'key': storageKey, 'value': trimmed},
-      );
-    } catch (_) {
-      // Fallback to in-memory session storage in headless tests.
-    }
-  }
-
-  Future<String> readDeepSeekKey() => _readKey('dev_deepseek_api_key');
-  Future<void> writeDeepSeekKey(String apiKey) =>
-      _writeKey('dev_deepseek_api_key', apiKey);
-
-  Future<String> readCustomGateway() => _readKey('dev_custom_gateway');
-  Future<void> writeCustomGateway(String url) =>
-      _writeKey('dev_custom_gateway', url);
-
-  Future<String> readProxyAppSecret() => _readKey('dev_proxy_app_secret');
-  Future<void> writeProxyAppSecret(String secret) =>
-      _writeKey('dev_proxy_app_secret', secret);
-
-  Future<String> readModelName() => _readKey('dev_deepseek_model');
-  Future<void> writeModelName(String model) =>
-      _writeKey('dev_deepseek_model', model);
-
-  Future<DevGatewayProtocol> readProtocol() async =>
-      DevGatewayProtocol.fromStorage(await _readKey('dev_gateway_protocol'));
-  Future<void> writeProtocol(DevGatewayProtocol protocol) =>
-      _writeKey('dev_gateway_protocol', protocol.name);
 
   Future<DevAiCredentials> readAll() async {
     if (!kEnableDevAiChannel) return const DevAiCredentials();
-    return DevAiCredentials(
-      deepSeekApiKey: await readDeepSeekKey(),
-      customGateway: await readCustomGateway(),
-      proxyAppSecret: await readProxyAppSecret(),
-      modelName: await readModelName(),
-      protocol: await readProtocol(),
+    final saved = await _read(snapshot);
+    if (saved.isNotEmpty) return DevAiCredentials.decode(saved);
+    // Older development builds used separate fields. Only a complete proxy
+    // can be offered for review. Never request a legacy model key.
+    final gateway = await _read('dev_custom_gateway');
+    if (gateway.isEmpty) return const DevAiCredentials();
+    final protocol = DevGatewayProtocol.fromStorage(
+      await _read('dev_gateway_protocol'),
     );
+    if (protocol == null) return const DevAiCredentials();
+    final legacy = DevAiCredentials(
+      customGateway: gateway,
+      proxyAppSecret: await _read('dev_proxy_app_secret'),
+      modelName: await _read('dev_deepseek_model'),
+      protocol: protocol,
+    );
+    return legacy.issue == null ? legacy : const DevAiCredentials();
+  }
+
+  Future<void> writeAll(DevAiCredentials credentials) async {
+    if (!kEnableDevAiChannel || credentials.issue != null) {
+      throw const FormatException('Invalid development proxy settings');
+    }
+    await _devChannel
+        .invokeMethod<void>('writeSecret', {
+          'key': snapshot,
+          'value': credentials.encode(),
+        })
+        .timeout(const Duration(seconds: 8));
+  }
+
+  Future<void> clear() async {
+    if (!kEnableDevAiChannel) return;
+    await _devChannel
+        .invokeMethod<void>('clearAll')
+        .timeout(const Duration(seconds: 8));
   }
 
   static String systemPromptForTask(String task) {

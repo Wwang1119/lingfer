@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../app/developer_strings.dart';
 import '../../../app/router.dart';
 import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
@@ -36,21 +37,6 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  int _versionTapCount = 0;
-
-  void _handleVersionBadgeTap(BuildContext context) {
-    if (!kEnableDevAiChannel) return;
-    _versionTapCount += 1;
-    if (_versionTapCount >= 7) {
-      _versionTapCount = 0;
-      LingferBottomSheetShell.show<void>(
-        context: context,
-        useRootNavigator: true,
-        builder: (_) => const DevAiConfigSheet(),
-      );
-    }
-  }
-
   void _openLanguagePicker(BuildContext context) {
     LingferBottomSheetShell.show<void>(
       context: context,
@@ -125,10 +111,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   onReplayOnboarding: () =>
                       context.push(LingferRoutes.onboarding),
                   onOpenPrivacyDetail: () => _openPrivacyDetail(context),
-                  onVersionTap: kEnableDevAiChannel
-                      ? () => _handleVersionBadgeTap(context)
-                      : null,
                 ),
+                if (kEnableDevAiChannel) ...[
+                  const SizedBox(height: LingferTokens.space12),
+                  LingferSecondaryButton(
+                    label: LingferDeveloperStrings.panel,
+                    icon: CupertinoIcons.lock_shield,
+                    onPressed: () => LingferBottomSheetShell.show<void>(
+                      context: context,
+                      builder: (_) => const DevAiConfigSheet(),
+                    ),
+                  ),
+                ],
                 if (kDebugMode) ...<Widget>[
                   const SizedBox(height: LingferTokens.space16),
                   const _SettingsDebugToolsSection(),
@@ -149,7 +143,6 @@ class _SettingsFooterGroup extends StatelessWidget {
     required this.versionLabel,
     required this.onReplayOnboarding,
     required this.onOpenPrivacyDetail,
-    this.onVersionTap,
   });
 
   final bool pilot;
@@ -157,7 +150,6 @@ class _SettingsFooterGroup extends StatelessWidget {
   final String versionLabel;
   final VoidCallback onReplayOnboarding;
   final VoidCallback onOpenPrivacyDetail;
-  final VoidCallback? onVersionTap;
 
   Widget _replay() => GestureDetector(
     key: const Key('settings_replay_onboarding_row'),
@@ -206,16 +198,12 @@ class _SettingsFooterGroup extends StatelessWidget {
           fontWeight: FontWeight.w600,
         ),
       ),
-      GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onVersionTap,
-        child: Text(
-          versionLabel,
-          key: const Key('settings_version_badge_label'),
-          style: TextStyle(
-            color: palette.inkSecondary,
-            fontSize: LingferTokens.fontSizeCaption,
-          ),
+      Text(
+        versionLabel,
+        key: const Key('settings_version_badge_label'),
+        style: TextStyle(
+          color: palette.inkSecondary,
+          fontSize: LingferTokens.fontSizeCaption,
         ),
       ),
     ],
@@ -320,16 +308,6 @@ class _SettingsDebugToolsSection extends StatelessWidget {
             onPressed: () {
               debugGlossMetricsOverlayNotifier.value = !enabled;
             },
-          ),
-        ),
-        const SizedBox(height: LingferTokens.space12),
-        LingferSecondaryButton(
-          label: '配置 DeepSeek 调试密钥（Debug）',
-          icon: CupertinoIcons.lock_shield,
-          onPressed: () => LingferBottomSheetShell.show<void>(
-            context: context,
-            useRootNavigator: true,
-            builder: (_) => const DevAiConfigSheet(),
           ),
         ),
       ],

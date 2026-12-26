@@ -1,7 +1,6 @@
 package com.wang.lingfer
 
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -36,7 +35,7 @@ class MainActivity : FlutterActivity() {
     @Volatile private var incomingDartReady = false
 
     private val isDevChannelEnabled: Boolean
-        get() = ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) ||
+        get() = BuildConfig.BUILD_TYPE == "debug" ||
             resources.getBoolean(R.bool.lingfer_dev_channel)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,23 +60,32 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         PDFBoxResourceLoader.init(applicationContext)
 
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
         if (isDevChannelEnabled) {
-            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lingfer/secure_dev_store")
-                .setMethodCallHandler { call, result ->
-                    val k = call.argument<String>("key") ?: ""
+            MethodChannel(
+                messenger,
+                "lingfer/secure_dev_store",
+                StandardMethodCodec.INSTANCE,
+                messenger.makeBackgroundTaskQueue(),
+            ).setMethodCallHandler { call, result ->
+                try {
+                    val key = call.argument<String>("key").orEmpty()
                     when (call.method) {
+                        "readSecret" -> result.success(SecureDevStore.read(applicationContext, key))
                         "writeSecret" -> {
-                            SecureDevStore.write(
-                                applicationContext,
-                                k,
-                                call.argument<String>("value") ?: "",
-                            )
+                            SecureDevStore.write(applicationContext, key, call.argument<String>("value").orEmpty())
                             result.success(null)
                         }
-                        "readSecret" -> result.success(SecureDevStore.read(applicationContext, k))
+                        "clearAll" -> {
+                            SecureDevStore.clearAll(applicationContext)
+                            result.success(null)
+                        }
                         else -> result.notImplemented()
                     }
+                } catch (_: Exception) {
+                    result.error("dev_store_unavailable", "调试配置暂不可用", null)
                 }
+            }
         }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lingfer/app_metadata")
@@ -113,7 +121,6 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
-        val messenger = flutterEngine.dartExecutor.binaryMessenger
         MethodChannel(
             messenger,
             "lingfer/secure_auth_store",

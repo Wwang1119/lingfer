@@ -37,6 +37,7 @@ require(hasSigningKey || signingEnvironment.values.all { it == null }) {
 
 android {
     namespace = "com.wang.lingfer"
+    buildFeatures { buildConfig = true }
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 

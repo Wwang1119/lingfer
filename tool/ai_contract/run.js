@@ -81,6 +81,8 @@ async function main() {
     const proc = spawn('flutter', [
       'test', '--no-pub', '--reporter', 'expanded',
       '--dart-define=LOOPBACK_PORT=' + proxy.address().port,
+      '--dart-define=DEEPSEEK_PROXY_URL=http://127.0.0.1:' + proxy.address().port + '/v1/ai',
+      '--dart-define=APP_SECRET=loopback-only',
       'tool/ai_contract/loopback_test.dart',
     ], {cwd:path.resolve(__dirname,'../..'),stdio:'inherit',timeout:120000});
     const [code] = await once(proc, 'exit');

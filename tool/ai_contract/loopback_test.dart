@@ -1,9 +1,33 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lingfer/core/ai/ai_client.dart';
 import 'package:lingfer/core/db/app_database.dart';
+import 'package:lingfer/core/errors/app_error.dart';
 import 'package:lingfer/features/reader/domain/book_context_envelope.dart';
 
 void main() {
+  test(
+    'A custom URL in build defines cannot bypass explicit consent',
+    () async {
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
+      final ai = AiClient(vocabDao: db.vocabDao, fixedInstallId: 'fixture');
+      addTearDown(ai.dispose);
+      expect(ai.canConfigureDeveloperProxy, isFalse);
+      ai.allowAliyunForSession(true);
+      expect(ai.isConfigured, isFalse);
+      await expectLater(
+        ai.translate(text: 'Do not send'),
+        throwsA(
+          isA<LingferError>().having(
+            (error) => error.kind,
+            'kind',
+            LingferErrorKind.unconfiguredAi,
+          ),
+        ),
+      );
+    },
+  );
+
   test(
     'Flutter client through the production proxy code with a local model fixture',
     () async {

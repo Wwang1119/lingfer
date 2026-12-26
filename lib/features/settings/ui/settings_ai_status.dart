@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/developer_strings.dart';
 import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
@@ -18,7 +19,9 @@ class SettingsAiStatus extends ConsumerWidget {
     return ValueListenableBuilder(
       valueListenable: ai.consentRevision,
       builder: (context, revision, child) {
-        final state = !ai.canEnableAliyun
+        final state = ai.developerProxyActive
+            ? LingferDeveloperStrings.active
+            : !ai.canEnableAliyun
             ? LingferPrivacyStrings.disabled
             : ai.aliyunAllowed
             ? LingferPrivacyStrings.on
@@ -48,7 +51,7 @@ class SettingsAiStatus extends ConsumerWidget {
                       state,
                       style: TextStyle(
                         fontSize: LingferTokens.fontSizeCaption,
-                        color: ai.aliyunAllowed
+                        color: ai.aliyunAllowed || ai.developerProxyActive
                             ? palette.brand
                             : palette.inkSecondary,
                       ),

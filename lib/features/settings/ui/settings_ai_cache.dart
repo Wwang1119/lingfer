@@ -37,7 +37,9 @@ class _SettingsAiCacheState extends ConsumerState<SettingsAiCache> {
         title: LingferPrivacyStrings.clearTitle,
         message:
             LingferPrivacyStrings.clearNote +
-            (ai.canEnableAliyun ? LingferPrivacyStrings.clearAndStop : ''),
+            (ai.canEnableAliyun || ai.developerProxyActive
+                ? LingferPrivacyStrings.clearAndStop
+                : ''),
         confirmLabel: LingferPrivacyStrings.clear,
         cancelLabel: LingferStrings.cancel,
         isDestructive: true,

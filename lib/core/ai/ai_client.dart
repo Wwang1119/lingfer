@@ -29,6 +29,7 @@ export 'ai_sse_parser.dart'
         PassageKeyPoint;
 
 part 'ai_transport.dart';
+part 'developer_proxy.dart';
 
 const String _kInstallIdPrefKey = 'lingfer.v2.install_id';
 const String _kDefaultPromptVersion = 'v1';
@@ -53,6 +54,7 @@ class AiClient {
        _ownsClient = httpClient == null,
        _prefs = prefs,
        _proxyUrl = (proxyUrl ?? _kCompiledProxyUrl).trim(),
+       _testEndpoint = kDebugMode && proxyUrl != null && appSecret != null,
        _appSecret = (appSecret ?? _kCompiledAppSecret).trim(),
        _fixedInstallId = fixedInstallId,
        _devStore = devStore ?? const DebugAiCredentialStore(),
@@ -64,6 +66,10 @@ class AiClient {
   bool _closed = false;
   final SharedPreferences? _prefs;
   final String _proxyUrl, _appSecret;
+
+  // Only tests inject both arguments. A build-time URL must always go
+  // through the production opt-in, even when building without our script.
+  final bool _testEndpoint;
   final String? _fixedInstallId;
   final DebugAiCredentialStore _devStore;
   final Duration _timeout;
@@ -71,12 +77,15 @@ class AiClient {
   static const Uuid _uuid = Uuid();
   String? _cachedInstallId;
   bool _allowedForSession = false;
+  DevAiCredentials? _development;
+  bool _changingDevelopment = false;
   final ValueNotifier<int> consentRevision = ValueNotifier<int>(0);
 
   void dispose() {
     if (_closed) return;
     _closed = true;
     _allowedForSession = false;
+    _development = null;
     consentRevision.value++;
     consentRevision.dispose();
     if (_ownsClient) _httpClient.close();
@@ -84,7 +93,8 @@ class AiClient {
 
   bool get _usesAliyun => Uri.tryParse(_proxyUrl)?.host == 'api.lingfer.cn';
   bool get canEnableAliyun =>
-      _proxyUrl == 'https://api.lingfer.cn/v1/ai' && _appSecret.isNotEmpty;
+      _proxyUrl == 'https://api.lingfer.cn/v1/ai' &&
+      DevAiCredentials.acceptsProxySecret(_appSecret);
   bool get aliyunAllowed => canEnableAliyun && _allowedForSession;
 
   void allowAliyunForSession(bool value) {
@@ -103,13 +113,19 @@ class AiClient {
   Future<int> clearLocalCache() {
     if (_closed) throw StateError('AI session closed');
     _allowedForSession = false;
+    _development = null;
     consentRevision.value++;
     return _vocabDao.clearAiCache();
   }
 
-  bool get isConfigured => _usesAliyun
-      ? aliyunAllowed
-      : _proxyUrl.isNotEmpty && _appSecret.isNotEmpty;
+  bool get isConfigured =>
+      !_closed &&
+      (_usesAliyun
+          ? aliyunAllowed
+          : (_testEndpoint &&
+                    _proxyUrl.isNotEmpty &&
+                    DevAiCredentials.acceptsProxySecret(_appSecret)) ||
+                developerProxyActive);
 
   void _checkAliyunConsent() {
     if (_usesAliyun && !aliyunAllowed) {
@@ -120,13 +136,7 @@ class AiClient {
     }
   }
 
-  Future<bool> hasActiveEndpoint() async {
-    if (_closed) return false;
-    if (_usesAliyun) return aliyunAllowed;
-    if (isConfigured) return true;
-    return kEnableDevAiChannel &&
-        (await _devStore.readAll()).hasAnyActiveCredential;
-  }
+  Future<bool> hasActiveEndpoint() async => isConfigured;
 
   Future<LingferError?> diagnoseLookupAvailability({
     required String sentence,

@@ -11,7 +11,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Hardware-backed AndroidKeyStore AES-GCM store for debug-only developer keys (`Phase C3`).
+ * AndroidKeyStore-backed storage for developer proxy settings only.
  */
 internal object SecureDevStore {
     private const val KEY_ALIAS = "lingfer_dev_aes_v2"
@@ -38,33 +38,36 @@ internal object SecureDevStore {
         return keyGen.generateKey()
     }
 
+    private const val SNAPSHOT = "dev_proxy_snapshot_v2"
+    private val readable = setOf(
+        SNAPSHOT, "dev_custom_gateway", "dev_proxy_app_secret", "dev_deepseek_model", "dev_gateway_protocol",
+    )
+
     fun write(context: Context, key: String, value: String) {
+        require(key == SNAPSHOT && value.isNotEmpty() && value.toByteArray(Charsets.UTF_8).size <= 8192)
         val prefs = context.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE)
-        if (value.isEmpty()) {
-            prefs.edit().remove(key).apply()
-            return
-        }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
         val ct = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
         val ivStr = Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
         val ctStr = Base64.encodeToString(ct, Base64.NO_WRAP)
-        prefs.edit().putString(key, "$ivStr:$ctStr").apply()
+        check(prefs.edit().putString(key, "$ivStr:$ctStr").commit())
     }
 
     fun read(context: Context, key: String): String {
+        require(key in readable)
         val prefs = context.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE)
         val raw = prefs.getString(key, null) ?: return ""
         val sep = raw.indexOf(':')
-        if (sep <= 0) return ""
-        return try {
-            val iv = Base64.decode(raw.substring(0, sep), Base64.NO_WRAP)
-            val ct = Base64.decode(raw.substring(sep + 1), Base64.NO_WRAP)
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
-            String(cipher.doFinal(ct), Charsets.UTF_8)
-        } catch (_: Exception) {
-            ""
-        }
+        check(sep > 0)
+        val iv = Base64.decode(raw.substring(0, sep), Base64.NO_WRAP)
+        val ct = Base64.decode(raw.substring(sep + 1), Base64.NO_WRAP)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
+        return String(cipher.doFinal(ct), Charsets.UTF_8)
+    }
+
+    fun clearAll(context: Context) {
+        check(context.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE).edit().clear().commit())
     }
 }

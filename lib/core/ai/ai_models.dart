@@ -202,33 +202,17 @@ BuiltAiHttpSpec buildAiHttpSpec({
   String? customUserContent,
   bool stream = false,
 }) {
-  final useDevOverride = !isConfigured && kEnableDevAiChannel;
-  final DevGatewayProtocol mode;
-  if (!useDevOverride) {
-    mode = DevGatewayProtocol.v2Proxy;
-  } else if (devCreds.protocol != DevGatewayProtocol.auto) {
-    mode = devCreds.protocol;
-  } else if (devCreds.hasProxyOverride) {
-    final gw = devCreds.customGateway.trim();
-    mode = gw.endsWith('/v1/ai')
-        ? DevGatewayProtocol.v2Proxy
-        : DevGatewayProtocol.legacyMessagesProxy;
-  } else {
-    mode = DevGatewayProtocol.directDeepSeek;
+  if (!isConfigured && (!kEnableDevAiChannel || devCreds.issue != null)) {
+    throw const LingferError(
+      kind: LingferErrorKind.unconfiguredAi,
+      userMessage: LingferAiStatusStrings.unconfigured,
+    );
   }
-
-  final targetUrl = switch (mode) {
-    DevGatewayProtocol.v2Proxy =>
-      isConfigured ? proxyUrl : devCreds.customGateway.trim(),
-    DevGatewayProtocol.legacyMessagesProxy => devCreds.customGateway.trim(),
-    DevGatewayProtocol.directDeepSeek || DevGatewayProtocol.auto =>
-      devCreds.customGateway.trim().isNotEmpty
-          ? devCreds.customGateway.trim()
-          : 'https://api.deepseek.com/chat/completions',
-  };
-
-  final expectsOpenAi = mode == DevGatewayProtocol.directDeepSeek ||
-      mode == DevGatewayProtocol.legacyMessagesProxy;
+  final mode = isConfigured
+      ? DevGatewayProtocol.v2Proxy
+      : devCreds.effectiveProtocol;
+  final targetUrl = isConfigured ? proxyUrl : devCreds.customGateway;
+  final expectsOpenAi = mode == DevGatewayProtocol.legacyMessagesProxy;
   final userContent = customUserContent ?? jsonEncode(input);
   final body = expectsOpenAi
       ? jsonEncode(<String, dynamic>{
@@ -253,18 +237,14 @@ BuiltAiHttpSpec buildAiHttpSpec({
           'input': input,
         });
 
-  final effectiveSecret =
-      isConfigured ? appSecret : devCreds.proxyAppSecret.trim();
-  final headers = mode == DevGatewayProtocol.directDeepSeek
-      ? <String, String>{
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer ${devCreds.deepSeekApiKey.trim()}',
-        }
-      : <String, String>{
-          'Content-Type': 'application/json',
-          'X-App-Secret': effectiveSecret,
-          'X-Install-Id': installId,
-        };
+  final effectiveSecret = isConfigured
+      ? appSecret
+      : devCreds.proxyAppSecret.trim();
+  final headers = <String, String>{
+    'Content-Type': 'application/json',
+    'X-App-Secret': effectiveSecret,
+    'X-Install-Id': installId,
+  };
 
   return BuiltAiHttpSpec(
     uri: Uri.parse(targetUrl),
@@ -276,11 +256,7 @@ BuiltAiHttpSpec buildAiHttpSpec({
 
 @immutable
 class SenseResult {
-  const SenseResult({
-    required this.senseZh,
-    required this.pos,
-    this.note,
-  });
+  const SenseResult({required this.senseZh, required this.pos, this.note});
 
   factory SenseResult.fromJson(Map<String, dynamic> json) {
     final rawNote = (json['note'] as String?)?.trim();
@@ -290,7 +266,9 @@ class SenseResult {
     return SenseResult(
       senseZh: (json['sense_zh'] as String? ?? '').trim(),
       pos: (json['pos'] as String? ?? '').trim(),
-      note: (clippedNote != null && clippedNote.isNotEmpty) ? clippedNote : null,
+      note: (clippedNote != null && clippedNote.isNotEmpty)
+          ? clippedNote
+          : null,
     );
   }
 
@@ -299,10 +277,10 @@ class SenseResult {
   final String? note;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'sense_zh': senseZh,
-        'pos': pos,
-        if (note != null && note!.isNotEmpty) 'note': note,
-      };
+    'sense_zh': senseZh,
+    'pos': pos,
+    if (note != null && note!.isNotEmpty) 'note': note,
+  };
 }
 
 Map<String, dynamic>? extractOpenAiChoiceJson(Object? decoded) {

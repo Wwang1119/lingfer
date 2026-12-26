@@ -7,6 +7,11 @@ struct KeychainStore {
   let service: String
 
   func read(_ account: String) -> String {
+    readIfAvailable(account) ?? ""
+  }
+
+  // An unavailable Keychain must not be mistaken for a new installation.
+  func readIfAvailable(_ account: String) -> String? {
     let query: [String: Any] = [
       kSecClass as String: kSecClassGenericPassword,
       kSecAttrService as String: service,
@@ -16,8 +21,9 @@ struct KeychainStore {
     ]
     var item: CFTypeRef?
     let status = SecItemCopyMatching(query as CFDictionary, &item)
-    guard status == errSecSuccess, let data = item as? Data else { return "" }
-    return String(data: data, encoding: .utf8) ?? ""
+    if status == errSecItemNotFound { return "" }
+    guard status == errSecSuccess, let data = item as? Data else { return nil }
+    return String(data: data, encoding: .utf8)
   }
 
   @discardableResult
@@ -133,7 +139,7 @@ enum AppMetadataBridge {
 }
 
 /// `lingfer/secure_dev_store` — developer credential store, mirroring Android
-/// `SecureDevStore` (`FLAG_DEBUGGABLE || R.bool.lingfer_dev_channel`).
+/// `SecureDevStore` (debug or the explicit internal flag).
 /// Enabled ONLY in Debug builds or explicit `LINGFER_DEV_CHANNEL=true` internal
 /// builds; never registered in standard production Release builds.
 enum SecureDevStoreBridge {
@@ -145,19 +151,40 @@ enum SecureDevStoreBridge {
     #endif
   }
 
+  static let snapshot = "dev_proxy_snapshot_v2"
+  static let readable: Set<String> = [
+    snapshot, "dev_custom_gateway", "dev_proxy_app_secret", "dev_deepseek_model", "dev_gateway_protocol",
+  ]
+
   static func register(with registrar: FlutterPluginRegistrar) {
     guard isEnabled else { return }
     let store = KeychainStore(service: "com.wang.yudu.devstore")
-    let ch = FlutterMethodChannel(name: "lingfer/secure_dev_store", binaryMessenger: registrar.messenger())
+    let messenger = registrar.messenger()
+    let ch = FlutterMethodChannel(
+      name: "lingfer/secure_dev_store", binaryMessenger: messenger,
+      codec: FlutterStandardMethodCodec.sharedInstance(),
+      taskQueue: messenger.makeBackgroundTaskQueue?()
+    )
     ch.setMethodCallHandler { call, result in
       let args = call.arguments as? [String: Any]
       let key = (args?["key"] as? String) ?? ""
+      let unavailable = FlutterError(code: "dev_store_unavailable", message: "调试配置暂不可用", details: nil)
       switch call.method {
       case "readSecret":
-        result(key.isEmpty ? "" : store.read(key))
+        guard readable.contains(key), let value = store.readIfAvailable(key) else {
+          result(unavailable)
+          return
+        }
+        result(value)
       case "writeSecret":
-        if !key.isEmpty { store.write(key, value: (args?["value"] as? String) ?? "") }
+        guard key == snapshot, let value = args?["value"] as? String,
+              !value.isEmpty, value.utf8.count <= 8192, store.write(key, value: value) else {
+          result(unavailable)
+          return
+        }
         result(nil)
+      case "clearAll":
+        result(store.clearAll() ? nil : unavailable)
       default:
         result(FlutterMethodNotImplemented)
       }
