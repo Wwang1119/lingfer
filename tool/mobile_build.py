@@ -150,7 +150,24 @@ def identifier(settings):
     return f"git-{settings['LINGFER_GIT_SHA']}-dev-{settings['LINGFER_DEV_CHANNEL']}"
 
 
+def check_dictionary(read):
+    base = "assets/lexicon/"
+    expected = (ROOT / base / "manifest.json").read_bytes()
+    if read(base + "manifest.json") != expected:
+        raise ConfigError("安装包中的词典版本不符。")
+    document = json.loads(expected)
+    if document.get("version") != 1 or set(document.get("files", {})) != {
+        "lexicon.db", "stopwords.txt", "LICENSE-ECDICT",
+    }:
+        raise ConfigError("离线词典清单无效。")
+    for name, entry in document["files"].items():
+        data = read(base + name)
+        if len(data) != entry["bytes"] or hashlib.sha256(data).hexdigest() != entry["sha256"]:
+            raise ConfigError("安装包中的离线词典、停用词或授权文件不完整。")
+
+
 def check_catalog(read):
+    check_dictionary(read)
     rows = json.loads((ROOT / "assets/books/booklist.json").read_text())
     for row in rows:
         if hashlib.sha256(read(row["bundledAsset"])).hexdigest() != row["sha256"]:

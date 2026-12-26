@@ -2,11 +2,11 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import '../domain/lexicon_models.dart';
+import 'lexicon_assets.dart';
 
 /// Read-only SQLite repository wrapping `assets/lexicon/lexicon.db` (`T2.3`).
 class SqliteLexiconRepository implements LexiconDataSource {
@@ -31,37 +31,29 @@ class SqliteLexiconRepository implements LexiconDataSource {
     required String dbPath,
     Set<String> stopwords = const <String>{},
   }) {
-    final db = sqlite3.open(dbPath, mode: OpenMode.readOnly);
-    return SqliteLexiconRepository._(db: db, stopwords: stopwords);
+    final uri = File(
+      dbPath,
+    ).absolute.uri.replace(queryParameters: const {'immutable': '1'});
+    final db = sqlite3.open(uri.toString(), mode: OpenMode.readOnly, uri: true);
+    try {
+      return SqliteLexiconRepository._(db: db, stopwords: stopwords);
+    } catch (_) {
+      db.close();
+      rethrow;
+    }
   }
 
-  static Future<SqliteLexiconRepository> openFromAssets() async {
-    final supportDir = await getApplicationSupportDirectory();
-    final lexiconDir = Directory(p.join(supportDir.path, 'LingferV2'));
-    await lexiconDir.create(recursive: true);
-    final targetFile = File(p.join(lexiconDir.path, 'lexicon_v2.db'));
-
-    if (!targetFile.existsSync() || targetFile.lengthSync() < 1024) {
-      final data = await rootBundle.load('assets/lexicon/lexicon.db');
-      final bytes = data.buffer.asUint8List(
-        data.offsetInBytes,
-        data.lengthInBytes,
-      );
-      await targetFile.writeAsBytes(bytes, flush: true);
-    }
-
-    final rawStopwords = await rootBundle.loadString(
-      'assets/lexicon/stopwords.txt',
+  static Future<SqliteLexiconRepository> openFromAssets({
+    Directory? support,
+    AssetBundle? bundle,
+  }) async {
+    final assets = await LexiconAssets.load(
+      support: support ?? await getApplicationSupportDirectory(),
+      bundle: bundle ?? rootBundle,
     );
-    final stopwords = rawStopwords
-        .split('\n')
-        .map((s) => s.trim().toLowerCase())
-        .where((s) => s.isNotEmpty)
-        .toSet();
-
     return SqliteLexiconRepository.openFile(
-      dbPath: targetFile.path,
-      stopwords: stopwords,
+      dbPath: assets.path,
+      stopwords: assets.stopwords,
     );
   }
 
@@ -227,6 +219,10 @@ final lexiconDataSourceProvider = FutureProvider<LexiconDataSource>((
   ref,
 ) async {
   final repo = await SqliteLexiconRepository.openFromAssets();
-  ref.onDispose(repo.close);
+  if (!ref.mounted) {
+    repo.close();
+  } else {
+    ref.onDispose(repo.close);
+  }
   return repo;
 });

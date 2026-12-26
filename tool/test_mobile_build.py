@@ -15,6 +15,17 @@ class MobilePreflight(unittest.TestCase):
     def setUp(self):
         self.live = dict(DEEPSEEK_PROXY_URL=build.PROXY, APP_SECRET="example-client-only", AUTH_BASE_URL=build.AUTH)
 
+    def test_both_packages_must_retain_dictionary_stopwords_and_license(self):
+        def read(name):
+            return (build.ROOT / name).read_bytes()
+
+        build.check_dictionary(read)
+        for suffix in ("manifest.json", "lexicon.db", "stopwords.txt", "LICENSE-ECDICT"):
+            with self.subTest(suffix=suffix), self.assertRaises(build.ConfigError):
+                build.check_dictionary(
+                    lambda path: read(path)[:-1] if path.endswith(suffix) else read(path)
+                )
+
     def test_candidate_can_be_offline_but_partial_and_release_cannot(self):
         self.assertEqual(build.validate({}, "candidate", False)["APP_SECRET"], "")
         for mode in ("release", "candidate"):

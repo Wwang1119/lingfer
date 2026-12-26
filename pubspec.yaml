@@ -77,6 +77,7 @@ flutter:
     - assets/branding/splash.png
     - assets/fonts/literata/OFL.txt
     - assets/lexicon/lexicon.db
+    - assets/lexicon/manifest.json
     - assets/lexicon/LICENSE-ECDICT
     - assets/lexicon/stopwords.txt
     - assets/licenses/ECDICT-LICENSE.txt

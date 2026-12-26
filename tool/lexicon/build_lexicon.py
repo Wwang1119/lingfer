@@ -6,8 +6,10 @@ from skywind3000/ECDICT (MIT License) per `docs/PLAN.md` Section 4 & Task T2.3.
 
 from __future__ import annotations
 
+import argparse
 import csv
-import os
+import hashlib
+import json
 import re
 import sqlite3
 import tempfile
@@ -89,9 +91,40 @@ def parse_exchange(word: str, exchange_str: str) -> list[tuple[str, str]]:
     return pairs
 
 
+def manifest_for(out_dir: Path) -> str:
+    database = out_dir / "lexicon.db"
+    connection = sqlite3.connect(database.resolve().as_uri() + "?mode=ro&immutable=1", uri=True)
+    try:
+        if connection.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
+            raise ValueError("Dictionary integrity check failed")
+        words = connection.execute("SELECT count(*) FROM words").fetchone()[0]
+        forms = connection.execute("SELECT count(*) FROM forms").fetchone()[0]
+        if words == 0 or forms == 0 or database.stat().st_size >= 15 * 1024 * 1024:
+            raise ValueError("Dictionary is incomplete or too large")
+    finally:
+        connection.close()
+    files = {}
+    for name in ("lexicon.db", "stopwords.txt", "LICENSE-ECDICT"):
+        content = (out_dir / name).read_bytes()
+        if not content:
+            raise ValueError(f"Empty dictionary asset {name}")
+        files[name] = {"bytes": len(content), "sha256": hashlib.sha256(content).hexdigest()}
+    return json.dumps(dict(version=1, words=words, forms=forms, files=files), indent=2) + "\n"
+
+
 def build_lexicon(repo_root: Path) -> None:
-    out_dir = repo_root / "assets" / "lexicon"
-    out_dir.mkdir(parents=True, exist_ok=True)
+    target = repo_root / "assets" / "lexicon"
+    target.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=target) as staging:
+        out_dir = Path(staging)
+        _write_database(out_dir)
+        (out_dir / "stopwords.txt").write_bytes((target / "stopwords.txt").read_bytes())
+        (out_dir / "manifest.json").write_text(manifest_for(out_dir), encoding="utf-8")
+        for name in ("LICENSE-ECDICT", "lexicon.db", "manifest.json"):
+            (out_dir / name).replace(target / name)
+
+
+def _write_database(out_dir: Path) -> None:
     cache_dir = Path(tempfile.gettempdir()) / "lingfer_ecdict_cache"
     cache_dir.mkdir(parents=True, exist_ok=True)
 
@@ -164,9 +197,6 @@ def build_lexicon(repo_root: Path) -> None:
     ]
 
     db_path = out_dir / "lexicon.db"
-    if db_path.exists():
-        db_path.unlink()
-
     conn = sqlite3.connect(str(db_path))
     try:
         conn.execute("PRAGMA page_size = 4096;")
@@ -217,4 +247,21 @@ def build_lexicon(repo_root: Path) -> None:
 
 
 if __name__ == "__main__":
-    build_lexicon(Path(__file__).resolve().parents[2])
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--refresh-manifest", action="store_true", help="Hash existing local assets only")
+    mode.add_argument("--verify", action="store_true", help="Verify existing local assets offline")
+    args = parser.parse_args()
+    root = Path(__file__).resolve().parents[2]
+    directory = root / "assets" / "lexicon"
+    manifest = directory / "manifest.json"
+    if args.refresh_manifest:
+        manifest.write_text(manifest_for(directory), encoding="utf-8")
+    elif args.verify:
+        current = manifest_for(directory)
+        if current != manifest.read_text(encoding="utf-8"):
+            raise SystemExit("Packaged dictionary differs from its manifest.")
+        result = json.loads(current)
+        print(f"Verified {result['words']} entries and {result['forms']} forms offline.")
+    else:
+        build_lexicon(root)

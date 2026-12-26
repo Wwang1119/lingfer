@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "words": 42432,
+  "forms": 34612,
+  "files": {
+    "lexicon.db": {
+      "bytes": 4370432,
+      "sha256": "bf4b1cde6e42ad21a414c12e9130a8872b188930257e3eef131b098ade8aa1a8"
+    },
+    "stopwords.txt": {
+      "bytes": 1445,
+      "sha256": "7a20cec88f607734a5dd45a76cf3a8fd7a027e9e50426e2aed4bc8242b031fc0"
+    },
+    "LICENSE-ECDICT": {
+      "bytes": 1063,
+      "sha256": "f8552dd246f61a4e064569eae6194a01c6b3d63b03bf27c6ca863593c549ed0f"
+    }
+  }
+}
