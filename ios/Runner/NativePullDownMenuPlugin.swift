@@ -75,11 +75,8 @@ final class NativePullDownMenuPlatformView: NSObject, FlutterPlatformView {
     )
     super.init()
 
-    button.onMenuVisibilityChanged = { [weak self] isVisible in
-      self?.channel.invokeMethod("onMenuVisibilityChanged", arguments: isVisible)
-    }
-    button.onItemSelected = { [weak self] selectedId in
-      self?.channel.invokeMethod("onItemSelected", arguments: selectedId)
+    button.onEvent = { [weak self] event in
+      self?.channel.invokeMethod("onMenuVisibilityChanged", arguments: event)
     }
 
     channel.setMethodCallHandler { [weak self] call, result in
@@ -88,8 +85,7 @@ final class NativePullDownMenuPlatformView: NSObject, FlutterPlatformView {
         return
       }
       if call.method == "updateConfig", let config = call.arguments as? [String: Any] {
-        self.applyConfig(config)
-        result(nil)
+        result(self.applyConfig(config))
       } else {
         result(FlutterMethodNotImplemented)
       }
@@ -100,18 +96,26 @@ final class NativePullDownMenuPlatformView: NSObject, FlutterPlatformView {
     }
   }
 
+  deinit {
+    channel.setMethodCallHandler(nil)
+  }
+
   func view() -> UIView {
     containerView
   }
 
-  private func applyConfig(_ config: [String: Any]) {
+  @discardableResult
+  private func applyConfig(_ config: [String: Any]) -> Bool {
+    guard let revision = config["revision"] as? Int,
+          let enabled = config["enabled"] as? Bool,
+          let rawSections = config["sections"] as? [[[String: Any]]] else { return false }
+    guard button.replaceRevision(revision) else { return true }
     let themeKind = (config["themeKind"] as? String) ?? "light"
     let style: UIUserInterfaceStyle = (themeKind == "dark") ? .dark : .light
     containerView.overrideUserInterfaceStyle = style
-    button.targetInterfaceStyle = style
     button.overrideUserInterfaceStyle = style
 
-    let enabled = (config["enabled"] as? Bool) ?? true
+    button.accessibilityElementsHidden = !enabled
     button.isEnabled = enabled
     button.isUserInteractionEnabled = enabled
 
@@ -119,10 +123,10 @@ final class NativePullDownMenuPlatformView: NSObject, FlutterPlatformView {
       button.accessibilityLabel = a11y
     }
 
-    let rawSections = (config["sections"] as? [[[String: Any]]]) ?? []
     button.menu = Self.buildMenu(sections: rawSections) { [weak button] itemId in
-      button?.recordSelection(id: itemId)
+      button?.recordSelection(id: itemId, revision: revision)
     }
+    return button.menu?.children.isEmpty == false
   }
 
   static func buildMenu(
@@ -189,21 +193,68 @@ final class NativePullDownMenuPlatformView: NSObject, FlutterPlatformView {
   }
 }
 
-/// Custom `UIButton` coordinating attachment anchor, window appearance style,
-/// Taptic Engine feedback, and post-dismissal single-dispatch callback delivery.
+/// A menu can outlive the route that opened it. Pair its configuration and
+/// dismissal, then send the final selection together with the close event.
+/// The button and its container own the appearance, never the entire window.
 final class LingferPullDownButton: UIButton {
-  var targetInterfaceStyle: UIUserInterfaceStyle = .light
-  var onMenuVisibilityChanged: ((Bool) -> Void)?
-  var onItemSelected: ((String) -> Void)?
-
+  var onEvent: (([String: Any]) -> Void)?
   private var pendingSelectedId: String?
-  private var savedWindowStyle: UIUserInterfaceStyle?
+  private var revision = 0
+  private var presentation = 0
+  private var active: UIContextMenuConfiguration?
 
-  func recordSelection(id: String) {
-    guard pendingSelectedId == nil else { return }
+  func replaceRevision(_ next: Int) -> Bool {
+    guard next > revision else { return false }
+    cancelMenu()
+    revision = next
+    return true
+  }
+
+  func recordSelection(id: String, revision: Int) {
+    guard active != nil, self.revision == revision, pendingSelectedId == nil,
+          isEnabled, isUserInteractionEnabled, !id.isEmpty else { return }
     pendingSelectedId = id
-    let generator = UISelectionFeedbackGenerator()
-    generator.selectionChanged()
+    UISelectionFeedbackGenerator().selectionChanged()
+  }
+
+  private func notify(visible: Bool, selected: String? = nil) {
+    var event: [String: Any] = [
+      "revision": revision,
+      "presentation": presentation,
+      "visible": visible
+    ]
+    if let selected { event["selectedId"] = selected }
+    onEvent?(event)
+  }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    if window == nil { cancelMenu() }
+  }
+
+  func beginMenu(_ config: UIContextMenuConfiguration) {
+    guard isEnabled, isUserInteractionEnabled, revision > 0 else { return }
+    cancelMenu()
+    active = config
+    presentation += 1
+    notify(visible: true)
+  }
+
+  private func cancelMenu() {
+    guard active != nil else { return }
+    pendingSelectedId = nil
+    active = nil
+    notify(visible: false)
+  }
+
+  func finishMenu(_ config: UIContextMenuConfiguration) {
+    guard let displayed = active,
+          displayed === config || (displayed.identifier as? NSObject)?.isEqual(config.identifier) == true
+    else { return }
+    active = nil
+    let chosen = pendingSelectedId
+    pendingSelectedId = nil
+    notify(visible: false, selected: isEnabled && isUserInteractionEnabled ? chosen : nil)
   }
 
   override func menuAttachmentPoint(for configuration: UIContextMenuConfiguration) -> CGPoint {
@@ -218,11 +269,7 @@ final class LingferPullDownButton: UIButton {
     willDisplayMenuFor configuration: UIContextMenuConfiguration,
     animator: UIContextMenuInteractionAnimating?
   ) {
-    pendingSelectedId = nil
-    if let win = window {
-      savedWindowStyle = win.overrideUserInterfaceStyle
-      win.overrideUserInterfaceStyle = targetInterfaceStyle
-    }
+    beginMenu(configuration)
     super.contextMenuInteraction(
       interaction,
       willDisplayMenuFor: configuration,
@@ -230,7 +277,6 @@ final class LingferPullDownButton: UIButton {
     )
     let impact = UIImpactFeedbackGenerator(style: .light)
     impact.impactOccurred(intensity: 0.78)
-    onMenuVisibilityChanged?(true)
   }
 
   override func contextMenuInteraction(
@@ -243,20 +289,11 @@ final class LingferPullDownButton: UIButton {
       willEndFor: configuration,
       animator: animator
     )
-    onMenuVisibilityChanged?(false)
-
-    let finalize = { [weak self] in
-      guard let self else { return }
-      if let win = self.window, let prev = self.savedWindowStyle {
-        win.overrideUserInterfaceStyle = prev
-      }
-      self.savedWindowStyle = nil
-      if let chosen = self.pendingSelectedId {
-        self.pendingSelectedId = nil
-        self.onItemSelected?(chosen)
-      }
+    let closing = presentation
+    let finalize: () -> Void = { [weak self] in
+      guard let self, self.presentation == closing else { return }
+      self.finishMenu(configuration)
     }
-
     if let animator {
       animator.addCompletion(finalize)
     } else {

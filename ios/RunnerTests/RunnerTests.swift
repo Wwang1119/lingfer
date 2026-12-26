@@ -106,3 +106,58 @@ final class NativeTabBarTests: XCTestCase {
     XCTAssertEqual(choices, [1])
   }
 }
+
+@MainActor
+final class NativeMenuTests: XCTestCase {
+  func testDismissalIsDeliveredExactlyOnceAndOldSelectionsCannotEscape() {
+    let button = LingferPullDownButton(type: .system)
+    let first = UIContextMenuConfiguration(identifier: nil, previewProvider: nil, actionProvider: nil)
+    let second = UIContextMenuConfiguration(identifier: nil, previewProvider: nil, actionProvider: nil)
+    var events: [[String: Any]] = []
+    button.onEvent = { events.append($0) }
+    XCTAssertTrue(button.replaceRevision(1))
+    XCTAssertFalse(button.replaceRevision(1))
+    button.beginMenu(first)
+    button.recordSelection(id: "camera", revision: 1)
+    button.recordSelection(id: "photos", revision: 1)
+    XCTAssertEqual(events.count, 1)
+    button.finishMenu(first)
+    button.finishMenu(first)
+    XCTAssertEqual(events.compactMap { $0["visible"] as? Bool }, [true, false])
+    XCTAssertEqual(events.compactMap { $0["selectedId"] as? String }, ["camera"])
+    button.beginMenu(first)
+    button.recordSelection(id: "files", revision: 1)
+    XCTAssertTrue(button.replaceRevision(2))
+    button.beginMenu(second)
+    button.recordSelection(id: "stale", revision: 1)
+    button.finishMenu(first)
+    button.recordSelection(id: "catalog", revision: 2)
+    button.finishMenu(second)
+    XCTAssertEqual(events.compactMap { $0["selectedId"] as? String }, ["camera", "catalog"])
+    XCTAssertEqual(events.compactMap { $0["presentation"] as? Int }, [1, 1, 2, 2, 3, 3])
+    button.isEnabled = false
+    button.beginMenu(first)
+    button.recordSelection(id: "disabled", revision: 2)
+    button.finishMenu(first)
+    XCTAssertEqual(events.count, 6)
+  }
+
+  func testNativeMenuStructureUsesFirstLevelSectionsAndLanguageSelection() throws {
+    let menu = NativePullDownMenuPlatformView.buildMenu(sections: [
+      [["id": "photo", "title": "从相册选取"], ["id": "", "title": "Invalid"]],
+      [["id": "catalog", "title": "精选原著"]]
+    ]) { _ in XCTFail("did not select") }
+    XCTAssertEqual(menu.children.count, 2)
+    for child in menu.children {
+      let section = try XCTUnwrap(child as? UIMenu)
+      XCTAssertTrue(section.options.contains(.displayInline))
+      XCTAssertEqual(section.children.count, 1)
+    }
+    let single = NativePullDownMenuPlatformView.buildMenu(sections: [
+      [["id": "en", "title": "英语", "selected": true]]
+    ]) { _ in XCTFail("did not select") }
+    let action = try XCTUnwrap(single.children.first as? UIAction)
+    XCTAssertEqual(action.identifier.rawValue, "en")
+    XCTAssertEqual(action.state, .on)
+  }
+}

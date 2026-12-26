@@ -80,22 +80,24 @@ class TactileBookshelfAddButton extends StatelessWidget {
   final ValueChanged<String> onNativeActionSelected;
   final VoidCallback onFallbackTap;
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _pill(BuildContext context) {
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final showLabel =
+        isWide && MediaQuery.textScalerOf(context).scale(14) <= 23;
     final isDark = palette.brightness == Brightness.dark;
     final bg = isMenuOpen ? palette.brand : palette.surface;
     final fg = isMenuOpen ? palette.onBrand : palette.brand;
 
-    final pill = AnimatedScale(
+    return AnimatedScale(
       scale: isMenuOpen ? 0.94 : 1.0,
-      duration: const Duration(milliseconds: 180),
+      duration: reduced ? Duration.zero : const Duration(milliseconds: 180),
       curve: Curves.easeOutCubic,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
+        duration: reduced ? Duration.zero : const Duration(milliseconds: 200),
         curve: Curves.easeOutCubic,
         height: 40,
         constraints: const BoxConstraints(minWidth: 40),
-        padding: EdgeInsets.symmetric(horizontal: isWide ? 14 : 10),
+        padding: EdgeInsets.symmetric(horizontal: showLabel ? 14 : 10),
         decoration: BoxDecoration(
           color: bg,
           borderRadius: BorderRadius.circular(20),
@@ -122,11 +124,13 @@ class TactileBookshelfAddButton extends StatelessWidget {
                 children: <Widget>[
                   AnimatedRotation(
                     turns: isMenuOpen ? 0.125 : 0.0,
-                    duration: const Duration(milliseconds: 220),
+                    duration: reduced
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
                     curve: Curves.easeOutBack,
                     child: Icon(CupertinoIcons.add, color: fg, size: 19),
                   ),
-                  if (isWide) ...<Widget>[
+                  if (showLabel) ...<Widget>[
                     const SizedBox(width: 6),
                     Text(
                       LingferStrings.addContent,
@@ -141,7 +145,10 @@ class TactileBookshelfAddButton extends StatelessWidget {
               ),
       ),
     );
+  }
 
+  @override
+  Widget build(BuildContext context) {
     return ConstrainedBox(
       key: anchorKey,
       constraints: const BoxConstraints(
@@ -155,7 +162,7 @@ class TactileBookshelfAddButton extends StatelessWidget {
         onMenuVisibilityChanged: onMenuVisibilityChanged,
         onSelected: onNativeActionSelected,
         onFallbackTap: onFallbackTap,
-        child: Center(child: pill),
+        child: Center(child: _pill(context)),
       ),
     );
   }
