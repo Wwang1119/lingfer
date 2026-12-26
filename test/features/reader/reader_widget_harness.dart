@@ -43,6 +43,7 @@ Future<void> open(
   WidgetTester tester,
   AppDatabase db, {
   AiClient? ai,
+  ReaderScreen? screen,
   bool settle = true,
   double scale = 1,
   bool reduce = false,
@@ -66,7 +67,7 @@ Future<void> open(
           ),
           child: child!,
         ),
-        home: const ReaderScreen(bookId: 'test'),
+        home: screen ?? const ReaderScreen(bookId: 'test'),
       ),
     ),
   );

@@ -1,6 +1,14 @@
 part of 'reader_screen.dart';
 
 extension _ReaderNavigation on _ReaderScreenState {
+  void _flash(String id, [TextRange? range]) {
+    _flashTimer?.cancel();
+    _focus = ReaderFocus(id, range);
+    _flashTimer = Timer(const Duration(milliseconds: 2200), () {
+      _update(() => _focus = null);
+    });
+  }
+
   void _notice(String text) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)

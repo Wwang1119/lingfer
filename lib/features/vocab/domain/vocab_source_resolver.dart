@@ -18,6 +18,7 @@ class SourceJumpResolution {
     this.bookId = '',
     this.paragraphId = '',
     this.highlightWord = '',
+    this.wordOffset,
   });
 
   final SourceJumpResolutionKind kind;
@@ -25,6 +26,7 @@ class SourceJumpResolution {
   final String bookId;
   final String paragraphId;
   final String highlightWord;
+  final int? wordOffset;
 
   bool get canJump =>
       kind == SourceJumpResolutionKind.ready &&
@@ -195,12 +197,20 @@ abstract final class VocabSourceResolver {
       verifiedParagraph: match,
     );
     if (!valid) return changed;
+    final focus = VocabPassage(
+      sentence: sentence,
+      surface: surface,
+      lemma: lemma,
+    ).locate(match.content);
     return SourceJumpResolution(
       kind: SourceJumpResolutionKind.ready,
       sourceTitle: book.title,
       bookId: book.id,
       paragraphId: match.id,
-      highlightWord: surface.trim().isNotEmpty ? surface.trim() : lemma.trim(),
+      highlightWord:
+          focus?.word ??
+          (surface.trim().isNotEmpty ? surface.trim() : lemma.trim()),
+      wordOffset: focus?.start,
     );
   }
 }

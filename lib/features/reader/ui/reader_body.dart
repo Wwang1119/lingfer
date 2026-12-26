@@ -149,8 +149,7 @@ extension _ReaderBody on _ReaderScreenState {
             location: _location!,
             onPage: _onReadingPage,
             helper: _helper,
-            flashingParagraphId: _flashingParagraphId,
-            flashingTargetWord: _flashingTargetWord,
+            flashing: _focus,
             expandedTranslations: _expandedTranslations,
             onScrollActiveChanged: (scrolling) {
               _isActivelyScrolling = scrolling;

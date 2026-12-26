@@ -35,7 +35,7 @@ class GlossedParagraphText extends StatelessWidget {
     this.showWordMarks = true,
     this.isHighlighted = false,
     this.isFlashing = false,
-    this.flashingTargetWord,
+    this.flashingWordRange,
     this.debugShowMetrics = false,
     this.onWordTap,
     this.onFigureCitationTap,
@@ -61,7 +61,7 @@ class GlossedParagraphText extends StatelessWidget {
   final LexiconDataSource lexicon;
   final bool isHighlighted;
   final bool isFlashing;
-  final String? flashingTargetWord;
+  final TextRange? flashingWordRange;
   final bool debugShowMetrics;
   final ValueChanged<TappedWordContext>? onWordTap;
   final void Function(String kind, int number)? onFigureCitationTap;
@@ -113,7 +113,7 @@ class GlossedParagraphText extends StatelessWidget {
             revisitColor: palette.revisit,
             glosses: activeGlosses,
             showInlineZh: glossEnabled,
-            flashingTargetWord: flashingTargetWord,
+            flashingWordRange: flashingWordRange,
             showDebugMetrics: showDebug,
             maxWidth: constraints.maxWidth,
             lexicon: lexicon,
@@ -162,7 +162,7 @@ class _InteractiveParagraphCanvas extends StatelessWidget {
     required this.showDebugMetrics,
     required this.maxWidth,
     required this.lexicon,
-    this.flashingTargetWord,
+    this.flashingWordRange,
     this.onWordTap,
     this.onFigureCitationTap,
     this.onFallbackTap,
@@ -181,7 +181,7 @@ class _InteractiveParagraphCanvas extends StatelessWidget {
   final Color revisitColor;
   final List<WordGloss> glosses;
   final bool showInlineZh;
-  final String? flashingTargetWord;
+  final TextRange? flashingWordRange;
   final bool showDebugMetrics;
   final double maxWidth;
   final LexiconDataSource lexicon;
@@ -233,7 +233,7 @@ class _InteractiveParagraphCanvas extends StatelessWidget {
             textScaler: textScaler,
             locale: locale,
             showInlineZh: showInlineZh,
-            flashingTargetWord: flashingTargetWord,
+            flashingWordRange: flashingWordRange,
             showDebugMetrics: showDebugMetrics,
             layoutPlan: plan,
           ),

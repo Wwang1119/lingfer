@@ -100,6 +100,7 @@ Future<void> navigateToVerifiedVocabSource({
         resolution.bookId,
         paragraphId: resolution.paragraphId,
         highlightWord: resolution.highlightWord,
+        wordOffset: resolution.wordOffset,
       ),
     );
     return;
@@ -121,6 +122,7 @@ Future<void> navigateToVerifiedVocabSource({
             res.bookId,
             paragraphId: res.paragraphId,
             highlightWord: res.highlightWord,
+            wordOffset: res.wordOffset,
           ),
         );
       },
@@ -167,8 +169,9 @@ class _MissingSourceRecoverySheetState
     setState(() => _statusMessage = null);
     final String? pickedPath;
     try {
-      pickedPath =
-          await ref.read(libraryFilePickerProvider).pickVerifiedBookFile();
+      pickedPath = await ref
+          .read(libraryFilePickerProvider)
+          .pickVerifiedBookFile();
     } catch (_) {
       if (mounted) {
         setState(() => _statusMessage = '无法打开系统文件选择器，请稍后重试。');
@@ -182,8 +185,7 @@ class _MissingSourceRecoverySheetState
       final importedId = await ref
           .read(importServiceProvider)
           .importFromFile(File(pickedPath));
-      final sentence =
-          widget.targetContext?.sentence ?? widget.entry.sentence;
+      final sentence = widget.targetContext?.sentence ?? widget.entry.sentence;
       final surface = widget.targetContext?.surface ?? widget.entry.surface;
       final res = await VocabSourceResolver.tryRelinkToBook(
         booksDao: ref.read(booksDaoProvider),

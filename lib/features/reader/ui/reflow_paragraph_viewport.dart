@@ -9,6 +9,7 @@ import '../../settings/data/reading_prefs.dart';
 import '../domain/reader_session_controller.dart';
 import '../domain/paragraph_translation.dart';
 import '../domain/reader_location.dart';
+import '../domain/reader_focus.dart';
 import 'glossed_paragraph_text.dart';
 import 'paged_reader.dart';
 import 'reader_page_layout.dart';
@@ -37,7 +38,7 @@ class ReflowParagraphViewport extends StatefulWidget {
     required this.anchors,
     required this.onPage,
     required this.helper,
-    required this.flashingParagraphId,
+    this.flashing,
     required this.expandedTranslations,
     required this.onScrollSettled,
     required this.onToggleToolbar,
@@ -45,7 +46,6 @@ class ReflowParagraphViewport extends StatefulWidget {
     required this.onSelectionPassageAction,
     required this.onTranslateParagraph,
     required this.onCollapseTranslation,
-    this.flashingTargetWord,
     this.personalBoostLemmas = const <String>{},
     this.onScrollActiveChanged,
     this.onDismissToolbar,
@@ -69,8 +69,8 @@ class ReflowParagraphViewport extends StatefulWidget {
   final VerticalTextAnchors anchors;
   final ValueChanged<ReaderPage> onPage;
   final ReaderSessionHelper? helper;
-  final String? flashingParagraphId;
-  final String? flashingTargetWord;
+  final ReaderFocus? flashing;
+  String? get flashingParagraphId => flashing?.paragraphId;
   final Map<String, ParagraphTxState> expandedTranslations;
   final VoidCallback onScrollSettled;
   final ValueChanged<bool>? onScrollActiveChanged;
@@ -310,6 +310,11 @@ class _ReflowParagraphViewportState extends State<ReflowParagraphViewport> {
     Paragraph para, {
     ReaderSlice? slice,
   }) {
+    final focus = widget.flashing?.inSlice(
+      para.id,
+      slice?.start ?? 0,
+      slice?.end ?? para.content.length,
+    );
     final glosses = widget.showWordMarks
         ? (widget.helper?.glossesForParagraph(
                 paragraph: para,
@@ -354,10 +359,8 @@ class _ReflowParagraphViewportState extends State<ReflowParagraphViewport> {
               showWordMarks: widget.showWordMarks,
               lexicon: widget.lexicon,
               isHighlighted: widget.highlights.contains(para.id),
-              isFlashing: widget.flashingParagraphId == para.id,
-              flashingTargetWord: widget.flashingParagraphId == para.id
-                  ? widget.flashingTargetWord
-                  : null,
+              isFlashing: focus != null,
+              flashingWordRange: focus?.range,
               onCenterTap: () {
                 if (_hadSelectionAtPointerDown || _hasActiveSelection) {
                   _clearActiveSelection();

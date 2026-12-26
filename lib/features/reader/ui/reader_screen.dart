@@ -26,6 +26,7 @@ import '../domain/pdf_continuous_zoom_controller.dart';
 import '../domain/reader_session_controller.dart';
 import '../domain/reading_mode.dart';
 import '../domain/reader_location.dart';
+import '../domain/reader_focus.dart';
 import 'pdf_native_reader_view.dart';
 import 'reader_mode_actions.dart';
 import 'reader_sheets.dart';
@@ -44,12 +45,14 @@ class ReaderScreen extends ConsumerStatefulWidget {
     required this.bookId,
     this.initialParagraphId,
     this.initialHighlightWord,
+    this.initialWordOffset,
     this.trailingToolbarActionBuilder,
     super.key,
   });
 
   final String bookId;
   final String? initialParagraphId, initialHighlightWord;
+  final int? initialWordOffset;
   final Widget? Function(BuildContext context, Book book)?
   trailingToolbarActionBuilder;
 
@@ -81,7 +84,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   double _liveProgress = 0;
   final _paper = PaperVisit();
   bool _readingEvidence = false, _showingPaper = false;
-  String? _flashingParagraphId, _flashingTargetWord;
+  ReaderFocus? _focus;
   Timer? _flashTimer;
   final Map<String, ParagraphTxState> _expandedTranslations =
       <String, ParagraphTxState>{};
@@ -158,10 +161,25 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
         _pdfJumpPage =
             (resume ? data.book.progressPdfPage : null) ?? p.sourcePdfPage;
         _pdfFraction = resume ? data.book.progressPdfFraction ?? 0 : 0;
+        final target = p.id == widget.initialParagraphId;
+        final range = target
+            ? ReaderFocus.validatedWord(
+                p.content,
+                widget.initialHighlightWord,
+                widget.initialWordOffset,
+              )
+            : null;
         _location = ReaderLocation(
           p,
-          offset: resume ? data.book.progressOffset ?? 0 : 0,
+          offset: resume ? data.book.progressOffset ?? 0 : range?.start ?? 0,
         );
+        if (target) {
+          _flash(p.id, range);
+          if (data.book.sourceType == 'pdf' &&
+              widget.initialHighlightWord != null) {
+            _pdfOriginalMode = false;
+          }
+        }
         if (data.book.readingMode == ReadingMode.parallel.storageKey &&
             !data.isImageOnlyPdf) {
           _pdfOriginalMode = false;
@@ -169,29 +187,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       }
       _liveProgress = data?.book.progressPercent ?? 0;
       _isLoading = false;
-      if (widget.initialParagraphId != null) {
-        _flash(widget.initialParagraphId!, widget.initialHighlightWord);
-        if (data?.book.sourceType == 'pdf' &&
-            widget.initialHighlightWord != null) {
-          _pdfOriginalMode = false;
-        }
-      }
     });
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _triggerPrefetchAroundViewport(),
     );
-  }
-
-  void _flash(String id, [String? word]) {
-    _flashTimer?.cancel();
-    _flashingParagraphId = id;
-    _flashingTargetWord = word;
-    _flashTimer = Timer(const Duration(milliseconds: 2200), () {
-      _update(() {
-        _flashingParagraphId = null;
-        _flashingTargetWord = null;
-      });
-    });
   }
 
   void _triggerPrefetchAroundViewport() {

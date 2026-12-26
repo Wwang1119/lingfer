@@ -5,7 +5,6 @@ import 'package:flutter/widgets.dart';
 
 import '../../../app/theme/tokens.dart';
 import '../../lexicon/domain/lexicon_models.dart';
-import '../../vocab/domain/review_quiz_engine.dart';
 import 'gloss_paragraph_layout.dart';
 
 export 'gloss_paragraph_layout.dart'
@@ -32,7 +31,7 @@ class GlossForegroundPainter extends CustomPainter {
     required this.textScaler,
     required this.locale,
     this.showInlineZh = true,
-    this.flashingTargetWord,
+    this.flashingWordRange,
     this.showDebugMetrics = false,
     this.layoutPlan,
   });
@@ -46,7 +45,7 @@ class GlossForegroundPainter extends CustomPainter {
   final TextScaler textScaler;
   final Locale? locale;
   final bool showInlineZh;
-  final String? flashingTargetWord;
+  final TextRange? flashingWordRange;
   final bool showDebugMetrics;
   final GlossParagraphLayoutPlan? layoutPlan;
 
@@ -70,8 +69,7 @@ class GlossForegroundPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final hasTargetFlash =
-        flashingTargetWord != null && flashingTargetWord!.trim().isNotEmpty;
+    final hasTargetFlash = flashingWordRange != null;
     if ((glosses.isEmpty && !hasTargetFlash && !showDebugMetrics) ||
         size.width <= 0) {
       return;
@@ -92,8 +90,9 @@ class GlossForegroundPainter extends CustomPainter {
       ..strokeWidth = 2.0
       ..strokeCap = StrokeCap.round;
 
-    final anchorColor =
-        (glossStyle.color ?? revisitColor).withValues(alpha: 0.40);
+    final anchorColor = (glossStyle.color ?? revisitColor).withValues(
+      alpha: 0.40,
+    );
     final anchorPaint = Paint()
       ..color = anchorColor
       ..strokeWidth = 1.2
@@ -106,11 +105,9 @@ class GlossForegroundPainter extends CustomPainter {
       if (seg.gloss.kind == GlossKind.revisit) {
         var x = seg.wordLeft;
         while (x < seg.wordRight) {
-          canvas.drawPoints(
-            PointMode.points,
-            <Offset>[Offset(x, seg.underlineY)],
-            dotPaint,
-          );
+          canvas.drawPoints(PointMode.points, <Offset>[
+            Offset(x, seg.underlineY),
+          ], dotPaint);
           x += 4.5;
         }
       } else {
@@ -156,19 +153,14 @@ class GlossForegroundPainter extends CustomPainter {
     }
   }
 
-  void _paintFlashingTargetWord(
-    Canvas canvas,
-    double maxWidth,
-    double topPad,
-  ) {
-    final target = flashingTargetWord!.trim();
-    final span = locateTargetWordSpan(
-      sentence: text,
-      surface: target,
-      lemma: target,
-    );
-    if (span == null) return;
-
+  void _paintFlashingTargetWord(Canvas canvas, double maxWidth, double topPad) {
+    final span = flashingWordRange!;
+    if (!span.isValid ||
+        !span.isNormalized ||
+        span.isCollapsed ||
+        span.end > text.length) {
+      return;
+    }
     final bodyTp = buildGlossedBodyTextPainter(
       text: text,
       style: bodyStyle,
@@ -178,7 +170,7 @@ class GlossForegroundPainter extends CustomPainter {
       maxWidth: maxWidth,
     );
     final boxes = bodyTp.getBoxesForSelection(
-      TextSelection(baseOffset: span.$1, extentOffset: span.$2),
+      TextSelection(baseOffset: span.start, extentOffset: span.end),
     );
     bodyTp.dispose();
 
@@ -250,7 +242,7 @@ class GlossForegroundPainter extends CustomPainter {
   bool shouldRepaint(covariant GlossForegroundPainter oldDelegate) {
     return oldDelegate.text != text ||
         oldDelegate.showInlineZh != showInlineZh ||
-        oldDelegate.flashingTargetWord != flashingTargetWord ||
+        oldDelegate.flashingWordRange != flashingWordRange ||
         oldDelegate.showDebugMetrics != showDebugMetrics ||
         oldDelegate.bodyStyle != bodyStyle ||
         oldDelegate.glossStyle != glossStyle ||

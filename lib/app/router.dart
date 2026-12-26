@@ -30,12 +30,14 @@ abstract final class LingferRoutes {
     String bookId, {
     String? paragraphId,
     String? highlightWord,
+    int? wordOffset,
   }) {
     final params = <String, String>{
       if (paragraphId != null && paragraphId.isNotEmpty)
         'paragraphId': paragraphId,
       if (highlightWord != null && highlightWord.isNotEmpty)
         'word': highlightWord,
+      if (wordOffset != null && wordOffset >= 0) 'at': wordOffset.toString(),
     };
     if (params.isEmpty) return '/reader/$bookId';
     return Uri(path: '/reader/$bookId', queryParameters: params).toString();
@@ -139,6 +141,9 @@ final routerProvider = Provider<GoRouter>((ref) {
               bookId: bookId,
               initialParagraphId: paragraphId,
               initialHighlightWord: targetWord,
+              initialWordOffset: int.tryParse(
+                state.uri.queryParameters['at'] ?? '',
+              ),
             ),
           );
         },
