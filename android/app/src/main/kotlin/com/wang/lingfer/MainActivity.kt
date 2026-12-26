@@ -15,7 +15,6 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
-import com.tom_roush.pdfbox.text.PDFTextStripper
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -274,13 +273,7 @@ class MainActivity : FlutterActivity() {
             try {
                 PDDocument.load(File(path)).use { doc ->
                     require(doc.numberOfPages > 0) { "Empty PDF" }
-                    val stripper = PDFTextStripper()
-                    val pages = ArrayList<String>(doc.numberOfPages)
-                    for (pageNum in 1..doc.numberOfPages) {
-                        stripper.startPage = pageNum
-                        stripper.endPage = pageNum
-                        pages.add(stripper.getText(doc) ?: "")
-                    }
+                    val pages = PdfTextPages.extract(doc)
                     val info = doc.documentInformation
                     val payload = mapOf(
                         "title" to (info?.title ?: ""),

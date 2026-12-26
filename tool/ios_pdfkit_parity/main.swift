@@ -184,5 +184,25 @@ if PdfPageGeometry.rasterSize(.zero, targetWidth: 360) != nil ||
   failures += 1
 }
 
+var varied: [PdfWordSpan] = []
+for i in 0..<2500 {
+  let x = Double(i * 17 % 96) / 100, y = Double(i * 31 % 109) / 120
+  let h = Double(i % 7 + 2) / 500
+  varied.append(PdfWordSpan(surface: "token\(i)", x: x, y: y, w: Double(i % 12 + 1) / 300, h: h,
+                            baseline: y + h * 0.8, leadingPunct: "", trailingPunct: "", suspectMerged: false))
+}
+let checked = PdfWordGrouper.attachClearanceAbove(varied)
+for (index, word) in varied.enumerated() {
+  var bottom = 0.0
+  for candidate in varied {
+    let edge = candidate.y + candidate.h
+    if edge <= word.y + word.h * 0.22 && candidate.baseline < word.baseline - word.h * 0.4 &&
+       min(word.x + word.w, candidate.x + candidate.w) - max(word.x, candidate.x) > -0.02 {
+      bottom = max(bottom, edge)
+    }
+  }
+  if checked[index]["clearanceAbove"] as? Double != max(0, word.y - bottom) { failures += 1 }
+}
+print("Compared Swift gloss clearance with exhaustive search for 2500 varied boxes")
 print(failures == 0 ? "ALL PASS" : "FAILURES: \(failures)")
 exit(failures == 0 ? 0 : 1)

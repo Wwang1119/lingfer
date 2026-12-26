@@ -49,14 +49,28 @@ object PdfPageLayoutExtractor {
                     for (tp in textPositions) {
                         val u = tp.unicode ?: continue
                         if (u.isEmpty()) continue
-                        val pw = tp.pageWidth.coerceAtLeast(1f)
-                        val ph = tp.pageHeight.coerceAtLeast(1f)
+                        // PDFBox's direction-adjusted coordinates are relative
+                        // to the text axes, while pageWidth/Height are the
+                        // unrotated crop box. Keep grouping in text coordinates.
+                        val direction = tp.dir.toInt()
+                        val swapped = direction == 90 || direction == 270
+                        val pw = (if (swapped) tp.pageHeight else tp.pageWidth).coerceAtLeast(1f)
+                        val ph = (if (swapped) tp.pageWidth else tp.pageHeight).coerceAtLeast(1f)
                         val glyphH = max(tp.heightDir, tp.fontSizeInPt * 0.82f).coerceAtLeast(4f)
-                        val left = (tp.xDirAdj / pw).coerceIn(0f, 1f)
-                        val top = ((tp.yDirAdj - glyphH) / ph).coerceIn(0f, 1f)
-                        val width = (tp.widthDirAdj / pw).coerceIn(0.001f, 1f)
-                        val height = ((glyphH * 1.22f) / ph).coerceIn(0.004f, 0.25f)
+                        val originX = tp.xDirAdj / pw
+                        val originY = (tp.yDirAdj - glyphH) / ph
+                        val right = originX + (tp.widthDirAdj / pw).coerceIn(0.001f, 1f)
+                        val bottom = originY + ((glyphH * 1.22f) / ph).coerceIn(0.004f, 0.25f)
+                        // Never turn fully cropped text into a tappable strip along the edge.
+                        if (originX >= 1f || originY >= 1f || right <= 0f || bottom <= 0f) continue
+                        val left = max(0f, originX)
+                        val top = max(0f, originY)
+                        val width = min(1f, right) - left
+                        val height = min(1f, bottom) - top
                         val spaceW = if (tp.widthOfSpace > 0f) tp.widthOfSpace / pw else 0f
+                        if (!left.isFinite() || !top.isFinite() || !width.isFinite() ||
+                            !height.isFinite() || !spaceW.isFinite() || !tp.yDirAdj.isFinite()
+                        ) continue
                         glyphs.add(
                             GlyphBox(
                                 text = normalizeLigature(u),
@@ -66,6 +80,7 @@ object PdfPageLayoutExtractor {
                                 h = height,
                                 baseline = tp.yDirAdj / ph,
                                 spaceW = spaceW,
+                                rotation = ((tp.rotation - direction) % 360 + 360) % 360,
                             ),
                         )
                     }
@@ -80,7 +95,7 @@ object PdfPageLayoutExtractor {
             }
 
             val rawWords = groupGlyphsIntoWords(glyphs, language)
-            val withClearance = attachClearanceAbove(rawWords)
+            val withClearance = attachClearanceAbove(rawWords.map { it.inDisplaySpace() })
             return mapOf(
                 // Ordered pageText is reconstructed after Recursive XY-Cut in Dart using word punctuation
                 "pageText" to "",
@@ -108,9 +123,10 @@ object PdfPageLayoutExtractor {
         val h: Float,
         val baseline: Float,
         val spaceW: Float,
+        val rotation: Int,
     )
 
-    private data class WordSpan(
+    internal data class WordSpan(
         val surface: String,
         val x: Float,
         val y: Float,
@@ -120,7 +136,28 @@ object PdfPageLayoutExtractor {
         val leadingPunct: String,
         var trailingPunct: String,
         val suspectMerged: Boolean,
-    )
+        val rotation: Int,
+    ) {
+        // Page rotation and text direction can differ for a sideways scan or
+        // a vertical margin label. Transform complete words, not glyph order.
+        fun inDisplaySpace(): WordSpan {
+            val rect = when (rotation) {
+                90 -> copy(x = 1 - y - h, y = x, w = h, h = w)
+                180 -> copy(x = 1 - x - w, y = 1 - y - h)
+                270 -> copy(x = y, y = 1 - x - w, w = h, h = w)
+                else -> this
+            }
+            val left = rect.x.coerceIn(0f, 0.999f)
+            val top = rect.y.coerceIn(0f, 0.999f)
+            return rect.copy(
+                x = left,
+                y = top,
+                w = min(rect.w, 1 - left),
+                h = min(rect.h, 1 - top),
+                baseline = if (rotation == 0) baseline else top + rect.h,
+            )
+        }
+    }
 
     private fun isCoreAlphaNum(ch: Char, lang: String): Boolean {
         if (ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9') return true
@@ -153,6 +190,7 @@ object PdfPageLayoutExtractor {
         var lastRight = 0f
         var lastBase = 0f
         var lastH = 0f
+        var lastRotation = 0
 
         fun flush(trail: String = "") {
             val raw = buf.toString().trim('\'', '\u2019')
@@ -176,6 +214,7 @@ object PdfPageLayoutExtractor {
                     leadingPunct = leadBuf,
                     trailingPunct = finalTrail,
                     suspectMerged = isSuspect,
+                    rotation = lastRotation,
                 ),
             )
             leadBuf = ""
@@ -194,6 +233,7 @@ object PdfPageLayoutExtractor {
                 hRef * 0.16f
             }
             val sameLine = buf.isNotEmpty() &&
+                lastRotation == g.rotation &&
                 abs(g.baseline - lastBase) <= hRef * 0.55f &&
                 (g.x - lastRight) <= maxGap &&
                 (g.x >= lastRight - hRef * 0.35f)
@@ -202,6 +242,7 @@ object PdfPageLayoutExtractor {
                 flush()
             }
 
+            lastRotation = g.rotation
             for (ch in clean) {
                 if (ch.isWhitespace()) {
                     if (buf.isNotEmpty()) flush()
@@ -252,24 +293,31 @@ object PdfPageLayoutExtractor {
         return result
     }
 
-    private fun attachClearanceAbove(words: List<WordSpan>): List<Map<String, Any>> {
+    internal fun attachClearanceAbove(words: List<WordSpan>): List<Map<String, Any>> {
         val out = ArrayList<Map<String, Any>>(words.size)
-        for (i in words.indices) {
-            val w = words[i]
+        // Search bottom edges in descending order. The first qualifying box
+        // supplies the same nearest edge as an exhaustive pairwise search.
+        val edges = words.sortedBy { it.y + it.h }
+        for (w in words) {
             var nearestBottomAbove = 0f
             val wRight = w.x + w.w
-            for (j in words.indices) {
-                if (i == j) continue
-                val other = words[j]
-                val oBottom = other.y + other.h
-                if (oBottom <= w.y + w.h * 0.22f && other.baseline < w.baseline - w.h * 0.4f) {
-                    val horizOverlap = min(wRight, other.x + other.w) - max(w.x, other.x)
-                    if (horizOverlap > -0.02f && oBottom > nearestBottomAbove) {
-                        nearestBottomAbove = oBottom
-                    }
+            var upper = edges.size
+            var lower = 0
+            val limit = w.y + w.h * 0.22f
+            while (lower < upper) {
+                val middle = (lower + upper) ushr 1
+                val edge = edges[middle]
+                if (edge.y + edge.h <= limit) lower = middle + 1 else upper = middle
+            }
+            for (j in lower - 1 downTo 0) {
+                val other = edges[j]
+                if (other.baseline >= w.baseline - w.h * 0.4f) continue
+                if (min(wRight, other.x + other.w) - max(w.x, other.x) > -0.02f) {
+                    nearestBottomAbove = max(0f, other.y + other.h)
+                    break
                 }
             }
-            val clearance = (w.y - nearestBottomAbove).coerceAtLeast(0f)
+            val clearance = if (w.rotation == 0) (w.y - nearestBottomAbove).coerceAtLeast(0f) else 0f
             out.add(
                 mapOf(
                     "surface" to w.surface,

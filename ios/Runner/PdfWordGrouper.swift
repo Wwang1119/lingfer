@@ -179,16 +179,24 @@ enum PdfWordGrouper {
   static func attachClearanceAbove(_ words: [PdfWordSpan]) -> [[String: Any]] {
     var out: [[String: Any]] = []
     out.reserveCapacity(words.count)
-    for i in words.indices {
-      let w = words[i]
+    // Match the Android search: inspect the nearest eligible bottom edges first.
+    let edges = words.sorted { $0.y + $0.h < $1.y + $1.h }
+    for w in words {
       var nearestBottomAbove = 0.0
       let wRight = w.x + w.w
-      for j in words.indices where j != i {
-        let other = words[j]
-        let oBottom = other.y + other.h
-        if oBottom <= w.y + w.h * 0.22 && other.baseline < w.baseline - w.h * 0.4 {
-          let overlap = min(wRight, other.x + other.w) - max(w.x, other.x)
-          if overlap > -0.02 && oBottom > nearestBottomAbove { nearestBottomAbove = oBottom }
+      let limit = w.y + w.h * 0.22
+      var lower = 0
+      var upper = edges.count
+      while lower < upper {
+        let middle = (lower + upper) / 2
+        let edge = edges[middle]
+        if edge.y + edge.h <= limit { lower = middle + 1 } else { upper = middle }
+      }
+      for other in edges.prefix(lower).reversed() {
+        guard other.baseline < w.baseline - w.h * 0.4 else { continue }
+        if min(wRight, other.x + other.w) - max(w.x, other.x) > -0.02 {
+          nearestBottomAbove = max(0, other.y + other.h)
+          break
         }
       }
       out.append([
