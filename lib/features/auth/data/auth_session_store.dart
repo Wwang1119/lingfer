@@ -1,8 +1,11 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/theme/app_theme.dart';
 import '../domain/auth_models.dart';
 
 const String _kSessionSecretKey = 'lingfer_auth_session_v1';
@@ -18,7 +21,7 @@ abstract interface class AuthSessionStore {
 /// and Android (AndroidKeyStore AES-256-GCM), with in-process fallback for headless tests.
 class MethodChannelAuthSessionStore implements AuthSessionStore {
   MethodChannelAuthSessionStore({MethodChannel? channel})
-      : _channel = channel ?? const MethodChannel('lingfer/secure_auth_store');
+    : _channel = channel ?? const MethodChannel('lingfer/secure_auth_store');
 
   final MethodChannel _channel;
   String _fallbackMemory = '';
@@ -27,13 +30,13 @@ class MethodChannelAuthSessionStore implements AuthSessionStore {
   Future<StoredAuthSnapshot?> readSnapshot() async {
     String raw = '';
     try {
-      raw = (await _channel.invokeMethod<String>(
-                'readSecret',
-                <String, dynamic>{'key': _kSessionSecretKey},
-              ))
-              ?.trim() ??
+      raw =
+          (await _channel.invokeMethod<String>('readSecret', <String, dynamic>{
+            'key': _kSessionSecretKey,
+          }))?.trim() ??
           '';
     } on MissingPluginException {
+      if (!kDebugMode) rethrow;
       raw = _fallbackMemory;
     } on PlatformException {
       raw = '';
@@ -56,14 +59,12 @@ class MethodChannelAuthSessionStore implements AuthSessionStore {
   Future<void> writeSnapshot(StoredAuthSnapshot snapshot) async {
     final encoded = jsonEncode(snapshot.toJson());
     try {
-      await _channel.invokeMethod<void>(
-        'writeSecret',
-        <String, dynamic>{
-          'key': _kSessionSecretKey,
-          'value': encoded,
-        },
-      );
+      await _channel.invokeMethod<void>('writeSecret', <String, dynamic>{
+        'key': _kSessionSecretKey,
+        'value': encoded,
+      });
     } on MissingPluginException {
+      if (!kDebugMode) rethrow;
       // Only headless tests without a native host keep a fallback.
       _fallbackMemory = encoded;
     }
@@ -73,11 +74,11 @@ class MethodChannelAuthSessionStore implements AuthSessionStore {
   Future<void> clear() async {
     _fallbackMemory = '';
     try {
-      await _channel.invokeMethod<void>(
-        'deleteSecret',
-        <String, dynamic>{'key': _kSessionSecretKey},
-      );
+      await _channel.invokeMethod<void>('deleteSecret', <String, dynamic>{
+        'key': _kSessionSecretKey,
+      });
     } on MissingPluginException {
+      if (!kDebugMode) rethrow;
       // Headless widget tests.
     }
   }
@@ -112,6 +113,60 @@ class InMemoryAuthSessionStore implements AuthSessionStore {
   }
 }
 
+/// Shared preferences carry only a non-sensitive pending-delete bit. A
+/// failed secure delete cannot silently restore a previous local profile.
+class RecoverableAuthStore implements AuthSessionStore {
+  RecoverableAuthStore(this._secure, this._preferences);
+  final AuthSessionStore _secure;
+  final SharedPreferences _preferences;
+  static const _pending = 'lingfer.v2.pending_auth_cleanup';
+  bool get _blocked => _preferences.get(_pending) != null;
+
+  Future<void> _finishClear() async {
+    await _secure.clear();
+    if (_blocked && !await _preferences.remove(_pending)) {
+      throw const AuthCleanupRequired();
+    }
+  }
+
+  @override
+  Future<void> clear() async {
+    try {
+      await _preferences.setBool(_pending, true);
+    } catch (_) {
+      // Still attempt native deletion if preference storage is unavailable.
+    }
+    await _finishClear();
+  }
+
+  @override
+  Future<StoredAuthSnapshot?> readSnapshot() async {
+    if (!_blocked) return _secure.readSnapshot();
+    try {
+      await _finishClear();
+    } catch (_) {
+      throw const AuthCleanupRequired();
+    }
+    return null;
+  }
+
+  @override
+  Future<void> writeSnapshot(StoredAuthSnapshot snapshot) async {
+    // A fresh, verified login may replace a blocked session. Finish pending
+    // cleanup first so the next launch never deletes the new credentials.
+    if (_blocked) await _finishClear();
+    await _secure.writeSnapshot(snapshot);
+  }
+}
+
+class AuthCleanupRequired implements Exception {
+  const AuthCleanupRequired();
+}
+
 final authSessionStoreProvider = Provider<AuthSessionStore>((ref) {
-  return MethodChannelAuthSessionStore();
+  final secure = MethodChannelAuthSessionStore();
+  final preferences = ref.watch(sharedPreferencesProvider);
+  return preferences == null
+      ? secure
+      : RecoverableAuthStore(secure, preferences);
 });

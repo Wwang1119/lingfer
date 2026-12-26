@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/auth_strings.dart';
 import '../data/auth_api_client.dart';
 import '../data/auth_session_store.dart';
 import 'auth_models.dart';
@@ -102,7 +103,7 @@ class AuthController extends Notifier<AuthState> {
     try {
       await _store(epoch, store.clear);
     } catch (_) {
-      banner = '本次登录已结束，但设备未确认清除凭据。请解锁后重试。';
+      banner = LingferAuthStrings.cleanupPending;
     }
     if (epoch == _epoch && ref.mounted) {
       state = AuthState.signedOut(statusBanner: banner);
@@ -116,10 +117,13 @@ class AuthController extends Notifier<AuthState> {
   ) async {
     try {
       _check(epoch);
-      await _storeTail;
-      _check(epoch);
-      final snapshot = await store.readSnapshot();
-      _check(epoch);
+      // A read may need to finish a prior secure delete. Serialize it with
+      // subsequent logins, so a delayed cleanup cannot remove a fresh session.
+      late final StoredAuthSnapshot? restored;
+      await _store(epoch, () async {
+        restored = await store.readSnapshot();
+      });
+      final snapshot = restored;
       if (snapshot == null) {
         state = const AuthState.signedOut();
         return;
@@ -136,11 +140,15 @@ class AuthController extends Notifier<AuthState> {
         session: snapshot.session,
       );
       if (api.isConfigured) await verifiedSession();
-    } catch (_) {
+    } catch (error) {
       if (epoch == _epoch &&
           ref.mounted &&
           state.status == AuthStatus.initializing) {
-        state = const AuthState.signedOut();
+        state = AuthState.signedOut(
+          statusBanner: error is AuthCleanupRequired
+              ? LingferAuthStrings.cleanupPending
+              : null,
+        );
       }
       // A temporary offline or keychain failure must not lock out local books.
     }

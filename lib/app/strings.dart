@@ -327,7 +327,7 @@ abstract final class LingferStrings {
   static const String accountSheetTitle = '语渡账号';
   static const String accountDataBoundaryTitle = '云端账号与本机数据边界';
   static const String accountCloudDataTitle = '云端账号数据';
-  static const String accountCloudDataDesc = '仅保存你的脱敏邮箱绑定与登录会话凭据，用于识别你的语渡账号身份。';
+  static const String accountCloudDataDesc = '服务端处理登录邮箱、验证码与会话信息，用于验证身份和管理账号。';
   static const String accountDeviceDataTitle = '设备上的书籍与学习数据';
   static const String accountDeviceDataDesc =
       '导入的 PDF/EPUB/TXT 文档、阅读进度、生词本、复习状态与批注均保存在本机。';
@@ -335,8 +335,7 @@ abstract final class LingferStrings {
   static const String signOutHint = '退出仅清除本机登录会话，不影响书架上的书籍与生词。';
   static const String deleteAccountAction = '删除账号';
   static const String deleteAccountSheetTitle = '确认删除语渡账号？';
-  static const String deleteAccountWarningIntro =
-      '请确认你要关闭的范围。删除云端账号与本机阅读数据相互独立：';
+  static const String deleteAccountWarningIntro = '请核对要删除的账号及其对本机阅读记录的影响。';
   static const String deleteAccountCloudImpactTitle = '将被永久删除（云端账号）';
   static const String deleteAccountCloudImpactDesc =
       '服务端将立即注销你的语渡账号、清除邮箱绑定并撤销全部会话，不可恢复。';

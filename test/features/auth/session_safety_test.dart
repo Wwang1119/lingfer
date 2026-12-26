@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:lingfer/features/auth/data/auth_api_client.dart';
 import 'package:lingfer/features/auth/data/auth_session_store.dart';
 import 'package:lingfer/features/auth/domain/auth_controller.dart';
@@ -74,6 +75,64 @@ Future<void> _settle() async {
 }
 
 void main() {
+  test(
+    'failed deletion persists a boolean fence and retries before offline restore',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final secure = _SlowStore()
+        ..rawJson = jsonEncode(_sample('original').toJson())
+        ..failClear = true;
+      final first = RecoverableAuthStore(secure, prefs);
+      await expectLater(first.clear(), throwsStateError);
+      expect(secure.rawJson, isNotNull);
+      await prefs.reload();
+      expect(prefs.getKeys().map(prefs.get), [true]);
+
+      final restarted = RecoverableAuthStore(secure, prefs);
+      final scope = _container(
+        restarted,
+        MockClient((_) async => fail('never restore a blocked session')),
+      );
+      scope.read(authControllerProvider);
+      await _settle();
+      expect(scope.read(authControllerProvider).isSignedIn, isFalse);
+      expect(
+        scope.read(authControllerProvider).statusBanner,
+        contains('未确认清除'),
+      );
+      expect(secure.rawJson, isNotNull);
+
+      secure.failClear = false;
+      expect(await restarted.readSnapshot(), isNull);
+      expect(secure.rawJson, isNull);
+      await prefs.reload();
+      expect(prefs.getKeys(), isEmpty);
+    },
+  );
+
+  test(
+    'fresh login after interrupted logout can survive a subsequent restart',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final secure = _SlowStore()
+        ..rawJson = jsonEncode(_sample('a').toJson())
+        ..failClear = true;
+      final store = RecoverableAuthStore(secure, prefs);
+      await expectLater(store.clear(), throwsStateError);
+      secure.failClear = false;
+      secure.writable.complete();
+      await store.writeSnapshot(_sample('b'));
+      await prefs.reload();
+      expect(
+        (await RecoverableAuthStore(secure, prefs).readSnapshot())?.user.id,
+        'b',
+      );
+      expect(prefs.getKeys(), isEmpty);
+    },
+  );
+
   test(
     'logout after validation but before secure write cannot resurrect the session',
     () async {
