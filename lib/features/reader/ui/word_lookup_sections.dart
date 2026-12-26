@@ -134,8 +134,14 @@ class WordLookupInlineCompactFontBar extends StatelessWidget {
 
 class WordLookupContextSenseSection extends StatelessWidget {
   const WordLookupContextSenseSection({
-    required this.typography, this.aiContextSense, this.aiContextNote,
-    this.isAiLoading = false, this.aiErrorText, this.onRetryAi, this.onCollapse,
+    required this.typography,
+    this.aiContextSense,
+    this.aiContextNote,
+    this.isAiLoading = false,
+    this.aiErrorText,
+    this.onRetryAi,
+    this.onCollapse,
+    this.aiActionLabel = LingferStrings.retry,
     super.key,
   });
 
@@ -143,6 +149,7 @@ class WordLookupContextSenseSection extends StatelessWidget {
   final String? aiContextSense, aiContextNote, aiErrorText;
   final bool isAiLoading;
   final VoidCallback? onRetryAi, onCollapse;
+  final String aiActionLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -174,8 +181,10 @@ class WordLookupContextSenseSection extends StatelessWidget {
                     aiContextSense!.isNotEmpty) ...<Widget>[
                   const SizedBox(width: LingferTokens.space8),
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
                       color: palette.surface,
                       borderRadius: BorderRadius.circular(6),
@@ -193,7 +202,11 @@ class WordLookupContextSenseSection extends StatelessWidget {
                 ],
                 if (onCollapse != null) ...<Widget>[
                   const Spacer(),
-                  Icon(CupertinoIcons.chevron_up, size: 14, color: palette.inkSecondary),
+                  Icon(
+                    CupertinoIcons.chevron_up,
+                    size: 14,
+                    color: palette.inkSecondary,
+                  ),
                 ],
               ],
             ),
@@ -264,7 +277,7 @@ class WordLookupContextSenseSection extends StatelessWidget {
                         border: Border.all(color: palette.divider),
                       ),
                       child: Text(
-                        LingferStrings.retry,
+                        aiActionLabel,
                         style: TextStyle(
                           color: palette.brand,
                           fontSize: LingferTokens.fontSizeCaption,

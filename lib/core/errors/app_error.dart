@@ -4,6 +4,7 @@ enum LingferErrorKind {
   unsupportedFormat,
   unconfiguredAi,
   missingContextSentence,
+  inputTooLong,
   offline,
   timeout,
   unauthorized,
@@ -16,15 +17,14 @@ enum LingferErrorKind {
 
   /// Whether a failed AI request is transient and should offer a 1-tap Retry CTA (`AI1`).
   bool get isRecoverableAiError => switch (this) {
-        LingferErrorKind.offline ||
-        LingferErrorKind.timeout ||
-        LingferErrorKind.rateLimited ||
-        LingferErrorKind.budgetExceeded ||
-        LingferErrorKind.upstreamFailure ||
-        LingferErrorKind.unknown =>
-          true,
-        _ => false,
-      };
+    LingferErrorKind.offline ||
+    LingferErrorKind.timeout ||
+    LingferErrorKind.rateLimited ||
+    LingferErrorKind.budgetExceeded ||
+    LingferErrorKind.upstreamFailure ||
+    LingferErrorKind.unknown => true,
+    _ => false,
+  };
 }
 
 class LingferError implements Exception {

@@ -18,10 +18,17 @@ import '../errors/app_error.dart';
 import 'ai_dev_channel.dart';
 import 'ai_models.dart';
 import 'ai_sse_parser.dart';
+import 'ai_text.dart';
 
 export 'ai_models.dart' show SenseResult;
 export 'ai_sse_parser.dart'
-    show AiUsageMetrics, ComprehensionStreamSnapshot, PassageExplainResult, PassageKeyPoint;
+    show
+        AiUsageMetrics,
+        ComprehensionStreamSnapshot,
+        PassageExplainResult,
+        PassageKeyPoint;
+
+part 'ai_transport.dart';
 
 const String _kInstallIdPrefKey = 'lingfer.v2.install_id';
 const String _kDefaultPromptVersion = 'v1';
@@ -41,17 +48,20 @@ class AiClient {
     String? fixedInstallId,
     DebugAiCredentialStore? devStore,
     Duration timeout = const Duration(seconds: 15),
-  })  : _vocabDao = vocabDao,
-        _httpClient = httpClient ?? http.Client(),
-        _prefs = prefs,
-        _proxyUrl = (proxyUrl ?? _kCompiledProxyUrl).trim(),
-        _appSecret = (appSecret ?? _kCompiledAppSecret).trim(),
-        _fixedInstallId = fixedInstallId,
-        _devStore = devStore ?? const DebugAiCredentialStore(),
-        _timeout = timeout;
+  }) : _vocabDao = vocabDao,
+       _httpClient = httpClient ?? http.Client(),
+       _ownsClient = httpClient == null,
+       _prefs = prefs,
+       _proxyUrl = (proxyUrl ?? _kCompiledProxyUrl).trim(),
+       _appSecret = (appSecret ?? _kCompiledAppSecret).trim(),
+       _fixedInstallId = fixedInstallId,
+       _devStore = devStore ?? const DebugAiCredentialStore(),
+       _timeout = timeout;
 
   final VocabDao _vocabDao;
   final http.Client _httpClient;
+  final bool _ownsClient;
+  bool _closed = false;
   final SharedPreferences? _prefs;
   final String _proxyUrl, _appSecret;
   final String? _fixedInstallId;
@@ -62,6 +72,14 @@ class AiClient {
   String? _cachedInstallId;
   bool _allowedForSession = false;
   final ValueNotifier<int> consentRevision = ValueNotifier<int>(0);
+
+  void dispose() {
+    if (_closed) return;
+    _closed = true;
+    consentRevision.value++;
+    consentRevision.dispose();
+    if (_ownsClient) _httpClient.close();
+  }
 
   bool get _usesAliyun => Uri.tryParse(_proxyUrl)?.host == 'api.lingfer.cn';
   bool get canEnableAliyun =>
@@ -76,8 +94,9 @@ class AiClient {
     }
   }
 
-  bool get isConfigured =>
-      _usesAliyun ? aliyunAllowed : _proxyUrl.isNotEmpty && _appSecret.isNotEmpty;
+  bool get isConfigured => _usesAliyun
+      ? aliyunAllowed
+      : _proxyUrl.isNotEmpty && _appSecret.isNotEmpty;
 
   void _checkAliyunConsent() {
     if (_usesAliyun && !aliyunAllowed) {
@@ -89,32 +108,41 @@ class AiClient {
   }
 
   Future<bool> hasActiveEndpoint() async {
+    if (_closed) return false;
+    if (_usesAliyun) return aliyunAllowed;
     if (isConfigured) return true;
     return kEnableDevAiChannel &&
         (await _devStore.readAll()).hasAnyActiveCredential;
   }
 
-  Future<LingferError?> diagnoseLookupAvailability({required String sentence}) async =>
-      buildLookupAvailabilityError(
-        sentence: sentence,
-        hasEndpoint: await hasActiveEndpoint(),
-        canEnableAliyun: canEnableAliyun,
-        aliyunAllowed: aliyunAllowed,
-      );
+  Future<LingferError?> diagnoseLookupAvailability({
+    required String sentence,
+  }) async => buildLookupAvailabilityError(
+    sentence: sentence,
+    hasEndpoint: await hasActiveEndpoint(),
+    canEnableAliyun: canEnableAliyun,
+    aliyunAllowed: aliyunAllowed,
+  );
 
   Future<String> getOrCreateInstallId() async {
-    if (_fixedInstallId != null && _fixedInstallId.isNotEmpty) return _fixedInstallId;
+    if (_fixedInstallId != null && _fixedInstallId.isNotEmpty) {
+      return _fixedInstallId;
+    }
     if (_cachedInstallId != null) return _cachedInstallId!;
     final existing = _prefs?.getString(_kInstallIdPrefKey);
-    if (existing != null && existing.isNotEmpty) return _cachedInstallId = existing;
+    if (existing != null && existing.isNotEmpty) {
+      return _cachedInstallId = existing;
+    }
     final generated = _uuid.v4();
+    _cachedInstallId = generated;
     await _prefs?.setString(_kInstallIdPrefKey, generated);
-    return _cachedInstallId = generated;
+    return generated;
   }
 
   Future<SenseResult> sense({
     required String word,
     required String sentence,
+    AiCancellation? cancellation,
     String promptVersion = _kDefaultPromptVersion,
   }) async {
     if (sentence.trim().isEmpty) {
@@ -123,9 +151,20 @@ class AiClient {
         userMessage: LingferAiStatusStrings.missingSentence,
       );
     }
+    if (word.trim().isEmpty || word.trim().length > 80) {
+      throw const LingferError(
+        kind: LingferErrorKind.inputTooLong,
+        userMessage: '请点选一个单词，长句可用选段翻译。',
+      );
+    }
     final jsonMap = await _executeTask(
-      task: 'sense', promptVersion: promptVersion,
-      input: <String, dynamic>{'word': word.trim(), 'sentence': sentence.trim()},
+      task: 'sense',
+      promptVersion: promptVersion,
+      operation: _AiOperation(this, cancellation),
+      input: <String, dynamic>{
+        'word': word.trim(),
+        'sentence': AiText.focus(sentence.trim(), word.trim(), AiText.sentence),
+      },
     );
     final res = SenseResult.fromJson(jsonMap);
     if (res.senseZh.isEmpty) {
@@ -140,249 +179,163 @@ class AiClient {
   Future<Map<String, String>> paragraphSense({
     required String paragraph,
     required List<String> words,
+    AiCancellation? cancellation,
     String promptVersion = _kDefaultPromptVersion,
   }) async {
     final p = paragraph.trim();
-    final w = words.map((s) => s.toLowerCase().trim()).where((s) => s.isNotEmpty).toSet().toList()..sort();
-    if (p.isEmpty || w.isEmpty) return const <String, String>{};
+    final targets =
+        words
+            .map((s) => s.toLowerCase().trim())
+            .where((s) => s.isNotEmpty && s.length <= 64)
+            .toSet()
+            .toList()
+          ..sort();
+    if (p.isEmpty || targets.isEmpty) return const {};
+    // Keep automatic gloss prefetch at one request per paragraph. Never
+    // request senses for words excluded by the selected context window.
+    final segment = AiText.focus(p, targets.first, AiText.paragraph);
+    final lower = segment.toLowerCase();
+    final selected = targets
+        .where((w) => p.length <= AiText.paragraph || lower.contains(w))
+        .take(8)
+        .toList();
+    if (selected.isEmpty) return const {};
     final jsonMap = await _executeTask(
-      task: 'paragraph_sense', promptVersion: promptVersion,
-      input: <String, dynamic>{
-        'paragraph': p.length > 2200 ? p.substring(0, 2200) : p,
-        'words': w.take(6).toList(growable: false),
-      },
+      task: 'paragraph_sense',
+      promptVersion: promptVersion,
+      operation: _AiOperation(this, cancellation),
+      input: {'paragraph': segment, 'words': selected},
     );
-    return normalizeParagraphSenseResponse(jsonMap);
+    return normalizeParagraphSenseResponse(jsonMap)
+      ..removeWhere((word, _) => !selected.contains(word));
   }
 
   Future<String> translate({
     required String text,
     String promptVersion = _kDefaultPromptVersion,
-  }) async {
-    final t = text.trim();
-    final jsonMap = await _executeTask(
-      task: 'translate', promptVersion: promptVersion,
-      input: <String, dynamic>{'text': t.length > 2000 ? t.substring(0, 2000) : t},
-    );
-    final zh = (jsonMap['translation_zh'] as String? ?? '').trim();
-    if (zh.isEmpty) {
-      throw const LingferError(
-        kind: LingferErrorKind.upstreamFailure,
-        userMessage: LingferStrings.paragraphTranslationFailed,
-      );
-    }
-    return zh;
-  }
+    AiCancellation? cancellation,
+  }) => _translateParts(text, promptVersion, cancellation, ocr: false);
 
   Future<String> cleanupOcr({
     required String text,
     String promptVersion = _kDefaultPromptVersion,
+    AiCancellation? cancellation,
+  }) => _translateParts(text, promptVersion, cancellation, ocr: true);
+
+  Future<String> _translateParts(
+    String text,
+    String promptVersion,
+    AiCancellation? cancellation, {
+    required bool ocr,
   }) async {
-    final trimmed = text.trim();
-    if (trimmed.isEmpty) return '';
-    final jsonMap = await _executeTask(
-      task: 'ocr_cleanup', promptVersion: promptVersion,
-      input: <String, dynamic>{'text': trimmed},
+    final operation = _AiOperation(this, cancellation);
+    final parts = AiText.split(
+      text.trim(),
+      ocr ? AiText.ocr : AiText.translation,
     );
-    final cleaned = (jsonMap['text'] as String? ?? '').trim();
-    return cleaned.isNotEmpty ? cleaned : trimmed;
+    final result = <String>[];
+    for (final part in parts) {
+      final raw = part.trim();
+      if (raw.isEmpty) continue;
+      final payload = await _executeTask(
+        task: ocr ? 'ocr_cleanup' : 'translate',
+        promptVersion: promptVersion,
+        operation: operation,
+        input: {'text': raw},
+      );
+      operation.check();
+      final value = payload[ocr ? 'text' : 'translation_zh'] as String;
+      result.add(value.trim());
+    }
+    return result.join('\n');
   }
 
   Stream<ComprehensionStreamSnapshot<String>> streamContextualTranslate({
     required BookContextEnvelope envelope,
     String promptVersion = _kDefaultPromptVersion,
-  }) =>
-      AiSseJsonExtractor.mapTranslationSnapshots(
-        _streamEnvelopeJson(
-          task: 'contextual_translate', promptVersion: promptVersion,
-          envelope: envelope, fallbackErrorMsg: LingferStrings.paragraphTranslationFailed,
-        ),
+    AiCancellation? cancellation,
+  }) async* {
+    final operation = _AiOperation(this, cancellation);
+    final parts = AiText.split(
+      envelope.targetPassage.trim(),
+      AiText.passage,
+    ).map((part) => part.trim()).where((part) => part.isNotEmpty).toList();
+    if (parts.isEmpty) {
+      throw const LingferError(
+        kind: LingferErrorKind.missingContextSentence,
+        userMessage: '请先选中需要翻译的原文。',
+      );
+    }
+    final completed = <String>[];
+    var allCached = true;
+    AiUsageMetrics? total;
+    for (var i = 0; i < parts.length; i++) {
+      operation.check();
+      final source = _streamEnvelopeJson(
+        task: 'contextual_translate',
+        promptVersion: promptVersion,
+        envelope: envelope.withTarget(parts[i]),
+        operation: operation,
+        fallbackErrorMsg: LingferStrings.paragraphTranslationFailed,
+      );
+      await for (final snap in AiSseJsonExtractor.mapTranslationSnapshots(
+        source,
+      )) {
+        operation.check();
+        if (snap.isDone && snap.usage != null) {
+          total = _sumUsage(total, snap.usage!);
+        }
+        allCached = allCached && snap.fromCache;
+        final combined = [...completed, snap.value].join('\n');
+        yield ComprehensionStreamSnapshot<String>(
+          value: combined,
+          isDone: snap.isDone && i == parts.length - 1,
+          fromCache: allCached,
+          usage: snap.isDone ? total : snap.usage,
+        );
+        if (snap.isDone) completed.add(snap.value);
+      }
+    }
+  }
+
+  AiUsageMetrics _sumUsage(AiUsageMetrics? earlier, AiUsageMetrics current) =>
+      AiUsageMetrics(
+        promptTokens: (earlier?.promptTokens ?? 0) + current.promptTokens,
+        completionTokens:
+            (earlier?.completionTokens ?? 0) + current.completionTokens,
+        promptCacheHitTokens:
+            (earlier?.promptCacheHitTokens ?? 0) + current.promptCacheHitTokens,
       );
 
-  Stream<ComprehensionStreamSnapshot<PassageExplainResult>> streamPassageExplain({
+  Stream<ComprehensionStreamSnapshot<PassageExplainResult>>
+  streamPassageExplain({
     required BookContextEnvelope envelope,
     String promptVersion = _kDefaultPromptVersion,
-  }) =>
-      AiSseJsonExtractor.mapExplainSnapshots(
-        _streamEnvelopeJson(
-          task: 'passage_explain', promptVersion: promptVersion,
-          envelope: envelope, fallbackErrorMsg: LingferStrings.passageGuideFailed,
-        ),
-      );
-
-  Stream<ComprehensionStreamSnapshot<String>> _streamEnvelopeJson({
-    required String task,
-    required String promptVersion,
-    required BookContextEnvelope envelope,
-    required String fallbackErrorMsg,
+    AiCancellation? cancellation,
   }) async* {
-    final cacheKey = AiCacheKeyGenerator.forComprehension(
-      task: task, promptVersion: promptVersion, bookId: envelope.bookId,
-      paragraphHash: envelope.paragraphHash, contextHash: envelope.contextHash,
-    );
-    final cachedMap = tryDecodeCompleteCachedPayload(
-      await _vocabDao.getCachedAiResponse(cacheKey), task: task,
-    );
-    if (cachedMap != null) {
-      yield ComprehensionStreamSnapshot<String>(
-        value: jsonEncode(cachedMap), isDone: true, fromCache: true,
-      );
-      return;
-    }
-
-    final spec = await _prepareSpec(
-      task: task, promptVersion: promptVersion,
-      input: envelope.toTaskInputMap(),
-      customUserContent: envelope.toXmlUserMessage(),
-      stream: true,
-    );
-
-    try {
-      final req = http.Request('POST', spec.uri)
-        ..headers.addAll(spec.headers)
-        ..body = spec.body;
-      final streamed =
-          await _httpClient.send(req).timeout(const Duration(seconds: 28));
-      if (streamed.statusCode != 200) {
-        final errBody = await streamed.stream.bytesToString().catchError((_) => '');
-        throw mapAiHttpStatusError(streamed.statusCode, responseBody: errBody);
-      }
-      final buf = StringBuffer();
-      AiUsageMetrics? usage;
-      var sawDone = false;
-      await for (final line in streamed.stream
-          .timeout(const Duration(seconds: 25))
-          .transform(utf8.decoder)
-          .transform(const LineSplitter())) {
-        final frame = AiSseJsonExtractor.parseSseLine(line);
-        if (frame == null) continue;
-        if (frame.usage != null) usage = frame.usage;
-        if (frame.delta != null && frame.delta!.isNotEmpty) {
-          buf.write(frame.delta!);
-          yield ComprehensionStreamSnapshot<String>(
-            value: buf.toString(), isDone: false, usage: usage,
-          );
-        }
-        if (frame.isDone) {
-          sawDone = true;
-          break;
-        }
-      }
-      if (!sawDone) {
-        throw const LingferError(
-          kind: LingferErrorKind.upstreamFailure,
-          userMessage: LingferAiStatusStrings.streamInterrupted,
-        );
-      }
-      final decoded = jsonDecode(buf.toString().trim());
-      if (decoded is! Map<String, dynamic> || !isCompleteAiTaskPayload(task, decoded)) {
-        throw LingferError(
-          kind: LingferErrorKind.upstreamFailure, userMessage: fallbackErrorMsg,
-        );
-      }
-      final canonical = jsonEncode(decoded);
-      await _vocabDao.putCachedAiResponse(
-        key: cacheKey, jsonValue: canonical, createdAt: DateTime.now(),
-      );
-      yield ComprehensionStreamSnapshot<String>(
-        value: canonical, isDone: true, usage: usage,
-      );
-    } catch (err) {
-      throw mapAiTransportException(err, fallbackErrorMsg);
-    }
-  }
-
-  Future<BuiltAiHttpSpec> _prepareSpec({
-    required String task,
-    required String promptVersion,
-    required Map<String, dynamic> input,
-    String? customUserContent,
-    bool stream = false,
-  }) async {
-    var devCreds = const DevAiCredentials();
-    if (!isConfigured && kEnableDevAiChannel) devCreds = await _devStore.readAll();
-    if (!isConfigured && !devCreds.hasAnyActiveCredential) {
-      _checkAliyunConsent();
+    if (envelope.targetPassage.trim().length > AiText.passage) {
       throw const LingferError(
-        kind: LingferErrorKind.unconfiguredAi,
-        userMessage: LingferAiStatusStrings.unconfigured,
+        kind: LingferErrorKind.inputTooLong,
+        userMessage: '这段原文较长。导读每次可解读最多 3,600 个字符，请缩小选段，或切到译文查看完整翻译。',
       );
     }
-    final installId = await getOrCreateInstallId();
-    if (!devCreds.hasAnyActiveCredential) _checkAliyunConsent();
-    return buildAiHttpSpec(
-      isConfigured: isConfigured, proxyUrl: _proxyUrl, appSecret: _appSecret,
-      installId: installId, devCreds: devCreds, task: task,
-      promptVersion: promptVersion, input: input,
-      customUserContent: customUserContent, stream: stream,
+    yield* AiSseJsonExtractor.mapExplainSnapshots(
+      _streamEnvelopeJson(
+        task: 'passage_explain',
+        promptVersion: promptVersion,
+        operation: _AiOperation(this, cancellation),
+        envelope: envelope.withTarget(envelope.targetPassage.trim()),
+        fallbackErrorMsg: LingferStrings.passageGuideFailed,
+      ),
     );
-  }
-
-  Future<Map<String, dynamic>> _executeTask({
-    required String task,
-    required String promptVersion,
-    required Map<String, dynamic> input,
-  }) async {
-    final cacheKey = AiCacheKeyGenerator.generate(
-      task: task, promptVersion: promptVersion, input: jsonEncode(input),
-    );
-    final cachedMap = tryDecodeCompleteCachedPayload(
-      await _vocabDao.getCachedAiResponse(cacheKey), task: task,
-    );
-    if (cachedMap != null) return cachedMap;
-
-    final spec = await _prepareSpec(
-      task: task, promptVersion: promptVersion, input: input,
-    );
-    LingferError? lastError;
-    for (var attempt = 0; attempt < 2; attempt++) {
-      if (!spec.expectsOpenAiEnvelope && _usesAliyun) _checkAliyunConsent();
-      try {
-        final response = await _httpClient
-            .post(spec.uri, headers: spec.headers, body: spec.body)
-            .timeout(_timeout);
-        final bodyStr = utf8.decode(response.bodyBytes, allowMalformed: true);
-        if (response.statusCode == 200) {
-          final rawJson = jsonDecode(bodyStr);
-          final parsed = spec.expectsOpenAiEnvelope
-              ? extractOpenAiChoiceJson(rawJson)
-              : (rawJson is Map<String, dynamic> ? rawJson : null);
-          if (parsed != null && isCompleteAiTaskPayload(task, parsed)) {
-            await _vocabDao.putCachedAiResponse(
-              key: cacheKey, jsonValue: jsonEncode(parsed), createdAt: DateTime.now(),
-            );
-            return parsed;
-          }
-          throw const LingferError(
-            kind: LingferErrorKind.upstreamFailure,
-            userMessage: LingferStrings.contextSenseUnavailable,
-          );
-        }
-        final mapped = mapAiHttpStatusError(response.statusCode, responseBody: bodyStr);
-        if (isNonRetryableAiHttpStatus(response.statusCode)) throw mapped;
-        lastError = mapped;
-      } catch (err) {
-        final mapped = mapAiTransportException(err, LingferStrings.contextSenseUnavailable);
-        if (!mapped.kind.isRecoverableAiError ||
-            mapped.kind == LingferErrorKind.rateLimited ||
-            mapped.kind == LingferErrorKind.budgetExceeded ||
-            mapped.kind == LingferErrorKind.timeout) {
-          throw mapped;
-        }
-        lastError = mapped;
-      }
-    }
-    throw lastError ??
-        const LingferError(
-          kind: LingferErrorKind.upstreamFailure,
-          userMessage: LingferStrings.contextSenseUnavailable,
-        );
   }
 }
 
 final aiClientProvider = Provider<AiClient>((ref) {
-  return AiClient(
+  final client = AiClient(
     vocabDao: ref.watch(vocabDaoProvider),
     prefs: ref.watch(sharedPreferencesProvider),
   );
+  ref.onDispose(client.dispose);
+  return client;
 });

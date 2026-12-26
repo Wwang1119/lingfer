@@ -35,6 +35,7 @@ class WordLookupSheet extends StatefulWidget {
     this.isAiLoading = false,
     this.aiErrorText,
     this.onRetryAi,
+    this.aiActionLabel = LingferStrings.retry,
     this.initiallyExpandStudyContext = false,
     this.firstEncounterBookTitle,
     this.firstEncounterSentence,
@@ -60,6 +61,7 @@ class WordLookupSheet extends StatefulWidget {
   final bool isAiLoading;
   final String? aiErrorText;
   final VoidCallback? onRetryAi;
+  final String aiActionLabel;
   final bool initiallyExpandStudyContext;
   final String? firstEncounterBookTitle;
   final String? firstEncounterSentence;
@@ -106,7 +108,8 @@ class _WordLookupSheetState extends State<WordLookupSheet> {
             maxWidth: constraints.maxWidth,
             scale: scale,
           );
-          final showFontBar = widget.onFontSizeChanged != null &&
+          final showFontBar =
+              widget.onFontSizeChanged != null &&
               collapseToAa &&
               _compactFontBarOpen;
 
@@ -153,8 +156,9 @@ class _WordLookupSheetState extends State<WordLookupSheet> {
                     ),
                     decoration: BoxDecoration(
                       color: LingferAppTheme.paletteOf(context).background,
-                      borderRadius:
-                          BorderRadius.circular(LingferTokens.space12),
+                      borderRadius: BorderRadius.circular(
+                        LingferTokens.space12,
+                      ),
                       border: Border.all(
                         color: LingferAppTheme.paletteOf(context).divider,
                       ),
@@ -213,16 +217,18 @@ class _WordLookupSheetState extends State<WordLookupSheet> {
         height: 1.45,
       ),
     );
-    WordLookupContextSenseSection buildContextCard({VoidCallback? onCollapse}) =>
-        WordLookupContextSenseSection(
-          typography: scale,
-          aiContextSense: widget.aiContextSense,
-          aiContextNote: widget.aiContextNote,
-          isAiLoading: widget.isAiLoading,
-          aiErrorText: widget.aiErrorText,
-          onRetryAi: widget.onRetryAi,
-          onCollapse: onCollapse,
-        );
+    WordLookupContextSenseSection buildContextCard({
+      VoidCallback? onCollapse,
+    }) => WordLookupContextSenseSection(
+      typography: scale,
+      aiContextSense: widget.aiContextSense,
+      aiContextNote: widget.aiContextNote,
+      isAiLoading: widget.isAiLoading,
+      aiErrorText: widget.aiErrorText,
+      onRetryAi: widget.onRetryAi,
+      aiActionLabel: widget.aiActionLabel,
+      onCollapse: onCollapse,
+    );
 
     if (widget.readingMode.dictionaryFirstInLookup) {
       return <Widget>[

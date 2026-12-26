@@ -121,6 +121,9 @@ extension _ReaderNavigation on _ReaderScreenState {
   }
 
   void _openPdfPage(int? page, double fraction) {
+    _cancelManualRequests();
+    _parallelQueue?.clearPending();
+    _helper?.cancelPrefetch();
     _update(() {
       _navigationEpoch++;
       _pdfOriginalMode = true;
@@ -188,6 +191,9 @@ extension _ReaderNavigation on _ReaderScreenState {
     final epoch = ++_navigationEpoch;
     final previous = _location;
     _resetPositionListener();
+    _cancelManualRequests();
+    _parallelQueue?.clearPending();
+    _helper?.cancelPrefetch();
     _update(() {
       _isLoading = true;
       _toolbarVisible = false;

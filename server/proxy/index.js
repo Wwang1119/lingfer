@@ -180,6 +180,8 @@ function validateAndExtractModelJson(task, rawUpstreamBody) {
   } catch (_) {
     return null;
   }
+  const finish = parsedUpstream?.choices?.[0]?.finish_reason;
+  if (parsedUpstream?.error || (finish && finish !== 'stop')) return null;
   const content = parsedUpstream
     && parsedUpstream.choices
     && parsedUpstream.choices[0]
@@ -347,6 +349,7 @@ function createProviders(request = https.request) {
               const lines = buffer.split('\n');
               buffer = lines.pop();
               for (const line of lines) consume(line);
+              if (done) break;
             }
           }
           if (streaming) {
@@ -380,6 +383,14 @@ function createProviders(request = https.request) {
 }
 
 const defaults = createProviders();
+
+// A single short sense and a 6,000-character OCR cleanup have different
+// response sizes. Keep the small default for short requests and cap long ones.
+function completionBudget(task, input) {
+  const source = task === 'contextual_translate' ? input.targetPassage
+    : (task === 'translate' || task === 'ocr_cleanup') ? input.text : '';
+  return Math.max(800, Math.min(8192, Math.ceil(source.length * 1.5) + 128));
+}
 
 function createHandler({
   env = process.env,
@@ -447,7 +458,7 @@ function createHandler({
         response_format: { type: 'json_object' },
         thinking: { type: 'disabled' },
         temperature: 0.2,
-        max_tokens: 800,
+        max_tokens: completionBudget(bodyObj.task, bodyObj.input),
       };
       if (wantsStream) {
         const sseHeaders = {

@@ -1,34 +1,50 @@
-import 'dart:collection';
+import 'dart:async';
 
 import '../../../core/ai/ai_client.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/errors/app_error.dart';
 import '../../../app/strings.dart';
-import '../ui/reflow_paragraph_viewport.dart';
+import 'paragraph_translation.dart';
 
-/// Sequential translation prefetch queue with strict concurrency cap = 2
-/// for `ReadingMode.parallel` (`Stage G1`, Section 2.3).
+/// Only the latest visible set may schedule new work. Old completions must
+/// never re-open a collapsed paragraph or replace the user's manual retry.
 class ParallelTranslationQueue {
-  ParallelTranslationQueue({required AiClient aiClient}) : _aiClient = aiClient;
-
+  ParallelTranslationQueue({required AiClient aiClient})
+    : _aiClient = aiClient {
+    _aiClient.consentRevision.addListener(clearPending);
+  }
   final AiClient _aiClient;
   static const int maxConcurrency = 2;
-
-  final Queue<Paragraph> _pending = Queue<Paragraph>();
-  final Set<String> _queuedOrDoneIds = <String>{};
-  int _inFlight = 0;
+  final _pending = <String, _TranslationJob>{};
+  final _running = <String, _TranslationJob>{};
   bool _disposed = false;
+  int _inFlight = 0;
+  final _collapsed = <String>{};
 
   void dispose() {
+    if (_disposed) return;
     _disposed = true;
-    _pending.clear();
+    _aiClient.consentRevision.removeListener(clearPending);
+    clearPending();
   }
 
   void clearPending() {
-    for (final p in _pending) {
-      _queuedOrDoneIds.remove(p.id);
-    }
     _pending.clear();
+    _collapsed.clear();
+    for (final job in _running.values) {
+      job.cancel();
+    }
+    _running.clear();
+  }
+
+  void collapse(String id) {
+    _collapsed.add(id);
+    cancel(id);
+  }
+
+  void cancel(String id) {
+    _pending.remove(id);
+    _running.remove(id)?.cancel();
   }
 
   void enqueueVisible(
@@ -37,60 +53,90 @@ class ParallelTranslationQueue {
     required void Function() onChanged,
   }) {
     if (_disposed) return;
-    for (final para in orderedVisible) {
-      if (para.content.trim().isEmpty) continue;
-      if (targetMap.containsKey(para.id) ||
-          _queuedOrDoneIds.contains(para.id)) {
+    _pending.clear();
+    final visible = orderedVisible.map((p) => p.id).toSet();
+    _collapsed.retainAll(visible);
+    for (final id in _running.keys.toList()) {
+      if (!visible.contains(id)) cancel(id);
+    }
+    for (final p in orderedVisible) {
+      if (_collapsed.contains(p.id) ||
+          p.content.trim().isEmpty ||
+          targetMap.containsKey(p.id) ||
+          _running.containsKey(p.id)) {
         continue;
       }
-      _queuedOrDoneIds.add(para.id);
-      _pending.addLast(para);
+      _pending[p.id] = _TranslationJob(p, targetMap, onChanged);
     }
-    _pump(targetMap: targetMap, onChanged: onChanged);
+    _pump();
   }
 
-  void _pump({
-    required Map<String, ParagraphTxState> targetMap,
-    required void Function() onChanged,
-  }) {
+  void _pump() {
     while (!_disposed && _inFlight < maxConcurrency && _pending.isNotEmpty) {
-      final next = _pending.removeFirst();
-      _inFlight += 1;
-      targetMap[next.id] = const ParagraphTxState(isLoading: true);
-      onChanged();
-
-      () async {
-        try {
-          if (!(await _aiClient.hasActiveEndpoint())) {
-            if (!_disposed) {
-              targetMap.remove(next.id);
-              _queuedOrDoneIds.remove(next.id);
-              clearPending();
-            }
-            return;
-          }
-          final zh = await _aiClient.translate(text: next.content);
-          if (!_disposed) {
-            targetMap[next.id] = ParagraphTxState(text: zh);
-          }
-        } on LingferError catch (err) {
-          if (!_disposed) {
-            targetMap[next.id] = ParagraphTxState(error: err.userMessage);
-          }
-        } catch (_) {
-          if (!_disposed) {
-            targetMap[next.id] = const ParagraphTxState(
-              error: LingferStrings.paragraphTranslationFailed,
-            );
-          }
-        } finally {
-          _inFlight -= 1;
-          if (!_disposed) {
-            onChanged();
-            _pump(targetMap: targetMap, onChanged: onChanged);
-          }
-        }
-      }();
+      final job = _pending.remove(_pending.keys.first)!;
+      if (job.map.containsKey(job.id)) continue;
+      _inFlight++;
+      _running[job.id] = job;
+      job.map[job.id] = job.placeholder;
+      job.onChanged();
+      unawaited(_run(job));
     }
+  }
+
+  Future<void> _run(_TranslationJob job) async {
+    try {
+      final text = await _aiClient.translate(
+        text: job.paragraph.content,
+        cancellation: job.cancellation,
+      );
+      job.finish(ParagraphTxState(text: text));
+    } on LingferError catch (error) {
+      if (!job.ownsPlaceholder) return;
+      if (error.kind == LingferErrorKind.unconfiguredAi ||
+          error.kind == LingferErrorKind.rateLimited ||
+          error.kind == LingferErrorKind.budgetExceeded ||
+          error.kind == LingferErrorKind.offline) {
+        // Display one actionable message rather than a stack of identical
+        // error blocks or a burst of requests after a known outage.
+        _pending.clear();
+        for (final other in _running.values) {
+          if (other != job) other.cancel();
+        }
+      }
+      job.finish(ParagraphTxState.failure(error));
+    } catch (_) {
+      job.finish(
+        const ParagraphTxState(
+          error: LingferStrings.paragraphTranslationFailed,
+        ),
+      );
+    } finally {
+      _inFlight--;
+      if (identical(_running[job.id], job)) _running.remove(job.id);
+      if (!_disposed) {
+        if (!job.cancellation.isCancelled) job.onChanged();
+        _pump();
+      }
+    }
+  }
+}
+
+class _TranslationJob {
+  _TranslationJob(this.paragraph, this.map, this.onChanged);
+  final Paragraph paragraph;
+  final Map<String, ParagraphTxState> map;
+  final void Function() onChanged;
+  final cancellation = AiCancellation();
+  final placeholder = ParagraphTxState.loading();
+  String get id => paragraph.id;
+  bool get ownsPlaceholder =>
+      identical(map[id], placeholder) && !cancellation.isCancelled;
+  void cancel() {
+    if (ownsPlaceholder) map.remove(id);
+    cancellation.cancel();
+  }
+
+  void finish(ParagraphTxState state) {
+    if (ownsPlaceholder) map[id] = state;
   }
 }

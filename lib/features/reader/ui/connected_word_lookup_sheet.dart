@@ -11,6 +11,7 @@ import '../../../shared/widgets/widgets.dart';
 import '../../lexicon/data/lexicon_repository.dart';
 import '../../lexicon/domain/lexicon_models.dart';
 import '../../settings/data/reading_prefs.dart';
+import '../../settings/ui/settings_privacy_sheet.dart';
 import '../../vocab/data/vocab_service.dart';
 import '../domain/reading_mode.dart';
 import 'word_lookup_sheet.dart';
@@ -68,6 +69,8 @@ class _ConnectedWordLookupSheetState
   String? _aiError;
   bool _isLoadingAi = false;
   bool _canRetryAi = false;
+  bool _canReviewConsent = false;
+  AiCancellation? _request;
   late LookupVocabSaveState _saveState;
   late bool _isKnown;
 
@@ -75,7 +78,8 @@ class _ConnectedWordLookupSheetState
   void initState() {
     super.initState();
     _isKnown = widget.initiallyKnown;
-    _saveState = widget.initialSaveState ??
+    _saveState =
+        widget.initialSaveState ??
         (widget.initiallySaved
             ? LookupVocabSaveState.sameContextSaved
             : LookupVocabSaveState.notSaved);
@@ -86,33 +90,38 @@ class _ConnectedWordLookupSheetState
     _fetchContextSense();
   }
 
+  @override
+  void dispose() {
+    _request?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _openConsent() async {
+    await SettingsPrivacySheet.showForReading(context);
+    if (mounted && ref.read(aiClientProvider).aliyunAllowed) {
+      await _fetchContextSense();
+    }
+  }
+
   Future<void> _fetchContextSense() async {
     final ai = ref.read(aiClientProvider);
-    final precheckErr = await ai.diagnoseLookupAvailability(
-      sentence: widget.contextInfo.sentence,
-    );
-    if (precheckErr != null) {
-      if (mounted && _aiSense == null) {
-        setState(() {
-          _aiError = precheckErr.userMessage;
-          _canRetryAi = precheckErr.kind.isRecoverableAiError;
-          _isLoadingAi = false;
-        });
-      }
-      return;
-    }
-    if (!mounted) return;
+    _request?.cancel();
+    final request = _request = AiCancellation();
+    // The gateway can return a local, previously completed result even
+    // after the user has turned off the network.
     setState(() {
+      _canReviewConsent = false;
       _isLoadingAi = _aiSense == null;
       _aiError = null;
       _canRetryAi = false;
     });
     try {
       final res = await ai.sense(
+        cancellation: request,
         word: widget.contextInfo.surface,
         sentence: widget.contextInfo.sentence,
       );
-      if (mounted) {
+      if (mounted && !request.isCancelled) {
         setState(() {
           _aiSense = res.pos.isNotEmpty
               ? '${res.pos} ${res.senseZh}'
@@ -124,10 +133,14 @@ class _ConnectedWordLookupSheetState
         });
       }
     } on LingferError catch (err) {
-      if (mounted) {
+      if (mounted && !request.isCancelled) {
         setState(() {
           if (_aiSense == null) {
             _aiError = err.userMessage;
+            _canReviewConsent =
+                err.kind == LingferErrorKind.unconfiguredAi &&
+                ai.canEnableAliyun &&
+                !ai.aliyunAllowed;
             _canRetryAi = err.kind.isRecoverableAiError;
           }
           _isLoadingAi = false;
@@ -205,7 +218,9 @@ class _ConnectedWordLookupSheetState
   }
 
   Future<void> _handleMarkKnown() async {
-    await ref.read(vocabDaoProvider).markWordKnown(
+    await ref
+        .read(vocabDaoProvider)
+        .markWordKnown(
           widget.contextInfo.lemma,
           DateTime.now(),
           source: VocabStateSource.manual,
@@ -243,20 +258,23 @@ class _ConnectedWordLookupSheetState
       isAlreadySaved: _saveState == LookupVocabSaveState.sameContextSaved,
       isKnownWord: _isKnown,
       isMasteredVocab: widget.initiallyMasteredVocab && _isKnown,
-      canAddAdditionalContext:
-          _saveState == LookupVocabSaveState.canAddContext,
+      canAddAdditionalContext: _saveState == LookupVocabSaveState.canAddContext,
       archiveReasonText: widget.archiveReasonText,
       readingMode: widget.readingMode,
       typography: typography,
-      onFontSizeChanged: (nextSize) => ref
-          .read(readingPrefsProvider.notifier)
-          .setReaderFontSize(nextSize),
+      onFontSizeChanged: (nextSize) =>
+          ref.read(readingPrefsProvider.notifier).setReaderFontSize(nextSize),
       onTranslateParagraph: widget.onTranslateParagraph,
       aiContextSense: _aiSense,
       aiContextNote: _aiNote,
       isAiLoading: _isLoadingAi,
       aiErrorText: _aiError,
-      onRetryAi: _canRetryAi ? _fetchContextSense : null,
+      aiActionLabel: _canReviewConsent ? '联网说明' : LingferStrings.retry,
+      onRetryAi: _canReviewConsent
+          ? _openConsent
+          : _canRetryAi
+          ? _fetchContextSense
+          : null,
       initiallyExpandStudyContext: true,
       firstEncounterBookTitle: widget.firstEncounterBookTitle,
       firstEncounterSentence: widget.firstEncounterSentence,

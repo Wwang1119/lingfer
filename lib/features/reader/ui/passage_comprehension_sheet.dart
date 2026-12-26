@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/strings.dart';
+import '../../../app/ai_status_strings.dart';
+import '../../settings/ui/settings_privacy_sheet.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../core/ai/ai_client.dart';
@@ -28,6 +30,7 @@ class PassageComprehensionSheet extends ConsumerStatefulWidget {
     required this.selectedText,
     required this.readingMode,
     this.anchorParagraphId,
+    this.sourcePdfPage,
     this.initialTab = ComprehensionTab.translation,
     super.key,
   });
@@ -37,6 +40,7 @@ class PassageComprehensionSheet extends ConsumerStatefulWidget {
   final String selectedText;
   final ReadingMode readingMode;
   final String? anchorParagraphId;
+  final int? sourcePdfPage;
   final ComprehensionTab initialTab;
 
   static Future<void> show({
@@ -46,6 +50,7 @@ class PassageComprehensionSheet extends ConsumerStatefulWidget {
     required String selectedText,
     required ReadingMode readingMode,
     String? anchorParagraphId,
+    int? sourcePdfPage,
     bool openGuideTab = false,
   }) {
     if (selectedText.trim().isEmpty) return Future<void>.value();
@@ -61,6 +66,7 @@ class PassageComprehensionSheet extends ConsumerStatefulWidget {
         selectedText: selectedText,
         readingMode: readingMode,
         anchorParagraphId: anchorParagraphId,
+        sourcePdfPage: sourcePdfPage,
         initialTab: openGuideTab
             ? ComprehensionTab.guide
             : ComprehensionTab.translation,
@@ -78,6 +84,9 @@ class _PassageComprehensionSheetState
   late ComprehensionTab _activeTab;
   late ComprehensionGuideStyle _style;
   BookContextEnvelope? _baseEnvelope;
+  bool _contextFailed = false;
+  AiCancellation? _txRequest, _guideRequest;
+  final _unrecoverable = <(ComprehensionTab, ComprehensionGuideStyle)>{};
 
   final Map<ComprehensionGuideStyle, String> _txByStyle =
       <ComprehensionGuideStyle, String>{};
@@ -91,8 +100,7 @@ class _PassageComprehensionSheetState
   final Map<ComprehensionGuideStyle, PassageExplainResult> _guideByStyle =
       <ComprehensionGuideStyle, PassageExplainResult>{};
   final Map<ComprehensionGuideStyle, PassageExplainResult>
-      _guideLivePartialByStyle =
-      <ComprehensionGuideStyle, PassageExplainResult>{};
+  _guideLivePartialByStyle = <ComprehensionGuideStyle, PassageExplainResult>{};
   final Map<ComprehensionGuideStyle, String?> _guideErrByStyle =
       <ComprehensionGuideStyle, String?>{};
   final Set<ComprehensionGuideStyle> _guideLoadingStyles =
@@ -100,7 +108,7 @@ class _PassageComprehensionSheetState
 
   StreamSubscription<ComprehensionStreamSnapshot<String>>? _txSub;
   StreamSubscription<ComprehensionStreamSnapshot<PassageExplainResult>>?
-      _guideSub;
+  _guideSub;
 
   String get _bookStylePrefKey => 'lingfer.v2.guide_style.${widget.book.id}';
 
@@ -108,41 +116,68 @@ class _PassageComprehensionSheetState
   void initState() {
     super.initState();
     _activeTab = widget.initialTab;
-    final savedName =
-        ref.read(sharedPreferencesProvider)?.getString(_bookStylePrefKey);
-    _style = ComprehensionGuideStyle.values
+    final savedName = ref
+        .read(sharedPreferencesProvider)
+        ?.getString(_bookStylePrefKey);
+    _style =
+        ComprehensionGuideStyle.values
             .where((s) => s.name == savedName)
             .firstOrNull ??
-        ComprehensionGuideStyle.defaultForBook(
-          widget.book,
-          widget.readingMode,
-        );
+        ComprehensionGuideStyle.defaultForBook(widget.book, widget.readingMode);
     WidgetsBinding.instance.addPostFrameCallback((_) => _initAndEnsureActive());
+  }
+
+  Future<void> _unsubscribe(StreamSubscription<Object?>? subscription) async {
+    try {
+      await subscription?.cancel();
+    } on LingferError {
+      // An async generator may complete cancellation with its pending
+      // transport error. It no longer belongs to an active view.
+    }
+  }
+
+  void _cancelStreams() {
+    _txRequest?.cancel();
+    _guideRequest?.cancel();
+    unawaited(_unsubscribe(_txSub));
+    _txSub = null;
+    unawaited(_unsubscribe(_guideSub));
+    _guideSub = null;
+    _txLivePartialByStyle.clear();
+    _guideLivePartialByStyle.clear();
+    _txLoadingStyles.clear();
+    _guideLoadingStyles.clear();
   }
 
   @override
   void dispose() {
-    _txSub?.cancel();
-    _guideSub?.cancel();
+    _cancelStreams();
     super.dispose();
   }
 
   Future<void> _initAndEnsureActive() async {
-    final builder = BookContextEnvelopeBuilder(
-      readerDao: ref.read(readerDaoProvider),
-    );
-    final langCode = ref.read(readingPrefsProvider).readingLanguage.code;
-    final env = await builder.build(
-      book: widget.book,
-      chapters: widget.chapters,
-      targetPassage: widget.selectedText,
-      style: _style,
-      sourceLanguage: langCode,
-      anchorParagraphId: widget.anchorParagraphId,
-    );
     if (!mounted) return;
-    _baseEnvelope = env;
-    _ensureTabLoaded(_activeTab, _style);
+    if (_contextFailed) setState(() => _contextFailed = false);
+    try {
+      final builder = BookContextEnvelopeBuilder(
+        readerDao: ref.read(readerDaoProvider),
+      );
+      final langCode = ref.read(readingPrefsProvider).readingLanguage.code;
+      final env = await builder.build(
+        book: widget.book,
+        chapters: widget.chapters,
+        targetPassage: widget.selectedText,
+        style: _style,
+        sourceLanguage: langCode,
+        anchorParagraphId: widget.anchorParagraphId,
+        sourcePdfPage: widget.sourcePdfPage,
+      );
+      if (!mounted) return;
+      _baseEnvelope = env;
+      _ensureTabLoaded(_activeTab, _style);
+    } catch (_) {
+      if (mounted) setState(() => _contextFailed = true);
+    }
   }
 
   void _ensureTabLoaded(ComprehensionTab tab, ComprehensionGuideStyle style) {
@@ -167,7 +202,10 @@ class _PassageComprehensionSheetState
     BookContextEnvelope env,
     ComprehensionGuideStyle style,
   ) {
-    _txSub?.cancel();
+    unawaited(_unsubscribe(_txSub));
+    _txSub = null;
+    _txRequest?.cancel();
+    final request = _txRequest = AiCancellation();
     setState(() {
       _txLoadingStyles.add(style);
       _txErrByStyle.remove(style);
@@ -175,39 +213,45 @@ class _PassageComprehensionSheetState
     });
     _txSub = ref
         .read(aiClientProvider)
-        .streamContextualTranslate(envelope: env)
+        .streamContextualTranslate(envelope: env, cancellation: request)
         .listen(
-      (snap) {
-        if (!mounted) return;
-        setState(() {
-          if (snap.isDone) {
-            _txByStyle[style] = snap.value;
-            _txLivePartialByStyle.remove(style);
-            _txLoadingStyles.remove(style);
-          } else {
-            _txLivePartialByStyle[style] = snap.value;
-          }
-        });
-      },
-      onError: (Object err) {
-        if (!mounted) return;
-        setState(() {
-          _txLoadingStyles.remove(style);
-          // Discard incomplete partial output so it is never mistaken for a finished result (`AI1`).
-          _txLivePartialByStyle.remove(style);
-          _txErrByStyle[style] = err is LingferError
-              ? err.userMessage
-              : LingferStrings.paragraphTranslationFailed;
-        });
-      },
-    );
+          (snap) {
+            if (!mounted || request.isCancelled) return;
+            setState(() {
+              if (snap.isDone) {
+                _txByStyle[style] = snap.value;
+                _txLivePartialByStyle.remove(style);
+                _txLoadingStyles.remove(style);
+              } else {
+                _txLivePartialByStyle[style] = snap.value;
+              }
+            });
+          },
+          onError: (Object err) {
+            if (!mounted || request.isCancelled) return;
+            setState(() {
+              _txLoadingStyles.remove(style);
+              // Discard incomplete partial output so it is never mistaken for a finished result (`AI1`).
+              _txLivePartialByStyle.remove(style);
+              if (err is LingferError && !err.kind.isRecoverableAiError) {
+                _unrecoverable.add((ComprehensionTab.translation, style));
+              }
+              _txErrByStyle[style] = err is LingferError
+                  ? err.userMessage
+                  : LingferStrings.paragraphTranslationFailed;
+            });
+          },
+        );
   }
 
   void _startGuideStream(
     BookContextEnvelope env,
     ComprehensionGuideStyle style,
   ) {
-    _guideSub?.cancel();
+    unawaited(_unsubscribe(_guideSub));
+    _guideSub = null;
+    _guideRequest?.cancel();
+    final request = _guideRequest = AiCancellation();
     setState(() {
       _guideLoadingStyles.add(style);
       _guideErrByStyle.remove(style);
@@ -215,31 +259,34 @@ class _PassageComprehensionSheetState
     });
     _guideSub = ref
         .read(aiClientProvider)
-        .streamPassageExplain(envelope: env)
+        .streamPassageExplain(envelope: env, cancellation: request)
         .listen(
-      (snap) {
-        if (!mounted) return;
-        setState(() {
-          if (snap.isDone) {
-            _guideByStyle[style] = snap.value;
-            _guideLivePartialByStyle.remove(style);
-            _guideLoadingStyles.remove(style);
-          } else {
-            _guideLivePartialByStyle[style] = snap.value;
-          }
-        });
-      },
-      onError: (Object err) {
-        if (!mounted) return;
-        setState(() {
-          _guideLoadingStyles.remove(style);
-          _guideLivePartialByStyle.remove(style);
-          _guideErrByStyle[style] = err is LingferError
-              ? err.userMessage
-              : LingferStrings.passageGuideFailed;
-        });
-      },
-    );
+          (snap) {
+            if (!mounted || request.isCancelled) return;
+            setState(() {
+              if (snap.isDone) {
+                _guideByStyle[style] = snap.value;
+                _guideLivePartialByStyle.remove(style);
+                _guideLoadingStyles.remove(style);
+              } else {
+                _guideLivePartialByStyle[style] = snap.value;
+              }
+            });
+          },
+          onError: (Object err) {
+            if (!mounted || request.isCancelled) return;
+            setState(() {
+              _guideLoadingStyles.remove(style);
+              _guideLivePartialByStyle.remove(style);
+              if (err is LingferError && !err.kind.isRecoverableAiError) {
+                _unrecoverable.add((ComprehensionTab.guide, style));
+              }
+              _guideErrByStyle[style] = err is LingferError
+                  ? err.userMessage
+                  : LingferStrings.passageGuideFailed;
+            });
+          },
+        );
   }
 
   void _switchTab(ComprehensionTab? next) {
@@ -252,9 +299,12 @@ class _PassageComprehensionSheetState
     final next = _style == ComprehensionGuideStyle.academic
         ? ComprehensionGuideStyle.literary
         : ComprehensionGuideStyle.academic;
+    _cancelStreams();
     setState(() => _style = next);
     unawaited(
-      ref.read(sharedPreferencesProvider)?.setString(_bookStylePrefKey, next.name),
+      ref
+          .read(sharedPreferencesProvider)
+          ?.setString(_bookStylePrefKey, next.name),
     );
     _ensureTabLoaded(_activeTab, next);
   }
@@ -307,7 +357,15 @@ class _PassageComprehensionSheetState
                           LingferTokens.space24,
                         ),
                         children: <Widget>[
-                          if (_activeTab == ComprehensionTab.translation)
+                          if (_contextFailed)
+                            ComprehensionErrorRetryBlock(
+                              message: '暂时无法读取原文，请稍后重试。',
+                              palette: palette,
+                              onRetry: _initAndEnsureActive,
+                            )
+                          else if (_baseEnvelope == null)
+                            ComprehensionSkeleton(palette: palette)
+                          else if (_activeTab == ComprehensionTab.translation)
                             _buildTranslationPane(palette)
                           else
                             _buildGuidePane(palette),
@@ -324,6 +382,29 @@ class _PassageComprehensionSheetState
     );
   }
 
+  Widget _error(String message, LingferPalette palette) {
+    final ai = ref.read(aiClientProvider);
+    final gated =
+        message == LingferAiStatusStrings.aliyunConsentOff &&
+        ai.canEnableAliyun;
+    final retry = gated || !_unrecoverable.contains((_activeTab, _style));
+    return ComprehensionErrorRetryBlock(
+      palette: palette,
+      message: message,
+      actionLabel: gated ? '联网说明' : LingferStrings.retry,
+      onRetry: !retry
+          ? null
+          : () async {
+              if (gated) {
+                await SettingsPrivacySheet.showForReading(context);
+                if (!mounted || !ai.aliyunAllowed) return;
+              }
+              _unrecoverable.remove((_activeTab, _style));
+              _ensureTabLoaded(_activeTab, _style);
+            },
+    );
+  }
+
   Widget _buildTranslationPane(LingferPalette palette) {
     final completed = _txByStyle[_style];
     final liveText = completed ?? _txLivePartialByStyle[_style] ?? '';
@@ -331,15 +412,7 @@ class _PassageComprehensionSheetState
     final loading = _txLoadingStyles.contains(_style);
 
     if (err != null && completed == null) {
-      return ComprehensionErrorRetryBlock(
-        message: err,
-        palette: palette,
-        onRetry: () {
-          _txByStyle.remove(_style);
-          _txLivePartialByStyle.remove(_style);
-          _ensureTabLoaded(ComprehensionTab.translation, _style);
-        },
-      );
+      return _error(err, palette);
     }
     if (liveText.isEmpty && loading) {
       return ComprehensionSkeleton(palette: palette);
@@ -366,15 +439,7 @@ class _PassageComprehensionSheetState
         : LingferStrings.guideSectionLiteraryRole;
 
     if (err != null && completed == null) {
-      return ComprehensionErrorRetryBlock(
-        message: err,
-        palette: palette,
-        onRetry: () {
-          _guideByStyle.remove(_style);
-          _guideLivePartialByStyle.remove(_style);
-          _ensureTabLoaded(ComprehensionTab.guide, _style);
-        },
-      );
+      return _error(err, palette);
     }
     if ((res == null || !res.hasAnyContent) && loading) {
       return ComprehensionSkeleton(palette: palette);

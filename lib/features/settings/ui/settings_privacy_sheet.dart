@@ -13,6 +13,14 @@ import '../../../shared/widgets/widgets.dart';
 class SettingsPrivacySheet extends ConsumerWidget {
   const SettingsPrivacySheet({super.key});
 
+  /// Use the same disclosure and explicit session switch from the reader.
+  /// Visiting or dismissing the sheet never enables network access.
+  static Future<void> showForReading(BuildContext context) =>
+      LingferBottomSheetShell.show<void>(
+        context: context,
+        builder: (_) => const SettingsPrivacySheet(),
+      );
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ai = ref.watch(aiClientProvider);
@@ -57,7 +65,8 @@ class SettingsPrivacySheet extends ConsumerWidget {
                 _PrivacyScopeSection(
                   icon: CupertinoIcons.cloud,
                   title: '在线释义与导读（默认关闭）',
-                  description: '开启后，语渡会通过阿里云将上述文本交给 DeepSeek 处理。'
+                  description:
+                      '开启后，语渡会通过阿里云将上述文本交给 DeepSeek 处理。'
                       '导读和翻译还可能使用书名、开篇内容、章节、图注、术语和相邻段落。'
                       '中转服务会用随机安装标识及 IP 地址限制调用量。请勿发送敏感内容。'
                       'AI 生成的内容可能有误。关闭后停止新请求，已发送的内容无法撤回。'

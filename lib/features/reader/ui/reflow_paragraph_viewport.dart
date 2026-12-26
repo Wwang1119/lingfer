@@ -7,17 +7,12 @@ import '../../../core/db/app_database.dart';
 import '../../lexicon/domain/lexicon_models.dart';
 import '../../settings/data/reading_prefs.dart';
 import '../domain/reader_session_controller.dart';
+import '../domain/paragraph_translation.dart';
 import 'glossed_paragraph_text.dart';
 import 'paragraph_translation_block.dart';
 import 'selection_floating_capsule.dart';
 
-class ParagraphTxState {
-  const ParagraphTxState({this.isLoading = false, this.text, this.error});
-
-  final bool isLoading;
-  final String? text;
-  final String? error;
-}
+export '../domain/paragraph_translation.dart';
 
 /// Reflowable paragraph reader list wrapped in native `SelectionArea`
 /// with custom `[译文 | 导读 | 复制 | 高亮]` capsule menu (`Stage G2` & `P3`).
@@ -72,7 +67,11 @@ class ReflowParagraphViewport extends StatefulWidget {
   final VoidCallback onToggleToolbar;
   final VoidCallback? onDismissToolbar;
   final ValueChanged<TappedWordContext> onWordTap;
-  final void Function(String selectedText, {required bool openGuideTab})
+  final void Function(
+    String selectedText, {
+    required bool openGuideTab,
+    String? anchorId,
+  })
   onSelectionPassageAction;
   final ValueChanged<Paragraph> onTranslateParagraph;
   final ValueChanged<String> onCollapseTranslation;
@@ -142,14 +141,22 @@ class _ReflowParagraphViewportState extends State<ReflowParagraphViewport> {
           selectableState.clearSelection();
           final target = text.isNotEmpty ? text : (para?.content ?? '');
           if (target.isNotEmpty) {
-            widget.onSelectionPassageAction(target, openGuideTab: false);
+            widget.onSelectionPassageAction(
+              target,
+              anchorId: para?.id,
+              openGuideTab: false,
+            );
           }
         },
         onExplain: () {
           selectableState.clearSelection();
           final target = text.isNotEmpty ? text : (para?.content ?? '');
           if (target.isNotEmpty) {
-            widget.onSelectionPassageAction(target, openGuideTab: true);
+            widget.onSelectionPassageAction(
+              target,
+              anchorId: para?.id,
+              openGuideTab: true,
+            );
           }
         },
         onToggleHighlight: (para != null && widget.helper != null)
@@ -309,7 +316,10 @@ class _ReflowParagraphViewportState extends State<ReflowParagraphViewport> {
                 errorText: tx.error,
                 typography: widget.prefs.typographyScale,
                 onCollapse: () => widget.onCollapseTranslation(para.id),
-                onRetry: () => widget.onTranslateParagraph(para),
+                requiresConsent: tx.requiresConsent,
+                onRetry: tx.canRetry || tx.requiresConsent
+                    ? () => widget.onTranslateParagraph(para)
+                    : null,
               ),
           ],
         ),

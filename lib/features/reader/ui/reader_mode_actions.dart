@@ -26,7 +26,7 @@ import 'reader_sheets.dart';
 import 'reader_contents_sheet.dart';
 import '../domain/reader_location.dart';
 import 'reader_toolbar.dart';
-import 'reflow_paragraph_viewport.dart';
+import '../domain/paragraph_translation.dart';
 
 export 'reader_sheets.dart' show openReaderWordLookupSheet;
 
@@ -103,27 +103,35 @@ Widget buildConfiguredReaderToolbar({
 Future<void> translateSingleParagraphInline({
   required WidgetRef ref,
   required Paragraph para,
+  required AiCancellation cancellation,
   required Set<String> manuallyTranslatedIds,
   required Map<String, ParagraphTxState> expandedTranslations,
   required bool Function() isMounted,
   required VoidCallback onStateMutated,
 }) async {
   manuallyTranslatedIds.add(para.id);
-  expandedTranslations[para.id] = const ParagraphTxState(isLoading: true);
+  final placeholder = ParagraphTxState.loading();
+  expandedTranslations[para.id] = placeholder;
+  bool current() =>
+      isMounted() &&
+      !cancellation.isCancelled &&
+      identical(expandedTranslations[para.id], placeholder);
   onStateMutated();
   try {
-    final zh = await ref.read(aiClientProvider).translate(text: para.content);
-    if (isMounted()) {
+    final zh = await ref
+        .read(aiClientProvider)
+        .translate(text: para.content, cancellation: cancellation);
+    if (current()) {
       expandedTranslations[para.id] = ParagraphTxState(text: zh);
       onStateMutated();
     }
   } on LingferError catch (err) {
-    if (isMounted()) {
-      expandedTranslations[para.id] = ParagraphTxState(error: err.userMessage);
+    if (current()) {
+      expandedTranslations[para.id] = ParagraphTxState.failure(err);
       onStateMutated();
     }
   } catch (_) {
-    if (isMounted()) {
+    if (current()) {
       expandedTranslations[para.id] = const ParagraphTxState(
         error: LingferStrings.paragraphTranslationFailed,
       );
@@ -178,16 +186,23 @@ void dispatchViewportPrefetchAndParallel({
           .where((i) => i >= 0 && i < window.windowParagraphs.length)
           .toList()
         ..sort();
-  helper.triggerPrefetchForVisibleIndices(
-    window: window,
-    visibleIndices: visibleIndices,
-    onGlossesRefined: onStateMutated,
-  );
+
   final prefs = ref.read(readingPrefsProvider);
   final mode = ReadingMode.resolveForBook(
     window.book,
     newBookDefaultOverride: ReadingMode.tryParse(prefs.newBookDefaultMode),
   );
+  if (mode.showWordMarks &&
+      prefs.readingLanguage.isEnglish &&
+      prefs.glossEnabled) {
+    helper.triggerPrefetchForVisibleIndices(
+      window: window,
+      visibleIndices: visibleIndices,
+      onGlossesRefined: onStateMutated,
+    );
+  } else {
+    helper.cancelPrefetch();
+  }
   if (mode == ReadingMode.parallel) {
     final indices = visibleIndices.isEmpty
         ? List<int>.generate(
@@ -271,34 +286,29 @@ Future<int?> resolvePdfFigureOrTablePageForBook({
     multiLine: true,
   );
 
-  // Check SQLite paragraphs first to estimate target page without scanning every PDF page
-  final allParas = await readerDao.getParagraphsForBookPaginated(
-    bookId: book.id,
-    offset: 0,
-    limit: 5000,
+  final caption = await readerDao.findCaption(
+    book.id,
+    table: kind == 'table',
+    number: number,
   );
-  if (allParas.isNotEmpty) {
-    final idx = allParas.indexWhere((p) => captionRe.hasMatch(p.content));
-    if (idx >= 0) {
-      final mappedPage = allParas[idx].sourcePdfPage;
-      if (mappedPage != null && mappedPage >= 0 && mappedPage < pageCount) {
-        return mappedPage;
-      }
-      final est = ((idx / allParas.length) * pageCount).floor().clamp(
-        0,
-        pageCount - 1,
-      );
-      for (final p in <int>[est, est - 1, est + 1]) {
-        if (p < 0 || p >= pageCount) continue;
-        final layout = await pdf.extractPageLayout(
-          path: resolvedPdfPath,
-          pageIndex: p,
-        );
-        if (captionRe.hasMatch(layout.pageText)) return p;
-      }
-      // A proportional guess is insufficient evidence for a jump.
-      return null;
-    }
+  if (caption == null) return null;
+  final page = caption.sourcePdfPage;
+  if (page != null && page >= 0 && page < pageCount) return page;
+  final count = await readerDao.countParagraphsForBook(book.id);
+  if (count == 0) return null;
+  // Older imports have no physical page mapping. Use an estimate only to
+  // narrow the search. The page itself must contain the requested caption.
+  final near = ((caption.index / count) * pageCount).floor().clamp(
+    0,
+    pageCount - 1,
+  );
+  for (final i in [near, near - 1, near + 1]) {
+    if (i < 0 || i >= pageCount) continue;
+    final layout = await pdf.extractPageLayout(
+      path: resolvedPdfPath,
+      pageIndex: i,
+    );
+    if (captionRe.hasMatch(layout.pageText)) return i;
   }
   return null;
 }
@@ -310,6 +320,7 @@ Future<void> openPassageComprehensionDrawer({
   required ReadingMode activeMode,
   required String selectedText,
   String? anchorParagraphId,
+  int? sourcePdfPage,
   bool openGuideTab = false,
 }) {
   return PassageComprehensionSheet.show(
@@ -319,6 +330,7 @@ Future<void> openPassageComprehensionDrawer({
     selectedText: selectedText,
     readingMode: activeMode,
     anchorParagraphId: anchorParagraphId,
+    sourcePdfPage: sourcePdfPage,
     openGuideTab: openGuideTab,
   );
 }

@@ -1,11 +1,12 @@
 import 'dart:convert';
-import 'dart:math' as math;
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../../core/ai/ai_text.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/db/reader_dao.dart';
+import 'pdf_source_anchor.dart';
 import 'reading_mode.dart';
 
 enum ComprehensionGuideStyle {
@@ -65,6 +66,18 @@ class BookContextEnvelope {
     return sha256.convert(utf8.encode(raw)).toString();
   }
 
+  BookContextEnvelope withTarget(String target) => BookContextEnvelope(
+    bookId: bookId,
+    sourceLanguage: sourceLanguage,
+    style: style,
+    targetPassage: target,
+    bookPrefix: AiText.prefix(bookPrefix, AiText.overview),
+    chapterPath: AiText.prefix(chapterPath, AiText.chapter),
+    figureCaptions: AiText.prefix(figureCaptions, AiText.extra),
+    termDefinitions: AiText.prefix(termDefinitions, AiText.extra),
+    surroundingContext: AiText.prefix(surroundingContext, AiText.overview),
+  );
+
   BookContextEnvelope withStyle(ComprehensionGuideStyle nextStyle) {
     if (nextStyle == style) return this;
     return BookContextEnvelope(
@@ -81,16 +94,15 @@ class BookContextEnvelope {
   }
 
   Map<String, dynamic> toTaskInputMap() => <String, dynamic>{
-        'bookPrefix': bookPrefix,
-        'chapterPath': chapterPath,
-        if (figureCaptions.isNotEmpty) 'figureCaptions': figureCaptions,
-        if (termDefinitions.isNotEmpty) 'termDefinitions': termDefinitions,
-        if (surroundingContext.isNotEmpty)
-          'surroundingContext': surroundingContext,
-        'targetPassage': targetPassage.trim(),
-        'style': style.wireValue,
-        if (sourceLanguage != 'en') 'lang': sourceLanguage,
-      };
+    'bookPrefix': bookPrefix,
+    'chapterPath': chapterPath,
+    if (figureCaptions.isNotEmpty) 'figureCaptions': figureCaptions,
+    if (termDefinitions.isNotEmpty) 'termDefinitions': termDefinitions,
+    if (surroundingContext.isNotEmpty) 'surroundingContext': surroundingContext,
+    'targetPassage': targetPassage.trim(),
+    'style': style.wireValue,
+    if (sourceLanguage != 'en') 'lang': sourceLanguage,
+  };
 
   /// Produces byte-for-byte identical XML layout matching `server/proxy/index.js`
   /// `buildTaskUserContent`, placing `L1 + L2` first for DeepSeek prefix caching.
@@ -115,8 +127,7 @@ class BookContextEnvelope {
         '<surrounding_paragraphs>\n${surroundingContext.trim()}\n</surrounding_paragraphs>',
       );
     }
-    final langAttr =
-        sourceLanguage == 'en' ? '' : ' lang="$sourceLanguage"';
+    final langAttr = sourceLanguage == 'en' ? '' : ' lang="$sourceLanguage"';
     parts.addAll(<String>[
       '</document_context>',
       '',
@@ -130,10 +141,9 @@ class BookContextEnvelope {
 
 class BookContextEnvelopeBuilder {
   BookContextEnvelopeBuilder({required ReaderDao readerDao})
-      : _readerDao = readerDao;
+    : _readerDao = readerDao;
 
   final ReaderDao _readerDao;
-  static final Map<String, String> _l1PrefixCache = <String, String>{};
 
   static final RegExp _figRefRe = RegExp(
     r'\b(Figure|Fig\.?|Table)\s+(\d+)\b',
@@ -162,109 +172,80 @@ class BookContextEnvelopeBuilder {
     required ComprehensionGuideStyle style,
     String sourceLanguage = 'en',
     String? anchorParagraphId,
+    int? sourcePdfPage,
   }) async {
-    final allParas = await _readerDao.getParagraphsForBookPaginated(
-      bookId: book.id,
-      offset: 0,
-      limit: 4000,
+    final text = targetPassage.trim();
+    final anchor = await _resolveAnchor(
+      book.id,
+      text,
+      anchorParagraphId,
+      sourcePdfPage,
     );
-
-    // L1: Byte-identical book title + opening 2 paragraphs (~220 tokens)
-    final l1 = _l1PrefixCache.putIfAbsent(book.id, () {
-      final opening = allParas
-          .take(2)
-          .map((p) => p.content.trim())
-          .where((s) => s.isNotEmpty)
-          .join('\n');
-      final clippedOpening = _clipWords(opening, maxWords: 155, fromEnd: false);
-      return opening.isEmpty ? book.title.trim() : '${book.title.trim()}\n$clippedOpening';
-    });
-
-    // Locate anchor paragraph in SQLite `paragraphs` table
-    final matchIdx = _locateParagraphIndex(
-      allParas: allParas,
-      targetPassage: targetPassage,
-      anchorParagraphId: anchorParagraphId,
-    );
-
-    // L2: Chapter path (~20 tokens)
-    var chapterPath = chapters.isNotEmpty ? chapters.first.title : book.title;
-    if (matchIdx >= 0 && matchIdx < allParas.length) {
-      final cid = allParas[matchIdx].chapterId;
-      for (final ch in chapters) {
-        if (ch.id == cid) {
-          chapterPath = ch.title;
-          break;
-        }
-      }
+    if (anchor == null) {
+      // A detached quote (e.g. OCR) or an ambiguous match has no verified
+      // chapter. Do not attach the opening chapter or unrelated neighbors.
+      return BookContextEnvelope(
+        bookId: book.id,
+        bookPrefix: '',
+        chapterPath: '',
+        targetPassage: text,
+        style: style,
+        sourceLanguage: sourceLanguage,
+      );
     }
-
-    // L2.5: Figure / Table captions (~30 tokens)
-    final figureCaptions = _extractReferencedCaptions(targetPassage, allParas);
-
-    // L3: Prev paragraph last 140 words + Next paragraph first 60 words from SQLite `paragraphs`
-    final surrounding = _buildSurroundingFromParagraphs(allParas, matchIdx);
-
-    // L3.5: First-occurrence definition sentences for acronyms / symbols (~60 tokens)
-    final definitions = _extractTermDefinitions(
-      targetPassage: targetPassage,
-      allParas: allParas,
-      beforeIndex: matchIdx >= 0 ? matchIdx : allParas.length,
+    final opening = (await _readerDao.rangeForBook(
+      book.id,
+      0,
+      2,
+    )).map((p) => p.content.trim()).where((s) => s.isNotEmpty).join('\n');
+    final prefix = [
+      book.title.trim(),
+      if (opening.isNotEmpty)
+        _clipWords(opening, maxWords: 155, fromEnd: false),
+    ].join('\n');
+    final nearby = await _readerDao.rangeForBook(
+      book.id,
+      (anchor.index - 2).clamp(0, anchor.index),
+      anchor.index < 2 ? anchor.index + 2 : 4,
     );
-
+    final local = nearby.indexWhere((p) => p.id == anchor.id);
+    final chapter = chapters
+        .where((ch) => ch.id == anchor.chapterId && ch.bookId == book.id)
+        .firstOrNull;
     return BookContextEnvelope(
       bookId: book.id,
-      bookPrefix: l1,
-      chapterPath: chapterPath,
-      figureCaptions: figureCaptions,
-      termDefinitions: definitions,
-      surroundingContext: surrounding,
-      targetPassage: targetPassage.trim(),
+      bookPrefix: prefix,
+      chapterPath: chapter?.title ?? '',
+      figureCaptions: await _captions(text, book.id),
+      surroundingContext: _buildSurroundingFromParagraphs(nearby, local),
+      termDefinitions: await _definitions(text, book.id, anchor.index),
+      targetPassage: text,
       style: style,
       sourceLanguage: sourceLanguage,
-    );
+    ).withTarget(text);
   }
 
-  static int _locateParagraphIndex({
-    required List<Paragraph> allParas,
-    required String targetPassage,
-    String? anchorParagraphId,
-  }) {
-    if (allParas.isEmpty) return -1;
-    if (anchorParagraphId != null) {
-      final exact = allParas.indexWhere((p) => p.id == anchorParagraphId);
-      if (exact >= 0) return exact;
+  Future<Paragraph?> _resolveAnchor(
+    String bookId,
+    String text,
+    String? id,
+    int? page,
+  ) async {
+    if (text.isEmpty) return null;
+    if (page != null) {
+      return resolvePdfSource(
+        page: page,
+        sentence: text,
+        candidates: await _readerDao.getParagraphsForPdfPage(bookId, page),
+      );
     }
-    final probe = targetPassage
-        .trim()
-        .toLowerCase()
-        .replaceAll(RegExp(r'\s+'), ' ');
-    if (probe.isEmpty) return 0;
-    final shortProbe = probe.substring(0, math.min(48, probe.length));
-    for (var i = 0; i < allParas.length; i++) {
-      final norm =
-          allParas[i].content.toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
-      if (norm.contains(shortProbe)) return i;
+    if (id != null) {
+      final p = await _readerDao.getParagraphById(id);
+      if (p == null || p.bookId != bookId) return null;
+      return p;
     }
-    final probeTokens = RegExp(r'[a-z]{4,}')
-        .allMatches(probe)
-        .map((m) => m.group(0)!)
-        .toSet();
-    if (probeTokens.isEmpty) return 0;
-    var bestIdx = 0;
-    var bestHits = 0;
-    for (var i = 0; i < allParas.length; i++) {
-      final lower = allParas[i].content.toLowerCase();
-      var hits = 0;
-      for (final tok in probeTokens) {
-        if (lower.contains(tok)) hits++;
-      }
-      if (hits > bestHits) {
-        bestHits = hits;
-        bestIdx = i;
-      }
-    }
-    return bestHits > 0 ? bestIdx : 0;
+    final matches = await _readerDao.matchingPassage(bookId, text);
+    return matches.length == 1 ? matches.single : null;
   }
 
   static String _buildSurroundingFromParagraphs(
@@ -292,65 +273,52 @@ class BookContextEnvelopeBuilder {
     return parts.join('\n');
   }
 
-  static String _extractReferencedCaptions(
-    String targetPassage,
-    List<Paragraph> allParas,
-  ) {
-    final refs = _figRefRe.allMatches(targetPassage).toList();
-    if (refs.isEmpty) return '';
-    final found = <String>[];
-    final seenKeys = <String>{};
-    for (final m in refs) {
-      final isTable = (m.group(1) ?? '').toLowerCase().startsWith('tab');
-      final numStr = m.group(2) ?? '';
-      final key = '${isTable ? "table" : "fig"}:$numStr';
-      if (!seenKeys.add(key)) continue;
-      final capRe = RegExp(
-        isTable
-            ? r'^\s*Table\s+' + numStr + r'\b'
-            : r'^\s*(?:Figure|Fig\.?)\s+' + numStr + r'\b',
-        caseSensitive: false,
+  Future<String> _captions(String text, String bookId) async {
+    final captions = <String>{};
+    for (final ref in _figRefRe.allMatches(text).take(4)) {
+      final number = int.tryParse(ref.group(2) ?? '');
+      if (number == null) continue;
+      final p = await _readerDao.findCaption(
+        bookId,
+        table: (ref.group(1) ?? '').toLowerCase().startsWith('tab'),
+        number: number,
       );
-      for (final p in allParas) {
-        if (capRe.hasMatch(p.content)) {
-          found.add(_clipWords(p.content.trim(), maxWords: 38, fromEnd: false));
-          break;
-        }
+      if (p != null) {
+        captions.add(_clipWords(p.content, maxWords: 38, fromEnd: false));
       }
-      if (found.length >= 2) break;
+      if (captions.length >= 2) break;
     }
-    return found.join('\n');
+    return captions.join('\n');
   }
 
-  static String _extractTermDefinitions({
-    required String targetPassage,
-    required List<Paragraph> allParas,
-    required int beforeIndex,
-  }) {
-    final terms = <String>{};
-    for (final m in _acronymRe.allMatches(targetPassage)) {
-      final tok = m.group(0)!;
-      if (!_ignoredAcronyms.contains(tok)) terms.add(tok);
-    }
-    for (final m in _symbolRe.allMatches(targetPassage)) {
-      terms.add(m.group(0)!);
-    }
-    if (terms.isEmpty) return '';
-
-    final defs = <String>[];
-    final cap = beforeIndex.clamp(0, allParas.length);
-    for (final term in terms) {
-      for (var i = 0; i < cap; i++) {
-        final content = allParas[i].content;
-        final pos = content.indexOf(term);
-        if (pos >= 0) {
-          defs.add(_extractSentenceAt(content, pos));
-          break;
-        }
+  Future<String> _definitions(
+    String text,
+    String bookId,
+    int beforeIndex,
+  ) async {
+    if (beforeIndex <= 0) return '';
+    final terms = <String>{
+      for (final m in _acronymRe.allMatches(text))
+        if (!_ignoredAcronyms.contains(m.group(0)!)) m.group(0)!,
+      for (final m in _symbolRe.allMatches(text)) m.group(0)!,
+    };
+    final definitions = <String>{};
+    for (final term in terms.take(4)) {
+      final matches = await _readerDao.matchingPassage(
+        bookId,
+        term,
+        beforeIndex: beforeIndex,
+        limit: 6,
+      );
+      for (final p in matches) {
+        final offset = p.content.indexOf(term);
+        if (offset < 0) continue;
+        definitions.add(_extractSentenceAt(p.content, offset));
+        break;
       }
-      if (defs.length >= 2) break;
+      if (definitions.length >= 2) break;
     }
-    return defs.join('\n');
+    return definitions.join('\n');
   }
 
   static String _extractSentenceAt(String text, int offset) {
@@ -363,7 +331,11 @@ class BookContextEnvelopeBuilder {
       e++;
     }
     if (e < text.length) e++;
-    return _clipWords(text.substring(s, e).trim(), maxWords: 35, fromEnd: false);
+    return _clipWords(
+      text.substring(s, e).trim(),
+      maxWords: 35,
+      fromEnd: false,
+    );
   }
 
   static String _clipWords(

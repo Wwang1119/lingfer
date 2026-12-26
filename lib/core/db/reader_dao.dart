@@ -131,6 +131,58 @@ class ReaderDao extends DatabaseAccessor<AppDatabase> with _$ReaderDaoMixin {
     return row.read(countExp) ?? 0;
   }
 
+  /// Literal, parameterized search. A percent or underscore in quoted
+  /// text must never broaden the search. Return at most two for uniqueness.
+  Future<List<Paragraph>> matchingPassage(
+    String bookId,
+    String phrase, {
+    int? beforeIndex,
+    int limit = 2,
+  }) async {
+    if (phrase.trim().isEmpty) return const [];
+    final query = customSelect(
+      'SELECT * FROM paragraphs WHERE book_id = ? '
+      '${beforeIndex == null ? "" : 'AND "index" < ? '}'
+      'AND instr(lower("text"), lower(?)) > 0 ORDER BY "index" LIMIT ?',
+      variables: [
+        Variable(bookId),
+        if (beforeIndex != null) Variable(beforeIndex),
+        Variable(phrase),
+        Variable(limit),
+      ],
+      readsFrom: {paragraphs},
+    );
+    return query.map((row) => paragraphs.map(row.data)).get();
+  }
+
+  Future<Paragraph?> findCaption(
+    String bookId, {
+    required bool table,
+    required int number,
+  }) async {
+    final pattern = RegExp(
+      table
+          ? r'^\s*Table\s+' + number.toString() + r'\b'
+          : r'^\s*(?:Figure|Fig\.?)\s+' + number.toString() + r'\b',
+      caseSensitive: false,
+      multiLine: true,
+    );
+    final query = customSelect(
+      'SELECT * FROM paragraphs WHERE book_id = ? AND lower("text") LIKE ? '
+      'ORDER BY "index" LIMIT 64',
+      variables: [
+        Variable(bookId),
+        Variable('%${table ? 'table' : 'fig'}%$number%'),
+      ],
+      readsFrom: {paragraphs},
+    );
+    final matches = (await query.map((row) => paragraphs.map(row.data)).get())
+        .where((p) => pattern.hasMatch(p.content))
+        .take(2)
+        .toList();
+    return matches.length == 1 ? matches.single : null;
+  }
+
   Stream<Set<String>> watchHighlightedParagraphIds(String bookId) {
     return (select(highlights)..where((t) => t.bookId.equals(bookId)))
         .watch()

@@ -12,6 +12,7 @@ class ParagraphTranslationBlock extends StatelessWidget {
     required this.onCollapse,
     required this.onRetry,
     this.translationText,
+    this.requiresConsent = false,
     this.errorText,
     this.typography,
     super.key,
@@ -21,13 +22,15 @@ class ParagraphTranslationBlock extends StatelessWidget {
   final String? translationText;
   final String? errorText;
   final VoidCallback onCollapse;
-  final VoidCallback onRetry;
+  final VoidCallback? onRetry;
+  final bool requiresConsent;
   final ReaderTypographyScale? typography;
 
   @override
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
-    final scale = typography ??
+    final scale =
+        typography ??
         ReaderTypographyScale.fromFontSize(LingferTokens.defaultReaderFontSize);
 
     return Container(
@@ -44,53 +47,56 @@ class ParagraphTranslationBlock extends StatelessWidget {
               child: CupertinoActivityIndicator(),
             )
           : errorText != null
-              ? Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        errorText!,
-                        style: TextStyle(
-                          color: palette.inkSecondary,
-                          fontSize: scale.secondarySenseFontSize,
-                        ),
-                      ),
+          ? Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    errorText!,
+                    style: TextStyle(
+                      color: palette.inkSecondary,
+                      fontSize: scale.secondarySenseFontSize,
                     ),
-                    CupertinoButton(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: LingferTokens.space8,
-                      ),
-                      onPressed: onRetry,
-                      child: const Text(LingferStrings.retry),
-                    ),
-                  ],
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    Text(
-                      translationText ?? '',
-                      style: TextStyle(
-                        color: LingferTokens.readerTranslationInk(palette),
-                        fontSize: scale.translationFontSize,
-                        height: 1.54,
-                      ),
-                    ),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: CupertinoButton(
-                        padding: EdgeInsets.zero,
-                        onPressed: onCollapse,
-                        child: Text(
-                          LingferStrings.collapseTranslation,
-                          style: TextStyle(
-                            color: palette.brand,
-                            fontSize: LingferTokens.fontSizeCaption,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
+                if (onRetry != null)
+                  CupertinoButton(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: LingferTokens.space8,
+                    ),
+                    onPressed: onRetry,
+                    child: Text(
+                      requiresConsent ? '联网说明' : LingferStrings.retry,
+                    ),
+                  ),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text(
+                  translationText ?? '',
+                  style: TextStyle(
+                    color: LingferTokens.readerTranslationInk(palette),
+                    fontSize: scale.translationFontSize,
+                    height: 1.54,
+                  ),
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: CupertinoButton(
+                    padding: EdgeInsets.zero,
+                    onPressed: onCollapse,
+                    child: Text(
+                      LingferStrings.collapseTranslation,
+                      style: TextStyle(
+                        color: palette.brand,
+                        fontSize: LingferTokens.fontSizeCaption,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
     );
   }
 }

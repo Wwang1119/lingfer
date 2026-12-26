@@ -3,6 +3,7 @@ import 'package:flutter/cupertino.dart';
 import '../../../app/strings.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../core/ai/ai_client.dart';
+import '../../../shared/widgets/editorial_segmented_bar.dart';
 
 class ComprehensionSheetHeader extends StatelessWidget {
   const ComprehensionSheetHeader({
@@ -40,44 +41,52 @@ class ComprehensionSheetHeader extends StatelessWidget {
             ),
           ),
           const SizedBox(height: LingferTokens.space12),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: CupertinoSlidingSegmentedControl<bool>(
-                  groupValue: isGuideTab,
-                  onValueChanged: (v) {
-                    if (v != null) onTabChanged(v);
-                  },
-                  children: const <bool, Widget>{
-                    false: Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 12),
-                      child: Text(LingferStrings.passageTranslationTab),
-                    ),
-                    true: Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 12),
-                      child: Text(LingferStrings.aiPassageGuide),
-                    ),
-                  },
-                ),
-              ),
-              const SizedBox(width: LingferTokens.space12),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: onSwitchStyleLink,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Text(
-                    isAcademicStyle
-                        ? LingferStrings.switchToNovelLens
-                        : LingferStrings.switchToPaperLens,
-                    style: TextStyle(
-                      color: palette.inkSecondary,
-                      fontSize: LingferTokens.fontSizeGloss + 1,
-                    ),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final tabs = LingferEditorialSegmentedBar<bool>(
+                value: isGuideTab,
+                onChanged: onTabChanged,
+                items: const [
+                  EditorialSegmentItem(
+                    value: false,
+                    label: LingferStrings.passageTranslationTab,
+                  ),
+                  EditorialSegmentItem(
+                    value: true,
+                    label: LingferStrings.aiPassageGuide,
+                  ),
+                ],
+              );
+              final change = CupertinoButton(
+                padding: EdgeInsets.zero,
+                onPressed: onSwitchStyleLink,
+                child: Text(
+                  isAcademicStyle
+                      ? LingferStrings.switchToNovelLens
+                      : LingferStrings.switchToPaperLens,
+                  style: TextStyle(
+                    color: palette.inkSecondary,
+                    fontSize: LingferTokens.fontSizeCaption + 1,
                   ),
                 ),
-              ),
-            ],
+              );
+              if (constraints.maxWidth <
+                  MediaQuery.textScalerOf(context).scale(242)) {
+                return Column(
+                  children: [
+                    tabs,
+                    Align(alignment: Alignment.centerRight, child: change),
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: tabs),
+                  const SizedBox(width: LingferTokens.space12),
+                  change,
+                ],
+              );
+            },
           ),
         ],
       ),
@@ -273,12 +282,14 @@ class ComprehensionErrorRetryBlock extends StatelessWidget {
     required this.message,
     required this.palette,
     required this.onRetry,
+    this.actionLabel = LingferStrings.retry,
     super.key,
   });
 
   final String message;
   final LingferPalette palette;
-  final VoidCallback onRetry;
+  final VoidCallback? onRetry;
+  final String actionLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -295,11 +306,12 @@ class ComprehensionErrorRetryBlock extends StatelessWidget {
             ),
           ),
           const SizedBox(height: LingferTokens.space12),
-          CupertinoButton(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            onPressed: onRetry,
-            child: const Text(LingferStrings.retry),
-          ),
+          if (onRetry != null)
+            CupertinoButton(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              onPressed: onRetry,
+              child: Text(actionLabel),
+            ),
         ],
       ),
     );

@@ -4,10 +4,7 @@ import 'package:flutter/foundation.dart';
 
 @immutable
 class PassageKeyPoint {
-  const PassageKeyPoint({
-    required this.span,
-    required this.explanation,
-  });
+  const PassageKeyPoint({required this.span, required this.explanation});
 
   factory PassageKeyPoint.fromJson(Map<String, dynamic> json) {
     return PassageKeyPoint(
@@ -20,9 +17,9 @@ class PassageKeyPoint {
   final String explanation;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'span': span,
-        'explanation': explanation,
-      };
+    'span': span,
+    'explanation': explanation,
+  };
 }
 
 @immutable
@@ -59,13 +56,15 @@ class PassageExplainResult {
   final List<PassageKeyPoint> keyPoints;
 
   bool get hasAnyContent =>
-      coreMeaning.isNotEmpty || roleInContext.isNotEmpty || keyPoints.isNotEmpty;
+      coreMeaning.isNotEmpty ||
+      roleInContext.isNotEmpty ||
+      keyPoints.isNotEmpty;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'core_meaning': coreMeaning,
-        'role_in_context': roleInContext,
-        'key_points': keyPoints.map((p) => p.toJson()).toList(growable: false),
-      };
+    'core_meaning': coreMeaning,
+    'role_in_context': roleInContext,
+    'key_points': keyPoints.map((p) => p.toJson()).toList(growable: false),
+  };
 }
 
 @immutable
@@ -106,11 +105,7 @@ class ComprehensionStreamSnapshot<T> {
 }
 
 class ParsedSseFrame {
-  const ParsedSseFrame({
-    this.delta,
-    this.usage,
-    this.isDone = false,
-  });
+  const ParsedSseFrame({this.delta, this.usage, this.isDone = false});
 
   final String? delta;
   final AiUsageMetrics? usage;
@@ -129,7 +124,9 @@ abstract final class AiSseJsonExtractor {
     }
     try {
       final map = jsonDecode(payload);
-      if (map is! Map<String, dynamic>) return null;
+      if (map is! Map<String, dynamic> || map['error'] != null) {
+        throw const FormatException('Invalid streaming result');
+      }
       // 1. Lingfer proxy SSE frame: `{"delta":"..."}` or `{"usage":{...}}`
       if (map['delta'] is String) {
         return ParsedSseFrame(delta: map['delta'] as String);
@@ -140,6 +137,10 @@ abstract final class AiSseJsonExtractor {
       if (choices is List && choices.isNotEmpty) {
         final first = choices.first;
         if (first is Map<String, dynamic>) {
+          final finish = first['finish_reason'];
+          if (finish != null && finish != 'stop') {
+            throw const FormatException('Incomplete streaming result');
+          }
           final d = first['delta'];
           if (d is Map<String, dynamic> && d['content'] is String) {
             delta = d['content'] as String;
@@ -153,8 +154,10 @@ abstract final class AiSseJsonExtractor {
       if (delta != null || usage != null) {
         return ParsedSseFrame(delta: delta, usage: usage);
       }
+    } on FormatException {
+      rethrow;
     } catch (_) {
-      return null;
+      throw const FormatException('Malformed streaming frame');
     }
     return null;
   }
@@ -167,12 +170,13 @@ abstract final class AiSseJsonExtractor {
     Stream<ComprehensionStreamSnapshot<String>> rawStream,
   ) async* {
     await for (final snap in rawStream) {
-      if (snap.fromCache) {
+      if (snap.isDone) {
         final decoded = jsonDecode(snap.value) as Map<String, dynamic>;
         yield ComprehensionStreamSnapshot<String>(
           value: (decoded['translation_zh'] as String? ?? '').trim(),
           isDone: true,
-          fromCache: true,
+          fromCache: snap.fromCache,
+          usage: snap.usage,
         );
       } else {
         final text = extractLiveTranslation(snap.value);
@@ -188,16 +192,17 @@ abstract final class AiSseJsonExtractor {
   }
 
   static Stream<ComprehensionStreamSnapshot<PassageExplainResult>>
-      mapExplainSnapshots(
+  mapExplainSnapshots(
     Stream<ComprehensionStreamSnapshot<String>> rawStream,
   ) async* {
     await for (final snap in rawStream) {
-      if (snap.fromCache) {
+      if (snap.isDone) {
         final decoded = jsonDecode(snap.value) as Map<String, dynamic>;
         yield ComprehensionStreamSnapshot<PassageExplainResult>(
           value: PassageExplainResult.fromJson(decoded),
           isDone: true,
-          fromCache: true,
+          fromCache: snap.fromCache,
+          usage: snap.usage,
         );
       } else {
         final partial = extractLiveExplain(snap.value);
@@ -221,7 +226,8 @@ abstract final class AiSseJsonExtractor {
     } catch (_) {
       // Incremental partial parse while stream is still arriving
     }
-    final core = _extractPartialJsonStringValue(partialJson, 'core_meaning') ?? '';
+    final core =
+        _extractPartialJsonStringValue(partialJson, 'core_meaning') ?? '';
     final role =
         _extractPartialJsonStringValue(partialJson, 'role_in_context') ?? '';
     final points = _extractPartialKeyPoints(partialJson);
@@ -246,10 +252,10 @@ abstract final class AiSseJsonExtractor {
       final expPos = sub.indexOf('"explanation"');
       final explanation = expPos >= 0
           ? (_extractPartialJsonStringValue(
-                sub.substring(expPos),
-                'explanation',
-              ) ??
-              '')
+                  sub.substring(expPos),
+                  'explanation',
+                ) ??
+                '')
           : '';
       if (span.isNotEmpty && explanation.isNotEmpty) {
         points.add(PassageKeyPoint(span: span, explanation: explanation));
@@ -264,12 +270,14 @@ abstract final class AiSseJsonExtractor {
     final keyPos = src.indexOf(token);
     if (keyPos < 0) return null;
     var i = keyPos + token.length;
-    while (i < src.length && (src[i] == ' ' || src[i] == '\t' || src[i] == '\n' || src[i] == '\r')) {
+    while (i < src.length &&
+        (src[i] == ' ' || src[i] == '\t' || src[i] == '\n' || src[i] == '\r')) {
       i++;
     }
     if (i >= src.length || src[i] != ':') return null;
     i++;
-    while (i < src.length && (src[i] == ' ' || src[i] == '\t' || src[i] == '\n' || src[i] == '\r')) {
+    while (i < src.length &&
+        (src[i] == ' ' || src[i] == '\t' || src[i] == '\n' || src[i] == '\r')) {
       i++;
     }
     if (i >= src.length || src[i] != '"') return null;

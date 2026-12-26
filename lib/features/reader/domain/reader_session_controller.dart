@@ -48,6 +48,14 @@ class ReaderSessionHelper {
   Future<void>? _saving;
   String? _lastPosition;
   Timer? _prefetchDebounce;
+  AiCancellation? _prefetch;
+
+  void cancelPrefetch() {
+    _prefetchDebounce?.cancel();
+    _prefetch?.cancel();
+    _prefetch = null;
+  }
+
   bool _disposed = false;
 
   Map<String, AdaptiveWordSignal> get windowAdaptiveSignals =>
@@ -164,25 +172,45 @@ class ReaderSessionHelper {
     if (ai == null) {
       return;
     }
-    _prefetchDebounce?.cancel();
+    cancelPrefetch();
+    final request = _prefetch = AiCancellation();
+    final consent = ai.consentRevision.value;
+    bool current() =>
+        !_disposed &&
+        !request.isCancelled &&
+        consent == ai.consentRevision.value;
     _prefetchDebounce = Timer(const Duration(milliseconds: 300), () async {
-      if (_disposed || !(await ai.hasActiveEndpoint())) {
+      if (!current() || !(await ai.hasActiveEndpoint())) {
         return;
       }
       var anyAppliedVisibleOrAhead = false;
       for (final para in targetParagraphs) {
-        if (_disposed || _prefetchedParaIds.contains(para.id)) {
+        if (!current()) break;
+        if (_prefetchedParaIds.contains(para.id)) {
           continue;
         }
-        if (!(await ai.hasActiveEndpoint())) {
+        if (!(await ai.hasActiveEndpoint()) || !current()) {
           break;
         }
         final cachedGlosses = _adaptiveCache.lookupCached(para.id);
         if (cachedGlosses == null) {
           continue;
         }
+        final counts = <String, int>{};
+        for (final token in RegExp(
+          r"[a-zA-Z]+(?:['’-][a-zA-Z]+)*",
+        ).allMatches(para.content)) {
+          final lower = token.group(0)!.toLowerCase();
+          counts[lower] = (counts[lower] ?? 0) + 1;
+        }
+        // A single lemma -> gloss map cannot distinguish multiple senses
+        // on the same paragraph. Leave those words to the sentence request.
         final targetLemmas = cachedGlosses
-            .where((g) => g.kind == GlossKind.regular)
+            .where(
+              (g) =>
+                  g.kind == GlossKind.regular &&
+                  (counts[g.surface.toLowerCase()] ?? 0) == 1,
+            )
             .map((g) => g.lemma)
             .toSet()
             .toList();
@@ -196,8 +224,13 @@ class ReaderSessionHelper {
           final senses = await ai.paragraphSense(
             paragraph: para.content,
             words: targetLemmas,
+            cancellation: request,
           );
-          if (_disposed || senses.isEmpty) {
+          if (!current()) {
+            _prefetchedParaIds.remove(para.id);
+            break;
+          }
+          if (senses.isEmpty) {
             continue;
           }
           final isVisible = visibleParagraphIds.contains(para.id);
@@ -214,7 +247,9 @@ class ReaderSessionHelper {
             _deferredContextualSenses[para.id] = senses;
           }
         } catch (_) {
-          // Offline / quota error: keep local dictionary glosses silently (`C1`).
+          _prefetchedParaIds.remove(para.id);
+          // Preserve local glosses and wait for a later explicit action or scroll.
+          break;
         }
       }
       if (anyAppliedVisibleOrAhead && !_disposed) {
@@ -358,6 +393,6 @@ class ReaderSessionHelper {
     if (_disposed) return;
     _disposed = true;
     unawaited(flushProgress());
-    _prefetchDebounce?.cancel();
+    cancelPrefetch();
   }
 }

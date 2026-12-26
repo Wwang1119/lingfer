@@ -14,6 +14,7 @@ import '../../../core/db/providers.dart';
 import '../../../core/storage/book_storage_paths.dart';
 import '../../lexicon/data/lexicon_repository.dart';
 import '../../settings/data/reading_prefs.dart';
+import '../../settings/ui/settings_privacy_sheet.dart';
 import '../domain/parallel_translation_queue.dart';
 import '../domain/pdf_continuous_zoom_controller.dart';
 import '../domain/reader_session_controller.dart';
@@ -69,6 +70,16 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   Timer? _flashTimer;
   final Map<String, ParagraphTxState> _expandedTranslations =
       <String, ParagraphTxState>{};
+  final _manualRequests = <String, AiCancellation>{};
+  void _cancelManualRequests() {
+    for (final entry in _manualRequests.entries) {
+      entry.value.cancel();
+      _manuallyTranslatedIds.remove(entry.key);
+      _expandedTranslations.remove(entry.key);
+    }
+    _manualRequests.clear();
+  }
+
   final Set<String> _manuallyTranslatedIds = <String>{};
 
   @override
@@ -163,6 +174,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     ReadingMode m,
     String t, {
     String? anchorId,
+    int? sourcePdfPage,
     bool guide = false,
   }) => openPassageComprehensionDrawer(
     context: context,
@@ -170,6 +182,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     activeMode: m,
     selectedText: t,
     anchorParagraphId: anchorId,
+    sourcePdfPage: sourcePdfPage,
     openGuideTab: guide,
   );
 
@@ -193,19 +206,36 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     _openPdfPage(p, 0);
   }
 
-  Future<void> _translateParagraph(Paragraph para) =>
-      translateSingleParagraphInline(
-        ref: ref,
-        para: para,
-        manuallyTranslatedIds: _manuallyTranslatedIds,
-        expandedTranslations: _expandedTranslations,
-        isMounted: () => mounted,
-        onStateMutated: () => setState(() {}),
-      );
+  Future<void> _translateParagraph(Paragraph para) async {
+    final ai = ref.read(aiClientProvider);
+    if (ai.canEnableAliyun && !ai.aliyunAllowed) {
+      await SettingsPrivacySheet.showForReading(context);
+      if (!mounted || !ai.aliyunAllowed) return;
+    }
+    _parallelQueue?.cancel(para.id);
+    _manualRequests.remove(para.id)?.cancel();
+    final cancellation = _manualRequests[para.id] = AiCancellation();
+    await translateSingleParagraphInline(
+      cancellation: cancellation,
+      ref: ref,
+      para: para,
+      manuallyTranslatedIds: _manuallyTranslatedIds,
+      expandedTranslations: _expandedTranslations,
+      isMounted: () => mounted,
+      onStateMutated: () => setState(() {}),
+    );
+    if (mounted && identical(_manualRequests[para.id], cancellation)) {
+      _manualRequests.remove(para.id);
+      if (_expandedTranslations[para.id]?.text != null) {
+        _triggerPrefetchAroundViewport();
+      }
+    }
+  }
 
   Future<void> _setBookReadingMode(ReadingMode nextMode) async {
     final w = _window;
     if (w == null) return;
+    _helper?.cancelPrefetch();
     final nextW = await persistBookReadingMode(
       ref: ref,
       window: w,
@@ -213,7 +243,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     );
     if (!mounted) return;
     setState(() {
-      _window = nextW;
+      _window = _window?.copyWithBook(nextW.book);
       if (nextMode == ReadingMode.parallel) {
         _pdfOriginalMode = false;
       } else {
@@ -238,7 +268,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       window: w,
       nextVal: nextVal,
     );
-    if (mounted) setState(() => _window = nextW);
+    if (mounted) setState(() => _window = _window?.copyWithBook(nextW.book));
   }
 
   void _refreshAdaptiveWindowAfterMutation() {
@@ -258,6 +288,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     WidgetsBinding.instance.removeObserver(this);
     _positionsListener.itemPositions.removeListener(_onPositionsChanged);
     _flashTimer?.cancel();
+    _cancelManualRequests();
     _parallelQueue?.dispose();
     _helper?.dispose();
     _pdfZoomBridge.dispose();
@@ -372,8 +403,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
             onLocationChanged: _onPdfLocation,
             onCenterTap: () =>
                 setState(() => _toolbarVisible = !_toolbarVisible),
-            onPassageSelected: (txt, _, {required openGuideTab}) =>
-                _comprehend(window, activeMode, txt, guide: openGuideTab),
+            onPassageSelected: (txt, page, {required openGuideTab}) =>
+                _comprehend(
+                  window,
+                  activeMode,
+                  txt,
+                  sourcePdfPage: page,
+                  guide: openGuideTab,
+                ),
             onWordTap: (wordCtx, prefetched) => openReaderWordLookupSheet(
               context: context,
               ref: ref,
@@ -409,6 +446,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
             expandedTranslations: _expandedTranslations,
             onScrollActiveChanged: (scrolling) {
               _isActivelyScrolling = scrolling;
+              if (scrolling) _helper?.cancelPrefetch();
               if (!scrolling && _pendingAdaptiveRefresh) {
                 _pendingAdaptiveRefresh = false;
                 _refreshAdaptiveWindowAfterMutation();
@@ -436,10 +474,18 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
             onFigureCitationTap: isPdfBook
                 ? (k, n) => _jumpToFigure(window, k, n)
                 : null,
-            onSelectionPassageAction: (txt, {required openGuideTab}) =>
-                _comprehend(window, activeMode, txt, guide: openGuideTab),
+            onSelectionPassageAction:
+                (txt, {required openGuideTab, anchorId}) => _comprehend(
+                  window,
+                  activeMode,
+                  txt,
+                  anchorId: anchorId,
+                  guide: openGuideTab,
+                ),
             onTranslateParagraph: _translateParagraph,
             onCollapseTranslation: (id) => setState(() {
+              _parallelQueue?.collapse(id);
+              _manualRequests.remove(id)?.cancel();
               _manuallyTranslatedIds.remove(id);
               _expandedTranslations.remove(id);
             }),

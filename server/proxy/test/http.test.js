@@ -288,3 +288,28 @@ test('truncated or malformed streamed output never gets a success marker', { tim
     assert.doesNotMatch(accumulated, /DONE/);
   }
 });
+
+test('completion budget follows actual input and incomplete JSON is not accepted', async t => {
+  let incomplete = false;
+  const { calls, send } = await fixture(t, res => {
+    const choice = { finish_reason: incomplete ? 'length' : 'stop',
+      message: { content: JSON.stringify({ text: 'clean', translation_zh: '译文' }) } };
+    res.end(JSON.stringify({ choices: [choice] }));
+  });
+  for (const [task, length] of [['translate', 5], ['translate', 2000], ['ocr_cleanup', 6000]]) {
+    assert.equal((await send({body: { task, input: { text: 'a'.repeat(length) } }})).status, 200);
+  }
+  assert.deepEqual(calls.map(c => c.payload.max_tokens), [800, 3128, 8192]);
+  incomplete = true;
+  assert.equal((await send()).status, 502);
+});
+
+test('a complete validated SSE does not wait for the model socket to close', { timeout: 4000 }, async t => {
+  const { send } = await fixture(t, res => {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    res.write(delta('{"translation_zh":"实验"}') + 'data: [DONE]\n\n');
+  });
+  const result = await send({body:stream});
+  assert.equal(result.status,200);
+  assert.equal(result.data.split('[DONE]').length,2);
+});
