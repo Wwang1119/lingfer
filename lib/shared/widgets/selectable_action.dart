@@ -13,9 +13,18 @@ class SelectableAction extends StatefulWidget {
     required this.onTap,
     required this.child,
     super.key,
-  });
+  }) : explicitChildren = false;
+
+  const SelectableAction.button({
+    required this.label,
+    required this.onTap,
+    required this.child,
+    this.explicitChildren = false,
+    super.key,
+  }) : selected = null;
   final String label;
-  final bool selected;
+  final bool? selected;
+  final bool explicitChildren;
   final VoidCallback onTap;
   final Widget child;
   @override
@@ -42,10 +51,11 @@ class _SelectableActionState extends State<SelectableAction> {
       button: true,
       container: true,
       selected: widget.selected,
-      excludeSemantics: true,
+      excludeSemantics: !widget.explicitChildren,
+      explicitChildNodes: widget.explicitChildren,
       focusable: true,
       focused: _focused,
-      inMutuallyExclusiveGroup: true,
+      inMutuallyExclusiveGroup: widget.selected != null,
       onTap: widget.onTap,
       label: widget.label,
       child: Focus(

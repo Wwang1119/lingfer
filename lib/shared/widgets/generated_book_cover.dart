@@ -45,13 +45,79 @@ class GeneratedBookCover extends StatelessWidget {
     return palettes[(hash & 0x7fffffff) % palettes.length];
   }
 
+  static const _spine = Positioned(
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 11,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: <Color>[
+            Color(0x30FFFFFF),
+            Color(0x28000000),
+            Color(0x05000000),
+            Color(0x1CFFFFFF),
+            Color(0x18000000),
+          ],
+          stops: <double>[0.0, 0.22, 0.55, 0.78, 1.0],
+        ),
+      ),
+    ),
+  );
+  static final _documentBadge = Positioned(
+    top: 7,
+    right: 7,
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: LingferTokens.coverBadgeBg,
+        borderRadius: BorderRadius.circular(5),
+        border: Border.all(color: const Color(0x24FFFFFF), width: 0.5),
+      ),
+      child: const Text(
+        LingferStrings.pdfCornerBadge,
+        textScaler: TextScaler.noScaling,
+        style: TextStyle(
+          color: LingferTokens.coverInk,
+          fontSize: 9.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.5,
+        ),
+      ),
+    ),
+  );
+
+  /// Decode both dimensions to a bounded preview. Buckets reuse image cache
+  /// keys during small layout changes without stretching the original artwork.
+  Widget _art(String? path) {
+    final fallback = _ClothboundTypographicCover(title: title, author: author);
+    if (path == null) return fallback;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final dpr = MediaQuery.devicePixelRatioOf(context);
+        int pixels(double logical, int limit) =>
+            (logical * dpr * 1.2 / 64).ceil().clamp(1, limit) * 64;
+        return Image(
+          image: ResizeImage(
+            FileImage(File(path)),
+            policy: ResizeImagePolicy.fit,
+            width: pixels(box.maxWidth, 14),
+            height: pixels(box.maxHeight, 18),
+          ),
+          fit: BoxFit.cover,
+          excludeFromSemantics: true,
+          errorBuilder: (_, _, _) => fallback,
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
     final isDark = palette.brightness == Brightness.dark;
     final resolvedCoverPath = BookStoragePaths.resolvePath(coverPath);
-    final hasLocalCover =
-        resolvedCoverPath != null && File(resolvedCoverPath).existsSync();
     final clothColor = resolveClothColor(title);
     final isPdf = sourceType == 'pdf';
 
@@ -80,72 +146,18 @@ class GeneratedBookCover extends StatelessWidget {
             color: clothColor,
             borderRadius: _bookRadius,
             border: Border.all(
-              color: hasLocalCover ? palette.divider : const Color(0x1FFFFFFF),
+              color: resolvedCoverPath != null
+                  ? palette.divider
+                  : const Color(0x1FFFFFFF),
               width: 0.75,
             ),
           ),
           child: Stack(
             fit: StackFit.expand,
             children: <Widget>[
-              if (hasLocalCover)
-                Image.file(
-                  File(resolvedCoverPath),
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) =>
-                      _ClothboundTypographicCover(title: title, author: author),
-                )
-              else
-                _ClothboundTypographicCover(title: title, author: author),
-              // Realistic hardcover binding hinge & specular spine edge
-              const Positioned(
-                left: 0,
-                top: 0,
-                bottom: 0,
-                width: 11,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: <Color>[
-                        Color(0x30FFFFFF),
-                        Color(0x28000000),
-                        Color(0x05000000),
-                        Color(0x1CFFFFFF),
-                        Color(0x18000000),
-                      ],
-                      stops: <double>[0.0, 0.22, 0.55, 0.78, 1.0],
-                    ),
-                  ),
-                ),
-              ),
-              if (isPdf)
-                Positioned(
-                  top: 7,
-                  right: 7,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: LingferTokens.coverBadgeBg,
-                      borderRadius: BorderRadius.circular(5),
-                      border: Border.all(
-                        color: const Color(0x24FFFFFF),
-                        width: 0.5,
-                      ),
-                    ),
-                    child: const Text(
-                      LingferStrings.pdfCornerBadge,
-                      textScaler: TextScaler.noScaling,
-                      style: TextStyle(
-                        color: LingferTokens.coverInk,
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ),
-                ),
+              _art(resolvedCoverPath),
+              _spine,
+              if (isPdf) _documentBadge,
             ],
           ),
         ),
@@ -194,6 +206,76 @@ class _ClothboundTypographicCover extends StatelessWidget {
   final String title;
   final String? author;
 
+  Widget _typeset(BuildContext context, BoxConstraints constraints) {
+    if (constraints.maxWidth < 80 || constraints.maxHeight < 108) {
+      return _MiniBinding(title: title);
+    }
+    final compact = constraints.maxWidth < 92;
+    final available = constraints.maxWidth - (compact ? 21 : 29);
+    final name = title.trim().characters.take(140).toString();
+    final size = _jacketFont(
+      name,
+      available,
+      compact ? 10.5 : LingferTokens.fontSizeCaption + 1,
+    );
+    if (size == null) return _MiniBinding(title: name);
+    final byline = author?.trim().characters.take(160).toString() ?? '';
+    final authorSize = compact ? 9.2 : 10.8;
+    final surname = byline.split(RegExp(r'\s+')).last;
+    final shortByline =
+        byline.length * authorSize * .6 > available &&
+            surname.characters.length >= 3
+        ? surname
+        : byline;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        compact ? 13 : 17,
+        compact ? 9 : 13,
+        compact ? 8 : 12,
+        compact ? 8 : 12,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Container(
+            width: compact ? 15 : 22,
+            height: 1.6,
+            decoration: BoxDecoration(
+              color: const Color(0x78F7F5EF),
+              borderRadius: BorderRadius.circular(1),
+            ),
+          ),
+          SizedBox(height: compact ? 5 : 8),
+          Expanded(
+            child: Text(
+              name,
+              textScaler: TextScaler.noScaling,
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
+              style: _ink.copyWith(fontSize: size),
+            ),
+          ),
+          if (byline.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 4),
+            Text(
+              shortByline,
+              textScaler: TextScaler.noScaling,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: LingferTokens.bodySerifFamily,
+                fontFamilyFallback: LingferTokens.displaySerifFallback,
+                color: LingferTokens.coverInkMuted,
+                fontSize: authorSize,
+                letterSpacing: 0.15,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
@@ -208,77 +290,7 @@ class _ClothboundTypographicCover extends StatelessWidget {
           ],
         ),
       ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          if (constraints.maxWidth < 80 || constraints.maxHeight < 108) {
-            return _MiniBinding(title: title);
-          }
-          final compact = constraints.maxWidth < 92;
-          final available = constraints.maxWidth - (compact ? 21 : 29);
-          final name = title.trim().characters.take(140).toString();
-          final size = _jacketFont(
-            name,
-            available,
-            compact ? 10.5 : LingferTokens.fontSizeCaption + 1,
-          );
-          if (size == null) return _MiniBinding(title: name);
-          final byline = author?.trim() ?? '';
-          final authorSize = compact ? 9.2 : 10.8;
-          final surname = byline.split(RegExp(r'\s+')).last;
-          final shortByline =
-              byline.length * authorSize * .6 > available &&
-                  surname.characters.length >= 3
-              ? surname
-              : byline;
-          return Padding(
-            padding: EdgeInsets.fromLTRB(
-              compact ? 13 : 17,
-              compact ? 9 : 13,
-              compact ? 8 : 12,
-              compact ? 8 : 12,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Container(
-                  width: compact ? 15 : 22,
-                  height: 1.6,
-                  decoration: BoxDecoration(
-                    color: const Color(0x78F7F5EF),
-                    borderRadius: BorderRadius.circular(1),
-                  ),
-                ),
-                SizedBox(height: compact ? 5 : 8),
-                Expanded(
-                  child: Text(
-                    name,
-                    textScaler: TextScaler.noScaling,
-                    maxLines: 4,
-                    overflow: TextOverflow.ellipsis,
-                    style: _ink.copyWith(fontSize: size),
-                  ),
-                ),
-                if (byline.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 4),
-                  Text(
-                    shortByline,
-                    textScaler: TextScaler.noScaling,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: LingferTokens.bodySerifFamily,
-                      fontFamilyFallback: LingferTokens.displaySerifFallback,
-                      color: LingferTokens.coverInkMuted,
-                      fontSize: authorSize,
-                      letterSpacing: 0.15,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          );
-        },
-      ),
+      child: LayoutBuilder(builder: _typeset),
     );
   }
 }

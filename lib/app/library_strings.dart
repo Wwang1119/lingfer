@@ -1,4 +1,9 @@
 abstract final class LingferShelfStrings {
+  static String resumeLabel(String title, String author, String percent) => [
+    '继续阅读《$title》',
+    if (author.trim().isNotEmpty) author.trim(),
+    '阅读进度 $percent',
+  ].join('，');
   static const retryRestore = '重试恢复';
   static const restoreFailed = '暂时无法读取旧版迁移记录，请检查存储空间后重试。';
   static const noticeFailed = '暂时无法保存这次选择，请稍后重试。';
