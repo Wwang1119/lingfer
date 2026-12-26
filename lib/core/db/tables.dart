@@ -154,6 +154,7 @@ abstract final class VocabProfileAction {
   static const String undoKnown = 'undo_known';
   static const String relearn = 'relearn';
   static const String autoMaster = 'auto_master';
+  static const String removeCard = 'remove_card';
 }
 
 /// Last first-attempt review outcome recorded on [VocabProfiles] (`L2`).

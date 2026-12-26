@@ -11,6 +11,8 @@ import '../../lexicon/data/lexicon_repository.dart';
 import '../../settings/data/reading_prefs.dart';
 import '../data/vocab_service.dart';
 import '../domain/vocab_profile_explainer.dart';
+import 'vocab_actions.dart';
+import 'vocab_tile_summary.dart';
 
 /// Calm editorial card rendering explainable local profile facts (`L2`):
 /// provenance (`手动标为认识 / 复习满 21 天掌握 / 旧记录·来源未知`), prompt reason,
@@ -119,12 +121,13 @@ class KnownWordEntryTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = LingferAppTheme.paletteOf(context);
     final lexicon = ref.watch(lexiconDataSourceProvider).asData?.value;
     final lexEntry = lexicon?.lookup(profile.lemma);
     final briefSense = lexEntry?.fullZh.split('\n').first ?? '已标为认识';
-    final provLabel =
-        provenanceBadgeLabel(profile.stateSource, isKnownOrMastered: true);
+    final provLabel = provenanceBadgeLabel(
+      profile.stateSource,
+      isKnownOrMastered: true,
+    );
 
     return LingferSurfaceCard(
       key: ValueKey<String>('known_word_tile_${profile.lemma}'),
@@ -136,97 +139,17 @@ class KnownWordEntryTile extends ConsumerWidget {
           builder: (_) => KnownWordProfileSheet(profile: profile),
         );
       },
-      child: Row(
-        children: <Widget>[
-          Container(
-            width: 3,
-            height: 36,
-            decoration: BoxDecoration(
-              color: palette.success.withValues(alpha: 0.75),
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Flexible(
-                      child: Text(
-                        profile.lemma,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: LingferTokens.bodySerifFamily,
-                          color: palette.ink,
-                          fontSize: LingferTokens.fontSizeCardTitle + 0.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 1.5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: palette.background,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: palette.divider, width: 0.65),
-                      ),
-                      child: Text(
-                        provLabel,
-                        style: TextStyle(
-                          color: palette.inkSecondary,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  briefSense,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: palette.inkSecondary,
-                    fontSize: LingferTokens.fontSizeCaption,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: LingferTokens.space8),
-          GestureDetector(
-            key: ValueKey<String>('undo_known_tile_btn_${profile.lemma}'),
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              HapticFeedback.selectionClick();
-              ref.read(vocabServiceProvider).undoMarkWordKnown(profile.lemma);
-            },
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: LingferTokens.segmentedTrackColor(palette),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: palette.divider, width: 0.75),
-              ),
-              child: Text(
-                LingferProfileStrings.undoKnownAction,
-                style: TextStyle(
-                  color: palette.brand,
-                  fontSize: LingferTokens.fontSizeCaption - 1,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ),
-        ],
+      child: VocabTileSummary(
+        lemma: profile.lemma,
+        sense: briefSense,
+        known: true,
+        provenance: provLabel,
+        trailing: VocabTileAction(
+          key: ValueKey<String>('undo_known_tile_btn_${profile.lemma}'),
+          label: LingferProfileStrings.undoKnownAction,
+          onPressed: () =>
+              ref.read(vocabServiceProvider).undoMarkWordKnown(profile.lemma),
+        ),
       ),
     );
   }
@@ -287,10 +210,17 @@ class KnownWordProfileSheet extends ConsumerWidget {
               label: LingferProfileStrings.undoKnownRestoreAction,
               icon: CupertinoIcons.arrow_uturn_left,
               onPressed: () async {
-                await ref
-                    .read(vocabServiceProvider)
-                    .undoMarkWordKnown(profile.lemma);
-                if (context.mounted) Navigator.of(context).pop();
+                final ok = await applyVocabChange(
+                  context,
+                  () => ref
+                      .read(vocabServiceProvider)
+                      .undoMarkWordKnown(profile.lemma),
+                );
+                if (ok &&
+                    context.mounted &&
+                    ModalRoute.of(context)?.isCurrent == true) {
+                  Navigator.of(context).pop();
+                }
               },
             ),
           ],
@@ -301,10 +231,7 @@ class KnownWordProfileSheet extends ConsumerWidget {
 }
 
 class EmptyVocabPlaceholderCard extends StatelessWidget {
-  const EmptyVocabPlaceholderCard({
-    required this.isMasteredTab,
-    super.key,
-  });
+  const EmptyVocabPlaceholderCard({required this.isMasteredTab, super.key});
 
   final bool isMasteredTab;
 
@@ -312,8 +239,9 @@ class EmptyVocabPlaceholderCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
     final isDark = palette.brightness == Brightness.dark;
-    final badgeTint =
-        isDark ? LingferTokens.brandTintDark : LingferTokens.brandTintLight;
+    final badgeTint = isDark
+        ? LingferTokens.brandTintDark
+        : LingferTokens.brandTintLight;
     final titleText = isMasteredTab
         ? LingferStrings.noMasteredVocabTitle
         : LingferStrings.noVocabTitle;

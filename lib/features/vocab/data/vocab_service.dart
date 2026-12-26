@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart' show Value;
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
@@ -263,6 +264,40 @@ class VocabService {
         lemma: entry.lemma,
         dueAt: Sm2State.logicalDayAnchor(now ?? DateTime.now()),
       );
+
+  Future<void> _checkSavedCard(
+    VocabWithSource expected, {
+    required bool checkExamples,
+  }) async {
+    final current = await vocabDao.getVocabWithSourceById(expected.entry.id);
+    if (current == null ||
+        current.entry.lemma != expected.entry.lemma ||
+        current.entry.status != expected.entry.status ||
+        current.reviewState != expected.reviewState ||
+        (checkExamples &&
+            (current.entry != expected.entry ||
+                !listEquals(current.contexts, expected.contexts)))) {
+      throw const ReviewSnapshotChanged();
+    }
+  }
+
+  /// Re-read after confirmation so a stale tile cannot discard a new example,
+  /// reset a freshly reviewed card or mark a renamed word as known.
+  Future<void> deleteSavedCard(VocabWithSource expected) =>
+      vocabDao.transaction(() async {
+        await _checkSavedCard(expected, checkExamples: true);
+        await vocabDao.deleteVocabEntry(expected.entry.id);
+      });
+
+  Future<void> toggleSavedCard(VocabWithSource expected) =>
+      vocabDao.transaction(() async {
+        await _checkSavedCard(expected, checkExamples: false);
+        if (expected.isMastered) {
+          await relearnVocabEntry(expected.entry);
+        } else {
+          await markWordKnownOrMastered(expected.entry.lemma);
+        }
+      });
 
   Future<String?> backfillContextSenseIfNeeded(
     VocabEntry entry, {

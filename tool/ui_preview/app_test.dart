@@ -59,7 +59,14 @@ void main() {
         );
         await capture(tester, 'words-$name');
         final start = find.byKey(const Key('vocab_start_review_button'));
-        await tester.ensureVisible(start);
+        if (start.evaluate().isEmpty) {
+          await tester.scrollUntilVisible(
+            start,
+            -90,
+            scrollable: find.byType(Scrollable).first,
+          );
+        }
+        await Scrollable.ensureVisible(tester.element(start), alignment: .25);
         await tester.pumpAndSettle();
         await tester.tap(start);
         await capture(tester, 'review-$name');

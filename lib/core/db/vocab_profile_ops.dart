@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 
+import '../../features/vocab/domain/sm2.dart';
 import '../../features/vocab/domain/vocab_profile_explainer.dart';
 import 'app_database.dart';
 import 'tables.dart';
@@ -49,38 +50,28 @@ extension VocabProfileDaoOps on VocabDao {
     String profileId = 'local',
     String language = 'en',
   }) async {
-    final knownRows =
-        await (select(knownWords)..orderBy(<OrderingTerm Function(KnownWords)>[
-              (t) => OrderingTerm.desc(t.markedAt),
-            ]))
-            .get();
-    if (knownRows.isEmpty) return const <VocabProfile>[];
-
-    final savedRows = await select(vocabEntries).get();
-    final savedLemmas = savedRows
-        .map((r) => r.lemma.toLowerCase().trim())
-        .toSet();
-    final standaloneKnown = knownRows
-        .where((k) => !savedLemmas.contains(k.lemma))
-        .toList();
-    if (standaloneKnown.isEmpty) return const <VocabProfile>[];
-
-    final lemmas = standaloneKnown.map((k) => k.lemma).toList();
-    final profRows =
-        await (select(vocabProfiles)..where(
-              (t) =>
-                  t.profileId.equals(profileId) &
-                  t.language.equals(language) &
-                  t.lemma.isIn(lemmas),
-            ))
-            .get();
-    final byLemma = <String, VocabProfile>{
-      for (final p in profRows) p.lemma: p,
-    };
-
-    return standaloneKnown
-        .map((kw) {
-          final existing = byLemma[kw.lemma];
+    // Query only standalone rows. The subquery avoids both an unbounded
+    // list of IN parameters and loading the text of every saved example.
+    final saved = selectOnly(vocabEntries)
+      ..addColumns([vocabEntries.lemma.trim().lower()]);
+    final query =
+        select(knownWords).join([
+            leftOuterJoin(
+              vocabProfiles,
+              vocabProfiles.profileId.equals(profileId) &
+                  vocabProfiles.language.equals(language) &
+                  vocabProfiles.lemma.equalsExp(knownWords.lemma),
+            ),
+          ])
+          ..where(knownWords.lemma.isNotInQuery(saved))
+          ..orderBy([
+            OrderingTerm.desc(knownWords.markedAt),
+            OrderingTerm.asc(knownWords.lemma),
+          ]);
+    return (await query.get())
+        .map((row) {
+          final kw = row.readTable(knownWords);
+          final existing = row.readTableOrNull(vocabProfiles);
           if (existing != null) return existing;
           return VocabProfile(
             profileId: profileId,
@@ -402,6 +393,12 @@ extension VocabProfileDaoOps on VocabDao {
   }) {
     final normalized = lemma.toLowerCase().trim();
     return transaction(() async {
+      final entry = await getVocabByLemma(normalized);
+      if (entry == null ||
+          entry.id != vocabId ||
+          entry.status != VocabStatus.mastered) {
+        throw StateError('Saved word changed before re-learning');
+      }
       await (delete(knownWords)..where((t) => t.lemma.equals(normalized))).go();
       await (update(vocabEntries)..where((t) => t.id.equals(vocabId))).write(
         const VocabEntriesCompanion(
@@ -409,15 +406,28 @@ extension VocabProfileDaoOps on VocabDao {
           masteredAt: Value<DateTime?>(null),
         ),
       );
-      await (update(
-        reviewStates,
-      )..where((t) => t.vocabId.equals(vocabId))).write(
-        ReviewStatesCompanion(
-          repetitions: const Value<int>(0),
-          intervalDays: const Value<int>(0),
-          dueAt: Value<DateTime>(dueAt),
-        ),
-      );
+      final updated =
+          await (update(
+            reviewStates,
+          )..where((t) => t.vocabId.equals(vocabId))).write(
+            ReviewStatesCompanion(
+              repetitions: const Value<int>(0),
+              intervalDays: const Value<int>(0),
+              dueAt: Value<DateTime>(dueAt),
+            ),
+          );
+      // Older imports and mastered-only sync records can lack a schedule.
+      if (updated == 0) {
+        await into(reviewStates).insert(
+          ReviewStatesCompanion.insert(
+            vocabId: vocabId,
+            ease: Sm2State.initialEase,
+            intervalDays: 0,
+            repetitions: 0,
+            dueAt: dueAt,
+          ),
+        );
+      }
       await syncProfileLifecycle(
         lemma: normalized,
         legacyVocabId: vocabId,

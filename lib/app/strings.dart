@@ -372,6 +372,14 @@ abstract final class LingferStrings {
   static const String setAsPrimaryContext = '设为主例句';
   static const String savedContextsHeader = '已存语境与例句';
   static const String editContextAndWord = '编辑词形与例句';
+  static const String removeSavedCard = '删除生词卡';
+  static String removeCardTitle(String lemma) => '删除“$lemma”的生词卡？';
+  static String removeCardDetails(bool mastered) => '将删除这张卡的例句和复习计划。原书会保留。'
+      '${mastered ? '这个词仍标为认识，可在“已掌握”中撤销。' : ''}';
+  static const String vocabUpdateFailed = '未能更新生词';
+  static const String vocabLocalWriteFailed = '未能保存这次修改，请稍后重试。';
+  static const String vocabEntryChanged = '词条已更新或移除，请回到生词列表查看。';
+  static const String vocabLoadFailed = '暂时无法读取生词，请稍后重试。';
   static const String deleteSingleContext = '删除此例句';
   static const String reviewBySourceAction = '按来源';
   static const String reviewTodayDueTitle = '今天待复习';

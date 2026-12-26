@@ -11,7 +11,9 @@ import '../../../core/db/vocab_dao.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../data/vocab_service.dart';
 import '../domain/vocab_profile_explainer.dart';
+import 'vocab_actions.dart';
 import 'vocab_detail_sheet.dart';
+import 'vocab_tile_summary.dart';
 import 'vocab_profile_widgets.dart';
 
 export 'vocab_profile_widgets.dart' show EmptyVocabPlaceholderCard;
@@ -44,19 +46,28 @@ class GroupedVocabList extends StatelessWidget {
     return SliverLayoutBuilder(
       builder: (context, bounds) {
         if (bounds.crossAxisExtent >= 640 && size <= 19) {
-          return SliverGrid.builder(
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              mainAxisSpacing: LingferTokens.space12,
-              crossAxisSpacing: LingferTokens.space16,
-              mainAxisExtent: 100 + (size - 16).clamp(0, 3) * 3,
-            ),
-            itemCount: totalCount,
-            itemBuilder: (context, index) => index < items.length
-                ? VocabEntryTile(item: items[index])
-                : KnownWordEntryTile(
-                    profile: standaloneKnownProfiles[index - items.length],
+          Widget tile(int index) => index < items.length
+              ? VocabEntryTile(item: items[index])
+              : KnownWordEntryTile(
+                  profile: standaloneKnownProfiles[index - items.length],
+                );
+          return SliverList.builder(
+            itemCount: (totalCount + 1) ~/ 2,
+            itemBuilder: (context, row) => Padding(
+              padding: const EdgeInsets.only(bottom: LingferTokens.space12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: tile(row * 2)),
+                  const SizedBox(width: LingferTokens.space16),
+                  Expanded(
+                    child: row * 2 + 1 < totalCount
+                        ? tile(row * 2 + 1)
+                        : const SizedBox.shrink(),
                   ),
+                ],
+              ),
+            ),
           );
         }
 
@@ -171,43 +182,20 @@ class VocabEntryTile extends ConsumerWidget {
     );
   }
 
-  Widget _buildtrailingSourceOrAction(
+  Widget _sourceOrAction(
     BuildContext context,
     WidgetRef ref,
     LingferPalette palette,
   ) {
     if (item.isMastered) {
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          HapticFeedback.selectionClick();
-          ref.read(vocabServiceProvider).relearnVocabEntry(item.entry);
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          decoration: BoxDecoration(
-            color: LingferTokens.segmentedTrackColor(palette),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: palette.divider, width: 0.75),
-          ),
-          child: Text(
-            LingferStrings.relearnAction,
-            maxLines: 1,
-            softWrap: false,
-            style: TextStyle(
-              color: palette.brand,
-              fontSize: LingferTokens.fontSizeCaption - 1,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
+      return VocabTileAction(
+        label: LingferStrings.relearnAction,
+        onPressed: () => ref.read(vocabServiceProvider).toggleSavedCard(item),
       );
     }
-    final isCompact =
-        MediaQuery.sizeOf(context).width <
-        LingferTokens.compactOuterWidthBreakpoint;
+    final scale = MediaQuery.textScalerOf(context).scale(12);
     return ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: isCompact ? 88 : 112),
+      constraints: BoxConstraints(maxWidth: scale > 14 ? 226 : 112),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
         decoration: BoxDecoration(
@@ -224,6 +212,7 @@ class VocabEntryTile extends ConsumerWidget {
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontFamily: LingferTokens.bodySerifFamily,
+            fontFamilyFallback: LingferTokens.displaySerifFallback,
             color: palette.inkSecondary,
             fontSize: 11.5,
           ),
@@ -238,14 +227,23 @@ class VocabEntryTile extends ConsumerWidget {
     final briefSense = item.entry.contextSense.trim().isNotEmpty
         ? item.entry.contextSense
         : item.entry.dictSense.split('\n').first;
-    final accentColor = item.isMastered ? palette.success : palette.revisit;
+    final provenance = item.contexts.length >= 2
+        ? LingferStrings.contextsCountBadge(item.contexts.length)
+        : item.isMastered
+        ? provenanceBadgeLabel(
+            item.profile?.stateSource ?? VocabStateSource.unknown,
+            isKnownOrMastered: true,
+          )
+        : null;
 
     return Dismissible(
       key: ValueKey<String>(item.entry.id),
       direction: DismissDirection.endToStart,
-      onDismissed: (_) {
-        HapticFeedback.mediumImpact();
-        ref.read(vocabServiceProvider).deleteVocab(item.entry.id);
+      confirmDismiss: (_) async {
+        await confirmRemoveSavedCard(context, ref, item);
+        // The database stream owns removal. A failed write or a concurrent
+        // change leaves the original card visible and swipeable.
+        return false;
       },
       background: Container(
         alignment: Alignment.centerRight,
@@ -259,105 +257,12 @@ class VocabEntryTile extends ConsumerWidget {
       child: LingferSurfaceCard(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
         onTap: () => _openDetail(context),
-        child: Row(
-          children: <Widget>[
-            Container(
-              width: 3,
-              height: 36,
-              decoration: BoxDecoration(
-                color: accentColor.withValues(alpha: 0.75),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      Flexible(
-                        child: Text(
-                          item.entry.lemma,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: LingferTokens.bodySerifFamily,
-                            color: palette.ink,
-                            fontSize: LingferTokens.fontSizeCardTitle + 0.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      if (item.contexts.length >= 2) ...<Widget>[
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 1.5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: palette.brand.withValues(alpha: 0.10),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            LingferStrings.contextsCountBadge(
-                              item.contexts.length,
-                            ),
-                            style: TextStyle(
-                              color: palette.brand,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ] else if (item.isMastered) ...<Widget>[
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 1.5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: palette.background,
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(
-                              color: palette.divider,
-                              width: 0.65,
-                            ),
-                          ),
-                          child: Text(
-                            provenanceBadgeLabel(
-                              item.profile?.stateSource ??
-                                  VocabStateSource.unknown,
-                              isKnownOrMastered: true,
-                            ),
-                            style: TextStyle(
-                              color: palette.inkSecondary,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    briefSense,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: palette.inkSecondary,
-                      fontSize: LingferTokens.fontSizeCaption,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: LingferTokens.space8),
-            _buildtrailingSourceOrAction(context, ref, palette),
-          ],
+        child: VocabTileSummary(
+          lemma: item.entry.lemma,
+          sense: briefSense,
+          known: item.isMastered,
+          provenance: provenance,
+          trailing: _sourceOrAction(context, ref, palette),
         ),
       ),
     );

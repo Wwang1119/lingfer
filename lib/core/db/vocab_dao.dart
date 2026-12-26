@@ -77,10 +77,12 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
 
   /// Only `learning` vocab entries emit revisit dotted underlines (`A2`).
   Stream<Set<String>> watchVocabLemmas() {
-    return (select(vocabEntries)
-          ..where((t) => t.status.equals(VocabStatus.learning)))
-        .watch()
-        .map((rows) => rows.map((r) => r.lemma).toSet());
+    final learned = selectOnly(vocabEntries)
+      ..addColumns([vocabEntries.lemma])
+      ..where(vocabEntries.status.equals(VocabStatus.learning));
+    return learned.watch().map(
+      (rows) => rows.map((r) => r.read(vocabEntries.lemma)!).toSet(),
+    );
   }
 
   Future<VocabEntry?> getVocabByLemma(String lemma) {
@@ -333,9 +335,11 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
   Future<void> deleteVocabEntry(String vocabId) {
     return transaction(() async {
       final sink = attachedDatabase.learningChanges;
-      final previous = sink == null
-          ? null
-          : await getVocabWithSourceById(vocabId);
+      final previous = await (select(
+        vocabEntries,
+      )..where((t) => t.id.equals(vocabId))).getSingleOrNull();
+      if (previous == null) return;
+      final lemma = previous.lemma.toLowerCase().trim();
       await (delete(
         vocabContexts,
       )..where((t) => t.vocabId.equals(vocabId))).go();
@@ -343,10 +347,36 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
         reviewStates,
       )..where((t) => t.vocabId.equals(vocabId))).go();
       await (delete(vocabEntries)..where((t) => t.id.equals(vocabId))).go();
-      if (previous != null) {
-        await sink!.wordChanged(previous.entry.lemma, WordChange.save);
-        await sink.examplesChanged(vocabId);
+      final known = await (select(
+        knownWords,
+      )..where((t) => t.lemma.equals(lemma))).getSingleOrNull();
+      final profile = await getVocabProfile(lemma);
+      if (profile != null) {
+        await (update(vocabProfiles)..where(
+              (t) =>
+                  t.profileId.equals('local') &
+                  t.language.equals('en') &
+                  t.lemma.equals(lemma),
+            ))
+            .write(
+              VocabProfilesCompanion(
+                userState: Value(
+                  known == null
+                      ? VocabProfileUserState.none
+                      : VocabProfileUserState.known,
+                ),
+                lastAction: const Value(VocabProfileAction.removeCard),
+                legacyVocabId: const Value(null),
+                stateUpdatedAt: Value(DateTime.now()),
+                lastReviewOutcome: const Value(VocabReviewOutcome.none),
+                lastReviewedAt: const Value(null),
+                recentFirstAttemptLapses: const Value(0),
+                revision: Value(profile.revision + 1),
+              ),
+            );
       }
+      await sink?.wordChanged(lemma, WordChange.save);
+      await sink?.examplesChanged(vocabId);
     });
   }
 

@@ -195,7 +195,7 @@ class _VocabScreenState extends ConsumerState<VocabScreen> {
                     SliverToBoxAdapter(
                       child: Column(
                         children: [
-                          const Text('暂时无法读取生词，请稍后重试。'),
+                          const Text(LingferStrings.vocabLoadFailed),
                           CupertinoButton(
                             onPressed: () {
                               ref.invalidate(vocabListStreamProvider);

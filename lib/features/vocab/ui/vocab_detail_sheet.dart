@@ -8,6 +8,7 @@ import '../../../core/db/app_database.dart';
 import '../../../core/db/vocab_dao.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../data/vocab_service.dart';
+import 'vocab_actions.dart';
 import 'vocab_fix_word_dialog.dart';
 import 'vocab_profile_widgets.dart';
 import 'vocab_screen.dart';
@@ -18,11 +19,7 @@ import 'vocab_source_and_edit_sheets.dart';
 /// - Supports choosing primary context (`设为主例句`), editing word/sense/sentence,
 ///   deleting individual contexts, and verified jump-to-source with missing-file recovery.
 class VocabDetailSheet extends ConsumerStatefulWidget {
-  const VocabDetailSheet({
-    required this.item,
-    this.onJumpToSource,
-    super.key,
-  });
+  const VocabDetailSheet({required this.item, this.onJumpToSource, super.key});
 
   final VocabWithSource item;
   final VoidCallback? onJumpToSource;
@@ -33,6 +30,7 @@ class VocabDetailSheet extends ConsumerStatefulWidget {
 
 class _VocabDetailSheetState extends ConsumerState<VocabDetailSheet> {
   bool _isLoadingBackfill = false;
+  bool _editing = false;
 
   @override
   void initState() {
@@ -42,14 +40,22 @@ class _VocabDetailSheetState extends ConsumerState<VocabDetailSheet> {
 
   Future<void> _tryBackfillIfNeeded() async {
     final primary = widget.item.primaryContext;
-    final currentSense = primary?.contextSense ?? widget.item.entry.contextSense;
+    final currentSense =
+        primary?.contextSense ?? widget.item.entry.contextSense;
     if (currentSense.trim().isNotEmpty) return;
     setState(() => _isLoadingBackfill = true);
-    await ref.read(vocabServiceProvider).backfillContextSenseIfNeeded(
-          widget.item.entry,
-          targetContext: primary,
-        );
-    if (mounted) setState(() => _isLoadingBackfill = false);
+    try {
+      await ref
+          .read(vocabServiceProvider)
+          .backfillContextSenseIfNeeded(
+            widget.item.entry,
+            targetContext: primary,
+          );
+    } catch (_) {
+      // Dictionary and saved meanings remain usable without the optional AI.
+    } finally {
+      if (mounted) setState(() => _isLoadingBackfill = false);
+    }
   }
 
   VocabWithSource _resolveLiveItem() {
@@ -62,14 +68,26 @@ class _VocabDetailSheetState extends ConsumerState<VocabDetailSheet> {
     return widget.item;
   }
 
-  Future<void> _toggleMasteredState(VocabWithSource liveItem) async {
-    final svc = ref.read(vocabServiceProvider);
-    if (liveItem.isMastered) {
-      await svc.relearnVocabEntry(liveItem.entry);
-    } else {
-      await svc.markWordKnownOrMastered(liveItem.entry.lemma);
+  Future<void> _changeSavedCard(
+    VocabWithSource item, {
+    bool remove = false,
+  }) async {
+    if (_editing) return;
+    setState(() => _editing = true);
+    try {
+      final operation = remove
+          ? confirmRemoveSavedCard(context, ref, item)
+          : applyVocabChange(
+              context,
+              () => ref.read(vocabServiceProvider).toggleSavedCard(item),
+            );
+      final ok = await operation;
+      if (ok && mounted && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop();
+      }
+    } finally {
+      if (mounted) setState(() => _editing = false);
     }
-    if (mounted) Navigator.of(context).pop();
   }
 
   @override
@@ -140,11 +158,13 @@ class _VocabDetailSheetState extends ConsumerState<VocabDetailSheet> {
               icon: liveItem.isMastered
                   ? CupertinoIcons.refresh
                   : CupertinoIcons.checkmark_circle,
-              onPressed: () => _toggleMasteredState(liveItem),
+              onPressed: () => _changeSavedCard(liveItem),
             ),
             const SizedBox(height: LingferTokens.space8),
             CupertinoButton(
-              padding: const EdgeInsets.symmetric(vertical: LingferTokens.space8),
+              padding: const EdgeInsets.symmetric(
+                vertical: LingferTokens.space8,
+              ),
               onPressed: () async {
                 final fixed = await LingferBottomSheetShell.show<bool>(
                   context: context,
@@ -158,6 +178,20 @@ class _VocabDetailSheetState extends ConsumerState<VocabDetailSheet> {
                 LingferStrings.vocabFixWrongWord,
                 style: TextStyle(
                   color: palette.inkSecondary,
+                  fontSize: LingferTokens.fontSizeCaption,
+                ),
+              ),
+            ),
+            CupertinoButton(
+              key: const Key('vocab_delete_saved_card'),
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              onPressed: _editing
+                  ? null
+                  : () => _changeSavedCard(liveItem, remove: true),
+              child: Text(
+                LingferStrings.removeSavedCard,
+                style: TextStyle(
+                  color: palette.danger,
                   fontSize: LingferTokens.fontSizeCaption,
                 ),
               ),
