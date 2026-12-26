@@ -61,17 +61,11 @@ internal object IncomingDocument {
         fileName: String,
         mimeHint: String?,
     ): String? {
-        val header = ByteArray(4096)
+        val header = ByteArray(8192)
         val n = file.inputStream().use { it.read(header) }
         if (n <= 0) return null
 
-        // 1. PDF magic header `%PDF-` (sometimes preceded by whitespace/BOM within first 1KB)
-        val prefixAscii = String(header, 0, minOf(n, 1024), Charsets.ISO_8859_1)
-        if (prefixAscii.contains("%PDF-")) {
-            return ".pdf"
-        }
-
-        // 2. ZIP header `PK\x03\x04`: accept ONLY valid EPUB, reject .docx/.pptx/.xlsx/zip
+        // 1. ZIP header `PK\x03\x04`: accept ONLY valid EPUB, reject .docx/.pptx/.xlsx/zip
         if (n >= 4 &&
             header[0] == 0x50.toByte() &&
             header[1] == 0x4B.toByte() &&
@@ -95,14 +89,26 @@ internal object IncomingDocument {
             }
         }
 
-        // 3. Plain text: `.txt` extension or `text/plain` without binary NUL bytes
-        val lowerName = fileName.lowercase()
-        val isTxtHint = lowerName.endsWith(".txt") || mimeHint == "text/plain"
-        val hasBinaryNul = (0 until n).any { header[it] == 0.toByte() }
-        if (isTxtHint && !hasBinaryNul) {
-            return ".txt"
+        // 2. A TXT manual can mention a PDF signature in the prose.
+        val txt = fileName.endsWith(".txt", ignoreCase = true) || mimeHint == "text/plain"
+        val prefix = String(header, 0, minOf(n, 1024), Charsets.ISO_8859_1)
+        val pdf = prefix.indexOf("%PDF-")
+        if (pdf >= 0 && (!txt || prefix.substring(0, pdf).removePrefix("\u00ef\u00bb\u00bf").isBlank())) {
+            return ".pdf"
         }
 
+        // 3. Only accept a BOM for UTF-16. Dart validates the full stream.
+        if (!txt) return null
+        val utf16 = n >= 2 && (
+            (header[0] == 0xff.toByte() && header[1] == 0xfe.toByte()) ||
+                (header[0] == 0xfe.toByte() && header[1] == 0xff.toByte())
+            )
+        if (utf16) {
+            if (n < 4 || n % 2 != 0) return null
+            if ((2 until n step 2).any { header[it] == 0.toByte() && header[it + 1] == 0.toByte() }) return null
+            return ".txt"
+        }
+        if ((0 until n).none { header[it] == 0.toByte() }) return ".txt"
         return null
     }
 }

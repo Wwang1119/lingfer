@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -19,9 +18,12 @@ import '../../../core/errors/app_error.dart';
 import '../../../core/storage/book_storage_paths.dart';
 import '../../learning_sync/domain/learning_scope.dart';
 import '../domain/parsed_document.dart';
+import 'document_format.dart';
 import 'epub_importer.dart';
 import 'pdf_importer.dart';
 import 'txt_importer.dart';
+
+export 'document_format.dart' show detectSupportedDocumentFormat;
 
 part 'managed_book_files.dart';
 
@@ -45,46 +47,19 @@ Future<ParsedDocument> _parseTextOrEpub(
   return TxtImporter.parseBytes(bytes, fallbackTitle: title);
 });
 
-/// Validates file header magic bytes (`%PDF-`, EPUB ZIP, or plain text),
-/// returning `'.pdf'`, `'.epub'`, `'.txt'`, or `null` if unsupported (e.g. `.docx`).
-String? detectSupportedDocumentFormat(Uint8List bytes, {String fileName = ''}) {
-  if (bytes.isEmpty) {
-    return null;
-  }
-  final headLen = bytes.length < 1024 ? bytes.length : 1024;
-  final prefix = latin1.decode(bytes.sublist(0, headLen), allowInvalid: true);
-  if (prefix.contains('%PDF-')) {
-    return '.pdf';
-  }
-
-  // ZIP magic `PK\x03\x04`: accept only authentic EPUBs, reject Office `.docx`/`.pptx`/`.xlsx`
-  if (bytes.length >= 4 &&
-      bytes[0] == 0x50 &&
-      bytes[1] == 0x4B &&
-      bytes[2] == 0x03 &&
-      bytes[3] == 0x04) {
-    try {
-      EpubImporter.validatePackage(bytes);
-      return '.epub';
-    } catch (_) {
-      return null;
-    }
-  }
-
-  final lower = fileName.toLowerCase();
-  final probeLen = bytes.length < 4096 ? bytes.length : 4096;
-  var hasBinaryNul = false;
-  for (var i = 0; i < probeLen; i++) {
-    if (bytes[i] == 0) {
-      hasBinaryNul = true;
-      break;
-    }
-  }
-  if (!hasBinaryNul && (lower.endsWith('.txt') || lower.isEmpty)) {
-    return '.txt';
-  }
-  return null;
+/// Hash a PDF without holding the whole file in memory. Streaming gives the
+/// caller a cancellation point while scanning or verifying a large PDF.
+Future<String> _digestFile(File file, bool Function()? cancelled) async {
+  final source = file.openRead().map((part) {
+    _checkActive(cancelled);
+    return part;
+  });
+  return (await sha256.bind(source).single).toString();
 }
+
+Future<String> _digestMemory(Uint8List bytes) => bytes.length < 256 * 1024
+    ? Future.value(sha256.convert(bytes).toString())
+    : Isolate.run(() => sha256.convert(bytes).toString());
 
 /// Imports EPUB, TXT, and PDF files into app storage & SQLite with SHA-256
 /// deduplication (`T2.1`, `T4.1`, & Phase `B`).
@@ -143,7 +118,7 @@ class ImportService {
     bool Function()? cancelled,
   }) async {
     _checkActive(cancelled);
-    if (!sourceFile.existsSync()) {
+    if (!await sourceFile.exists()) {
       throw const LingferError(
         kind: LingferErrorKind.corruptedFile,
         userMessage: '找不到所选文件，可能已被移动或删除。请重新选择文件。',
@@ -153,37 +128,33 @@ class ImportService {
     final handle = await sourceFile.open();
     late Uint8List head;
     try {
-      head = await handle.read(4096);
+      head = await handle.read(DocumentFormat.headSize);
     } finally {
       await handle.close();
     }
-    final zip =
-        head.length >= 4 &&
-        head[0] == 0x50 &&
-        head[1] == 0x4b &&
-        head[2] == 3 &&
-        head[3] == 4;
-    final pdf =
-        !zip && latin1.decode(head.take(1024).toList()).contains('%PDF-');
-    if (!pdf && await sourceFile.length() > 150 * 1024 * 1024) {
+    _checkActive(cancelled);
+    final ext = DocumentFormat.probe(head, sourceFile.path);
+    if (ext == null) {
+      throw const LingferError(
+        kind: LingferErrorKind.unsupportedFormat,
+        userMessage: '请选择可阅读的 PDF、EPUB 或 TXT 文件。',
+      );
+    }
+    final pdf = ext == '.pdf';
+    if (!pdf && await sourceFile.length() > DocumentFormat.maxInMemoryBytes) {
       throw const LingferError(
         kind: LingferErrorKind.inputTooLong,
         userMessage: '这份文件超过 150 MB，建议拆分或压缩后再导入。',
       );
     }
-    // Large PDFs are streamed to disk. Never retain a second full-length
-    // byte array while PDFKit / PdfRenderer is processing the document.
+    _checkActive(cancelled);
     final bytes = pdf ? null : await sourceFile.readAsBytes();
-    final ext = pdf
-        ? '.pdf'
-        // EPUB validation happens in the same background isolate as parsing.
-        : zip
-        ? '.epub'
-        : detectSupportedDocumentFormat(bytes!, fileName: sourceFile.path);
-    if (ext == null) {
+    if (bytes != null &&
+        (bytes.length > DocumentFormat.maxInMemoryBytes ||
+            DocumentFormat.probe(bytes, sourceFile.path) != ext)) {
       throw const LingferError(
-        kind: LingferErrorKind.unsupportedFormat,
-        userMessage: '请选择可阅读的 PDF、EPUB 或 TXT 文件。',
+        kind: LingferErrorKind.corruptedFile,
+        userMessage: '读取时文件发生了变化，请重新选择。',
       );
     }
     final base = overrideTitle?.trim().isNotEmpty == true
@@ -258,8 +229,8 @@ class ImportService {
   }) async {
     _checkActive(cancelled);
     final contentHash = bytes == null
-        ? (await sha256.bind(pdfFile!.openRead()).single).toString()
-        : sha256.convert(bytes).toString();
+        ? await _digestFile(pdfFile!, cancelled)
+        : await _digestMemory(bytes);
     final existing = await _booksDao.getBookByContentHash(contentHash);
     _checkActive(cancelled);
     if (existing != null) {
@@ -279,8 +250,8 @@ class ImportService {
         await main.writeAsBytes(bytes, flush: true);
       } else {
         await pdfFile!.copy(main.path);
-        if ((await sha256.bind(main.openRead()).single).toString() !=
-            contentHash) {
+        _checkActive(cancelled);
+        if (await _digestFile(main, cancelled) != contentHash) {
           throw const LingferError(
             kind: LingferErrorKind.corruptedFile,
             userMessage: '复制时文件发生了变化，请重新选择。',

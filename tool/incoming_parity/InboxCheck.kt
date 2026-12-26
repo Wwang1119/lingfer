@@ -26,6 +26,9 @@ fun main() {
     try {
         val cases = listOf(
             Triple(longName, text, ".txt"),
+            Triple("utf16le.txt", "\uFEFFChapter 1\n语渡".toByteArray(Charsets.UTF_16LE), ".txt"),
+            Triple("utf16be.txt", "\uFEFFChapter 1\n语渡".toByteArray(Charsets.UTF_16BE), ".txt"),
+            Triple("manual.txt", "A passage about %PDF-1.7 headers".toByteArray(), ".txt"),
             Triple("paper.v2.dat", " %PDF-1.7\n".toByteArray(), ".pdf"),
             Triple("sample.epub", zip("META-INF/container.xml"), ".epub"),
         )
@@ -39,6 +42,8 @@ fun main() {
             check(file.delete())
         }
         check(stage("doc.epub", zip("word/document.xml"))["error"] == "unsupported_format")
+        check(stage("utf32.txt", byteArrayOf(-1, -2, 0, 0, 65, 0, 0, 0))["error"] == "unsupported_format")
+        check(stage("truncated.txt", byteArrayOf(-2, -1, 65))["error"] == "unsupported_format")
         check(stage("binary.txt", byteArrayOf(0, 1, 2))["error"] == "unsupported_format")
         check(stage("empty.txt", byteArrayOf())["error"] == "read_failed")
         check(stage("too-big.txt", text, 5)["error"] == "file_too_large")

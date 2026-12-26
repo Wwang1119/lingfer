@@ -23,6 +23,9 @@ let zip = Data([80, 75, 3, 4]) + Data("mimetypeapplication/epub+zip".utf8)
 let cases = [
   (String(repeating: "夜", count: 80) + ".txt", text, ".txt"),
   ("paper.v2.dat", Data(" \n%PDF-1.7\n".utf8), ".pdf"),
+  ("utf16le.txt", "\u{FEFF}Chapter 1\n语渡".data(using: .utf16LittleEndian)!, ".txt"),
+  ("utf16be.txt", "\u{FEFF}Chapter 1\n语渡".data(using: .utf16BigEndian)!, ".txt"),
+  ("manual.txt", Data("A passage about %PDF-1.7 headers".utf8), ".txt"),
   ("book.epub", zip, ".epub")
 ]
 for (name, data, ext) in cases {
@@ -44,8 +47,13 @@ precondition(IncomingDocument.isManagedInboxCopy(inside, documents: documents))
 let link = inbox.appendingPathComponent("link.txt")
 try fm.createSymbolicLink(at: link, withDestinationURL: outside)
 let invalid = try source("binary.txt", Data([0, 1, 2]))
+let utf32 = try source("utf32.txt", Data([0xff, 0xfe, 0, 0, 65, 0, 0, 0]))
+let truncated = try source("truncated.txt", Data([0xfe, 0xff, 65]))
 let empty = try source("empty.txt", Data())
-for (url, error) in [(link, "read_failed"), (invalid, "unsupported_format"), (empty, "read_failed"), (inbox, "read_failed")] {
+for (url, error) in [
+  (link, "read_failed"), (invalid, "unsupported_format"), (empty, "read_failed"),
+  (inbox, "read_failed"), (utf32, "unsupported_format"), (truncated, "unsupported_format")
+] {
   precondition(IncomingDocument.stage(url, baseDirectory: temp)["error"] as? String == error)
   precondition(fm.fileExists(atPath: url.path))
 }
