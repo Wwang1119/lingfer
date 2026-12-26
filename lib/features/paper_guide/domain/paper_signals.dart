@@ -79,9 +79,7 @@ abstract final class PaperSignals {
     );
   }
 
-  static Iterable<({int start, String sentence})> _sentences(
-    String text,
-  ) sync* {
+  static Iterable<({int start, String sentence})> sentences(String text) sync* {
     int previous = 0;
     for (final end in _end.allMatches(text)) {
       if (text[end.start] == '.' &&
@@ -121,7 +119,7 @@ abstract final class PaperSignals {
         .where((e) => e.value.hasMatch(section))
         .firstOrNull
         ?.key;
-    for (final match in _sentences(text)) {
+    for (final match in sentences(text)) {
       final sentence = match.sentence;
       // No selective trimming of a comparison, qualification, number or unit.
       if (sentence.length < 8 ||
