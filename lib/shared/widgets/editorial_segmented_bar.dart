@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../app/theme/app_theme.dart';
 import '../../app/theme/tokens.dart';
+import 'selectable_action.dart';
 
 /// Descriptor for a single segment in [LingferEditorialSegmentedBar].
 @immutable
@@ -47,14 +48,19 @@ class _EditorialSegmentedBarState<T extends Object>
   List<EditorialSegmentItem<T>> get items => widget.items;
   T get value => widget.value;
   int? _dragIndex;
+  bool _cancelled = false;
 
   // A drag previews the selection. Committing it just once on release avoids
   // popping more than one route when a picker dismisses itself on selection.
   void _preview(Offset position, double inset, double slotWidth) {
-    final index = ((position.dx - inset) ~/ slotWidth).clamp(
+    if (_cancelled || items.isEmpty || slotWidth <= 0) return;
+    final slot = ((position.dx - inset) ~/ slotWidth).clamp(
       0,
       items.length - 1,
     );
+    final index = Directionality.of(context) == TextDirection.rtl
+        ? items.length - 1 - slot
+        : slot;
     if (_dragIndex != index) setState(() => _dragIndex = index);
   }
 
@@ -62,7 +68,7 @@ class _EditorialSegmentedBarState<T extends Object>
     final index = _dragIndex;
     if (index == null) return;
     setState(() => _dragIndex = null);
-    if (commit) _selectIndex(index);
+    if (commit && !_cancelled) _selectIndex(index);
   }
 
   int get _selectedIndex {
@@ -119,6 +125,47 @@ class _EditorialSegmentedBarState<T extends Object>
     );
   }
 
+  Widget _choices(LingferPalette palette, int active) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (i, item) in items.indexed)
+          Expanded(
+            child: SelectableAction(
+              label: [
+                item.label,
+                if (item.countBadge != null) '${item.countBadge}',
+              ].join('，'),
+              selected: item.value == widget.value,
+              onTap: () => _selectIndex(i),
+              child: Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: _SegmentLabelContent(
+                    item: item,
+                    selected: i == active,
+                    palette: palette,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  @override
+  void didUpdateWidget(LingferEditorialSegmentedBar<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_dragIndex == null) return;
+    if (value != oldWidget.value ||
+        items.length != oldWidget.items.length ||
+        items.indexed.any((e) => e.$2.value != oldWidget.items[e.$1].value)) {
+      _dragIndex = null;
+      _cancelled = true;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (items.isEmpty) return const SizedBox.shrink();
@@ -127,13 +174,20 @@ class _EditorialSegmentedBarState<T extends Object>
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final activeIdx = _dragIndex?.clamp(0, items.length - 1) ?? _selectedIndex;
 
+    final thumb = Directionality.of(context) == TextDirection.rtl
+        ? items.length - 1 - activeIdx
+        : activeIdx;
     return LayoutBuilder(
       builder: (context, constraints) {
         const inset = 3.0;
         final labelSize = MediaQuery.textScalerOf(
           context,
         ).scale(LingferTokens.fontSizeCaption + .5);
-        final minHeight = labelSize * 1.35 + 14;
+        final minHeight = (labelSize * 1.35 + 14).clamp(
+          LingferTokens.minTouchTarget +
+              2, // Inner gesture target clears the track border.
+          double.infinity,
+        );
         final totalW = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : 280.0;
@@ -145,8 +199,11 @@ class _EditorialSegmentedBarState<T extends Object>
           onPointerCancel: (_) => _finishPreview(commit: false),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onHorizontalDragStart: (d) =>
-                _preview(d.localPosition, inset, slotW),
+            excludeFromSemantics: true,
+            onHorizontalDragStart: (d) {
+              _cancelled = false;
+              _preview(d.localPosition, inset, slotW);
+            },
             onHorizontalDragUpdate: (d) =>
                 _preview(d.localPosition, inset, slotW),
             onHorizontalDragEnd: (_) => _finishPreview(commit: true),
@@ -169,36 +226,11 @@ class _EditorialSegmentedBarState<T extends Object>
                     palette: palette,
                     isDark: isDark,
                     reduceMotion: reduceMotion,
-                    thumbLeft: inset + activeIdx * slotW,
+                    thumbLeft: inset + thumb * slotW,
                     slotW: slotW,
                     inset: inset,
                   ),
-                  Row(
-                    children: <Widget>[
-                      for (var i = 0; i < items.length; i++)
-                        Expanded(
-                          child: Semantics(
-                            button: true,
-                            selected: items[i].value == value,
-                            inMutuallyExclusiveGroup: true,
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () => _selectIndex(i),
-                              child: Center(
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: _SegmentLabelContent(
-                                    item: items[i],
-                                    selected: i == activeIdx,
-                                    palette: palette,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
+                  _choices(palette, activeIdx),
                 ],
               ),
             ),

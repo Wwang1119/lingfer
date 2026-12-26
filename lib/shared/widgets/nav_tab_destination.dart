@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../../app/strings.dart';
 import '../../app/theme/app_theme.dart';
 import '../../app/theme/tokens.dart';
+import 'selectable_action.dart';
 
 /// Shared tabular review-due pill badge with knock-out border (`P2`).
 class NavReviewBadgePill extends StatelessWidget {
@@ -52,21 +53,13 @@ class _TabAction extends StatelessWidget {
   final Widget child;
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      container: true,
+    return SelectableAction(
       selected: selected,
-      excludeSemantics: true,
-      inMutuallyExclusiveGroup: true,
       onTap: onTap,
       label: badgeCount > 0
           ? '$label，${LingferStrings.dueReviewBadge(badgeCount)}'
           : label,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: child,
-      ),
+      child: child,
     );
   }
 }
