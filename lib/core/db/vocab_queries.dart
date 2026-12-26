@@ -7,6 +7,19 @@ import 'vocab_dao.dart';
 
 /// Bounded review batches and hydration for both the list and single cards.
 extension VocabQueries on VocabDao {
+  Stream<List<VocabWithSource>> watchAllVocabWithSource() {
+    return customSelect(
+      'SELECT 1',
+      readsFrom: <TableInfo<Table, Object?>>{
+        vocabEntries,
+        vocabContexts,
+        vocabProfiles,
+        reviewStates,
+        books,
+      },
+    ).watch().asyncMap((_) => getAllVocabWithSource());
+  }
+
   /// Loads `learning` review candidates matching [sourceKey] (bookId or
   /// `title:<snapshot>`), ordered with due items first (`L1.3 按来源`).
   Future<List<VocabWithSource>> getReviewsBySource({

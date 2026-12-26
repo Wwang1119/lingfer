@@ -7,11 +7,11 @@ import '../../../app/theme/tokens.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/db/vocab_dao.dart';
 import '../../../shared/widgets/widgets.dart';
+import '../data/notebook_providers.dart';
 import '../data/vocab_service.dart';
 import 'vocab_actions.dart';
 import 'vocab_fix_word_dialog.dart';
 import 'vocab_profile_widgets.dart';
-import 'vocab_screen.dart';
 import 'vocab_source_and_edit_sheets.dart';
 
 /// Multi-context vocabulary detail sheet (`L1.1`, `L1.2`, & `L1.4`):
@@ -19,9 +19,15 @@ import 'vocab_source_and_edit_sheets.dart';
 /// - Supports choosing primary context (`设为主例句`), editing word/sense/sentence,
 ///   deleting individual contexts, and verified jump-to-source with missing-file recovery.
 class VocabDetailSheet extends ConsumerStatefulWidget {
-  const VocabDetailSheet({required this.item, this.onJumpToSource, super.key});
+  const VocabDetailSheet({
+    required this.item,
+    this.initialContextId,
+    this.onJumpToSource,
+    super.key,
+  });
 
   final VocabWithSource item;
+  final String? initialContextId;
   final VoidCallback? onJumpToSource;
 
   @override
@@ -39,7 +45,11 @@ class _VocabDetailSheetState extends ConsumerState<VocabDetailSheet> {
   }
 
   Future<void> _tryBackfillIfNeeded() async {
-    final primary = widget.item.primaryContext;
+    final primary =
+        widget.item.contexts
+            .where((c) => c.id == widget.initialContextId)
+            .firstOrNull ??
+        widget.item.primaryContext;
     final currentSense =
         primary?.contextSense ?? widget.item.entry.contextSense;
     if (currentSense.trim().isNotEmpty) return;
@@ -83,16 +93,17 @@ class _VocabDetailSheetState extends ConsumerState<VocabDetailSheet> {
   @override
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
-    final state = ref.watch(vocabListStreamProvider);
-    final list = state.asData?.value;
-    final card = list == null
-        ? widget.item
-        : list.where((v) => v.entry.id == widget.item.entry.id).firstOrNull;
+    final state = ref.watch(notebookCardProvider(widget.item.entry.id));
+    final card = state.asData == null ? widget.item : state.asData!.value;
     if (state.hasError || card == null) {
       return _missing(palette, state.hasError);
     }
     final entry = card.entry;
-    final contexts = card.contexts;
+    final contexts = card.contexts.toList();
+    final selected = contexts.indexWhere(
+      (c) => c.id == widget.initialContextId,
+    );
+    if (selected > 0) contexts.insert(0, contexts.removeAt(selected));
     return LingferBottomSheetShell(
       title: entry.lemma,
       maxHeightFactor: .86,
@@ -164,7 +175,9 @@ class _VocabDetailSheetState extends ConsumerState<VocabDetailSheet> {
               LingferSecondaryButton(
                 label: failed ? LingferStrings.retry : LingferStrings.close,
                 onPressed: failed
-                    ? () => ref.invalidate(vocabListStreamProvider)
+                    ? () => ref.invalidate(
+                        notebookCardProvider(widget.item.entry.id),
+                      )
                     : () => Navigator.of(context).pop(),
               ),
             ],

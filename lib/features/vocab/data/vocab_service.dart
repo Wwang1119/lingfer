@@ -304,6 +304,19 @@ class VocabService {
         }
       });
 
+  /// A sheet opened before sync may still refer to a standalone marker
+  /// after this word has become a saved and graded card.
+  Future<void> undoStandalone(VocabProfile expected) =>
+      vocabDao.transaction(() async {
+        final latest = await vocabDao.getStandaloneKnownProfiles(
+          lemma: expected.lemma,
+        );
+        if (latest.length != 1 || latest.single != expected) {
+          throw const ReviewSnapshotChanged();
+        }
+        await vocabDao.unmarkWordKnown(expected.lemma);
+      });
+
   Future<String?> backfillContextSenseIfNeeded(
     VocabEntry entry, {
     VocabContext? targetContext,

@@ -38,207 +38,173 @@ class VocabDueReviewHeaderCard extends StatelessWidget {
     }
   }
 
-  Widget _buildBySourceButton(LingferPalette palette) {
-    return GestureDetector(
-      key: const Key('vocab_review_by_source_button'),
-      behavior: HitTestBehavior.opaque,
-      onTap: () {
-        HapticFeedback.selectionClick();
-        onReviewBySource!();
-      },
+  static const _buttonStyle = TextStyle(
+    fontSize: LingferTokens.fontSizeCaption + .5,
+    fontWeight: FontWeight.w600,
+  );
+
+  Widget _action(LingferPalette palette, {required bool start}) {
+    final callback = start ? onStartReview : onReviewBySource;
+    return CupertinoButton(
+      key: Key(
+        start ? 'vocab_start_review_button' : 'vocab_review_by_source_button',
+      ),
+      padding: EdgeInsets.zero,
+      minimumSize: const Size(48, 48),
+      onPressed: callback == null
+          ? null
+          : () {
+              if (start) {
+                HapticFeedback.lightImpact();
+              } else {
+                HapticFeedback.selectionClick();
+              }
+              callback();
+            },
       child: Container(
-        constraints: const BoxConstraints(minHeight: 46),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(
+          horizontal: LingferTokens.space12,
+          vertical: LingferTokens.space8,
+        ),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: palette.background,
-          borderRadius: BorderRadius.circular(11),
-          border: Border.all(color: palette.divider),
+          color: start ? palette.brand : palette.background,
+          borderRadius: BorderRadius.circular(LingferTokens.space12),
+          border: start ? null : Border.all(color: palette.divider),
         ),
         child: Text(
-          LingferStrings.reviewBySourceAction,
-          maxLines: 1,
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: palette.brand,
-            fontSize: LingferTokens.fontSizeCaption + 0.5,
-            fontWeight: FontWeight.w600,
+          start
+              ? LingferStrings.startReview
+              : LingferStrings.reviewBySourceAction,
+          textAlign: TextAlign.center,
+          style: _buttonStyle.copyWith(
+            color: start ? palette.onBrand : palette.brand,
           ),
         ),
       ),
     );
   }
 
-  Widget _buildStartReviewButton(LingferPalette palette) {
-    final enabled = onStartReview != null;
-    return GestureDetector(
-      key: const Key('vocab_start_review_button'),
-      behavior: HitTestBehavior.opaque,
-      onTap: enabled
-          ? () {
-              HapticFeedback.lightImpact();
-              onStartReview!();
-            }
-          : null,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 46),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: palette.brand,
-          borderRadius: BorderRadius.circular(11),
-          boxShadow: enabled && palette.brightness == Brightness.light
-              ? const <BoxShadow>[
-                  BoxShadow(
-                    color: LingferTokens.buttonShadowLight,
-                    blurRadius: 12,
-                    offset: Offset(0, 4),
+  TextStyle _titleStyle(LingferPalette palette) => TextStyle(
+    color: palette.ink,
+    fontSize: LingferTokens.fontSizeBody - .5,
+    fontWeight: FontWeight.w600,
+    fontFeatures: const [FontFeature.tabularFigures()],
+  );
+  Widget _heading(
+    LingferPalette palette,
+    bool canShowIcon,
+    List<Widget> actions,
+  ) {
+    final isDark = palette.brightness == Brightness.dark;
+    final hasDue = dueCount > 0;
+    final iconBg = hasDue ? LingferTokens.amberTint : LingferTokens.successTint;
+    final iconColor = hasDue ? palette.revisit : palette.success;
+    final titleText = LingferStrings.dueReviewHeader(dueCount);
+
+    return Row(
+      children: <Widget>[
+        if (canShowIcon) ...[
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: isDark ? iconBg.withValues(alpha: 0.25) : iconBg,
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: Icon(
+              hasDue ? CupertinoIcons.sparkles : CupertinoIcons.checkmark_seal,
+              size: 19,
+              color: iconColor,
+            ),
+          ),
+          const SizedBox(width: 12),
+        ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                titleText,
+                key: const Key('vocab_due_review_header_title'),
+                style: _titleStyle(palette),
+              ),
+              if (!hasDue) ...<Widget>[
+                const SizedBox(height: 2.5),
+                Text(
+                  LingferStrings.noReviewDueSubtitle,
+                  style: TextStyle(
+                    color: palette.inkSecondary,
+                    fontSize: LingferTokens.fontSizeCaption - 0.5,
                   ),
-                ]
-              : const <BoxShadow>[],
-        ),
-        child: Text(
-          LingferStrings.startReview,
-          maxLines: 1,
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: palette.onBrand,
-            fontSize: LingferTokens.fontSizeCaption + 0.5,
-            fontWeight: FontWeight.w600,
+                ),
+              ],
+            ],
           ),
         ),
-      ),
+
+        for (final button in actions) ...[
+          const SizedBox(width: LingferTokens.space8),
+          button,
+        ],
+      ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
-    final isDark = palette.brightness == Brightness.dark;
     final hasDue = dueCount > 0;
     final showBySource = onReviewBySource != null;
-    final iconBg = hasDue ? LingferTokens.amberTint : LingferTokens.successTint;
-    final iconColor = hasDue ? palette.revisit : palette.success;
-    final titleText = LingferStrings.dueReviewHeader(dueCount);
-    final titleStyle = TextStyle(
-      color: palette.ink,
-      fontSize: LingferTokens.fontSizeBody - 0.5,
-      fontWeight: FontWeight.w600,
-      fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
-    );
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        const buttonStyle = TextStyle(
-          fontSize: LingferTokens.fontSizeCaption + .5,
-          fontWeight: FontWeight.w600,
-        );
-        final width = constraints.maxWidth - 34;
-        final titleWidth = _widthOf(context, titleText, titleStyle);
-        final bySource = showBySource
-            ? _widthOf(
-                    context,
-                    LingferStrings.reviewBySourceAction,
-                    buttonStyle,
-                  ) +
-                  30
-            : 0.0;
-        final start = hasDue
-            ? _widthOf(context, LingferStrings.startReview, buttonStyle) + 34
-            : 0.0;
-        final canShowIcon = width >= titleWidth + 52;
-        final singleRow = width >= titleWidth + 52 + bySource + start + 24;
-        final stackButtons = bySource + start + 10 > width;
-        final headerRow = Row(
-          children: <Widget>[
-            if (canShowIcon) ...[
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: isDark ? iconBg.withValues(alpha: 0.25) : iconBg,
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                child: Icon(
-                  hasDue
-                      ? CupertinoIcons.sparkles
-                      : CupertinoIcons.checkmark_seal,
-                  size: 19,
-                  color: iconColor,
-                ),
-              ),
-              const SizedBox(width: 12),
-            ],
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    titleText,
-                    key: const Key('vocab_due_review_header_title'),
-                    style: titleStyle,
-                  ),
-                  if (!hasDue) ...<Widget>[
-                    const SizedBox(height: 2.5),
-                    Text(
-                      LingferStrings.noReviewDueSubtitle,
-                      style: TextStyle(
-                        color: palette.inkSecondary,
-                        fontSize: LingferTokens.fontSizeCaption - 0.5,
-                      ),
-                    ),
-                  ],
+    final title = LingferStrings.dueReviewHeader(dueCount);
+    final actions = [
+      if (showBySource) _action(palette, start: false),
+      if (hasDue) _action(palette, start: true),
+    ];
+    return LingferSurfaceCard(
+      padding: const EdgeInsets.symmetric(
+        horizontal: LingferTokens.space16,
+        vertical: LingferTokens.space12,
+      ),
+      child: LayoutBuilder(
+        builder: (context, bounds) {
+          final width = bounds.maxWidth;
+          final text = _widthOf(context, title, _titleStyle(palette));
+          double measure(String label) =>
+              _widthOf(context, label, _buttonStyle) + 32;
+          final source = showBySource
+              ? measure(LingferStrings.reviewBySourceAction)
+              : 0;
+          final start = hasDue ? measure(LingferStrings.startReview) : 0;
+          final canShowIcon = width >= text + 52;
+          if (actions.isEmpty || width >= text + 52 + source + start + 24) {
+            return _heading(palette, canShowIcon, actions);
+          }
+          final stack = source + start + 12 > width;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _heading(palette, canShowIcon, const []),
+              const SizedBox(height: LingferTokens.space12),
+              if (stack || actions.length == 1) ...[
+                actions.last,
+                if (actions.length == 2) ...[
+                  const SizedBox(height: LingferTokens.space8),
+                  actions.first,
                 ],
-              ),
-            ),
-            if (singleRow) ...<Widget>[
-              if (showBySource) ...<Widget>[
-                const SizedBox(width: LingferTokens.space8),
-                _buildBySourceButton(palette),
-              ],
-              if (hasDue) ...<Widget>[
-                const SizedBox(width: LingferTokens.space8),
-                _buildStartReviewButton(palette),
-              ],
-            ],
-          ],
-        );
-
-        return LingferSurfaceCard(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: singleRow || (!showBySource && !hasDue)
-              ? headerRow
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    headerRow,
-                    const SizedBox(height: 12),
-                    if (stackButtons) ...[
-                      if (hasDue) _buildStartReviewButton(palette),
-                      if (hasDue && showBySource) const SizedBox(height: 8),
-                      if (showBySource) _buildBySourceButton(palette),
-                    ] else
-                      Row(
-                        children: <Widget>[
-                          if (showBySource)
-                            Expanded(
-                              flex: bySource.ceil(),
-                              child: _buildBySourceButton(palette),
-                            ),
-                          if (showBySource && hasDue) const SizedBox(width: 10),
-                          if (hasDue)
-                            Expanded(
-                              flex: start.ceil(),
-                              child: _buildStartReviewButton(palette),
-                            ),
-                        ],
-                      ),
+              ] else
+                Row(
+                  children: [
+                    Expanded(flex: source.ceil(), child: actions.first),
+                    const SizedBox(width: LingferTokens.space8),
+                    Expanded(flex: start.ceil(), child: actions.last),
                   ],
                 ),
-        );
-      },
+            ],
+          );
+        },
+      ),
     );
   }
 }

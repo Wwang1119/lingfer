@@ -14,6 +14,7 @@ class VocabTileSummary extends StatelessWidget {
     required this.known,
     required this.trailing,
     this.provenance,
+    this.excerpt,
     super.key,
   });
   final String lemma;
@@ -21,6 +22,7 @@ class VocabTileSummary extends StatelessWidget {
   final bool known;
   final Widget trailing;
   final String? provenance;
+  final String? excerpt;
 
   @override
   Widget build(BuildContext context) {
@@ -44,55 +46,24 @@ class VocabTileSummary extends StatelessWidget {
           child: LayoutBuilder(
             builder: (context, bounds) {
               final stack =
+                  excerpt != null ||
                   bounds.maxWidth <
-                      120 + font * (lemma.length * .55).clamp(7, 15) ||
+                      120 +
+                          font * (lemma.characters.length * .55).clamp(7, 15) ||
                   (provenance != null && bounds.maxWidth < 360);
-              final main = Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        lemma,
-                        maxLines: stack ? 2 : 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: LingferTokens.bodySerifFamily,
-                          fontFamilyFallback:
-                              LingferTokens.displaySerifFallback,
-                          color: palette.ink,
-                          fontSize: LingferTokens.fontSizeCardTitle + .5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      if (provenance != null) _badge(palette),
-                    ],
-                  ),
-                  if (sense.trim().isNotEmpty) ...[
-                    const SizedBox(height: 3),
-                    Text(
-                      sense,
-                      maxLines: stack ? 2 : 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: palette.inkSecondary,
-                        fontSize: LingferTokens.fontSizeCaption,
-                      ),
-                    ),
-                  ],
-                ],
-              );
+              final main = _content(palette, stack);
               if (stack) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     main,
                     const SizedBox(height: 8),
-                    Align(alignment: Alignment.centerRight, child: trailing),
+                    Align(
+                      alignment: known
+                          ? Alignment.centerRight
+                          : Alignment.centerLeft,
+                      child: trailing,
+                    ),
                   ],
                 );
               }
@@ -100,7 +71,12 @@ class VocabTileSummary extends StatelessWidget {
                 children: [
                   Expanded(child: main),
                   const SizedBox(width: 8),
-                  trailing,
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: bounds.maxWidth * .43,
+                    ),
+                    child: trailing,
+                  ),
                 ],
               );
             },
@@ -109,6 +85,60 @@ class VocabTileSummary extends StatelessWidget {
       ],
     );
   }
+
+  Widget _content(LingferPalette palette, bool stack) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Wrap(
+        spacing: 6,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            lemma,
+            maxLines: stack ? 2 : 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: LingferTokens.bodySerifFamily,
+              fontFamilyFallback: LingferTokens.mixedTextFallback,
+              color: palette.ink,
+              fontSize: LingferTokens.fontSizeCardTitle + .5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          if (provenance != null) _badge(palette),
+        ],
+      ),
+      if (sense.trim().isNotEmpty) ...[
+        const SizedBox(height: 3),
+        Text(
+          sense,
+          maxLines: stack ? 2 : 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: palette.inkSecondary,
+            fontSize: LingferTokens.fontSizeCaption,
+          ),
+        ),
+      ],
+      if (excerpt != null) ...[
+        const SizedBox(height: LingferTokens.space8),
+        Text(
+          excerpt!,
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontFamily: LingferTokens.bodySerifFamily,
+            fontFamilyFallback: LingferTokens.mixedTextFallback,
+            color: palette.ink,
+            fontSize: LingferTokens.fontSizeCaption,
+            height: 1.44,
+          ),
+        ),
+      ],
+    ],
+  );
 
   Widget _badge(LingferPalette palette) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),

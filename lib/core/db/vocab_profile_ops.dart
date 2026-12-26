@@ -46,6 +46,7 @@ extension VocabProfileDaoOps on VocabDao {
   }
 
   Future<List<VocabProfile>> getStandaloneKnownProfiles({
+    String? lemma,
     String profileId = 'local',
     String language = 'en',
   }) async {
@@ -67,6 +68,7 @@ extension VocabProfileDaoOps on VocabDao {
             OrderingTerm.desc(knownWords.markedAt),
             OrderingTerm.asc(knownWords.lemma),
           ]);
+    if (lemma != null) query.where(knownWords.lemma.equals(lemma));
     return (await query.get())
         .map((row) {
           final kw = row.readTable(knownWords);

@@ -7,6 +7,7 @@ import '../../../app/theme/tokens.dart';
 import '../../../core/db/app_database.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../library/data/books_stream.dart';
+import 'notebook_search.dart';
 
 /// Reading a local copy must not require a second import from the system picker.
 class VocabSourceShelf extends ConsumerStatefulWidget {
@@ -45,7 +46,15 @@ class _SourceShelfState extends ConsumerState<VocabSourceShelf> {
       child: CustomScrollView(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         slivers: [
-          SliverToBoxAdapter(child: _searchBar(palette)),
+          SliverToBoxAdapter(
+            child: NotebookSearch(
+              fieldKey: const Key('source_shelf_search'),
+              controller: _search,
+              hint: LingferVocabStrings.filterBooks,
+              onChanged: (_) => setState(() {}),
+              onCancel: () => Navigator.pop(context),
+            ),
+          ),
           if (state.hasError)
             SliverToBoxAdapter(
               child: LingferSecondaryButton(
@@ -78,48 +87,6 @@ class _SourceShelfState extends ConsumerState<VocabSourceShelf> {
       ),
     );
   }
-
-  Widget _searchBar(LingferPalette p) => Row(
-    children: [
-      Expanded(
-        child: CupertinoSearchTextField(
-          key: const Key('source_shelf_search'),
-          controller: _search,
-          placeholder: LingferVocabStrings.filterBooks,
-          backgroundColor: p.surface,
-          itemColor: p.inkSecondary,
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
-          style: TextStyle(
-            color: p.ink,
-            fontSize: 16,
-            fontFamily: LingferTokens.glossFontFamily,
-            fontFamilyFallback: LingferTokens.mixedTextFallback,
-          ),
-          placeholderStyle: TextStyle(
-            color: p.inkSecondary,
-            fontSize: 16,
-            fontFamily: LingferTokens.glossFontFamily,
-            fontFamilyFallback: LingferTokens.mixedTextFallback,
-          ),
-          onChanged: (_) => setState(() {}),
-          onSuffixTap: () => setState(_search.clear),
-          onSubmitted: (_) => FocusScope.of(context).unfocus(),
-        ),
-      ),
-      CupertinoButton(
-        minimumSize: const Size(48, 48),
-        padding: const EdgeInsets.all(8),
-        onPressed: () => Navigator.pop(context),
-        child: Text(
-          LingferStrings.cancel,
-          style: TextStyle(
-            color: p.brand,
-            fontSize: LingferTokens.fontSizeCaption,
-          ),
-        ),
-      ),
-    ],
-  );
 
   Widget _entry(Book book, LingferPalette palette) => CupertinoButton(
     key: ValueKey('source_book_${book.id}'),

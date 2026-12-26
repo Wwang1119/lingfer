@@ -123,7 +123,8 @@ class KnownWordEntryTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final lexicon = ref.watch(lexiconDataSourceProvider).asData?.value;
     final lexEntry = lexicon?.lookup(profile.lemma);
-    final briefSense = lexEntry?.fullZh.split('\n').first ?? '已标为认识';
+    final briefSense =
+        lexEntry?.fullZh.split('\n').first ?? LingferVocabStrings.knownWord;
     final provLabel = provenanceBadgeLabel(
       profile.stateSource,
       isKnownOrMastered: true,
@@ -148,7 +149,7 @@ class KnownWordEntryTile extends ConsumerWidget {
           key: ValueKey<String>('undo_known_tile_btn_${profile.lemma}'),
           label: LingferProfileStrings.undoKnownAction,
           onPressed: () =>
-              ref.read(vocabServiceProvider).undoMarkWordKnown(profile.lemma),
+              ref.read(vocabServiceProvider).undoStandalone(profile),
         ),
       ),
     );
@@ -212,9 +213,7 @@ class KnownWordProfileSheet extends ConsumerWidget {
               onPressed: () async {
                 final ok = await applyVocabChange(
                   context,
-                  () => ref
-                      .read(vocabServiceProvider)
-                      .undoMarkWordKnown(profile.lemma),
+                  () => ref.read(vocabServiceProvider).undoStandalone(profile),
                 );
                 if (ok &&
                     context.mounted &&

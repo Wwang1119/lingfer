@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,38 +9,38 @@ import '../../../app/router.dart';
 import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
-import '../../../core/db/app_database.dart';
 import '../../../core/db/providers.dart';
 import '../../../core/db/tables.dart';
-import '../../../core/db/vocab_dao.dart';
 import '../../../shared/widgets/widgets.dart';
+import '../data/notebook_providers.dart';
 import '../data/review_schedule.dart';
 import '../data/vocab_service.dart';
+import '../domain/vocab_notebook.dart';
+import 'notebook_header.dart';
 import 'vocab_list_widgets.dart';
 import 'vocab_source_picker_sheet.dart';
 
-final vocabListStreamProvider = StreamProvider<List<VocabWithSource>>(
-  (ref) => ref.watch(vocabDaoProvider).watchAllVocabWithSource(),
-);
-
-final standaloneKnownProfilesProvider = StreamProvider<List<VocabProfile>>(
-  (ref) => ref.watch(vocabDaoProvider).watchStandaloneKnownProfiles(),
-);
-
-/// Vocabulary notebook tab (`T3.3`, `A3`, & `L1`):
-/// - `学习中 | 已掌握` segmented filter;
-/// - Dual review entries: `今天待复习` and `按来源` (`L1.3`);
-/// - Source paper/book filter strip + multi-context word cards.
-class VocabScreen extends ConsumerStatefulWidget {
+class VocabScreen extends ConsumerWidget {
   const VocabScreen({super.key});
-
   @override
-  ConsumerState<VocabScreen> createState() => _VocabScreenState();
+  Widget build(BuildContext context, WidgetRef ref) =>
+      _NotebookView(key: ObjectKey(ref.watch(vocabDaoProvider)));
 }
 
-class _VocabScreenState extends ConsumerState<VocabScreen> {
-  String _activeStatus = VocabStatus.learning;
-  String? _selectedSourceKey;
+class _NotebookView extends ConsumerStatefulWidget {
+  const _NotebookView({super.key});
+  @override
+  ConsumerState<_NotebookView> createState() => _NotebookState();
+}
+
+class _NotebookState extends ConsumerState<_NotebookView> {
+  final _input = TextEditingController();
+  Timer? _pending;
+  bool _searching = false;
+  String _query = '';
+  String? _source;
+  String _status = VocabStatus.learning;
+  bool _picking = false;
 
   @override
   void initState() {
@@ -52,183 +54,135 @@ class _VocabScreenState extends ConsumerState<VocabScreen> {
     });
   }
 
-  void _handleReviewBySource(List<VocabSourceBucket> buckets) {
-    final reviewable = buckets
-        .where((b) => b.learningCount > 0)
-        .toList(growable: false);
-    if (reviewable.isEmpty) return;
+  @override
+  void dispose() {
+    _pending?.cancel();
+    _input.dispose();
+    super.dispose();
+  }
 
-    if (_selectedSourceKey != null) {
-      for (final b in reviewable) {
-        if (b.sourceKey == _selectedSourceKey) {
-          context.push(
-            LingferRoutes.reviewPath(
-              sourceKey: b.sourceKey,
-              sourceTitle: b.title,
-            ),
-          );
-          return;
-        }
-      }
+  void _update(VoidCallback change) {
+    final scroll = PrimaryScrollController.maybeOf(context);
+    if (scroll != null && scroll.hasClients) scroll.jumpTo(0);
+    setState(change);
+  }
+
+  void _toggleSearch() {
+    _pending?.cancel();
+    FocusScope.of(context).unfocus();
+    _input.clear();
+    _update(() {
+      _searching = !_searching;
+      _query = '';
+    });
+  }
+
+  void _changeQuery(String raw) {
+    _pending?.cancel();
+    final query = foldNotebookQuery(raw);
+    if (query.isEmpty || query == _query) {
+      _update(() => _query = query);
+    } else {
+      _pending = Timer(const Duration(milliseconds: 140), () {
+        if (mounted) _update(() => _query = query);
+      });
+      setState(() {});
     }
+  }
 
-    LingferBottomSheetShell.show<void>(
-      context: context,
-      useRootNavigator: true,
-      builder: (_) => VocabSourcePickerSheet(
-        buckets: reviewable,
-        onSelectBucket: (b) => context.push(
+  void _clearFilters() {
+    _pending?.cancel();
+    _input.clear();
+    _update(() {
+      _source = null;
+      _query = '';
+    });
+  }
+
+  void _retry() {
+    ref.invalidate(notebookProvider);
+    ref.invalidate(dueReviewCountStreamProvider);
+    if (_query.isNotEmpty) ref.invalidate(notebookMatchesProvider(_query));
+  }
+
+  Future<void> _reviewSource(
+    List<VocabSourceBucket> reviewable,
+    String? selected,
+  ) async {
+    if (_picking || reviewable.isEmpty) return;
+    _picking = true;
+    try {
+      final target = selected != null
+          ? reviewable.where((b) => b.sourceKey == selected).firstOrNull
+          : await LingferBottomSheetShell.show<VocabSourceBucket>(
+              context: context,
+              useRootNavigator: true,
+              builder: (_) => VocabSourcePickerSheet(buckets: reviewable),
+            );
+      if (!mounted ||
+          target == null ||
+          ModalRoute.of(context)?.isCurrent == false) {
+        return;
+      }
+      final latest = ref
+          .read(notebookSourcesProvider)
+          .where((b) => b.sourceKey == target.sourceKey && b.learningCount > 0)
+          .firstOrNull;
+      if (latest != null) {
+        await context.push<void>(
           LingferRoutes.reviewPath(
-            sourceKey: b.sourceKey,
-            sourceTitle: b.title,
+            sourceKey: latest.sourceKey,
+            sourceTitle: latest.title,
           ),
-        ),
-      ),
-    );
+        );
+      }
+    } finally {
+      _picking = false;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
-    final vocabAsync = ref.watch(vocabListStreamProvider);
-    final dueCount = ref.watch(dueReviewCountStreamProvider).asData?.value ?? 0;
-    final allItems = vocabAsync.asData?.value ?? const <VocabWithSource>[];
-    final knownAsync = ref.watch(standaloneKnownProfilesProvider);
-    final standaloneKnown = knownAsync.asData?.value ?? const <VocabProfile>[];
-    final sourceBuckets = buildVocabSourceBuckets(allItems);
-    final selected = sourceBuckets.any((b) => b.sourceKey == _selectedSourceKey)
-        ? _selectedSourceKey
-        : null;
-    final hasReviewableSources = sourceBuckets.any((b) => b.learningCount > 0);
-
-    final learningItems = allItems
-        .where((e) => !e.isMastered)
-        .toList(growable: false);
-    final masteredItems = allItems
-        .where((e) => e.isMastered)
-        .toList(growable: false);
-    final isMasteredTab = _activeStatus == VocabStatus.mastered;
-    final statusItems = isMasteredTab ? masteredItems : learningItems;
-    final visibleItems = selected == null
-        ? statusItems
-        : statusItems
-              .where((e) => e.allSourceKeys.contains(selected))
-              .toList(growable: false);
-    final visibleStandaloneKnown = !isMasteredTab
-        ? const <VocabProfile>[]
-        : (selected == null
-              ? standaloneKnown
-              : standaloneKnown
-                    .where((k) => k.lastBookId == selected)
-                    .toList(growable: false));
-
-    return Scaffold(
-      backgroundColor: palette.background,
-      body: SafeArea(
-        bottom: false,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxWidth: LingferTokens.tabletPageMaxWidth,
-            ),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: LingferTokens.pageHorizontalPadding(context),
+    final index = ref.watch(notebookProvider);
+    final data = index.asData?.value;
+    return PopScope(
+      canPop: !_searching,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && _searching) _toggleSearch();
+      },
+      child: Scaffold(
+        backgroundColor: palette.background,
+        body: SafeArea(
+          bottom: false,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: LingferTokens.tabletPageMaxWidth,
               ),
-              child: CustomScrollView(
-                key: const PageStorageKey<String>('vocab_scroll'),
-                primary: true,
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        const SizedBox(height: LingferTokens.space16),
-                        Text(
-                          LingferStrings.tabVocab,
-                          style: LingferTokens.largeDisplayTitleStyle(palette),
-                        ),
-                        const SizedBox(height: LingferTokens.space16),
-                        LingferEditorialSegmentedBar<String>(
-                          value: _activeStatus,
-                          items: <EditorialSegmentItem<String>>[
-                            EditorialSegmentItem<String>(
-                              value: VocabStatus.learning,
-                              label: LingferStrings.vocabTabLearningLabel,
-                              countBadge: learningItems.length,
-                            ),
-                            EditorialSegmentItem<String>(
-                              value: VocabStatus.mastered,
-                              label: LingferStrings.vocabTabMasteredLabel,
-                              countBadge:
-                                  masteredItems.length + standaloneKnown.length,
-                            ),
-                          ],
-                          onChanged: (val) =>
-                              setState(() => _activeStatus = val),
-                        ),
-                        const SizedBox(height: LingferTokens.space12),
-                        VocabDueReviewHeaderCard(
-                          dueCount: dueCount,
-                          onStartReview: dueCount > 0
-                              ? () => context.push(LingferRoutes.review)
-                              : null,
-                          onReviewBySource: hasReviewableSources
-                              ? () => _handleReviewBySource(sourceBuckets)
-                              : null,
-                        ),
-                        if (sourceBuckets.isNotEmpty) ...<Widget>[
-                          const SizedBox(height: LingferTokens.space12),
-                          VocabSourceFilterStrip(
-                            buckets: sourceBuckets,
-                            selectedSourceKey: selected,
-                            onSelectSource: (key) =>
-                                setState(() => _selectedSourceKey = key),
-                          ),
-                        ],
-                        const SizedBox(height: LingferTokens.space12),
-                      ],
-                    ),
-                  ),
-                  if (vocabAsync.hasError ||
-                      (isMasteredTab && knownAsync.hasError))
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: LingferTokens.pageHorizontalPadding(context),
+                ),
+                child: CustomScrollView(
+                  primary: true,
+                  key: const PageStorageKey<String>('vocab_scroll'),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  slivers: [
+                    if (index.hasError)
+                      _error()
+                    else if (data == null)
+                      _loading()
+                    else
+                      ..._contents(data),
                     SliverToBoxAdapter(
-                      child: Column(
-                        children: [
-                          const Text(LingferStrings.vocabLoadFailed),
-                          CupertinoButton(
-                            onPressed: () {
-                              ref.invalidate(vocabListStreamProvider);
-                              ref.invalidate(standaloneKnownProfilesProvider);
-                            },
-                            child: const Text(LingferStrings.retry),
-                          ),
-                        ],
+                      child: SizedBox(
+                        height: LingferTokens.floatingNavClearance(context),
                       ),
-                    )
-                  else if (vocabAsync.isLoading ||
-                      (isMasteredTab && knownAsync.isLoading))
-                    const SliverToBoxAdapter(
-                      child: Center(child: CupertinoActivityIndicator()),
-                    )
-                  else if (visibleItems.isEmpty &&
-                      visibleStandaloneKnown.isEmpty)
-                    SliverToBoxAdapter(
-                      child: EmptyVocabPlaceholderCard(
-                        isMasteredTab: isMasteredTab,
-                      ),
-                    )
-                  else
-                    GroupedVocabList(
-                      items: visibleItems,
-                      standaloneKnownProfiles: visibleStandaloneKnown,
                     ),
-                  SliverToBoxAdapter(
-                    child: SizedBox(
-                      height: LingferTokens.floatingNavClearance(context),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -236,4 +190,105 @@ class _VocabScreenState extends ConsumerState<VocabScreen> {
       ),
     );
   }
+
+  List<Widget> _contents(VocabNotebook data) {
+    final schedule = ref.watch(dueReviewCountStreamProvider);
+    final buckets = ref.watch(notebookSourcesProvider);
+    final selected = buckets.any((b) => b.sourceKey == _source)
+        ? _source
+        : null;
+    final reviewable = buckets
+        .where(
+          (b) =>
+              b.learningCount > 0 &&
+              (selected == null || b.sourceKey == selected),
+        )
+        .toList();
+    final waiting = _pending?.isActive == true;
+    final search = waiting || _query.isEmpty
+        ? null
+        : ref.watch(notebookMatchesProvider(_query));
+    final mastered = _status == VocabStatus.mastered;
+    final results = waiting
+        ? const NotebookResults([], [])
+        : data.results(
+            mastered: mastered,
+            source: selected,
+            query: _query,
+            hits: search?.asData?.value,
+          );
+    return [
+      SliverLayoutBuilder(
+        builder: (context, bounds) => SliverToBoxAdapter(
+          child: NotebookHeader(
+            compact:
+                _searching &&
+                bounds.viewportMainAxisExtent <
+                    MediaQuery.sizeOf(context).height - 98,
+            short: bounds.viewportMainAxisExtent < 230,
+            data: data,
+            dueCount: schedule.asData?.value,
+            status: _status,
+            onStatus: (value) => _update(() => _status = value),
+            buckets: buckets,
+            selected: selected,
+            onSource: (value) => _update(() => _source = value),
+            onStart: () => context.push(LingferRoutes.review),
+            onReviewSource: reviewable.isEmpty
+                ? null
+                : () => _reviewSource(reviewable, selected),
+            search: _searching ? _input : null,
+            onQuery: _changeQuery,
+            onToggleSearch: _toggleSearch,
+            count: search?.hasValue == true ? results.count : null,
+          ),
+        ),
+      ),
+      if (!_searching && schedule.hasError) _error(),
+      if (search?.hasError == true)
+        _error()
+      else if (waiting || search?.isLoading == true)
+        _loading()
+      else if (results.count == 0)
+        SliverToBoxAdapter(
+          child: _query.isNotEmpty || selected != null
+              ? _noMatches()
+              : EmptyVocabPlaceholderCard(isMasteredTab: mastered),
+        )
+      else
+        GroupedVocabList(results: results, groupDates: _query.isEmpty),
+    ];
+  }
+
+  Widget _loading() => const SliverToBoxAdapter(
+    child: Center(child: CupertinoActivityIndicator()),
+  );
+  Widget _error() => SliverToBoxAdapter(
+    child: Column(
+      children: [
+        const Text(LingferStrings.vocabLoadFailed),
+        CupertinoButton(
+          onPressed: _retry,
+          child: const Text(LingferStrings.retry),
+        ),
+      ],
+    ),
+  );
+  Widget _noMatches() => LingferSurfaceCard(
+    child: Column(
+      children: [
+        Text(
+          _query.isNotEmpty
+              ? LingferVocabStrings.noMatches
+              : LingferVocabStrings.sourceEmpty,
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: LingferTokens.space12),
+        LingferSecondaryButton(
+          label: LingferVocabStrings.clearFilters,
+          onPressed: _clearFilters,
+        ),
+      ],
+    ),
+  );
 }

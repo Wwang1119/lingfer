@@ -35,6 +35,19 @@ abstract final class LingferVocabStrings {
   static const uncertainSource = '未找到可确认的原句。你可以核对已存例句，或选择其他版本。';
   static const anotherEdition = '另选原文';
   static const back = '返回';
+  static const knownWord = '已标为认识';
+  static const knownGroup = '已标认识';
+  static const search = '搜索生词';
+  static const searchHint = '单词、释义或例句';
+  static const showFilters = '收起键盘，查看筛选';
+  static const searchHintShort = '搜索';
+  static const sourceSearchHint = '搜索书名';
+  static const noMatches = '没有找到匹配的词，试试其他关键词或来源。';
+  static const clearFilters = '清除筛选';
+  static const sourceEmpty = '当前来源在这个分组中没有单词。';
+  static String resultCount(int count) => '找到 $count 个词';
+  static String sourceCounts(int due, int count) =>
+      due > 0 ? '待复习 $due · 学习中 $count' : '学习中 $count 个词';
   static const localExample = '手动添加';
   static String dictionaryReference(String text) => '词典参考  $text';
   static const reviewReadError = '读取失败，点此重试';

@@ -138,19 +138,6 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
     return (await hydrateVocabWithContextsAndProfiles([row])).first;
   }
 
-  Stream<List<VocabWithSource>> watchAllVocabWithSource() {
-    return customSelect(
-      'SELECT 1',
-      readsFrom: <TableInfo<Table, Object?>>{
-        vocabEntries,
-        vocabContexts,
-        vocabProfiles,
-        reviewStates,
-        books,
-      },
-    ).watch().asyncMap((_) => getAllVocabWithSource());
-  }
-
   Future<List<VocabWithSource>> getAllVocabWithSource() async {
     final query = select(vocabEntries).join(_sourceJoins)
       ..orderBy([
@@ -167,7 +154,7 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
   }) async {
     final query =
         select(vocabEntries).join(<Join<HasResultSet, dynamic>>[
-            innerJoin(
+            leftOuterJoin(
               reviewStates,
               reviewStates.vocabId.equalsExp(vocabEntries.id),
             ),
@@ -175,9 +162,14 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
           ])
           ..where(
             vocabEntries.status.equals(VocabStatus.learning) &
-                reviewStates.dueAt.isSmallerOrEqualValue(asOf),
+                (reviewStates.dueAt.isNull() |
+                    reviewStates.dueAt.isSmallerOrEqualValue(asOf)),
           )
-          ..orderBy(<OrderingTerm>[OrderingTerm.asc(reviewStates.dueAt)])
+          ..orderBy(<OrderingTerm>[
+            OrderingTerm.asc(reviewStates.dueAt),
+            OrderingTerm.asc(vocabEntries.createdAt),
+            OrderingTerm.asc(vocabEntries.id),
+          ])
           ..limit(limit);
 
     final rows = await query.get();
@@ -188,14 +180,14 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
   /// one review object per card on every write.
   Stream<({int count, DateTime? next})> watchReviewSchedule(DateTime asOf) {
     final due = reviewStates.dueAt;
-    final count = reviewStates.vocabId.count(
-      filter: due.isSmallerOrEqualValue(asOf),
+    final count = vocabEntries.id.count(
+      filter: due.isNull() | due.isSmallerOrEqualValue(asOf),
     );
     final next = due.min(filter: due.isBiggerThanValue(asOf));
-    final query = selectOnly(reviewStates)
+    final query = selectOnly(vocabEntries)
       ..join([
-        innerJoin(
-          vocabEntries,
+        leftOuterJoin(
+          reviewStates,
           reviewStates.vocabId.equalsExp(vocabEntries.id),
           useColumns: false,
         ),

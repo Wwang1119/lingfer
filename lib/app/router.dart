@@ -294,7 +294,10 @@ class _MainTabScaffold extends ConsumerWidget {
               child: Stack(
                 children: <Widget>[
                   Positioned.fill(child: navigationShell),
-                  if (!isAndroidWideRail)
+                  // The scaffold already ends above the IME. A second bar at
+                  // that edge would cover search results on short screens.
+                  if (!isAndroidWideRail &&
+                      MediaQuery.viewInsetsOf(context).bottom == 0)
                     Positioned(
                       left: 0,
                       right: 0,
