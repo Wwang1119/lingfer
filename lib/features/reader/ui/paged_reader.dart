@@ -1,14 +1,14 @@
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart' show IconButton;
 
-import '../../../app/theme/app_theme.dart';
+import '../../../app/strings.dart';
 import '../../../app/theme/tokens.dart';
 import '../../settings/data/reading_prefs.dart';
 import '../domain/reader_location.dart';
 import '../domain/reader_session_controller.dart';
 import 'reader_body_style.dart';
+import 'reader_page_footer.dart';
 import 'reader_page_layout.dart';
 
 /// Horizontal turns for reflowable text. The source offset survives resize.
@@ -63,13 +63,7 @@ class _PagedReaderState extends State<PagedReader>
   void initState() {
     super.initState();
     final p = widget.location.paragraph;
-    _anchor = (
-      index: p.index,
-      offset: widget.location.offset.clamp(
-        0,
-        math.max(0, p.content.length - 1),
-      ),
-    );
+    _anchor = (index: p.index, offset: widget.location.offset);
   }
 
   @override
@@ -244,14 +238,78 @@ class _PagedReaderState extends State<PagedReader>
     );
   }
 
+  Widget _margin(int side, VoidCallback? action) => Positioned(
+    top: 0,
+    bottom: 0,
+    left: side < 0 ? 0 : null,
+    right: side > 0 ? 0 : null,
+    width: widget.prefs.readerMargin,
+    child: GestureDetector(
+      key: Key(side < 0 ? 'reader_margin_previous' : 'reader_margin_next'),
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onTap: action,
+    ),
+  );
+
+  Widget _turningPage(
+    ReaderPage page,
+    double top,
+    bool reduce,
+    VoidCallback? previous,
+    VoidCallback? next,
+  ) {
+    Widget? incomingLeft, incomingRight;
+    Widget preview(ReaderPage page) => IgnorePointer(
+      child: ExcludeSemantics(
+        child: SelectionContainer.disabled(child: _page(page, top)),
+      ),
+    );
+    return ClipRect(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          AnimatedBuilder(
+            animation: _turn,
+            child: _page(page, top),
+            builder: (context, child) {
+              final shift = reduce ? 0.0 : _turn.value;
+              final incoming = shift < 0 ? _next : _previous;
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  Transform.translate(
+                    offset: Offset(shift * _width, 0),
+                    child: child,
+                  ),
+                  if (shift != 0 && incoming != null)
+                    Transform.translate(
+                      offset: Offset((shift - shift.sign) * _width, 0),
+                      child: shift < 0
+                          ? (incomingLeft ??= preview(incoming))
+                          : (incomingRight ??= preview(incoming)),
+                    ),
+                ],
+              );
+            },
+          ),
+          if (!widget.selectionActive)
+            for (final side in [-1, 1])
+              _margin(side, side < 0 ? previous : next),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final palette = LingferAppTheme.paletteOf(context);
     final reduce = MediaQuery.disableAnimationsOf(context);
     return LayoutBuilder(
       builder: (context, bounds) {
-        final top = bounds.maxHeight < 460 ? 12.0 : 22.0;
-        const bottom = 48.0;
+        final top = bounds.maxHeight < 460
+            ? LingferTokens.space12
+            : LingferTokens.readerPageTop;
+        const bottom = LingferTokens.minTouchTarget;
         _width = math.max(1.0, bounds.maxWidth);
         _plan(bounds, top, bottom);
         final page = _current;
@@ -273,14 +331,10 @@ class _PagedReaderState extends State<PagedReader>
             w.book.title;
         final end = page.isLast(w.totalBookParagraphs);
         final label = end
-            ? (w.book.sourceType == 'catalog' ? '已读完本版内容' : '已读完本书')
+            ? LingferReaderStrings.endLabel(
+                catalog: w.book.sourceType == 'catalog',
+              )
             : title;
-        Widget? incomingLeft, incomingRight;
-        Widget preview(ReaderPage page) => IgnorePointer(
-          child: ExcludeSemantics(
-            child: SelectionContainer.disabled(child: _page(page, top)),
-          ),
-        );
         return Listener(
           onPointerCancel: (_) {
             if (_dragging) _finish(0);
@@ -304,100 +358,13 @@ class _PagedReaderState extends State<PagedReader>
               child: Column(
                 children: [
                   Expanded(
-                    child: ClipRect(
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          AnimatedBuilder(
-                            animation: _turn,
-                            child: _page(page, top),
-                            builder: (context, child) {
-                              final shift = reduce ? 0.0 : _turn.value;
-                              final incoming = shift < 0 ? _next : _previous;
-                              return Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  Transform.translate(
-                                    offset: Offset(shift * _width, 0),
-                                    child: child,
-                                  ),
-                                  if (shift != 0 && incoming != null)
-                                    Transform.translate(
-                                      offset: Offset(
-                                        (shift - shift.sign) * _width,
-                                        0,
-                                      ),
-                                      child: shift < 0
-                                          ? (incomingLeft ??= preview(incoming))
-                                          : (incomingRight ??= preview(
-                                              incoming,
-                                            )),
-                                    ),
-                                ],
-                              );
-                            },
-                          ),
-                          if (!widget.selectionActive)
-                            for (final side in [-1, 1])
-                              Positioned(
-                                top: 0,
-                                bottom: 0,
-                                left: side < 0 ? 0 : null,
-                                right: side > 0 ? 0 : null,
-                                width: widget.prefs.readerMargin,
-                                child: GestureDetector(
-                                  key: Key(
-                                    side < 0
-                                        ? 'reader_margin_previous'
-                                        : 'reader_margin_next',
-                                  ),
-                                  behavior: HitTestBehavior.opaque,
-                                  excludeFromSemantics: true,
-                                  onTap: side < 0 ? previous : next,
-                                ),
-                              ),
-                        ],
-                      ),
-                    ),
+                    child: _turningPage(page, top, reduce, previous, next),
                   ),
-                  SizedBox(
-                    height: bottom,
-                    child: SelectionContainer.disabled(
-                      child: Row(
-                        children: [
-                          IconButton(
-                            tooltip: '上一页',
-                            onPressed: previous,
-                            icon: const Icon(
-                              CupertinoIcons.chevron_left,
-                              size: 17,
-                            ),
-                          ),
-                          Expanded(
-                            child: Text(
-                              label,
-                              maxLines: 1,
-                              textAlign: TextAlign.center,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: end
-                                    ? palette.brand
-                                    : palette.inkSecondary,
-                                fontSize: LingferTokens.fontSizeCaption,
-                              ),
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: '下一页',
-                            onPressed: next,
-                            icon: const Icon(
-                              CupertinoIcons.chevron_right,
-                              size: 17,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                  ReaderPageFooter(
+                    label: label,
+                    end: end,
+                    previous: previous,
+                    next: next,
                   ),
                 ],
               ),

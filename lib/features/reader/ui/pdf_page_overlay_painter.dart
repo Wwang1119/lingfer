@@ -264,13 +264,60 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
     ),
   );
 
+  Widget _scanPrompt(LingferPalette palette, double left, double width) {
+    final scan = Semantics(
+      button: true,
+      child: GestureDetector(
+        key: const Key('pdf_no_text_layer_hint'),
+        behavior: HitTestBehavior.opaque,
+        onTap: _enterMarqueeArmed,
+        child: Container(
+          constraints: const BoxConstraints(
+            minHeight: LingferTokens.minTouchTarget,
+          ),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(
+            horizontal: LingferTokens.space12,
+            vertical: LingferTokens.space8,
+          ),
+          decoration: BoxDecoration(
+            color: palette.surface.withValues(alpha: 0.92),
+            borderRadius: BorderRadius.circular(LingferTokens.cardRadius),
+            border: Border.all(color: palette.divider),
+          ),
+          child: Text(
+            LingferAiStatusStrings.pdfNoTextLayerHint,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: palette.inkSecondary,
+              fontSize: LingferTokens.fontSizeCaption - 0.5,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+      ),
+    );
+    return Positioned(
+      left: left + LingferTokens.space12,
+      width: math.max(100.0, width - LingferTokens.space24),
+      top: (widget.visibleTopInPage + LingferTokens.space12).clamp(
+        LingferTokens.space12,
+        math.max(LingferTokens.space12, widget.pageSize.height - 60.0),
+      ),
+      child: Center(
+        child: _sel.showArmedMarqueeBanner
+            ? PdfArmedMarqueeBanner(palette: palette, onCancel: _clearSelection)
+            : scan,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
-    final clampedLeft = widget.visibleLeftInPage.clamp(
-      0.0,
-      math.max(0.0, widget.pageSize.width - 80.0),
-    );
+    final clampedLeft = widget.visibleLeftInPage
+        .clamp(0.0, math.max(0.0, widget.pageSize.width - 80.0))
+        .toDouble();
     final availW = math.max(
       120.0,
       math.min(widget.visibleWidth, widget.pageSize.width - clampedLeft),
@@ -280,59 +327,9 @@ class _PdfInteractivePageSurfaceState extends State<PdfInteractivePageSurface> {
       clipBehavior: Clip.none,
       children: <Widget>[
         _pageLayer(palette),
-        if (!_sel.showArmedMarqueeBanner &&
-            !_sel.showSelectionCapsule &&
-            widget.layout != null &&
-            widget.layout!.words.isEmpty)
-          Positioned(
-            left: clampedLeft + 12,
-            width: math.max(100.0, availW - 24),
-            top: (widget.visibleTopInPage + 12.0).clamp(
-              12.0,
-              math.max(12.0, widget.pageSize.height - 52.0),
-            ),
-            child: Center(
-              child: GestureDetector(
-                key: const Key('pdf_no_text_layer_hint'),
-                behavior: HitTestBehavior.opaque,
-                onTap: _enterMarqueeArmed,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: palette.surface.withValues(alpha: 0.92),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: palette.divider),
-                  ),
-                  child: Text(
-                    LingferAiStatusStrings.pdfNoTextLayerHint,
-                    style: TextStyle(
-                      color: palette.inkSecondary,
-                      fontSize: LingferTokens.fontSizeCaption - 0.5,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        if (_sel.showArmedMarqueeBanner)
-          Positioned(
-            left: clampedLeft + 12,
-            width: math.max(100.0, availW - 24),
-            top: (widget.visibleTopInPage + 12.0).clamp(
-              12.0,
-              math.max(12.0, widget.pageSize.height - 52.0),
-            ),
-            child: Center(
-              child: PdfArmedMarqueeBanner(
-                palette: palette,
-                onCancel: _clearSelection,
-              ),
-            ),
-          ),
+        if (_sel.showArmedMarqueeBanner ||
+            (!_sel.hasActiveState && widget.layout?.words.isEmpty == true))
+          _scanPrompt(palette, clampedLeft, availW),
         if (_sel.showSelectionCapsule)
           PdfUnscaledCapsuleLayer(
             pageSize: widget.pageSize,

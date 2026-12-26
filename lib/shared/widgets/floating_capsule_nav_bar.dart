@@ -1,17 +1,14 @@
 import 'dart:ui';
 
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../../app/strings.dart';
 import '../../app/theme/app_theme.dart';
 import '../../app/theme/tokens.dart';
+import 'ios_reduce_transparency.dart';
 import 'nav_tab_destination.dart';
-
-const MethodChannel _kIosAccessibilityChannel =
-    MethodChannel('lingfer/ios_accessibility');
 
 /// Floating Apple-style capsule bottom navigation bar (`Phase E` + `P2` baseline):
 /// - True continuous finger-tracking & mid-flight interruptible pill retargeting
@@ -39,7 +36,7 @@ class FloatingCapsuleNavBar extends StatefulWidget {
 }
 
 class _FloatingCapsuleNavBarState extends State<FloatingCapsuleNavBar>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, IosReduceTransparency {
   late final AnimationController _pillCtrl;
   double _pillPosition = 0.0;
   double _animFrom = 0.0;
@@ -48,7 +45,6 @@ class _FloatingCapsuleNavBarState extends State<FloatingCapsuleNavBar>
   int _lastDragReportedIndex = 0;
 
   bool _degradeBlur = false;
-  bool _iosReduceTransparency = false;
   int _slowFrameStreak = 0;
   int _severeRasterThresholdUs = 32000;
 
@@ -72,20 +68,6 @@ class _FloatingCapsuleNavBarState extends State<FloatingCapsuleNavBar>
       });
 
     SchedulerBinding.instance.addTimingsCallback(_onFrameTimings);
-    _syncIosReduceTransparency();
-  }
-
-  Future<void> _syncIosReduceTransparency() async {
-    if (defaultTargetPlatform != TargetPlatform.iOS) return;
-    try {
-      final res = await _kIosAccessibilityChannel
-          .invokeMethod<bool>('isReduceTransparencyEnabled');
-      if (mounted && res != null && res != _iosReduceTransparency) {
-        setState(() => _iosReduceTransparency = res);
-      }
-    } catch (_) {
-      // Headless widget tests have no native UIKit host.
-    }
   }
 
   @override
@@ -321,7 +303,7 @@ class _FloatingCapsuleNavBarState extends State<FloatingCapsuleNavBar>
         MediaQuery.accessibleNavigationOf(context);
     final solidFallback = widget.forceSolidFallback ||
         _degradeBlur ||
-        _iosReduceTransparency ||
+        iosReduceTransparency ||
         highContrast;
     final maxWidth = screenW >= 560
         ? LingferTokens.floatingNavMaxWidthInner

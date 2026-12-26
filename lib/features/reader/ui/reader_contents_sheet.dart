@@ -11,6 +11,7 @@ import '../../../core/db/providers.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../domain/reader_location.dart';
 import '../domain/reader_session_controller.dart';
+import 'reader_chapter_list.dart';
 
 final readerBookmarksProvider = StreamProvider.autoDispose
     .family<List<ReadingBookmark>, String>(
@@ -42,8 +43,11 @@ class ReaderContentsSheet extends ConsumerStatefulWidget {
 class _ReaderContentsSheetState extends ConsumerState<ReaderContentsSheet> {
   bool _bookmarks = false, _working = false;
   String? _notice;
+  bool _opening = false;
 
   void _open(VoidCallback action) {
+    if (!mounted || _opening || _working) return;
+    _opening = true;
     Navigator.pop(context);
     action();
   }
@@ -58,7 +62,7 @@ class _ReaderContentsSheetState extends ConsumerState<ReaderContentsSheet> {
       await update();
       if (mounted) setState(() => _notice = message);
     } catch (_) {
-      if (mounted) setState(() => _notice = '无法保存更改，请检查存储空间后重试。');
+      if (mounted) setState(() => _notice = LingferReaderStrings.bookmarkFail);
     } finally {
       if (mounted) setState(() => _working = false);
     }
@@ -67,23 +71,27 @@ class _ReaderContentsSheetState extends ConsumerState<ReaderContentsSheet> {
   String _oldLabel(ReadingBookmark mark) {
     final resume = mark.legacyUnit?.startsWith('resume') ?? false;
     final page = mark.legacyUnit == 'page' || mark.legacyUnit == 'resumePage';
-    return '${resume ? '旧版进度 · ' : ''}旧版第 ${(mark.legacyIndex ?? 0) + 1} ${page ? '页' : '段'}';
+    return LingferReaderStrings.oldLabel(
+      resume: resume,
+      page: page,
+      number: (mark.legacyIndex ?? 0) + 1,
+    );
   }
 
   Future<void> _reanchor(ReadingBookmark mark) async {
     final ok = await showLingferPlatformAlertDialog(
       context: context,
-      title: '为旧书签重新定位',
-      message: '${_oldLabel(mark)}只记录了旧排版中的位置。确认将书签移到当前阅读位置？原编号会保留。',
-      confirmLabel: '定位到这里',
-      cancelLabel: '取消',
+      title: LingferReaderStrings.reanchor,
+      message: LingferReaderStrings.moveMark(_oldLabel(mark)),
+      confirmLabel: LingferReaderStrings.pinHere,
+      cancelLabel: LingferStrings.cancel,
     );
     if (mounted && ok == true) {
       await _change(
         () => ref
             .read(readerDaoProvider)
             .reanchorBookmark(mark, widget.location.bookmark()),
-        '书签已重新定位',
+        LingferReaderStrings.moved,
       );
     }
   }
@@ -91,16 +99,16 @@ class _ReaderContentsSheetState extends ConsumerState<ReaderContentsSheet> {
   Future<void> _remove(ReadingBookmark mark) async {
     final ok = await showLingferPlatformAlertDialog(
       context: context,
-      title: '删除这条书签？',
-      message: '原文、高亮和生词都会保留。',
-      confirmLabel: '删除',
-      cancelLabel: '取消',
+      title: LingferReaderStrings.removeTitle,
+      message: LingferReaderStrings.removeBody,
+      confirmLabel: LingferStrings.delete,
+      cancelLabel: LingferStrings.cancel,
       isDestructive: true,
     );
     if (mounted && ok == true) {
       await _change(
         () => ref.read(readerDaoProvider).removeBookmark(mark.bookId, mark.id),
-        '书签已删除',
+        LingferReaderStrings.removed,
       );
     }
   }
@@ -112,12 +120,50 @@ class _ReaderContentsSheetState extends ConsumerState<ReaderContentsSheet> {
     final marks = ref.watch(readerBookmarksProvider(window.book.id));
     final current = widget.location;
     final pinned = marks.asData?.value.any(current.matches) ?? false;
-    final beforeList =
-        (widget.onReturn == null ? 0 : 1) + (widget.onGuide == null ? 0 : 1);
     return LingferBottomSheetShell(
       maxHeightFactor: .80,
       child: Material(
         type: MaterialType.transparency,
+        child: LayoutBuilder(
+          builder: (context, box) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _tabs(box.maxHeight),
+              Flexible(
+                child: _bookmarks
+                    ? marks.when(
+                        loading: () =>
+                            const Center(child: CupertinoActivityIndicator()),
+                        error: (_, _) => CupertinoButton(
+                          onPressed: () => ref.invalidate(
+                            readerBookmarksProvider(window.book.id),
+                          ),
+                          child: const Text(LingferReaderStrings.retryMarks),
+                        ),
+                        data: (items) => _bookmarkList(items, pinned, palette),
+                      )
+                    : ReaderChapterList(
+                        chapters: window.chapters,
+                        currentId: current.paragraph.chapterId,
+                        onChapter: (i) => _open(() => widget.onChapter(i)),
+                        shortcuts: _shortcuts(palette),
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // During keyboard dismissal viewInsets is already zero, but the sheet's
+  // animated padding can still leave only a few pixels for the list.
+  Widget _tabs(double height) => ConstrainedBox(
+    constraints: BoxConstraints(maxHeight: height * .4),
+    child: SingleChildScrollView(
+      primary: false,
+      child: Offstage(
+        offstage: !_bookmarks && MediaQuery.viewInsetsOf(context).bottom > 0,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -128,7 +174,10 @@ class _ReaderContentsSheetState extends ConsumerState<ReaderContentsSheet> {
                   value: false,
                   label: LingferStrings.tableOfContents,
                 ),
-                EditorialSegmentItem(value: true, label: '书签'),
+                EditorialSegmentItem(
+                  value: true,
+                  label: LingferReaderStrings.bookmarks,
+                ),
               ],
               onChanged: (value) => setState(() {
                 _bookmarks = value;
@@ -136,92 +185,37 @@ class _ReaderContentsSheetState extends ConsumerState<ReaderContentsSheet> {
               }),
             ),
             const SizedBox(height: LingferTokens.space8),
-            Flexible(
-              child: _bookmarks
-                  ? marks.when(
-                      loading: () =>
-                          const Center(child: CupertinoActivityIndicator()),
-                      error: (_, _) => CupertinoButton(
-                        onPressed: () => ref.invalidate(
-                          readerBookmarksProvider(window.book.id),
-                        ),
-                        child: const Text('重新读取书签'),
-                      ),
-                      data: (items) => _bookmarkList(items, pinned, palette),
-                    )
-                  : ListView.builder(
-                      shrinkWrap: true,
-                      itemCount: window.chapters.length + beforeList,
-                      itemBuilder: (context, raw) {
-                        if (raw == 0 && widget.onReturn != null) {
-                          return ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: Icon(
-                              CupertinoIcons.arrow_uturn_left,
-                              color: palette.brand,
-                            ),
-                            title: Text(
-                              '回到跳转前的位置',
-                              style: TextStyle(color: palette.brand),
-                            ),
-                            onTap: () => _open(widget.onReturn!),
-                          );
-                        }
-                        if (raw < beforeList) {
-                          return ListTile(
-                            key: const Key('paper_guide_entry'),
-                            contentPadding: EdgeInsets.zero,
-                            leading: Icon(
-                              CupertinoIcons.doc_text,
-                              color: palette.brand,
-                            ),
-                            title: Text(
-                              '论文导读',
-                              style: TextStyle(
-                                color: palette.brand,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            subtitle: const Text('在本机查看章节、原文线索和图表'),
-                            trailing: const Icon(
-                              CupertinoIcons.chevron_right,
-                              size: 16,
-                            ),
-                            onTap: () => _open(widget.onGuide!),
-                          );
-                        }
-                        final i = raw - beforeList;
-                        final chapter = window.chapters[i];
-                        final selected =
-                            current.paragraph.chapterId == chapter.id;
-                        return ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          selected: selected,
-                          title: Text(
-                            chapter.title,
-                            style: TextStyle(
-                              color: selected ? palette.brand : palette.ink,
-                              fontWeight: selected
-                                  ? FontWeight.w600
-                                  : FontWeight.normal,
-                            ),
-                          ),
-                          trailing: selected
-                              ? Icon(
-                                  CupertinoIcons.checkmark,
-                                  color: palette.brand,
-                                )
-                              : null,
-                          onTap: () => _open(() => widget.onChapter(i)),
-                        );
-                      },
-                    ),
-            ),
           ],
         ),
       ),
-    );
-  }
+    ),
+  );
+
+  List<Widget> _shortcuts(LingferPalette palette) => [
+    if (widget.onReturn != null)
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: Icon(CupertinoIcons.arrow_uturn_left, color: palette.brand),
+        title: Text(
+          LingferReaderStrings.goBack,
+          style: TextStyle(color: palette.brand),
+        ),
+        onTap: () => _open(widget.onReturn!),
+      ),
+    if (widget.onGuide != null)
+      ListTile(
+        key: const Key('paper_guide_entry'),
+        contentPadding: EdgeInsets.zero,
+        leading: Icon(CupertinoIcons.doc_text, color: palette.brand),
+        title: Text(
+          LingferReaderStrings.guide,
+          style: TextStyle(color: palette.brand, fontWeight: FontWeight.w600),
+        ),
+        subtitle: const Text(LingferReaderStrings.guideDetail),
+        trailing: const Icon(CupertinoIcons.chevron_right, size: 16),
+        onTap: () => _open(widget.onGuide!),
+      ),
+  ];
 
   Widget _bookmarkList(
     List<ReadingBookmark> items,
@@ -246,10 +240,12 @@ class _ReaderContentsSheetState extends ConsumerState<ReaderContentsSheet> {
                           .insertBookmark(
                             widget.location.bookmark().toCompanion(false),
                           ),
-                      '已添加书签',
+                      LingferReaderStrings.added,
                     ),
               child: Text(
-                pinned ? '当前位置已有书签' : '在这里添加书签',
+                pinned
+                    ? LingferReaderStrings.pinned
+                    : LingferReaderStrings.addHere,
                 style: TextStyle(
                   color: pinned ? palette.inkSecondary : palette.brand,
                 ),
@@ -267,9 +263,11 @@ class _ReaderContentsSheetState extends ConsumerState<ReaderContentsSheet> {
             Divider(color: palette.divider),
             if (items.isEmpty)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 24),
+                padding: const EdgeInsets.symmetric(
+                  vertical: LingferTokens.space24,
+                ),
                 child: Text(
-                  '还没有书签。读到想回看的地方，就在这里标记。',
+                  LingferReaderStrings.emptyMarks,
                   style: TextStyle(color: palette.inkSecondary),
                 ),
               ),
@@ -282,7 +280,7 @@ class _ReaderContentsSheetState extends ConsumerState<ReaderContentsSheet> {
       final date = mark.createdAt;
       final line = [
         if (mark.legacyUnit != null) _oldLabel(mark),
-        if (page != null) '原版第 ${page + 1} 页',
+        if (page != null) LingferReaderStrings.originalPage(page + 1),
         if (date.millisecondsSinceEpoch > 0)
           '${date.year}.${date.month}.${date.day}',
       ].join(' · ');
@@ -290,18 +288,20 @@ class _ReaderContentsSheetState extends ConsumerState<ReaderContentsSheet> {
         contentPadding: EdgeInsets.zero,
         title: Text(
           unresolved
-              ? '旧排版位置待确认'
-              : (mark.excerpt.isEmpty ? '原版 PDF 书签' : mark.excerpt),
+              ? LingferReaderStrings.unresolved
+              : (mark.excerpt.isEmpty
+                    ? LingferReaderStrings.pdfBookmark
+                    : mark.excerpt),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(color: palette.ink),
         ),
         subtitle: Text(
-          unresolved ? '$line · 点此重新定位' : line,
+          unresolved ? LingferReaderStrings.reanchorHere(line) : line,
           style: TextStyle(color: palette.inkSecondary),
         ),
         trailing: IconButton(
-          tooltip: '删除书签',
+          tooltip: LingferReaderStrings.deleteBookmark,
           icon: Icon(
             CupertinoIcons.trash,
             size: 19,

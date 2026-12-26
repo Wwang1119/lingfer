@@ -1,21 +1,16 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
+import '../../../shared/widgets/ios_reduce_transparency.dart';
 import '../domain/reading_mode.dart';
 import 'reader_toolbar_pills.dart';
+import 'reader_toolbar_surface.dart';
 
 export 'reader_toolbar_pills.dart'
     show PdfModeTogglePill, ReadingModeCapsuleButton;
-
-const MethodChannel _kReaderIosAccChannel = MethodChannel(
-  'lingfer/ios_accessibility',
-);
 
 /// Floating reader top and bottom toolbars (`P3 · 阅读时让工具退到内容之后`).
 ///
@@ -64,12 +59,11 @@ class ReaderToolbarOverlay extends StatefulWidget {
 }
 
 class _ReaderToolbarOverlayState extends State<ReaderToolbarOverlay>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, IosReduceTransparency {
   late final AnimationController _ctrl;
   late final Animation<double> _fade;
   late final Animation<Offset> _topSlide;
   late final Animation<Offset> _bottomSlide;
-  bool _iosReduceTransparency = false;
 
   @override
   void initState() {
@@ -96,21 +90,6 @@ class _ReaderToolbarOverlayState extends State<ReaderToolbarOverlay>
       begin: const Offset(0, 0.14),
       end: Offset.zero,
     ).animate(curved);
-    _queryIosReduceTransparency();
-  }
-
-  Future<void> _queryIosReduceTransparency() async {
-    if (defaultTargetPlatform != TargetPlatform.iOS) return;
-    try {
-      final res = await _kReaderIosAccChannel.invokeMethod<bool>(
-        'isReduceTransparencyEnabled',
-      );
-      if (mounted && res != null && res != _iosReduceTransparency) {
-        setState(() => _iosReduceTransparency = res);
-      }
-    } catch (_) {
-      // Headless tests do not register UIKit channels.
-    }
   }
 
   @override
@@ -153,7 +132,7 @@ class _ReaderToolbarOverlayState extends State<ReaderToolbarOverlay>
     final split =
         actions.length > 1 &&
         available < (385 + MediaQuery.textScalerOf(context).scale(18) * 2);
-    return _RestrainedMaterialBar(
+    return ReaderToolbarSurface(
       key: const Key('reader_top_toolbar_surface'),
       backdropColor: surfaceColor,
       solidFallback: solidFallback,
@@ -239,7 +218,7 @@ class _ReaderToolbarOverlayState extends State<ReaderToolbarOverlay>
     bool isLandscape,
   ) {
     final pct = widget.progressPercent.clamp(0.0, 1.0);
-    return _RestrainedMaterialBar(
+    return ReaderToolbarSurface(
       key: const Key('reader_bottom_toolbar_surface'),
       backdropColor: surfaceColor,
       solidFallback: solidFallback,
@@ -351,7 +330,7 @@ class _ReaderToolbarOverlayState extends State<ReaderToolbarOverlay>
     final isLandscape = mqSize.width > mqSize.height && mqSize.height < 480;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final solidFallback =
-        _iosReduceTransparency ||
+        iosReduceTransparency ||
         MediaQuery.highContrastOf(context) ||
         MediaQuery.accessibleNavigationOf(context);
     final surfaceColor = LingferTokens.readerToolbarSurface(
@@ -390,36 +369,6 @@ class _ReaderToolbarOverlayState extends State<ReaderToolbarOverlay>
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _RestrainedMaterialBar extends StatelessWidget {
-  const _RestrainedMaterialBar({
-    required this.backdropColor,
-    required this.solidFallback,
-    required this.borderSide,
-    required this.child,
-    super.key,
-  });
-
-  final Color backdropColor;
-  final bool solidFallback;
-  final Border borderSide;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final surface = Container(
-      decoration: BoxDecoration(color: backdropColor, border: borderSide),
-      child: child,
-    );
-    if (solidFallback) return surface;
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-        child: surface,
       ),
     );
   }

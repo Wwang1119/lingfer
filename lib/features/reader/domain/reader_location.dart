@@ -1,3 +1,5 @@
+import 'package:characters/characters.dart';
+
 import '../../../core/db/app_database.dart';
 
 /// One source position shared by progress, the contents sheet and bookmarks.
@@ -5,20 +7,30 @@ import '../../../core/db/app_database.dart';
 class ReaderLocation {
   const ReaderLocation(
     this.paragraph, {
-    this.offset = 0,
+    int offset = 0,
     this.pdfPage,
     this.pdfFraction,
-  });
+  }) : _offset = offset;
   final Paragraph paragraph;
-  final int offset;
+  final int _offset;
   final int? pdfPage;
   final double? pdfFraction;
+
+  /// Legacy imports and remote cursors can land in a surrogate pair or a
+  /// combining sequence. Both display modes must start on the same character.
+  int get offset => _characterStart(_offset);
+
+  int _characterStart(int raw) {
+    final text = paragraph.content;
+    if (text.isEmpty || raw <= 0) return 0;
+    final index = raw.clamp(0, text.length - 1);
+    return CharacterRange.at(text, index).stringBeforeLength;
+  }
 
   String get excerpt {
     if (pdfPage != null && paragraph.sourcePdfPage != pdfPage) return '';
     final text = paragraph.content;
-    final tail = text.substring(offset.clamp(0, text.length)).trim();
-    return String.fromCharCodes(tail.runes.take(96));
+    return text.substring(offset).trim().characters.take(96).toString();
   }
 
   ReadingBookmark bookmark() {
@@ -44,6 +56,7 @@ class ReaderLocation {
       return mark.pdfPage == pdfPage &&
           ((mark.pdfFraction ?? 0) - (pdfFraction ?? 0)).abs() < .001;
     }
-    return mark.paragraphId == paragraph.id && mark.textOffset == offset;
+    return mark.paragraphId == paragraph.id &&
+        _characterStart(mark.textOffset) == offset;
   }
 }

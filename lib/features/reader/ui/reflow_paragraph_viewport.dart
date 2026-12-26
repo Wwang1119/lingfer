@@ -206,12 +206,6 @@ class _ReflowParagraphViewportState extends State<ReflowParagraphViewport> {
   @override
   Widget build(BuildContext context) {
     _restoreOnResize();
-    final mediaSize = MediaQuery.sizeOf(context);
-    final isLandscape = mediaSize.width > mediaSize.height;
-    final safeBottom = MediaQuery.paddingOf(context).bottom;
-    final topChapterMargin = isLandscape ? 54.0 : 64.0;
-    final bottomChapterMargin = 68.0 + safeBottom;
-
     return PopScope(
       canPop: !_hasActiveSelection,
       onPopInvokedWithResult: (didPop, _) {
@@ -252,53 +246,60 @@ class _ReflowParagraphViewportState extends State<ReflowParagraphViewport> {
                           onDrag: widget.onScrollActiveChanged,
                           onDismissToolbar: widget.onDismissToolbar,
                         )
-                      : GestureDetector(
-                          key: widget.anchors.viewport,
-                          behavior: HitTestBehavior.translucent,
-                          onTap: _handleEmptyMarginTap,
-                          child: NotificationListener<ScrollNotification>(
-                            onNotification: (notification) {
-                              if (notification is ScrollStartNotification) {
-                                widget.onScrollActiveChanged?.call(true);
-                              } else if (notification
-                                  is ScrollEndNotification) {
-                                widget.onScrollActiveChanged?.call(false);
-                                widget.onScrollSettled();
-                              }
-                              return false;
-                            },
-                            child: ScrollablePositionedList.builder(
-                              itemPositionsListener: widget.positionsListener,
-                              initialScrollIndex:
-                                  widget.window.firstIndex +
-                                  widget.window.initialScrollIndex,
-                              padding: EdgeInsets.fromLTRB(
-                                widget.prefs.readerMargin,
-                                topChapterMargin,
-                                widget.prefs.readerMargin,
-                                bottomChapterMargin,
-                              ),
-                              itemCount: widget.window.totalBookParagraphs,
-                              itemBuilder: (context, index) {
-                                final paragraph = widget.window.at(index);
-                                if (paragraph == null) {
-                                  return const SizedBox(
-                                    height: 92,
-                                    child: Center(
-                                      child:
-                                          CircularProgressIndicator.adaptive(),
-                                    ),
-                                  );
-                                }
-                                return _buildParagraphItem(context, paragraph);
-                              },
-                            ),
-                          ),
-                        ),
+                      : _scrollingText(context),
                 ),
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _scrollingText(BuildContext context) {
+    final mediaSize = MediaQuery.sizeOf(context);
+    final isLandscape = mediaSize.width > mediaSize.height;
+    final safeBottom = MediaQuery.paddingOf(context).bottom;
+    final topChapterMargin = isLandscape
+        ? LingferTokens.chapterTopLandscape
+        : LingferTokens.chapterTopPortrait;
+    final bottomChapterMargin = LingferTokens.chapterBottom + safeBottom;
+
+    return GestureDetector(
+      key: widget.anchors.viewport,
+      behavior: HitTestBehavior.translucent,
+      onTap: _handleEmptyMarginTap,
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (notification) {
+          if (notification is ScrollStartNotification) {
+            widget.onScrollActiveChanged?.call(true);
+          } else if (notification is ScrollEndNotification) {
+            widget.onScrollActiveChanged?.call(false);
+            widget.onScrollSettled();
+          }
+          return false;
+        },
+        child: ScrollablePositionedList.builder(
+          itemPositionsListener: widget.positionsListener,
+          initialScrollIndex:
+              widget.window.firstIndex + widget.window.initialScrollIndex,
+          padding: EdgeInsets.fromLTRB(
+            widget.prefs.readerMargin,
+            topChapterMargin,
+            widget.prefs.readerMargin,
+            bottomChapterMargin,
+          ),
+          itemCount: widget.window.totalBookParagraphs,
+          itemBuilder: (context, index) {
+            final paragraph = widget.window.at(index);
+            if (paragraph == null) {
+              return const SizedBox(
+                height: 92,
+                child: Center(child: CircularProgressIndicator.adaptive()),
+              );
+            }
+            return _buildParagraphItem(context, paragraph);
+          },
         ),
       ),
     );

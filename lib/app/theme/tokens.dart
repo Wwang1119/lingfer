@@ -2,11 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 
 /// Reading theme mode supported by Lingfer v2.
-enum LingferThemeKind {
-  light,
-  sepia,
-  dark,
-}
+enum LingferThemeKind { light, sepia, dark }
 
 /// Color palette for a specific [LingferThemeKind].
 @immutable
@@ -117,6 +113,10 @@ abstract final class LingferTokens {
   static const double space32 = 32;
 
   // Reader & iPad editorial max-width tokens
+  static const double readerPageTop = 22;
+  static const double chapterTopLandscape = 54;
+  static const double chapterTopPortrait = 64;
+  static const double chapterBottom = 68;
   static const double readerHorizontalPadding = 24;
   static const double compactOuterWidthBreakpoint = 360;
 
@@ -128,6 +128,7 @@ abstract final class LingferTokens {
         ? space16
         : space24;
   }
+
   static const double readerMaxContentWidth = 640;
   static const double tabletPageMaxWidth = 720;
   static const double tabletShelfMaxWidth = 960;
@@ -212,14 +213,14 @@ abstract final class LingferTokens {
   /// Editorial large page title (`书架 / 生词 / 设置`) pairing bundled Noto Serif SC
   /// (`LingferDisplay`) with tight optical tracking.
   static TextStyle largeDisplayTitleStyle(LingferPalette palette) => TextStyle(
-        fontFamily: displaySerifFamily,
-        fontFamilyFallback: displaySerifFallback,
-        color: palette.ink,
-        fontSize: 32,
-        fontWeight: FontWeight.w600,
-        letterSpacing: -0.4,
-        height: 1.18,
-      );
+    fontFamily: displaySerifFamily,
+    fontFamilyFallback: displaySerifFallback,
+    color: palette.ink,
+    fontSize: 32,
+    fontWeight: FontWeight.w600,
+    letterSpacing: -0.4,
+    height: 1.18,
+  );
 
   /// Editorial bottom-sheet title style adapting smoothly across Latin headwords,
   /// bundled Chinese display headings, and user-entered CJK titles.
@@ -254,15 +255,14 @@ abstract final class LingferTokens {
   static Color readerToolbarSurface(
     LingferPalette palette, {
     required bool solidFallback,
-  }) =>
-      switch (palette.kind) {
-        LingferThemeKind.light =>
-          solidFallback ? const Color(0xFCFBFAF7) : const Color(0xE8FBFAF7),
-        LingferThemeKind.sepia =>
-          solidFallback ? const Color(0xFCFBF5E6) : const Color(0xE8FBF5E6),
-        LingferThemeKind.dark =>
-          solidFallback ? const Color(0xFC1A1C21) : const Color(0xEC1A1C21),
-      };
+  }) => switch (palette.kind) {
+    LingferThemeKind.light =>
+      solidFallback ? const Color(0xFCFBFAF7) : const Color(0xE8FBFAF7),
+    LingferThemeKind.sepia =>
+      solidFallback ? const Color(0xFCFBF5E6) : const Color(0xE8FBF5E6),
+    LingferThemeKind.dark =>
+      solidFallback ? const Color(0xFC1A1C21) : const Color(0xEC1A1C21),
+  };
 
   /// High-contrast secondary reading ink for inline/parallel Chinese paragraph
   /// translations (`P3`: >= 8:1 contrast across Light/Sepia and 10.2:1 in Dark).

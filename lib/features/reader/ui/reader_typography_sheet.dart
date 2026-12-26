@@ -62,15 +62,9 @@ class _ReaderTypographySheetState extends ConsumerState<ReaderTypographySheet> {
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final palette = LingferAppTheme.paletteOf(context);
-    final prefs = ref.watch(readingPrefsProvider);
+  Widget _themeChooser(LingferPalette palette) {
     final themeKind = ref.watch(themeKindProvider);
-    final mqSize = MediaQuery.sizeOf(context);
-    final isLandscape = mqSize.width > mqSize.height && mqSize.height < 500;
-
-    final themes = Column(
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
@@ -105,6 +99,16 @@ class _ReaderTypographySheetState extends ConsumerState<ReaderTypographySheet> {
         const SizedBox(height: LingferTokens.space16),
       ],
     );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = LingferAppTheme.paletteOf(context);
+    final prefs = ref.watch(readingPrefsProvider);
+    final mqSize = MediaQuery.sizeOf(context);
+    final isLandscape = mqSize.width > mqSize.height && mqSize.height < 500;
+
+    final themes = _themeChooser(palette);
     return LingferBottomSheetShell(
       maxHeightFactor: isLandscape
           ? 0.86
