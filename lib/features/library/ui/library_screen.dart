@@ -18,6 +18,7 @@ import '../../../shared/widgets/widgets.dart';
 import '../../importer/data/import_service.dart';
 import '../../importer/data/scan_import_service.dart';
 import '../../importer/data/v1_migration_service.dart';
+import '../../vocab/data/review_schedule.dart';
 import 'add_content_sheet.dart';
 import 'booklist_sheet.dart';
 import 'bookshelf_add_button.dart';
@@ -26,12 +27,10 @@ import 'library_pickers.dart';
 import 'photo_selection_preview_sheet.dart';
 import 'populated_bookshelf_view.dart';
 
+export '../../vocab/data/review_schedule.dart' show dueReviewCountStreamProvider;
+
 final booksStreamProvider = StreamProvider<List<Book>>(
   (ref) => ref.watch(booksDaoProvider).watchAllBooks(),
-);
-
-final dueReviewCountStreamProvider = StreamProvider<int>(
-  (ref) => ref.watch(vocabDaoProvider).watchDueReviewCount(DateTime.now),
 );
 
 /// Bookshelf tab (`T2.2`, `T4.2`, `T4.3`, `Phase D`, & `P1` Scheme A):

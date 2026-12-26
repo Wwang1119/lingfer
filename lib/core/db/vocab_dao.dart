@@ -187,17 +187,27 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
     return _hydrateWithContexts(rows);
   }
 
-  Stream<int> watchDueReviewCount(DateTime Function() nowFn) {
-    final query = select(vocabEntries).join(<Join<HasResultSet, dynamic>>[
-      innerJoin(reviewStates, reviewStates.vocabId.equalsExp(vocabEntries.id)),
-    ])..where(vocabEntries.status.equals(VocabStatus.learning));
-
-    return query.watch().map((rows) {
-      final cutoff = nowFn();
-      return rows
-          .where((r) => !r.readTable(reviewStates).dueAt.isAfter(cutoff))
-          .length;
-    });
+  /// The badge needs two scalars. Avoid materializing private example text or
+  /// one review object per card on every write.
+  Stream<({int count, DateTime? next})> watchReviewSchedule(DateTime asOf) {
+    final due = reviewStates.dueAt;
+    final count = reviewStates.vocabId.count(
+      filter: due.isSmallerOrEqualValue(asOf),
+    );
+    final next = due.min(filter: due.isBiggerThanValue(asOf));
+    final query = selectOnly(reviewStates)
+      ..join([
+        innerJoin(
+          vocabEntries,
+          reviewStates.vocabId.equalsExp(vocabEntries.id),
+          useColumns: false,
+        ),
+      ])
+      ..addColumns([count, next])
+      ..where(vocabEntries.status.equals(VocabStatus.learning));
+    return query.watchSingle().map(
+      (row) => (count: row.read(count) ?? 0, next: row.read(next)),
+    );
   }
 
   Future<void> addVocabEntryWithInitialReview({

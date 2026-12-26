@@ -12,7 +12,7 @@ import '../../../core/db/providers.dart';
 import '../../../core/db/tables.dart';
 import '../../../core/db/vocab_dao.dart';
 import '../../../shared/widgets/widgets.dart';
-import '../../library/ui/library_screen.dart' show dueReviewCountStreamProvider;
+import '../data/review_schedule.dart';
 import '../data/vocab_service.dart';
 import 'vocab_list_widgets.dart';
 import 'vocab_source_picker_sheet.dart';
