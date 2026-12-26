@@ -1,11 +1,9 @@
-import 'dart:async';
-import 'dart:convert';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import '../domain/auth_models.dart';
+import 'account_transport.dart';
 
 /// Independent compile-time account API base URL (`--dart-define=AUTH_BASE_URL=...`).
 /// Completely decoupled from `DEEPSEEK_PROXY_URL` (`AiClient`).
@@ -17,10 +15,10 @@ class AuthApiClient {
     String? baseUrl,
     Duration timeout = const Duration(seconds: 12),
     DateTime Function()? clock,
-  })  : _httpClient = httpClient ?? http.Client(),
-        _baseUrl = _normalizeBaseUrl(baseUrl ?? kCompiledAuthBaseUrl),
-        _timeout = timeout,
-        _clock = clock ?? DateTime.now;
+  }) : _httpClient = httpClient ?? http.Client(),
+       _baseUrl = _normalizeBaseUrl(baseUrl ?? kCompiledAuthBaseUrl),
+       _timeout = timeout,
+       _clock = clock ?? DateTime.now;
 
   final http.Client _httpClient;
   final String _baseUrl;
@@ -75,6 +73,10 @@ class AuthApiClient {
       body: <String, dynamic>{'email': normalized},
     );
 
+    if (json['challenge_id'] is! String ||
+        (json['challenge_id'] as String).trim().isEmpty) {
+      throw invalidAccountResponse;
+    }
     return EmailChallengeTicket(
       challengeId: (json['challenge_id'] as String? ?? '').trim(),
       email: normalized,
@@ -92,6 +94,13 @@ class AuthApiClient {
   }) async {
     final normalized = email.trim().toLowerCase();
     final digits = code.trim();
+    if (!isPlausibleEmail(normalized) ||
+        !RegExp(r'^[0-9]{6}$').hasMatch(digits)) {
+      throw const AuthException(
+        code: AuthErrorCode.invalidCode,
+        userMessage: '请输入有效的邮箱和六位验证码',
+      );
+    }
     final json = await _sendJson(
       method: 'POST',
       path: '/v1/auth/email/verify',
@@ -102,7 +111,7 @@ class AuthApiClient {
           'challenge_id': challengeId,
       },
     );
-    return StoredAuthSnapshot.fromJson(json);
+    return _snapshot(json);
   }
 
   Future<({AuthUser user, int accessExpiresAt, int refreshExpiresAt})> getMe(
@@ -122,6 +131,7 @@ class AuthApiClient {
       );
     }
     final user = AuthUser.fromJson(userMap);
+    if (user.id.isEmpty || !user.isActive) throw invalidAccountResponse;
     final accessExp = sessionMap is Map<String, dynamic>
         ? (sessionMap['access_expires_at'] as num?)?.toInt() ?? 0
         : 0;
@@ -141,7 +151,7 @@ class AuthApiClient {
       path: '/v1/auth/refresh',
       body: <String, dynamic>{'refresh_token': refreshToken},
     );
-    return StoredAuthSnapshot.fromJson(json);
+    return _snapshot(json);
   }
 
   Future<void> logout({
@@ -160,11 +170,26 @@ class AuthApiClient {
   }
 
   Future<void> deleteAccount(String accessToken) async {
-    await _sendJson(
+    final response = await _sendJson(
       method: 'DELETE',
       path: '/v1/me',
       accessToken: accessToken,
     );
+    if (response['deleted'] != true) throw invalidAccountResponse;
+  }
+
+  StoredAuthSnapshot _snapshot(Map<String, dynamic> json) {
+    try {
+      final value = StoredAuthSnapshot.fromJson(json);
+      if (!value.user.isActive ||
+          value.session.isRefreshExpired(_clock()) ||
+          value.session.isAccessExpired(_clock(), skewSeconds: 0)) {
+        throw invalidAccountResponse;
+      }
+      return value;
+    } catch (_) {
+      throw invalidAccountResponse;
+    }
   }
 
   Future<Map<String, dynamic>> _sendJson({
@@ -173,71 +198,28 @@ class AuthApiClient {
     Map<String, dynamic>? body,
     String? accessToken,
   }) async {
-    final uri = _endpoint(path);
-    final headers = <String, String>{
-      'Accept': 'application/json',
-      if (body != null) 'Content-Type': 'application/json; charset=utf-8',
-      if (accessToken != null && accessToken.isNotEmpty)
-        'Authorization': 'Bearer $accessToken',
-    };
-
-    http.Response response;
-    try {
-      final encoded = body != null ? jsonEncode(body) : null;
-      switch (method) {
-        case 'GET':
-          response = await _httpClient.get(uri, headers: headers).timeout(_timeout);
-        case 'POST':
-          response = await _httpClient
-              .post(uri, headers: headers, body: encoded)
-              .timeout(_timeout);
-        case 'DELETE':
-          response = await _httpClient
-              .delete(uri, headers: headers, body: encoded)
-              .timeout(_timeout);
-        default:
-          throw UnsupportedError('Unsupported HTTP method: $method');
-      }
-    } on AuthException {
-      rethrow;
-    } on TimeoutException {
-      throw const AuthException(
-        code: AuthErrorCode.network,
-        userMessage: '连接账号服务超时，请检查网络后重试',
-      );
-    } catch (_) {
-      throw const AuthException(
-        code: AuthErrorCode.network,
-        userMessage: '无法连接账号服务，请检查网络后重试',
-      );
-    }
-
-    Map<String, dynamic> decoded = const <String, dynamic>{};
-    if (response.bodyBytes.isNotEmpty) {
-      try {
-        final raw = jsonDecode(utf8.decode(response.bodyBytes));
-        if (raw is Map<String, dynamic>) {
-          decoded = raw;
-        }
-      } catch (_) {
-        // Handled below via statusCode check.
-      }
-    }
-
-    if (response.statusCode >= 200 && response.statusCode < 300) {
-      return decoded;
-    }
-
-    throw _mapApiError(response.statusCode, decoded);
+    final result = await sendAccountJson(
+      client: _httpClient,
+      method: method,
+      uri: _endpoint(path),
+      timeout: _timeout,
+      body: body,
+      accessToken: accessToken,
+    );
+    if (result.status >= 200 && result.status < 300) return result.data;
+    throw _mapApiError(result.status, result.data);
   }
+
+  void dispose() => _httpClient.close();
 
   static AuthException _mapApiError(
     int statusCode,
     Map<String, dynamic> decoded,
   ) {
     final errObj = decoded['error'];
-    final errMap =
-        errObj is Map<String, dynamic> ? errObj : const <String, dynamic>{};
+    final errMap = errObj is Map<String, dynamic>
+        ? errObj
+        : const <String, dynamic>{};
     final serverCode = (errMap['code'] as String? ?? '').trim();
     final serverMessage = (errMap['message'] as String? ?? '').trim();
     final retryAfter = (errMap['retry_after_seconds'] as num?)?.toInt();
@@ -255,11 +237,12 @@ class AuthApiClient {
       'code_superseded' => AuthErrorCode.codeSuperseded,
       'code_already_used' => AuthErrorCode.codeAlreadyUsed,
       'too_many_attempts' => AuthErrorCode.tooManyAttempts,
-      _ => statusCode == 401
-          ? AuthErrorCode.unauthorized
-          : (statusCode == 429
-              ? AuthErrorCode.rateLimited
-              : AuthErrorCode.serverError),
+      _ =>
+        statusCode == 401
+            ? AuthErrorCode.unauthorized
+            : (statusCode == 429
+                  ? AuthErrorCode.rateLimited
+                  : AuthErrorCode.serverError),
     };
 
     final fallbackMsg = switch (mappedCode) {
@@ -288,5 +271,7 @@ class AuthApiClient {
 }
 
 final authApiClientProvider = Provider<AuthApiClient>((ref) {
-  return AuthApiClient();
+  final client = AuthApiClient();
+  ref.onDispose(client.dispose);
+  return client;
 });

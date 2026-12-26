@@ -19,6 +19,7 @@ import com.tom_roush.pdfbox.text.PDFTextStripper
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.StandardMethodCodec
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Collections
@@ -103,40 +104,37 @@ class MainActivity : FlutterActivity() {
                         }
                         result.success(
                             mapOf(
-                                "version" to (pkgInfo.versionName ?: "2.7.1"),
+                                "version" to pkgInfo.versionName.orEmpty(),
                                 "buildNumber" to buildCode.toString(),
                             ),
                         )
                     } catch (_: Exception) {
-                        result.success(
-                            mapOf(
-                                "version" to "2.7.1",
-                                "buildNumber" to "44",
-                            ),
-                        )
+                        result.success(null)
                     }
                 } else {
                     result.notImplemented()
                 }
             }
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lingfer/secure_auth_store")
-            .setMethodCallHandler { call, result ->
-                val k = call.argument<String>("key") ?: ""
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        MethodChannel(
+            messenger,
+            "lingfer/secure_auth_store",
+            StandardMethodCodec.INSTANCE,
+            messenger.makeBackgroundTaskQueue(),
+        ).setMethodCallHandler { call, result ->
+            try {
+                val key = call.argument<String>("key").orEmpty()
                 when (call.method) {
+                    "readSecret" -> result.success(SecureAuthStore.read(applicationContext, key))
                     "writeSecret" -> {
-                        SecureAuthStore.write(
-                            applicationContext,
-                            k,
-                            call.argument<String>("value") ?: "",
-                        )
+                        require(key.isNotBlank())
+                        SecureAuthStore.write(applicationContext, key, call.argument<String>("value").orEmpty())
                         result.success(null)
                     }
-                    "readSecret" -> result.success(SecureAuthStore.read(applicationContext, k))
                     "deleteSecret" -> {
-                        if (k.isNotEmpty()) {
-                            SecureAuthStore.delete(applicationContext, k)
-                        }
+                        require(key.isNotBlank())
+                        SecureAuthStore.delete(applicationContext, key)
                         result.success(null)
                     }
                     "clearAll" -> {
@@ -145,7 +143,10 @@ class MainActivity : FlutterActivity() {
                     }
                     else -> result.notImplemented()
                 }
+            } catch (_: Exception) {
+                result.error("secure_store_unavailable", "设备暂时无法保存登录状态", null)
             }
+        }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lingfer/incoming_files")
             .also { incomingChannel = it }

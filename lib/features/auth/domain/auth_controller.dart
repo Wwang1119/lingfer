@@ -7,11 +7,7 @@ import '../data/auth_api_client.dart';
 import '../data/auth_session_store.dart';
 import 'auth_models.dart';
 
-enum AuthStatus {
-  initializing,
-  signedOut,
-  signedIn,
-}
+enum AuthStatus { initializing, signedOut, signedIn }
 
 @immutable
 class AuthState {
@@ -20,18 +16,20 @@ class AuthState {
     this.user,
     this.session,
     this.isBusy = false,
+    this.serverVerified = false,
     this.statusBanner,
   });
 
   const AuthState.initializing() : this(status: AuthStatus.initializing);
 
   const AuthState.signedOut({String? statusBanner})
-      : this(status: AuthStatus.signedOut, statusBanner: statusBanner);
+    : this(status: AuthStatus.signedOut, statusBanner: statusBanner);
 
   final AuthStatus status;
   final AuthUser? user;
   final AuthSession? session;
   final bool isBusy;
+  final bool serverVerified;
   final String? statusBanner;
 
   bool get isSignedIn => status == AuthStatus.signedIn && user != null;
@@ -41,6 +39,7 @@ class AuthState {
     AuthUser? user,
     AuthSession? session,
     bool? isBusy,
+    bool? serverVerified,
     String? statusBanner,
     bool clearBanner = false,
   }) {
@@ -49,134 +48,121 @@ class AuthState {
       user: user ?? this.user,
       session: session ?? this.session,
       isBusy: isBusy ?? this.isBusy,
+      serverVerified: serverVerified ?? this.serverVerified,
       statusBanner: clearBanner ? null : (statusBanner ?? this.statusBanner),
     );
   }
 }
 
 class AuthController extends Notifier<AuthState> {
-  int _restoreEpoch = 0;
+  int _epoch = 0;
+  Future<void> _storeTail = Future.value();
+  Future<StoredAuthSnapshot>? _validation;
+  static const _stale = AuthException(
+    code: AuthErrorCode.unauthorized,
+    userMessage: '登录状态已变化，请重新确认。',
+  );
 
   @override
   AuthState build() {
-    // Watch store and API client so test overrides rebuild cleanly.
     final store = ref.watch(authSessionStoreProvider);
     final api = ref.watch(authApiClientProvider);
-    final epoch = ++_restoreEpoch;
-    Future<void>.microtask(() => _restoreFromSecureStore(store, api, epoch));
+    final epoch = _invalidate();
+    ref.onDispose(_invalidate);
+    Future.microtask(() => _restore(store, api, epoch));
     return const AuthState.initializing();
   }
 
-  DateTime get _now => DateTime.now();
+  int _invalidate() {
+    _validation = null;
+    return ++_epoch;
+  }
 
-  Future<void> _restoreFromSecureStore(
+  void _check(int epoch) {
+    if (epoch != _epoch || !ref.mounted) throw _stale;
+  }
+
+  // Even a keychain write already in flight must finish before a later
+  // clear, and an old clear must never delete a subsequent sign-in.
+  Future<void> _store(int epoch, Future<void> Function() work) {
+    final current = _storeTail.then((_) async {
+      _check(epoch);
+      await work();
+      _check(epoch);
+    });
+    _storeTail = current.catchError((Object _) {});
+    return current;
+  }
+
+  Future<void> _forget(
+    AuthSessionStore store,
+    int epoch, {
+    String? banner,
+  }) async {
+    try {
+      await _store(epoch, store.clear);
+    } catch (_) {
+      banner = '本次登录已结束，但设备未确认清除凭据。请解锁后重试。';
+    }
+    if (epoch == _epoch && ref.mounted) {
+      state = AuthState.signedOut(statusBanner: banner);
+    }
+  }
+
+  Future<void> _restore(
     AuthSessionStore store,
     AuthApiClient api,
     int epoch,
   ) async {
-    StoredAuthSnapshot? cached;
     try {
-      cached = await store.readSnapshot();
-    } catch (_) {
-      // Secure store fault (e.g. locked Keychain / corrupted AndroidKeyStore)
-      // must never block offline bookshelf, reading, lookup, or review (`G2`).
-      if (epoch == _restoreEpoch) {
+      _check(epoch);
+      await _storeTail;
+      _check(epoch);
+      final snapshot = await store.readSnapshot();
+      _check(epoch);
+      if (snapshot == null) {
         state = const AuthState.signedOut();
-      }
-      return;
-    }
-    if (epoch != _restoreEpoch) return;
-
-    if (cached == null || cached.session.isRefreshExpired(_now)) {
-      if (cached != null) {
-        try {
-          await store.clear();
-        } catch (_) {}
-      }
-      if (epoch == _restoreEpoch) {
-        state = const AuthState.signedOut();
-      }
-      return;
-    }
-
-    // Optimistically restore signed-in UI from system secure storage immediately,
-    // then validate / refresh against the server if configured.
-    state = AuthState(
-      status: AuthStatus.signedIn,
-      user: cached.user,
-      session: cached.session,
-    );
-
-    if (!api.isConfigured) {
-      return;
-    }
-
-    try {
-      if (cached.session.isAccessExpired(_now)) {
-        final rotated = await api.refreshSession(cached.session.refreshToken);
-        if (epoch != _restoreEpoch) return;
-        await store.writeSnapshot(rotated);
-        state = AuthState(
-          status: AuthStatus.signedIn,
-          user: rotated.user,
-          session: rotated.session,
-        );
         return;
       }
-
-      try {
-        final me = await api.getMe(cached.session.accessToken);
-        if (epoch != _restoreEpoch) return;
-        final updatedSession = cached.session.copyWithMeta(
-          accessExpiresAtEpochSeconds: me.accessExpiresAt > 0
-              ? me.accessExpiresAt
-              : cached.session.accessExpiresAtEpochSeconds,
-          refreshExpiresAtEpochSeconds: me.refreshExpiresAt > 0
-              ? me.refreshExpiresAt
-              : cached.session.refreshExpiresAtEpochSeconds,
-        );
-        final refreshedSnap = StoredAuthSnapshot(
-          user: me.user,
-          session: updatedSession,
-        );
-        await store.writeSnapshot(refreshedSnap);
-        state = AuthState(
-          status: AuthStatus.signedIn,
-          user: me.user,
-          session: updatedSession,
-        );
-      } on AuthException catch (err) {
-        if (!err.isUnauthorized) rethrow;
-        // Access token expired or rotated -> attempt one refresh
-        final rotated = await api.refreshSession(cached.session.refreshToken);
-        if (epoch != _restoreEpoch) return;
-        await store.writeSnapshot(rotated);
-        state = AuthState(
-          status: AuthStatus.signedIn,
-          user: rotated.user,
-          session: rotated.session,
-        );
+      if (snapshot.session.isRefreshExpired(DateTime.now()) ||
+          !snapshot.user.isActive) {
+        await _forget(store, epoch);
+        return;
       }
-    } on AuthException catch (err) {
-      if (epoch != _restoreEpoch) return;
-      if (err.isUnauthorized) {
-        try {
-          await store.clear();
-        } catch (_) {}
-        state = const AuthState.signedOut(
-          statusBanner: '登录会话已过期或已退出，请重新登录',
-        );
-      }
-      // On offline/network/5xx errors, keep the locally stored non-expired session active
-      // so offline book reading & local profile display stay uninterrupted (`G2`).
+      // Cached identity allows offline reading, never authorizes a new sync.
+      state = AuthState(
+        status: AuthStatus.signedIn,
+        user: snapshot.user,
+        session: snapshot.session,
+      );
+      if (api.isConfigured) await verifiedSession();
     } catch (_) {
-      // Any unexpected secure-store write error or transport fault during
-      // background session validation must never disrupt local reading (`G2`).
+      if (epoch == _epoch &&
+          ref.mounted &&
+          state.status == AuthStatus.initializing) {
+        state = const AuthState.signedOut();
+      }
+      // A temporary offline or keychain failure must not lock out local books.
     }
   }
 
-  Future<EmailChallengeTicket> requestChallenge(String email) {
-    return ref.read(authApiClientProvider).requestEmailChallenge(email);
+  Future<EmailChallengeTicket> requestChallenge(String email) =>
+      ref.read(authApiClientProvider).requestEmailChallenge(email);
+
+  Future<void> _accept(
+    StoredAuthSnapshot snapshot,
+    AuthSessionStore store,
+    int epoch,
+  ) async {
+    await _store(epoch, () => store.writeSnapshot(snapshot));
+    _check(epoch);
+    state = AuthState(
+      status: AuthStatus.signedIn,
+      user: snapshot.user,
+      session: snapshot.session,
+      serverVerified: true,
+      isBusy: state.isBusy,
+    );
   }
 
   Future<AuthUser> verifyAndSignIn({
@@ -184,88 +170,150 @@ class AuthController extends Notifier<AuthState> {
     required String code,
     String? challengeId,
   }) async {
+    if (state.isBusy) throw _stale;
     final api = ref.read(authApiClientProvider);
     final store = ref.read(authSessionStoreProvider);
-    _restoreEpoch++;
-    final snapshot = await api.verifyEmailChallenge(
-      email: email,
-      code: code,
-      challengeId: challengeId,
-    );
-    await store.writeSnapshot(snapshot);
-    state = AuthState(
-      status: AuthStatus.signedIn,
-      user: snapshot.user,
-      session: snapshot.session,
-    );
-    return snapshot.user;
-  }
-
-  /// Revokes server session best-effort and unconditionally clears local secure session.
-  /// All on-device books, reading progress, vocabulary, and highlights remain intact.
-  Future<void> signOut() async {
-    final currentSession = state.session;
-    final api = ref.read(authApiClientProvider);
-    final store = ref.read(authSessionStoreProvider);
-    _restoreEpoch++;
-    state = state.copyWith(isBusy: true, clearBanner: true);
+    final epoch = _invalidate();
     try {
-      if (currentSession != null && api.isConfigured) {
-        await api.logout(
-          accessToken: currentSession.accessToken,
-          refreshToken: currentSession.refreshToken,
-        );
-      }
-    } catch (_) {
-      // Even when offline or already revoked remotely, local sign-out must succeed cleanly.
-    } finally {
-      await store.clear();
-      state = const AuthState.signedOut();
-    }
-  }
-
-  /// Initiates server-side account deletion (`DELETE /v1/me`) and clears local session.
-  /// Local books and vocabulary stay on device.
-  Future<void> deleteAccount() async {
-    var currentSession = state.session;
-    if (currentSession == null) {
-      await ref.read(authSessionStoreProvider).clear();
-      state = const AuthState.signedOut();
-      return;
-    }
-
-    final api = ref.read(authApiClientProvider);
-    final store = ref.read(authSessionStoreProvider);
-    state = state.copyWith(isBusy: true, clearBanner: true);
-    try {
-      if (currentSession.isAccessExpired(_now)) {
-        final rotated = await api.refreshSession(currentSession.refreshToken);
-        await store.writeSnapshot(rotated);
-        currentSession = rotated.session;
-      }
-      try {
-        await api.deleteAccount(currentSession.accessToken);
-      } on AuthException catch (err) {
-        if (!err.isUnauthorized) rethrow;
-        final rotated = await api.refreshSession(currentSession.refreshToken);
-        await store.writeSnapshot(rotated);
-        await api.deleteAccount(rotated.session.accessToken);
-      }
-      _restoreEpoch++;
-      await store.clear();
-      state = const AuthState.signedOut(
-        statusBanner: '云端语渡账号已注销，本机书籍与学习记录仍保留在当前设备',
+      final snapshot = await api.verifyEmailChallenge(
+        email: email,
+        code: code,
+        challengeId: challengeId,
       );
-    } catch (_) {
-      state = state.copyWith(isBusy: false);
+      _check(epoch);
+      await _accept(snapshot, store, epoch);
+      return snapshot.user;
+    } finally {
+      if (epoch == _epoch &&
+          ref.mounted &&
+          state.status == AuthStatus.initializing) {
+        state = const AuthState.signedOut();
+      }
+    }
+  }
+
+  /// Coalesce a cold-start check, a sync request and any token refresh.
+  /// The returned identity is always confirmed by the server.
+  Future<StoredAuthSnapshot> verifiedSession({
+    bool forceRefresh = false,
+  }) async {
+    final session = state.session;
+    final user = state.user;
+    if (session == null || user == null) throw _stale;
+    if (_validation != null) return _validation!;
+    if (!forceRefresh &&
+        state.serverVerified &&
+        !session.isAccessExpired(DateTime.now())) {
+      return StoredAuthSnapshot(user: user, session: session);
+    }
+    final job = _validate(user, session, _epoch, forceRefresh);
+    _validation = job;
+    try {
+      return await job;
+    } finally {
+      if (identical(job, _validation)) _validation = null;
+    }
+  }
+
+  Future<StoredAuthSnapshot> _validate(
+    AuthUser user,
+    AuthSession session,
+    int epoch,
+    bool forceRefresh,
+  ) async {
+    final api = ref.read(authApiClientProvider);
+    final store = ref.read(authSessionStoreProvider);
+    try {
+      if (session.isRefreshExpired(DateTime.now())) throw _stale;
+      StoredAuthSnapshot? result;
+      if (!forceRefresh && !session.isAccessExpired(DateTime.now())) {
+        try {
+          final me = await api.getMe(session.accessToken);
+          _check(epoch);
+          result = StoredAuthSnapshot(
+            user: me.user,
+            session: session.copyWithMeta(
+              accessExpiresAtEpochSeconds: me.accessExpiresAt > 0
+                  ? me.accessExpiresAt
+                  : session.accessExpiresAtEpochSeconds,
+              refreshExpiresAtEpochSeconds: me.refreshExpiresAt > 0
+                  ? me.refreshExpiresAt
+                  : session.refreshExpiresAtEpochSeconds,
+            ),
+          );
+        } on AuthException catch (err) {
+          if (!err.isUnauthorized) rethrow;
+        }
+      }
+      _check(epoch);
+      result ??= await api.refreshSession(session.refreshToken);
+      _check(epoch);
+      if (result.user.id != user.id || !result.user.isActive) throw _stale;
+      await _accept(result, store, epoch);
+      _check(epoch);
+      return result;
+    } on AuthException catch (error) {
+      if (error.isUnauthorized && epoch == _epoch && ref.mounted) {
+        await _forget(store, epoch, banner: '登录会话已过期或已退出，请重新登录');
+      }
       rethrow;
     }
   }
 
-  void clearBanner() {
-    if (state.statusBanner != null) {
-      state = state.copyWith(clearBanner: true);
+  Future<void> signOut() async {
+    final session = state.session;
+    final api = ref.read(authApiClientProvider);
+    final store = ref.read(authSessionStoreProvider);
+    final epoch = _invalidate();
+    state = state.copyWith(
+      isBusy: true,
+      serverVerified: false,
+      clearBanner: true,
+    );
+    if (session != null && api.isConfigured) {
+      // A temporarily unreachable server cannot hold the local session open.
+      unawaited(
+        api
+            .logout(
+              accessToken: session.accessToken,
+              refreshToken: session.refreshToken,
+            )
+            .catchError((Object _) {}),
+      );
     }
+    await _forget(store, epoch);
+  }
+
+  /// Only a server-confirmed deletion may clear the local signed-in identity.
+  Future<void> deleteAccount() async {
+    if (state.isBusy || !state.isSignedIn) throw _stale;
+    final api = ref.read(authApiClientProvider);
+    final store = ref.read(authSessionStoreProvider);
+    final epoch = _epoch;
+    state = state.copyWith(isBusy: true, clearBanner: true);
+    try {
+      var snapshot = await verifiedSession();
+      _check(epoch);
+      try {
+        await api.deleteAccount(snapshot.session.accessToken);
+      } on AuthException catch (err) {
+        if (!err.isUnauthorized) rethrow;
+        _check(epoch);
+        snapshot = await verifiedSession(forceRefresh: true);
+        _check(epoch);
+        await api.deleteAccount(snapshot.session.accessToken);
+      }
+      _check(epoch);
+      await _forget(store, _invalidate(), banner: '云端语渡账号已注销，本机资料仍保留在当前设备');
+    } finally {
+      if (ref.mounted && epoch == _epoch && state.isBusy) {
+        state = state.copyWith(isBusy: false);
+      }
+    }
+  }
+
+  void clearBanner() {
+    if (state.statusBanner != null) state = state.copyWith(clearBanner: true);
   }
 }
 

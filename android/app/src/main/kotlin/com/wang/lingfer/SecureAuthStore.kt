@@ -42,7 +42,7 @@ internal object SecureAuthStore {
     fun write(context: Context, key: String, value: String) {
         val prefs = context.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE)
         if (value.isEmpty()) {
-            prefs.edit().remove(key).apply()
+            check(prefs.edit().remove(key).commit())
             return
         }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -50,7 +50,7 @@ internal object SecureAuthStore {
         val ct = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
         val ivStr = Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
         val ctStr = Base64.encodeToString(ct, Base64.NO_WRAP)
-        prefs.edit().putString(key, "$ivStr:$ctStr").apply()
+        check(prefs.edit().putString(key, "$ivStr:$ctStr").commit())
     }
 
     fun read(context: Context, key: String): String {
@@ -71,11 +71,11 @@ internal object SecureAuthStore {
 
     fun delete(context: Context, key: String) {
         val prefs = context.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE)
-        prefs.edit().remove(key).apply()
+        check(prefs.edit().remove(key).commit())
     }
 
     fun clearAll(context: Context) {
         val prefs = context.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE)
-        prefs.edit().clear().apply()
+        check(prefs.edit().clear().commit())
     }
 }

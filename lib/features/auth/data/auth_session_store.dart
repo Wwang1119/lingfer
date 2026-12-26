@@ -55,7 +55,6 @@ class MethodChannelAuthSessionStore implements AuthSessionStore {
   @override
   Future<void> writeSnapshot(StoredAuthSnapshot snapshot) async {
     final encoded = jsonEncode(snapshot.toJson());
-    _fallbackMemory = encoded;
     try {
       await _channel.invokeMethod<void>(
         'writeSecret',
@@ -65,7 +64,8 @@ class MethodChannelAuthSessionStore implements AuthSessionStore {
         },
       );
     } on MissingPluginException {
-      // Headless widget tests without platform host keep `_fallbackMemory`.
+      // Only headless tests without a native host keep a fallback.
+      _fallbackMemory = encoded;
     }
   }
 

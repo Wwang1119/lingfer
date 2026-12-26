@@ -81,15 +81,15 @@ class AuthUser {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'id': id,
-        'masked_email': maskedEmail,
-        'status': status,
-        'plan_tier': planTier,
-        'created_at': createdAtEpochSeconds,
-        if (lastLoginAtEpochSeconds != null)
-          'last_login_at': lastLoginAtEpochSeconds,
-        'is_new_user': isNewUser,
-      };
+    'id': id,
+    'masked_email': maskedEmail,
+    'status': status,
+    'plan_tier': planTier,
+    'created_at': createdAtEpochSeconds,
+    if (lastLoginAtEpochSeconds != null)
+      'last_login_at': lastLoginAtEpochSeconds,
+    'is_new_user': isNewUser,
+  };
 }
 
 @immutable
@@ -144,20 +144,17 @@ class AuthSession {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'session_id': sessionId,
-        'access_token': accessToken,
-        'refresh_token': refreshToken,
-        'access_expires_at': accessExpiresAtEpochSeconds,
-        'refresh_expires_at': refreshExpiresAtEpochSeconds,
-      };
+    'session_id': sessionId,
+    'access_token': accessToken,
+    'refresh_token': refreshToken,
+    'access_expires_at': accessExpiresAtEpochSeconds,
+    'refresh_expires_at': refreshExpiresAtEpochSeconds,
+  };
 }
 
 @immutable
 class StoredAuthSnapshot {
-  const StoredAuthSnapshot({
-    required this.user,
-    required this.session,
-  });
+  const StoredAuthSnapshot({required this.user, required this.session});
 
   factory StoredAuthSnapshot.fromJson(Map<String, dynamic> json) {
     final userMap = json['user'];
@@ -169,6 +166,10 @@ class StoredAuthSnapshot {
     final user = AuthUser.fromJson(userMap);
     final session = AuthSession.fromJson(sessionMap);
     if (user.id.isEmpty ||
+        !user.isActive ||
+        session.sessionId.isEmpty ||
+        session.accessExpiresAtEpochSeconds <= 0 ||
+        session.refreshExpiresAtEpochSeconds <= 0 ||
         session.accessToken.isEmpty ||
         session.refreshToken.isEmpty) {
       throw const FormatException('Incomplete auth snapshot');
@@ -180,9 +181,9 @@ class StoredAuthSnapshot {
   final AuthSession session;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'user': user.toJson(),
-        'session': session.toJson(),
-      };
+    'user': user.toJson(),
+    'session': session.toJson(),
+  };
 }
 
 @immutable

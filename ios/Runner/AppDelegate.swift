@@ -20,34 +20,43 @@ struct KeychainStore {
     return String(data: data, encoding: .utf8) ?? ""
   }
 
-  func write(_ account: String, value: String) {
-    delete(account)
-    guard !value.isEmpty, let data = value.data(using: .utf8) else { return }
-    let attrs: [String: Any] = [
+  @discardableResult
+  func write(_ account: String, value: String) -> Bool {
+    guard !value.isEmpty else { return delete(account) }
+    guard let data = value.data(using: .utf8) else { return false }
+    var query: [String: Any] = [
       kSecClass as String: kSecClassGenericPassword,
       kSecAttrService as String: service,
       kSecAttrAccount as String: account,
-      kSecValueData as String: data,
-      kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
     ]
-    SecItemAdd(attrs as CFDictionary, nil)
+    // A failed refresh must not delete the last usable session.
+    let changes = [kSecValueData as String: data]
+    let status = SecItemUpdate(query as CFDictionary, changes as CFDictionary)
+    if status != errSecItemNotFound { return status == errSecSuccess }
+    query[kSecValueData as String] = data
+    query[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+    return SecItemAdd(query as CFDictionary, nil) == errSecSuccess
   }
 
-  func delete(_ account: String) {
+  @discardableResult
+  func delete(_ account: String) -> Bool {
     let query: [String: Any] = [
       kSecClass as String: kSecClassGenericPassword,
       kSecAttrService as String: service,
       kSecAttrAccount as String: account,
     ]
-    SecItemDelete(query as CFDictionary)
+    let status = SecItemDelete(query as CFDictionary)
+    return status == errSecSuccess || status == errSecItemNotFound
   }
 
-  func clearAll() {
+  @discardableResult
+  func clearAll() -> Bool {
     let query: [String: Any] = [
       kSecClass as String: kSecClassGenericPassword,
       kSecAttrService as String: service,
     ]
-    SecItemDelete(query as CFDictionary)
+    let status = SecItemDelete(query as CFDictionary)
+    return status == errSecSuccess || status == errSecItemNotFound
   }
 }
 
@@ -63,8 +72,7 @@ enum SecureAuthStoreBridge {
 
   static func purgeKeychainIfFreshInstall(defaults: UserDefaults = .standard) {
     guard !defaults.bool(forKey: installMarkerKey) else { return }
-    store.clearAll()
-    defaults.set(true, forKey: installMarkerKey)
+    if store.clearAll() { defaults.set(true, forKey: installMarkerKey) }
   }
 
   static func register(with registrar: FlutterPluginRegistrar) {
@@ -73,18 +81,26 @@ enum SecureAuthStoreBridge {
     ch.setMethodCallHandler { call, result in
       let args = call.arguments as? [String: Any]
       let key = (args?["key"] as? String) ?? ""
+      if !UserDefaults.standard.bool(forKey: installMarkerKey) {
+        purgeKeychainIfFreshInstall()
+        if !UserDefaults.standard.bool(forKey: installMarkerKey) {
+          result(FlutterError(code: "secure_store_unavailable", message: "设备暂时无法读取登录状态", details: nil))
+          return
+        }
+      }
+      func finish(_ ok: Bool) {
+        if ok { result(nil) }
+        else { result(FlutterError(code: "secure_store_unavailable", message: "设备暂时无法保存登录状态", details: nil)) }
+      }
       switch call.method {
       case "readSecret":
         result(key.isEmpty ? "" : store.read(key))
       case "writeSecret":
-        if !key.isEmpty { store.write(key, value: (args?["value"] as? String) ?? "") }
-        result(nil)
+        finish(!key.isEmpty && store.write(key, value: (args?["value"] as? String) ?? ""))
       case "deleteSecret":
-        if !key.isEmpty { store.delete(key) }
-        result(nil)
+        finish(!key.isEmpty && store.delete(key))
       case "clearAll":
-        store.clearAll()
-        result(nil)
+        finish(store.clearAll())
       default:
         result(FlutterMethodNotImplemented)
       }
@@ -103,8 +119,8 @@ enum AppMetadataBridge {
         result(FlutterMethodNotImplemented)
         return
       }
-      let version = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "2.7.1"
-      let build = (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String) ?? "44"
+      let version = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? ""
+      let build = (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String) ?? ""
       result([
         "version": version,
         "buildNumber": build,
