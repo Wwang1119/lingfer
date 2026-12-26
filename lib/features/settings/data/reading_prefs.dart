@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
+import '../../../core/storage/preference_write.dart';
 import '../../importer/data/v1_vocab_migrator.dart';
 import '../../lexicon/domain/lexicon_models.dart';
 
@@ -363,12 +364,16 @@ class ReadingPrefsNotifier extends Notifier<ReadingPrefs> {
   }
 
   bool get isV1MigrationDone =>
-      ref.read(sharedPreferencesProvider)?.getBool(_kMigrationDoneKey) ?? false;
+      ref.read(sharedPreferencesProvider)?.get(_kMigrationDoneKey) == true;
 
   Future<void> markV1MigrationDone() async {
-    await ref
-        .read(sharedPreferencesProvider)
-        ?.setBool(_kMigrationDoneKey, true);
+    final prefs = ref.read(sharedPreferencesProvider);
+    if (prefs != null) {
+      await writePreferenceChecked(
+        prefs,
+        () => prefs.setBool(_kMigrationDoneKey, true),
+      );
+    }
   }
 }
 

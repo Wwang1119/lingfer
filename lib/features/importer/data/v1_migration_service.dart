@@ -14,7 +14,9 @@ import '../../../core/db/vocab_dao.dart';
 import '../../learning_sync/domain/learning_scope.dart';
 import '../../settings/data/reading_prefs.dart';
 import 'import_service.dart';
+import 'v1_migration_history.dart';
 import 'v1_migration_models.dart';
+import 'v1_sources.dart';
 import 'v1_bookmarks.dart';
 import 'v1_scan_and_asset_migrator.dart';
 import 'v1_vocab_migrator.dart';
@@ -54,18 +56,6 @@ class V1MigrationService {
   final Future<List<Directory>> Function() _legacyDirsProvider;
   final Future<Uint8List?> Function(String assetPath) _assetBytesLoader;
 
-  static final RegExp _v1HashPrefixRegex = RegExp(r'^[0-9a-fA-F]{8}_(.+)$');
-  static const Set<String> _supportedExts = <String>{'.epub', '.txt', '.pdf'};
-  static const Set<String> _knownUnsupportedDocExts = <String>{
-    '.docx',
-    '.doc',
-    '.rtf',
-    '.mobi',
-    '.azw3',
-    '.pptx',
-    '.xlsx',
-  };
-
   static Future<List<Directory>> _defaultLegacyDirs() async {
     final support = await getApplicationSupportDirectory();
     final docs = await getApplicationDocumentsDirectory();
@@ -96,11 +86,28 @@ class V1MigrationService {
     return report.newlyMigratedBooks;
   }
 
+  Future<V1MigrationReport>? _running;
+
   Future<V1MigrationReport> runMigration({
+    required bool alreadyMigrated,
+    required Future<void> Function() markMigrated,
+  }) => _running ??=
+      _runMigration(
+        alreadyMigrated: alreadyMigrated,
+        markMigrated: markMigrated,
+      ).whenComplete(() {
+        _running = null;
+      });
+
+  Future<V1MigrationReport> _runMigration({
     required bool alreadyMigrated,
     required Future<void> Function() markMigrated,
   }) async {
     final ledger = V1MigrationLedger.load(_prefs);
+    final history = _booksDao == null
+        ? null
+        : await V1MigrationHistory.open(_booksDao.attachedDatabase);
+    final restore = await history?.needsRecovery(ledger) ?? false;
     final stateMigrator =
         (_booksDao != null && _readerDao != null && _vocabDao != null)
         ? V1LegacyStateMigrator(
@@ -122,7 +129,7 @@ class V1MigrationService {
       reader: _readerDao,
       prefs: _prefs,
     );
-    if (alreadyMigrated && ledger.retryableFailures.isEmpty) {
+    if (alreadyMigrated && !restore && ledger.retryableFailures.isEmpty) {
       return V1MigrationReport(
         totalVerifiedBooks: ledger.succeededBooks.length,
         unsupportedPreserved: List<V1UnsupportedPreservedFile>.unmodifiable(
@@ -134,52 +141,8 @@ class V1MigrationService {
     }
 
     final dirs = await _legacyDirsProvider();
-    const shelfProblem = 'legacy-shelf';
-    ledger.retryableFailures.remove(shelfProblem);
-    final shelfEntries = parseV1ShelfEntries(
-      _prefs,
-      onInvalid: () {
-        ledger.retryableFailures[shelfProblem] =
-            '旧书架中有无法读取的条目。其余书籍仍可使用，原记录已保留。';
-      },
-    );
-    final owners = <String, Set<String>>{};
-    for (final entry in shelfEntries) {
-      for (final key in entry.stableKeys) {
-        (owners[key] ??= {}).add(entry.locator);
-      }
-    }
-    final ambiguousKeys = owners.keys
-        .where((key) => owners[key]!.length > 1)
-        .toSet();
-    final shelfByPath = <String, List<V1LegacyShelfEntry>>{};
-    final assetEntries = <V1LegacyShelfEntry>[];
-
-    for (final entry in shelfEntries) {
-      if (entry.source == 'asset') {
-        assetEntries.add(entry);
-        continue;
-      }
-      final resolved = resolveV1RelocatedFile(entry.locator, dirs);
-      if (resolved != null) {
-        ledger.retryableFailures.remove(entry.locator);
-        shelfByPath
-            .putIfAbsent(resolved.absolute.path, () => <V1LegacyShelfEntry>[])
-            .add(entry);
-      } else if (!ledger.succeededBooks.containsKey(entry.locator)) {
-        ledger.retryableFailures[entry.locator] = '没有找到旧版原文件，请检查原文件是否仍在本机';
-      }
-    }
-
-    final candidateFiles = <String, File>{
-      for (final path in shelfByPath.keys) path: File(path),
-    };
-    for (final dir in dirs) {
-      if (!dir.existsSync()) continue;
-      for (final file in dir.listSync(followLinks: false).whereType<File>()) {
-        candidateFiles.putIfAbsent(file.absolute.path, () => file);
-      }
-    }
+    final sources = await V1Sources.collect(_prefs, dirs, ledger, history);
+    final ambiguousKeys = sources.ambiguousKeys;
 
     await ledger.save(_prefs);
     var newlyMigrated = 0;
@@ -192,12 +155,13 @@ class V1MigrationService {
       ambiguousKeys: ambiguousKeys,
     );
 
-    for (final entry in candidateFiles.entries) {
+    for (final entry in sources.candidates.entries) {
       final canonicalPath = entry.key;
+      if (await history?.completed(canonicalPath, ledger) == true) continue;
       final file = entry.value;
       final lowerName = p.basename(canonicalPath).toLowerCase();
       final linkedShelf =
-          shelfByPath[canonicalPath] ?? const <V1LegacyShelfEntry>[];
+          sources.linked[canonicalPath] ?? const <V1LegacyShelfEntry>[];
       final primaryMeta = linkedShelf.isNotEmpty ? linkedShelf.first : null;
 
       if (lowerName.endsWith('.lingfer_scan.json')) {
@@ -208,17 +172,21 @@ class V1MigrationService {
           linkedShelf: linkedShelf,
           ledger: ledger,
           prefs: _prefs,
-          onUnsupportedWithoutText: (name, path) =>
-              _recordUnsupported(ledger, fileName: name, preservedPath: path),
+          onUnsupportedWithoutText: (name, path) => V1Sources.recordUnsupported(
+            ledger,
+            fileName: name,
+            preservedPath: path,
+          ),
         );
         if (res.migratedNew) newlyMigrated++;
         migratedHighlights += res.restoredHighlights;
+        await history?.recordBook(canonicalPath, ledger);
         await ledger.save(_prefs);
         continue;
       }
 
       final ext = p.extension(canonicalPath).toLowerCase();
-      if (_supportedExts.contains(ext)) {
+      if (V1Sources.supportedExts.contains(ext)) {
         await _migrateSupportedBookFile(
           canonicalKey: canonicalPath,
           file: file,
@@ -230,18 +198,23 @@ class V1MigrationService {
           onNewBook: () => newlyMigrated++,
           onHighlightsRestored: (c) => migratedHighlights += c,
         );
-      } else if (_isUnsupportedExtension(ext) || linkedShelf.isNotEmpty) {
+        await history?.recordBook(canonicalPath, ledger);
+        await ledger.save(_prefs);
+      } else if (V1Sources.isUnsupportedExtension(ext) ||
+          linkedShelf.isNotEmpty) {
         ledger.retryableFailures.remove(canonicalPath);
-        _recordUnsupported(
+        V1Sources.recordUnsupported(
           ledger,
-          fileName: _stripLegacyHashPrefix(p.basename(canonicalPath)),
+          fileName: V1Sources.stripLegacyHashPrefix(p.basename(canonicalPath)),
           preservedPath: canonicalPath,
         );
         await ledger.save(_prefs);
       }
     }
 
-    for (final assetEntry in assetEntries) {
+    for (final assetEntry in sources.assets) {
+      final key = 'asset:${assetEntry.locator}';
+      if (await history?.completed(key, ledger) == true) continue;
       final res = await scanAndAssetMigrator.migrateV1AssetBook(
         entry: assetEntry,
         ledger: ledger,
@@ -249,8 +222,10 @@ class V1MigrationService {
       );
       if (res.migratedNew) newlyMigrated++;
       migratedHighlights += res.restoredHighlights;
+      await history?.recordBook(key, ledger);
       await ledger.save(_prefs);
     }
+    await ledger.save(_prefs);
 
     var migratedKnown = 0;
     var migratedVocab = 0;
@@ -273,7 +248,7 @@ class V1MigrationService {
         .map(
           (e) => V1RetryableFailure(
             key: e.key,
-            displayName: _stripLegacyHashPrefix(p.basename(e.key)),
+            displayName: V1Sources.stripLegacyHashPrefix(p.basename(e.key)),
             reason: e.value,
           ),
         )
@@ -281,6 +256,7 @@ class V1MigrationService {
 
     final allVerified = failures.isEmpty;
     if (allVerified) {
+      await history?.seal(ledger, _prefs);
       await markMigrated();
     }
 
@@ -328,7 +304,7 @@ class V1MigrationService {
     final rawBase = p.basenameWithoutExtension(file.path);
     final cleanTitle = meta?.title.isNotEmpty == true
         ? meta!.title
-        : _stripLegacyHashPrefix(rawBase);
+        : V1Sources.stripLegacyHashPrefix(rawBase);
     try {
       final bookId = await _importService.importFromFile(
         file,
@@ -357,41 +333,10 @@ class V1MigrationService {
       }
       ledger.succeededBooks[canonicalKey] = bookId;
       ledger.retryableFailures.remove(canonicalKey);
-      await ledger.save(_prefs);
       onNewBook();
     } catch (err) {
       ledger.retryableFailures[canonicalKey] = '导入中断（${err.runtimeType}）';
-      await ledger.save(_prefs);
     }
-  }
-
-  static bool _isUnsupportedExtension(String ext) {
-    return _knownUnsupportedDocExts.contains(ext.toLowerCase());
-  }
-
-  static void _recordUnsupported(
-    V1MigrationLedger ledger, {
-    required String fileName,
-    required String preservedPath,
-  }) {
-    if (ledger.unsupportedPreserved.any(
-      (e) => e.preservedPath == preservedPath,
-    )) {
-      return;
-    }
-    ledger.unsupportedPreserved.add(
-      V1UnsupportedPreservedFile(
-        fileName: fileName,
-        preservedPath: preservedPath,
-        extension: p.extension(preservedPath).toLowerCase(),
-      ),
-    );
-  }
-
-  static String _stripLegacyHashPrefix(String baseName) {
-    final match = _v1HashPrefixRegex.firstMatch(baseName);
-    final stripped = match != null ? match.group(1)! : baseName;
-    return stripped.replaceAll('_', ' ').trim();
   }
 
   Future<void> dismissPreservedNotice() async {

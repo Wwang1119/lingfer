@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/db/books_dao.dart';
 import '../../../core/db/reader_dao.dart';
+import '../../../core/storage/preference_write.dart';
 import 'v1_migration_models.dart';
 import 'v1_text_anchors.dart';
 
@@ -114,7 +115,7 @@ Future<void> backfillCompletedBookmarks({
   if (prefs == null ||
       books == null ||
       reader == null ||
-      prefs.getBool(_completedKey) == true) {
+      prefs.get(_completedKey) == true) {
     return;
   }
   final shelf = parseV1ShelfEntries(prefs);
@@ -163,5 +164,5 @@ Future<void> backfillCompletedBookmarks({
   for (final entry in grouped.entries) {
     await restoreRealKeys!(entry.key, entry.value);
   }
-  await prefs.setBool(_completedKey, true);
+  await writePreferenceChecked(prefs, () => prefs.setBool(_completedKey, true));
 }

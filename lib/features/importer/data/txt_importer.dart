@@ -93,6 +93,7 @@ abstract final class TxtImporter {
   static ParsedDocument parseString(
     String rawText, {
     required String fallbackTitle,
+    bool recognizeHeadings = true,
   }) {
     final paragraphs = <String>[];
     final headingIndices = <int>[];
@@ -109,7 +110,7 @@ abstract final class TxtImporter {
       final line = raw.trim();
       if (line.isEmpty) {
         finishBlock();
-      } else if (_isHeading(line)) {
+      } else if (recognizeHeadings && _isHeading(line)) {
         finishBlock();
         headingIndices.add(paragraphs.length);
         paragraphs.add(line);

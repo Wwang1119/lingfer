@@ -112,6 +112,8 @@ Future<void> _migrateSnapshot(String root, String staged, String owner) =>
         }
         db.execute('PRAGMA secure_delete=ON');
         db.execute('DELETE FROM ai_cache');
+        // The guest-only upgrade log is never part of an account profile.
+        db.execute('DROP TABLE IF EXISTS v1_migration_history');
         final rows = db.select('SELECT id,file_path,cover_path FROM books');
         for (final row in rows) {
           final id = row['id'] as String;

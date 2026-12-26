@@ -43,6 +43,12 @@ void main() {
     () async {
       final id = await importer.importFromFile(source);
       final original = (await guest.booksDao.getBookById(id))!;
+      await guest.customStatement(
+        'CREATE TABLE v1_migration_history (marker TEXT)',
+      );
+      await guest.customStatement(
+        "INSERT INTO v1_migration_history VALUES ('guest only')",
+      );
       await save(guest);
       await guest.vocabDao.putCachedAiResponse(
         key: 'private',
@@ -68,6 +74,10 @@ void main() {
       expect(await b.vocabDao.getVocabByLemma('bank'), isNull);
       expect(await b.booksDao.getAllBooks(), isEmpty);
       expect(await a.vocabDao.getCachedAiResponse('private'), isNull);
+      const query =
+          "SELECT 1 FROM sqlite_master WHERE name='v1_migration_history'";
+      expect(await a.customSelect(query).get(), isEmpty);
+      expect(await guest.customSelect(query).get(), hasLength(1));
       expect(await guest.vocabDao.getCachedAiResponse('private'), 'not copied');
       final copy = (await a.booksDao.getBookById(id))!;
       expect(copy.filePath, 'profiles/$first/books/$id.txt');

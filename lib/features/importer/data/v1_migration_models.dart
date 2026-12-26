@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/storage/preference_write.dart';
+
 const String kV1MigrationLedgerPrefsKey = 'lingfer.v2.v1_migration_ledger_json';
 
 /// Represents a legacy 1.2.9 file whose format is not directly opened by 2.x
@@ -58,6 +60,7 @@ class V1MigrationLedger {
     Map<String, String>? succeededBooks,
     Map<String, String>? retryableFailures,
     List<V1UnsupportedPreservedFile>? unsupportedPreserved,
+    this.completionToken,
     this.vocabMigrated = false,
     this.preservedNoticeDismissed = false,
   }) : succeededBooks = succeededBooks ?? <String, String>{},
@@ -66,11 +69,14 @@ class V1MigrationLedger {
            unsupportedPreserved ?? <V1UnsupportedPreservedFile>[];
 
   factory V1MigrationLedger.load(SharedPreferences? prefs) {
-    final raw = prefs?.getString(kV1MigrationLedgerPrefsKey);
-    if (raw == null || raw.isEmpty) return V1MigrationLedger();
+    final raw = prefs?.get(kV1MigrationLedgerPrefsKey);
+    if (raw == null || raw == '') return V1MigrationLedger();
+    if (raw is! String) throw const FormatException('Invalid migration ledger');
     try {
       final map = jsonDecode(raw);
-      if (map is! Map<String, dynamic>) return V1MigrationLedger();
+      if (map is! Map<String, dynamic>) {
+        throw const FormatException('Invalid migration ledger');
+      }
       final succ = <String, String>{};
       final rawSucc = map['succeededBooks'];
       if (rawSucc is Map) {
@@ -96,6 +102,7 @@ class V1MigrationLedger {
         }
       }
       return V1MigrationLedger(
+        completionToken: map['completionToken'] as String?,
         succeededBooks: succ,
         retryableFailures: fail,
         unsupportedPreserved: unsup,
@@ -103,19 +110,22 @@ class V1MigrationLedger {
         preservedNoticeDismissed: map['preservedNoticeDismissed'] == true,
       );
     } catch (_) {
-      return V1MigrationLedger();
+      // Do not overwrite an unreadable record or claim a completed upgrade.
+      throw const FormatException('Invalid migration ledger');
     }
   }
 
   final Map<String, String> succeededBooks;
   final Map<String, String> retryableFailures;
   final List<V1UnsupportedPreservedFile> unsupportedPreserved;
+  String? completionToken;
   bool vocabMigrated;
   bool preservedNoticeDismissed;
 
   Future<void> save(SharedPreferences? prefs) async {
     if (prefs == null) return;
     final payload = <String, dynamic>{
+      if (completionToken != null) 'completionToken': completionToken,
       'succeededBooks': succeededBooks,
       'retryableFailures': retryableFailures,
       'unsupportedPreserved': unsupportedPreserved
@@ -124,7 +134,10 @@ class V1MigrationLedger {
       'vocabMigrated': vocabMigrated,
       'preservedNoticeDismissed': preservedNoticeDismissed,
     };
-    await prefs.setString(kV1MigrationLedgerPrefsKey, jsonEncode(payload));
+    await writePreferenceChecked(
+      prefs,
+      () => prefs.setString(kV1MigrationLedgerPrefsKey, jsonEncode(payload)),
+    );
   }
 }
 
@@ -282,11 +295,34 @@ List<V1LegacyShelfEntry> parseV1ShelfEntries(
 /// Resolves 1.2.9 absolute paths across iOS app-update sandbox container UUID
 /// relocations by matching `/Lingfer/ImportedBooks/<rel>` or `/Lingfer/ScanBooks/<rel>`.
 File? resolveV1RelocatedFile(String locator, List<Directory> searchDirs) {
-  if (locator.isEmpty) return null;
-  final direct = File(locator);
-  if (direct.existsSync()) return direct;
+  final normalized = locator.replaceAll(r'\', '/');
+  if (normalized.isEmpty || normalized.split('/').contains('..')) return null;
 
-  final normalized = locator.replaceAll('\\', '/');
+  bool regular(File file, [Directory? root]) {
+    try {
+      if (FileSystemEntity.typeSync(file.path, followLinks: false) !=
+          FileSystemEntityType.file) {
+        return false;
+      }
+      if (root == null) return true;
+      if (FileSystemEntity.isLinkSync(root.path)) return false;
+      final relative = p.relative(file.path, from: root.path);
+      return p.equals(
+        file.resolveSymbolicLinksSync(),
+        p.join(root.resolveSymbolicLinksSync(), relative),
+      );
+    } on FileSystemException {
+      return false;
+    }
+  }
+
+  // Old ingestion could legitimately retain the exact user-selected file
+  // when a copy failed. Never follow a symlink out of an old library.
+  final direct = File(locator);
+  final roots = searchDirs.where(
+    (dir) => p.isWithin(dir.absolute.path, direct.absolute.path),
+  );
+  if (regular(direct, roots.firstOrNull)) return direct;
   for (final marker in const <String>[
     '/Lingfer/ImportedBooks/',
     '/Lingfer/ScanBooks/',
@@ -304,7 +340,7 @@ File? resolveV1RelocatedFile(String locator, List<Directory> searchDirs) {
     final possible = <String, File>{};
     for (final dir in searchDirs) {
       final candidate = File(p.join(dir.path, rel));
-      if (candidate.existsSync()) {
+      if (regular(candidate, dir)) {
         final normalized = p.normalize(dir.path).replaceAll(r'\', '/');
         final matches = normalized.endsWith(
           marker.substring(0, marker.length - 1),
@@ -312,7 +348,7 @@ File? resolveV1RelocatedFile(String locator, List<Directory> searchDirs) {
         (matches ? exact : possible)[candidate.absolute.path] = candidate;
       }
       final byName = File(p.join(dir.path, p.basename(rel)));
-      if (byName.existsSync()) possible[byName.absolute.path] = byName;
+      if (regular(byName, dir)) possible[byName.absolute.path] = byName;
     }
     if (exact.length == 1) return exact.values.single;
     if (possible.length == 1) return possible.values.single;

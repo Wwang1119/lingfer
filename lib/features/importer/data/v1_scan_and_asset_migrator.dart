@@ -94,6 +94,7 @@ class V1ScanAndAssetMigrator {
         final parsed = TxtImporter.parseString(
           text,
           fallbackTitle: 'Page ${i + 1}',
+          recognizeHeadings: false,
         );
         final paras = parsed.chapters.expand((c) => c.paragraphs).toList();
         if (paras.isNotEmpty) {

@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:drift/drift.dart' show Value;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
@@ -8,8 +7,8 @@ import '../../../core/db/app_database.dart';
 import '../../../core/db/books_dao.dart';
 import '../../../core/db/reader_dao.dart';
 import '../../../core/db/vocab_dao.dart';
-import '../../../core/db/tables.dart';
 import 'v1_bookmarks.dart';
+import 'v1_learning_import.dart';
 import 'v1_text_anchors.dart';
 
 /// Restores 1.2.9 reading state as well as 2.1.x companion data including
@@ -190,168 +189,8 @@ class V1LegacyStateMigrator {
     return match;
   }
 
-  /// Idempotently migrates `companion_known_v1`, `companion_saved_v1`, and
-  /// `companion_reviews_v1` into `KnownWords`, `VocabEntries`, and `ReviewStates`.
+  /// A retry may link a surviving context once its original book is present.
   Future<({int knownCount, int vocabCount})> migrateKnownAndSavedVocab(
     SharedPreferences? prefs,
-  ) async {
-    if (prefs == null) return (knownCount: 0, vocabCount: 0);
-    final now = DateTime.now();
-    var knownAdded = 0;
-    var vocabAdded = 0;
-
-    final existingKnown = await vocabDao.getKnownLemmas();
-    final rawKnown =
-        prefs.getStringList('companion_known_v1') ?? const <String>[];
-    for (final raw in rawKnown) {
-      final lemma = raw.trim().toLowerCase();
-      if (lemma.isEmpty ||
-          existingKnown.contains(lemma) ||
-          await vocabDao.getVocabByLemma(lemma) != null) {
-        continue;
-      }
-      await vocabDao.markWordKnown(lemma, now);
-      existingKnown.add(lemma);
-      knownAdded++;
-    }
-
-    final reviewsByKey = _parseV1Reviews(
-      prefs.getString('companion_reviews_v1'),
-    );
-    final rawSaved = prefs.getString('companion_saved_v1');
-    if (rawSaved == null || rawSaved.trim().isEmpty) {
-      return (knownCount: knownAdded, vocabCount: 0);
-    }
-
-    final decoded = jsonDecode(rawSaved);
-    if (decoded is! List) {
-      throw const FormatException('Invalid saved vocabulary');
-    }
-    var malformed = false;
-    String field(Object? value) => value is String ? value.trim() : '';
-    for (final item in decoded) {
-      if (item is! Map) {
-        malformed = true;
-        continue;
-      }
-      final word = field(item['word']).toLowerCase();
-      final translation = field(item['translation']);
-      if (word.isEmpty || translation.isEmpty) {
-        malformed = true;
-        continue;
-      }
-      final surface = field(item['surface']);
-      final contextSentence = field(item['context']);
-      final annotation = field(item['annotation']);
-      final studyKey = field(item['studyKey']);
-      final found = await readerDao.uniqueLegacySentence(contextSentence);
-      final linkedBookId = found?.bookId ?? '';
-      final linkedParaId = found?.id ?? '';
-      final existing = await vocabDao.getVocabByLemma(word);
-      final sense = annotation.isEmpty ? translation : annotation;
-      final source = annotation.isEmpty
-          ? VocabSenseSource.dictionary
-          : VocabSenseSource.none;
-      if (existing != null) {
-        if (contextSentence.isEmpty) continue;
-        final contexts = await vocabDao.getContextsForVocab(existing.id);
-        final same = contexts
-            .where((c) => c.sentence.trim() == contextSentence)
-            .firstOrNull;
-        if (same != null) {
-          if (same.bookId.isEmpty &&
-              same.paragraphId.isEmpty &&
-              found != null) {
-            await vocabDao.relinkVocabContextSource(
-              vocabId: existing.id,
-              contextId: same.id,
-              bookId: found.bookId,
-              paragraphId: found.id,
-              bookTitleSnapshot:
-                  (await booksDao.getBookById(found.bookId))?.title ?? '',
-            );
-          }
-          continue;
-        }
-        final title = found == null
-            ? ''
-            : (await booksDao.getBookById(found.bookId))?.title ?? '';
-        await vocabDao.insertVocabContext(
-          contextCompanion: VocabContextsCompanion.insert(
-            id: _uuid.v4(),
-            vocabId: existing.id,
-            surface: surface.isEmpty ? word : surface,
-            sentence: contextSentence,
-            bookId: linkedBookId,
-            bookTitleSnapshot: Value(title),
-            paragraphId: linkedParaId,
-            contextSense: sense,
-            senseSource: Value(source),
-            createdAt: now,
-          ),
-          makePrimary: contexts.isEmpty,
-        );
-        continue;
-      }
-
-      final rev = reviewsByKey[studyKey] ?? reviewsByKey[word];
-      final streak = rev?.streak ?? 0;
-      const v1Intervals = <int>[0, 1, 3, 7, 14, 30, 60];
-      final intervalDays = v1Intervals[streak.clamp(0, 6)];
-      final vocabId = _uuid.v4();
-
-      await vocabDao.addVocabEntryWithInitialReview(
-        entry: VocabEntriesCompanion.insert(
-          id: vocabId,
-          lemma: word,
-          surface: surface.isEmpty ? word : surface,
-          sentence: contextSentence,
-          bookId: linkedBookId,
-          paragraphId: linkedParaId,
-          dictSense: translation,
-          contextSense: sense,
-          senseSource: Value(source),
-          createdAt: rev?.lastReviewed ?? now,
-        ),
-        initialReview: ReviewStatesCompanion.insert(
-          vocabId: vocabId,
-          ease: 2.5,
-          intervalDays: intervalDays,
-          repetitions: streak,
-          dueAt: rev?.due ?? now,
-          lastReviewedAt: Value<DateTime?>(rev?.lastReviewed),
-        ),
-      );
-      vocabAdded++;
-    }
-
-    if (malformed) {
-      throw const FormatException('Invalid saved vocabulary entry');
-    }
-    return (knownCount: knownAdded, vocabCount: vocabAdded);
-  }
-
-  Map<String, ({DateTime due, int streak, DateTime? lastReviewed})>
-  _parseV1Reviews(String? raw) {
-    final out =
-        <String, ({DateTime due, int streak, DateTime? lastReviewed})>{};
-    if (raw == null || raw.isEmpty) return out;
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is! Map) return out;
-      decoded.forEach((k, v) {
-        if (v is! Map) return;
-        final due = DateTime.tryParse(v['due']?.toString() ?? '');
-        if (due == null) return;
-        final streak = ((v['streak'] as num?)?.toInt() ?? 0).clamp(0, 6);
-        final last = DateTime.tryParse(v['lastReviewed']?.toString() ?? '');
-        out[k.toString()] = (
-          due: due.toLocal(),
-          streak: streak,
-          lastReviewed: last?.toLocal(),
-        );
-      });
-    } catch (_) {}
-    return out;
-  }
+  ) => V1LearningImport(booksDao, readerDao, vocabDao).run(prefs);
 }
