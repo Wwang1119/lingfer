@@ -172,6 +172,7 @@ extension _ReaderBody on _ReaderScreenState {
               _expandedTranslations.remove(id);
             }),
           ),
+        if (_readingEvidence && !_toolbarVisible) _paperReturnButton(context),
         buildConfiguredReaderToolbar(
           context: context,
           window: window,
@@ -190,6 +191,8 @@ extension _ReaderBody on _ReaderScreenState {
           onJumpChapter: (idx) => _navigate(chapter: idx),
           onBookmark: _jumpBookmark,
           onReturn: _previousLocation == null ? null : _returnToPrevious,
+          onGuide: window.book.sourceType == 'pdf' ? _openPaper : null,
+          onReaderBack: _readingEvidence ? _openPaper : null,
           onToggleInlineZh: () => _toggleBookInlineZh(
             !(showNativePdf ? nativePdfInlineZh : showInlineZh),
           ),

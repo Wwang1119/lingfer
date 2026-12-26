@@ -71,4 +71,24 @@ void main() {
       ]);
     },
   );
+  test(
+    'common English and Chinese headings agree with paper guide section names',
+    () {
+      final doc = PdfReflowEngine.reflowPages(
+        rawPages: [
+          'Abstract\nWe tested whether reading helped.\nMethods\nWe collected 20 notes.',
+          '研究结果\n我们发现两组没有显著差异。\n局限性\n样本量小，结论仍需验证。',
+        ],
+        fallbackTitle: 'bilingual',
+      );
+      expect(doc.chapters.map((c) => c.title), [
+        'Abstract',
+        'Methods',
+        '研究结果',
+        '局限性',
+      ]);
+      expect(doc.chapters.last.sourcePdfPages, [1]);
+      expect(doc.chapters.last.paragraphs.single, '样本量小，结论仍需验证。');
+    },
+  );
 }

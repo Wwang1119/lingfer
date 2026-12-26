@@ -11,7 +11,12 @@ import '../../../core/ai/ai_client.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/db/providers.dart';
 import '../../../core/storage/book_storage_paths.dart';
+import '../../../shared/widgets/widgets.dart';
+import '../../importer/data/pdf_importer.dart';
 import '../../lexicon/data/lexicon_repository.dart';
+import '../../paper_guide/data/paper_indexer.dart';
+import '../../paper_guide/domain/paper_index.dart';
+import '../../paper_guide/ui/paper_guide_sheet.dart';
 import '../../settings/data/reading_prefs.dart';
 import '../../settings/ui/settings_privacy_sheet.dart';
 import '../domain/parallel_translation_queue.dart';
@@ -27,6 +32,7 @@ import 'reader_page_layout.dart';
 import 'vertical_text_anchors.dart';
 
 part 'reader_navigation.dart';
+part 'reader_paper_guide.dart';
 part 'reader_body.dart';
 
 /// Reader shell shared by vertical, paginated and native PDF views.
@@ -70,6 +76,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   }
 
   double _liveProgress = 0;
+  final _paper = PaperVisit();
+  bool _readingEvidence = false, _showingPaper = false;
   String? _flashingParagraphId, _flashingTargetWord;
   Timer? _flashTimer;
   final Map<String, ParagraphTxState> _expandedTranslations =
@@ -159,20 +167,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       _liveProgress = data?.book.progressPercent ?? 0;
       _isLoading = false;
       if (widget.initialParagraphId != null) {
-        _flashingParagraphId = widget.initialParagraphId;
-        _flashingTargetWord = widget.initialHighlightWord;
+        _flash(widget.initialParagraphId!, widget.initialHighlightWord);
         if (data?.book.sourceType == 'pdf' &&
             widget.initialHighlightWord != null) {
           _pdfOriginalMode = false;
         }
-        _flashTimer = Timer(const Duration(milliseconds: 2200), () {
-          if (mounted) {
-            setState(() {
-              _flashingParagraphId = null;
-              _flashingTargetWord = null;
-            });
-          }
-        });
       }
     });
     WidgetsBinding.instance.addPostFrameCallback(
@@ -180,7 +179,20 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     );
   }
 
+  void _flash(String id, [String? word]) {
+    _flashTimer?.cancel();
+    _flashingParagraphId = id;
+    _flashingTargetWord = word;
+    _flashTimer = Timer(const Duration(milliseconds: 2200), () {
+      _update(() {
+        _flashingParagraphId = null;
+        _flashingTargetWord = null;
+      });
+    });
+  }
+
   void _triggerPrefetchAroundViewport() {
+    if (_showingPaper || _readingEvidence) return;
     if (!mounted || (_pdfOriginalMode && isNativePdfBookAvailable(_window))) {
       return;
     }
@@ -348,17 +360,23 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: LingferAppTheme.systemOverlayStyleFor(palette.kind),
-      child: Scaffold(
-        backgroundColor: palette.background,
-        body: _isLoading
-            ? const Center(child: CupertinoActivityIndicator())
-            : (window == null || window.windowParagraphs.isEmpty)
-            ? EmptyReaderFallback(
-                onBack: () => leaveReader(context),
-                onRetry: _loadInitial,
-                loadFailed: _loadFailed,
-              )
-            : _buildReaderBody(context, window),
+      child: PopScope<Object?>(
+        canPop: !_readingEvidence,
+        onPopInvokedWithResult: (popped, result) {
+          if (!popped && _readingEvidence) unawaited(_openPaper());
+        },
+        child: Scaffold(
+          backgroundColor: palette.background,
+          body: _isLoading
+              ? const Center(child: CupertinoActivityIndicator())
+              : (window == null || window.windowParagraphs.isEmpty)
+              ? EmptyReaderFallback(
+                  onBack: () => leaveReader(context),
+                  onRetry: _loadInitial,
+                  loadFailed: _loadFailed,
+                )
+              : _buildReaderBody(context, window),
+        ),
       ),
     );
   }

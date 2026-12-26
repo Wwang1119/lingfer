@@ -93,18 +93,20 @@ class PdfImporter {
     );
   }
 
-  Future<int> getPageCount(String path) async {
-    if (!_supportsNativeChannel) {
-      return 1;
-    }
+  Future<int> getPageCount(String path) async =>
+      await verifiedPageCount(path) ?? 1;
+
+  /// Keep unknown coverage distinct from a verified single-page document.
+  Future<int?> verifiedPageCount(String path) async {
+    if (!_supportsNativeChannel) return null;
     try {
       final count = await _channel.invokeMethod<int>(
         'getPageCount',
         <String, dynamic>{'path': path},
       );
-      return count ?? 1;
+      return count != null && count > 0 ? count : null;
     } catch (_) {
-      return 1;
+      return null;
     }
   }
 

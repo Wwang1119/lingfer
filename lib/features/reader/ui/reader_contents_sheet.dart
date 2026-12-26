@@ -24,6 +24,7 @@ class ReaderContentsSheet extends ConsumerStatefulWidget {
     required this.onChapter,
     required this.onBookmark,
     this.onReturn,
+    this.onGuide,
     super.key,
   });
   final ReaderWindowData window;
@@ -31,6 +32,7 @@ class ReaderContentsSheet extends ConsumerStatefulWidget {
   final ValueChanged<int> onChapter;
   final ValueChanged<ReadingBookmark> onBookmark;
   final VoidCallback? onReturn;
+  final VoidCallback? onGuide;
 
   @override
   ConsumerState<ReaderContentsSheet> createState() =>
@@ -110,6 +112,8 @@ class _ReaderContentsSheetState extends ConsumerState<ReaderContentsSheet> {
     final marks = ref.watch(readerBookmarksProvider(window.book.id));
     final current = widget.location;
     final pinned = marks.asData?.value.any(current.matches) ?? false;
+    final beforeList =
+        (widget.onReturn == null ? 0 : 1) + (widget.onGuide == null ? 0 : 1);
     return LingferBottomSheetShell(
       maxHeightFactor: .80,
       child: Material(
@@ -147,9 +151,7 @@ class _ReaderContentsSheetState extends ConsumerState<ReaderContentsSheet> {
                     )
                   : ListView.builder(
                       shrinkWrap: true,
-                      itemCount:
-                          window.chapters.length +
-                          (widget.onReturn == null ? 0 : 1),
+                      itemCount: window.chapters.length + beforeList,
                       itemBuilder: (context, raw) {
                         if (raw == 0 && widget.onReturn != null) {
                           return ListTile(
@@ -165,7 +167,30 @@ class _ReaderContentsSheetState extends ConsumerState<ReaderContentsSheet> {
                             onTap: () => _open(widget.onReturn!),
                           );
                         }
-                        final i = raw - (widget.onReturn == null ? 0 : 1);
+                        if (raw < beforeList) {
+                          return ListTile(
+                            key: const Key('paper_guide_entry'),
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(
+                              CupertinoIcons.doc_text,
+                              color: palette.brand,
+                            ),
+                            title: Text(
+                              '论文导读',
+                              style: TextStyle(
+                                color: palette.brand,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            subtitle: const Text('在本机查看章节、原文线索和图表'),
+                            trailing: const Icon(
+                              CupertinoIcons.chevron_right,
+                              size: 16,
+                            ),
+                            onTap: () => _open(widget.onGuide!),
+                          );
+                        }
+                        final i = raw - beforeList;
                         final chapter = window.chapters[i];
                         final selected =
                             current.paragraph.chapterId == chapter.id;

@@ -225,6 +225,7 @@ extension _ReaderNavigation on _ReaderScreenState {
     final previous = _previousLocation;
     if (previous == null) return;
     _previousLocation = null;
+    _readingEvidence = false;
     if (previous.pdfPage != null) {
       _openPdfPage(previous.pdfPage, previous.pdfFraction ?? 0);
     } else {
@@ -241,6 +242,7 @@ extension _ReaderNavigation on _ReaderScreenState {
     int? chapter,
     int offset = 0,
     bool remember = true,
+    PaperSourceLine? proof,
   }) async {
     final helper = _helper;
     if (helper == null || !mounted || _isLoading) return;
@@ -271,6 +273,19 @@ extension _ReaderNavigation on _ReaderScreenState {
           (chapter != null && target.chapterId != next.chapters[chapter].id)) {
         _notice('无法确认原文位置，已保留当前位置。');
         return;
+      }
+      if (proof != null) {
+        if (_paper.index?.edition.matches(next.book) != true ||
+            !proof.matches(target)) {
+          _paper.clear();
+          _readingEvidence = false;
+          _notice('原文已变更。请从目录重新识别。');
+          return;
+        }
+        _readingEvidence = true;
+        _flash(target.id);
+      } else if (remember) {
+        _readingEvidence = false;
       }
       if (remember) _previousLocation = previous;
       _window = next;

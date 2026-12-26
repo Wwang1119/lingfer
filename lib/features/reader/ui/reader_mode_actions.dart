@@ -67,6 +67,8 @@ Widget buildConfiguredReaderToolbar({
   required ReaderLocation location,
   required ValueChanged<ReadingBookmark> onBookmark,
   VoidCallback? onReturn,
+  VoidCallback? onGuide,
+  VoidCallback? onReaderBack,
   required VoidCallback onToggleInlineZh,
   PdfViewZoomBridge? pdfZoomBridge,
   bool isEnglishLanguage = true,
@@ -92,7 +94,7 @@ Widget buildConfiguredReaderToolbar({
             onChanged: onPdfModeChanged,
           )
         : trailingToolbarActionBuilder?.call(context, window.book),
-    onBack: () => leaveReader(context),
+    onBack: onReaderBack ?? () => leaveReader(context),
     onOpenToc: () => LingferBottomSheetShell.show<void>(
       context: context,
       builder: (_) => ReaderContentsSheet(
@@ -101,6 +103,7 @@ Widget buildConfiguredReaderToolbar({
         onChapter: onJumpChapter,
         onBookmark: onBookmark,
         onReturn: onReturn,
+        onGuide: onGuide,
       ),
     ),
     onOpenTypography: () => LingferBottomSheetShell.show<void>(

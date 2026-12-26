@@ -1,3 +1,4 @@
+import '../../../core/reading/academic_text.dart';
 import 'parsed_document.dart';
 
 /// Pure-Dart academic PDF text reflow engine (`T4.1`).
@@ -10,16 +11,6 @@ import 'parsed_document.dart';
 abstract final class PdfReflowEngine {
   static final RegExp _pageNumberOnlyRegex = RegExp(
     r'^(?:[-–—]?\s*\d{1,4}\s*[-–—]?|Page\s+\d+(?:\s+of\s+\d+)?|\[\d+\])$',
-    caseSensitive: false,
-  );
-
-  static final RegExp _sectionHeadingRegex = RegExp(
-    r'^(?:Abstract|ABSTRACT|References|REFERENCES|Acknowledgments?|Appendix(?:\s+[A-Z0-9]+)?|'
-    r'(?:\d+(?:\.\d+){0,2}|[IVX]{1,4})\.?\s+[A-Z][A-Za-z0-9 ,:\-–—()]{2,80})$',
-  );
-
-  static final RegExp _captionRegex = RegExp(
-    r'^(?:(?:fig(?:ure)?|table|chart|scheme)\.?\s*[A-Z]?\d+|[图表圖]\s*\d+)',
     caseSensitive: false,
   );
 
@@ -106,8 +97,8 @@ abstract final class PdfReflowEngine {
       for (final c in candidates) {
         if (c.length <= 90 &&
             !_sentenceTerminalRegex.hasMatch(c) &&
-            !_sectionHeadingRegex.hasMatch(c) &&
-            !_captionRegex.hasMatch(c)) {
+            !AcademicText.heading(c) &&
+            !AcademicText.caption(c)) {
           final key = _normalizeHeaderKey(c);
           counts[key] = (counts[key] ?? 0) + 1;
         }
@@ -142,14 +133,14 @@ abstract final class PdfReflowEngine {
         continue;
       }
 
-      if (_captionRegex.hasMatch(line)) {
+      if (AcademicText.caption(line)) {
         flush();
         current.write(line);
         if (_sentenceTerminalRegex.hasMatch(line)) flush();
         continue;
       }
 
-      if (_sectionHeadingRegex.hasMatch(line)) {
+      if (AcademicText.heading(line)) {
         flush();
         paragraphs.add(line);
         continue;
@@ -213,7 +204,7 @@ abstract final class PdfReflowEngine {
     }
 
     for (final p in paragraphs) {
-      if (_sectionHeadingRegex.hasMatch(p.text)) {
+      if (AcademicText.heading(p.text)) {
         finishChapter();
         currentTitle = p.text;
       } else {
