@@ -85,7 +85,10 @@ class _FontStepButton extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+          constraints: const BoxConstraints(
+            minWidth: LingferTokens.minTouchTarget,
+            minHeight: LingferTokens.minTouchTarget,
+          ),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             child: Center(
@@ -133,7 +136,10 @@ class WordLookupCompactAaButton extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Container(
-          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+          constraints: const BoxConstraints(
+            minWidth: LingferTokens.minTouchTarget,
+            minHeight: LingferTokens.minTouchTarget,
+          ),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
             color: expanded
@@ -182,8 +188,8 @@ class WordLookupCloseButton extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onClose,
         child: Container(
-          width: 44,
-          height: 44,
+          width: LingferTokens.minTouchTarget,
+          height: LingferTokens.minTouchTarget,
           decoration: BoxDecoration(
             color: palette.surface,
             shape: BoxShape.circle,
@@ -219,17 +225,21 @@ class LookupCollapsibleToggleRow extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: LingferTokens.space4),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minHeight: LingferTokens.minTouchTarget,
+        ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: <Widget>[
-            Text(
-              label,
-              style: TextStyle(
-                color: palette.inkSecondary,
-                fontSize: LingferTokens.fontSizeCaption,
-                fontWeight: FontWeight.w600,
+            Flexible(
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: palette.inkSecondary,
+                  fontSize: LingferTokens.fontSizeCaption,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
             Icon(
@@ -252,6 +262,8 @@ class LookupActionButtons extends StatelessWidget {
     required this.isAlreadySaved,
     required this.onSaveVocab,
     required this.onMarkKnown,
+    this.saving = false,
+    this.onReload,
     this.isKnownWord = false,
     this.isMasteredVocab = false,
     this.onUndoKnown,
@@ -262,6 +274,8 @@ class LookupActionButtons extends StatelessWidget {
 
   final bool dictFirst;
   final bool isAlreadySaved;
+  final bool saving;
+  final VoidCallback? onReload;
   final bool isKnownWord;
   final bool isMasteredVocab;
   final bool canAddAdditionalContext;
@@ -289,75 +303,95 @@ class LookupActionButtons extends StatelessWidget {
 
   bool get _saveDisabled => isAlreadySaved && !canAddAdditionalContext;
 
+  Widget _save(bool secondary) {
+    final icon = _saveDisabled
+        ? CupertinoIcons.checkmark_alt
+        : canAddAdditionalContext
+        ? CupertinoIcons.plus_circle_fill
+        : CupertinoIcons.bookmark_fill;
+    final press = _saveDisabled || saving ? null : onSaveVocab;
+    if (secondary) {
+      return LingferSecondaryButton(
+        label: _saveLabel,
+        icon: icon,
+        onPressed: press,
+      );
+    }
+    return LingferPrimaryButton(
+      label: _saveLabel,
+      icon: icon,
+      onPressed: press,
+    );
+  }
+
+  Widget _actions(bool secondary) {
+    final save = _save(secondary);
+    final known = LingferSecondaryButton(
+      key: const Key('word_lookup_known_or_undo_button'),
+      label: _knownLabel,
+      icon: isKnownWord ? CupertinoIcons.arrow_uturn_left : null,
+      onPressed: saving ? null : _knownAction,
+    );
+    return LayoutBuilder(
+      builder: (context, box) {
+        final unit = MediaQuery.textScalerOf(
+          context,
+        ).scale(LingferTokens.fontSizeBody);
+        const space = LingferTokens.space12;
+        final width =
+            unit * (_saveLabel.length + _knownLabel.length + 2) + space * 7;
+        if (box.maxWidth < width) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              save,
+              const SizedBox(height: space),
+              known,
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(flex: secondary ? 2 : 3, child: save),
+            const SizedBox(width: space),
+            Expanded(flex: 2, child: known),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final showTranslatePrimary = !dictFirst && onTranslateParagraph != null;
-
-    if (showTranslatePrimary) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
+    final translate = !dictFirst && onTranslateParagraph != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (translate) ...[
           LingferPrimaryButton(
             label: LingferStrings.translateWholeParagraph,
             icon: CupertinoIcons.text_bubble_fill,
-            onPressed: () {
-              Navigator.of(context).pop();
-              onTranslateParagraph!();
-            },
+            onPressed: saving
+                ? null
+                : () {
+                    Navigator.of(context).pop();
+                    onTranslateParagraph!();
+                  },
           ),
           const SizedBox(height: LingferTokens.space12),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: LingferSecondaryButton(
-                  label: _saveLabel,
-                  icon: _saveDisabled
-                      ? CupertinoIcons.checkmark_alt
-                      : (canAddAdditionalContext
-                            ? CupertinoIcons.plus_circle
-                            : CupertinoIcons.bookmark),
-                  onPressed: _saveDisabled ? null : onSaveVocab,
-                ),
-              ),
-              const SizedBox(width: LingferTokens.space12),
-              Expanded(
-                child: LingferSecondaryButton(
-                  key: const Key('word_lookup_known_or_undo_button'),
-                  label: _knownLabel,
-                  icon: isKnownWord ? CupertinoIcons.arrow_uturn_left : null,
-                  onPressed: _knownAction,
-                ),
-              ),
-            ],
-          ),
         ],
-      );
-    }
-
-    return Row(
-      children: <Widget>[
-        Expanded(
-          flex: 3,
-          child: LingferPrimaryButton(
-            label: _saveLabel,
-            icon: _saveDisabled
-                ? CupertinoIcons.checkmark_alt
-                : (canAddAdditionalContext
-                      ? CupertinoIcons.plus_circle_fill
-                      : CupertinoIcons.bookmark_fill),
-            onPressed: _saveDisabled ? null : onSaveVocab,
+        if (saving)
+          Semantics(
+            liveRegion: true,
+            child: const Text(LingferLookupStrings.saving),
           ),
-        ),
-        const SizedBox(width: LingferTokens.space12),
-        Expanded(
-          flex: 2,
-          child: LingferSecondaryButton(
-            key: const Key('word_lookup_known_or_undo_button'),
-            label: _knownLabel,
-            icon: isKnownWord ? CupertinoIcons.arrow_uturn_left : null,
-            onPressed: _knownAction,
-          ),
-        ),
+        if (onReload != null)
+          LingferSecondaryButton(
+            label: LingferLookupStrings.retry,
+            onPressed: saving ? null : onReload,
+          )
+        else
+          _actions(translate),
       ],
     );
   }

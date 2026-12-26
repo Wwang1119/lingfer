@@ -2,6 +2,7 @@ import 'auth_strings.dart';
 
 export 'auth_strings.dart';
 export 'library_strings.dart';
+export 'lookup_strings.dart';
 export 'onboarding_strings.dart';
 export 'privacy_strings.dart';
 export 'vocab_profile_strings.dart';

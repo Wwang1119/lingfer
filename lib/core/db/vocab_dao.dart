@@ -34,6 +34,11 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
     ).watch().map((rows) => rows.map((r) => r.lemma).toSet());
   }
 
+  Future<KnownWord?> knownWord(String lemma) =>
+      (select(knownWords)
+            ..where((t) => t.lemma.equals(lemma.toLowerCase().trim())))
+          .getSingleOrNull();
+
   Future<Set<String>> getKnownLemmas() async {
     final rows = await select(knownWords).get();
     return rows.map((r) => r.lemma).toSet();
@@ -127,7 +132,7 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
       ..limit(1);
     final row = await query.getSingleOrNull();
     if (row == null) return null;
-    return (await _hydrateWithContexts([row])).first;
+    return (await hydrateVocabWithContextsAndProfiles([row])).first;
   }
 
   Stream<List<VocabWithSource>> watchAllVocabWithSource() {
@@ -150,7 +155,7 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
         OrderingTerm.asc(vocabEntries.id),
       ]);
     final rows = await query.get();
-    return _hydrateWithContexts(rows);
+    return hydrateVocabWithContextsAndProfiles(rows);
   }
 
   Future<List<VocabWithSource>> getDueReviews({
@@ -173,7 +178,7 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
           ..limit(limit);
 
     final rows = await query.get();
-    return _hydrateWithContexts(rows);
+    return hydrateVocabWithContextsAndProfiles(rows);
   }
 
   /// The badge needs two scalars. Avoid materializing private example text or
@@ -390,7 +395,4 @@ class VocabDao extends DatabaseAccessor<AppDatabase> with _$VocabDaoMixin {
       AiCacheCompanion.insert(key: key, value: jsonValue, createdAt: createdAt),
     );
   }
-
-  Future<List<VocabWithSource>> _hydrateWithContexts(List<TypedResult> rows) =>
-      hydrateVocabWithContextsAndProfiles(rows);
 }

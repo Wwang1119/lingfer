@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/strings.dart';
 import '../../../core/ai/ai_client.dart';
-import '../../../core/db/providers.dart';
 import '../../../core/db/tables.dart';
 import '../../../core/errors/app_error.dart';
 import '../../../shared/widgets/widgets.dart';
@@ -26,6 +25,10 @@ class ConnectedWordLookupSheet extends ConsumerStatefulWidget {
     required this.initiallySaved,
     required this.onMarkedKnown,
     this.initiallyKnown = false,
+    this.lookupMemory,
+    this.memoryUnavailable = false,
+    this.historySaved = true,
+    this.onKnownCommitted,
     this.initiallyMasteredVocab = false,
     this.onUndidKnown,
     this.onVocabSaved,
@@ -44,6 +47,9 @@ class ConnectedWordLookupSheet extends ConsumerStatefulWidget {
   final TappedWordContext contextInfo;
   final bool initiallySaved;
   final bool initiallyKnown;
+  final LookupMemory? lookupMemory;
+  final bool memoryUnavailable, historySaved;
+  final ValueChanged<LookupMemory>? onKnownCommitted;
   final bool initiallyMasteredVocab;
   final LookupVocabSaveState? initialSaveState;
   final bool closeOnSave;
@@ -73,10 +79,16 @@ class _ConnectedWordLookupSheetState
   AiCancellation? _request;
   late LookupVocabSaveState _saveState;
   late bool _isKnown;
+  LookupMemory? _memory;
+  bool _busy = false;
+  bool _missing = false;
+  String? _message;
 
   @override
   void initState() {
     super.initState();
+    _memory = widget.lookupMemory;
+    _missing = widget.memoryUnavailable;
     _isKnown = widget.initiallyKnown;
     _saveState =
         widget.initialSaveState ??
@@ -147,7 +159,7 @@ class _ConnectedWordLookupSheetState
         });
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && !request.isCancelled) {
         setState(() {
           if (_aiSense == null) {
             _aiError = LingferStrings.contextSenseUnavailable;
@@ -159,91 +171,138 @@ class _ConnectedWordLookupSheetState
     }
   }
 
+  void _accept(LookupMemory memory, {String? message}) {
+    setState(() {
+      _memory = memory;
+      _missing = false;
+      _message = message;
+      _saveState = VocabService.evaluateLookupSaveState(
+        existing: memory.stored,
+        bookId: widget.bookId,
+        paragraphId: widget.contextInfo.paragraphId,
+        sentence: widget.contextInfo.sentence,
+      );
+      _isKnown = memory.isKnown;
+    });
+  }
+
+  Future<void> _reload({String? message}) async {
+    try {
+      final memory = await ref
+          .read(vocabServiceProvider)
+          .lookupMemory(widget.contextInfo.lemma);
+      if (mounted) _accept(memory, message: message);
+    } catch (_) {
+      if (mounted) setState(() => _missing = true);
+    }
+  }
+
+  Future<void> _act(Future<void> Function() action) async {
+    if (_busy || !mounted) return;
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      await action();
+    } on ReviewSnapshotChanged {
+      if (mounted) await _reload(message: LingferLookupStrings.changed);
+    } catch (_) {
+      if (mounted) setState(() => _message = LingferLookupStrings.writeFailed);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _closeIfCurrent({bool force = false}) {
+    if (mounted &&
+        (force || widget.closeOnSave) &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      Navigator.of(context).maybePop();
+    }
+  }
+
   Future<void> _handleSaveVocab() async {
-    if (_saveState == LookupVocabSaveState.sameContextSaved) return;
-    final allowAdditional = _saveState == LookupVocabSaveState.canAddContext;
-    final senseSrc = (_aiSense != null && _aiSense!.trim().isNotEmpty)
-        ? VocabSenseSource.ai
-        : VocabSenseSource.dictionary;
+    if (_saveState == LookupVocabSaveState.sameContextSaved || _missing) return;
+    final ctx = widget.contextInfo;
     final lexicon = ref.read(lexiconDataSourceProvider).asData?.value;
-    final svc = ref.read(vocabServiceProvider);
-    final outcome = await svc.saveWordToVocabChecked(
-      lemma: widget.contextInfo.lemma,
-      surface: widget.contextInfo.surface,
-      sentence: widget.contextInfo.sentence,
-      bookId: widget.bookId,
-      paragraphId: widget.contextInfo.paragraphId,
-      dictSense: widget.contextInfo.entry?.fullZh ?? '',
-      contextSense: _aiSense,
-      senseSource: senseSrc,
+    final suspect = VocabService.isSuspectMergedWord(
+      surface: ctx.surface,
+      lemma: ctx.lemma,
       lexicon: lexicon,
-      nativeSuspectFlag: widget.contextInfo.suspectMerged,
-      allowAdditionalContext: allowAdditional,
+      nativeSuspectFlag: ctx.suspectMerged,
     );
-    if (outcome == VocabSaveOutcome.suspectMerged) {
-      if (!mounted) return;
+    if (suspect) {
       final confirmed = await showLingferPlatformAlertDialog(
         context: context,
         title: LingferStrings.suspectMergedTitle,
-        message: LingferStrings.suspectMergedSaveConfirm(
-          widget.contextInfo.surface,
-        ),
+        message: LingferStrings.suspectMergedSaveConfirm(ctx.surface),
         cancelLabel: LingferStrings.cancel,
         confirmLabel: LingferStrings.stillSaveWord,
       );
-      if (confirmed != true || !mounted) return;
-      await svc.saveWordToVocabChecked(
-        lemma: widget.contextInfo.lemma,
-        surface: widget.contextInfo.surface,
-        sentence: widget.contextInfo.sentence,
-        bookId: widget.bookId,
-        paragraphId: widget.contextInfo.paragraphId,
-        dictSense: widget.contextInfo.entry?.fullZh ?? '',
-        contextSense: _aiSense,
-        senseSource: senseSrc,
-        forceSave: true,
-        allowAdditionalContext: allowAdditional,
-      );
+      if (confirmed != true ||
+          !mounted ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
     }
+    final svc = ref.read(vocabServiceProvider);
+    final saved = await svc.writeLookup(
+      lemma: ctx.lemma,
+      expected: _memory,
+      write: () => svc.saveWordToVocabChecked(
+        lemma: ctx.lemma,
+        surface: ctx.surface,
+        sentence: ctx.sentence,
+        bookId: widget.bookId,
+        paragraphId: ctx.paragraphId,
+        dictSense: ctx.entry?.fullZh ?? '',
+        contextSense: _aiSense,
+        forceSave: suspect,
+        lexicon: lexicon,
+        allowAdditionalContext:
+            _saveState == LookupVocabSaveState.canAddContext,
+      ),
+    );
     if (!mounted) return;
+    _accept(saved.after);
+    if (saved.result == VocabSaveOutcome.duplicate &&
+        _saveState != LookupVocabSaveState.sameContextSaved) {
+      setState(() => _message = LingferLookupStrings.changed);
+      return;
+    }
     HapticFeedback.lightImpact();
     widget.onVocabSaved?.call();
-    setState(() {
-      _saveState = LookupVocabSaveState.sameContextSaved;
-      _isKnown = false;
-    });
-    if (widget.closeOnSave) {
-      Navigator.of(context).maybePop();
-    }
+    _closeIfCurrent();
   }
 
-  Future<void> _handleMarkKnown() async {
-    await ref
-        .read(vocabDaoProvider)
-        .markWordKnown(
-          widget.contextInfo.lemma,
-          DateTime.now(),
-          source: VocabStateSource.manual,
-          surface: widget.contextInfo.surface,
-          bookId: widget.bookId,
-        );
-    widget.onMarkedKnown();
-    if (mounted) {
-      Navigator.of(context).pop();
-    }
-  }
-
-  Future<void> _handleUndoKnown() async {
-    await ref
-        .read(vocabServiceProvider)
-        .undoMarkWordKnown(widget.contextInfo.lemma);
-    HapticFeedback.selectionClick();
-    widget.onUndidKnown?.call();
+  Future<void> _known(bool mark) async {
+    if (_missing) return;
+    final service = ref.read(vocabServiceProvider);
+    final ctx = widget.contextInfo;
+    final committed = await service.writeLookup(
+      lemma: ctx.lemma,
+      expected: _memory,
+      write: () => mark
+          ? service.vocabDao.markWordKnown(
+              ctx.lemma,
+              DateTime.now(),
+              source: VocabStateSource.manual,
+              surface: ctx.surface,
+              bookId: widget.bookId,
+            )
+          : service.undoMarkWordKnown(ctx.lemma),
+    );
     if (!mounted) return;
-    setState(() => _isKnown = false);
-    if (widget.closeOnSave) {
-      Navigator.of(context).maybePop();
+    _accept(committed.after);
+    HapticFeedback.selectionClick();
+    if (mark) {
+      widget.onKnownCommitted?.call(committed.after);
+      widget.onMarkedKnown();
+    } else {
+      widget.onUndidKnown?.call();
     }
+    _closeIfCurrent(force: mark);
   }
 
   @override
@@ -257,9 +316,13 @@ class _ConnectedWordLookupSheetState
       contextInfo: widget.contextInfo,
       isAlreadySaved: _saveState == LookupVocabSaveState.sameContextSaved,
       isKnownWord: _isKnown,
-      isMasteredVocab: widget.initiallyMasteredVocab && _isKnown,
+      isMasteredVocab:
+          (_memory?.stored?.isMastered ?? widget.initiallyMasteredVocab) &&
+          _isKnown,
       canAddAdditionalContext: _saveState == LookupVocabSaveState.canAddContext,
-      archiveReasonText: widget.archiveReasonText,
+      archiveReasonText: identical(_memory, widget.lookupMemory)
+          ? widget.archiveReasonText
+          : null,
       readingMode: widget.readingMode,
       typography: typography,
       onFontSizeChanged: (nextSize) =>
@@ -269,18 +332,32 @@ class _ConnectedWordLookupSheetState
       aiContextNote: _aiNote,
       isAiLoading: _isLoadingAi,
       aiErrorText: _aiError,
-      aiActionLabel: _canReviewConsent ? '联网说明' : LingferStrings.retry,
+      aiActionLabel: _canReviewConsent
+          ? LingferLookupStrings.consent
+          : LingferStrings.retry,
       onRetryAi: _canReviewConsent
           ? _openConsent
           : _canRetryAi
           ? _fetchContextSense
           : null,
       initiallyExpandStudyContext: true,
-      firstEncounterBookTitle: widget.firstEncounterBookTitle,
-      firstEncounterSentence: widget.firstEncounterSentence,
-      onMarkKnown: _handleMarkKnown,
-      onUndoKnown: _handleUndoKnown,
-      onSaveVocab: _handleSaveVocab,
+      firstEncounterBookTitle: _saveState == LookupVocabSaveState.canAddContext
+          ? (_memory?.stored?.displaySourceTitle ??
+                widget.firstEncounterBookTitle)
+          : null,
+      firstEncounterSentence:
+          _memory?.stored?.entry.sentence ?? widget.firstEncounterSentence,
+      onMarkKnown: () => _act(() => _known(true)),
+      onUndoKnown: () => _act(() => _known(false)),
+      onSaveVocab: () => _act(_handleSaveVocab),
+      saving: _busy,
+      storageMessage: _missing
+          ? LingferLookupStrings.readFailed
+          : _message ??
+                (widget.historySaved
+                    ? null
+                    : LingferLookupStrings.historyFailed),
+      onReload: _missing ? () => _act(_reload) : null,
     );
   }
 }

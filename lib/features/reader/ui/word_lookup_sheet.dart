@@ -20,6 +20,9 @@ class WordLookupSheet extends StatefulWidget {
     required this.isAlreadySaved,
     required this.onMarkKnown,
     required this.onSaveVocab,
+    this.saving = false,
+    this.storageMessage,
+    this.onReload,
     this.isKnownWord = false,
     this.isMasteredVocab = false,
     this.onUndoKnown,
@@ -44,6 +47,9 @@ class WordLookupSheet extends StatefulWidget {
 
   final TappedWordContext contextInfo;
   final bool isAlreadySaved;
+  final bool saving;
+  final String? storageMessage;
+  final VoidCallback? onReload;
   final bool isKnownWord;
   final bool isMasteredVocab;
   final bool canAddAdditionalContext;
@@ -137,66 +143,87 @@ class _WordLookupSheetState extends State<WordLookupSheet> {
                 ],
                 const SizedBox(height: LingferTokens.space16),
                 ..._buildSenseBody(context, scale),
-                if (widget.firstEncounterBookTitle != null) ...<Widget>[
-                  const SizedBox(height: LingferTokens.space16),
-                  WordLookupFirstEncounterBanner(
-                    bookTitle: widget.firstEncounterBookTitle!,
-                    sentence: widget.firstEncounterSentence ?? '',
-                    typography: scale,
-                  ),
-                ],
-                if (widget.archiveReasonText != null &&
-                    widget.archiveReasonText!.trim().isNotEmpty) ...<Widget>[
-                  const SizedBox(height: LingferTokens.space12),
-                  Container(
-                    key: const Key('word_lookup_archive_reason'),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: LingferTokens.space12,
-                      vertical: LingferTokens.space8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: LingferAppTheme.paletteOf(context).background,
-                      borderRadius: BorderRadius.circular(
-                        LingferTokens.space12,
-                      ),
-                      border: Border.all(
-                        color: LingferAppTheme.paletteOf(context).divider,
-                      ),
-                    ),
-                    child: Text(
-                      widget.archiveReasonText!,
-                      style: TextStyle(
-                        color: LingferAppTheme.paletteOf(context).inkSecondary,
-                        fontSize: LingferTokens.fontSizeCaption - 0.5,
-                        height: 1.42,
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: LingferTokens.space16),
-                WordLookupHighlightedSentenceBlock(
-                  sentence: widget.contextInfo.sentence,
-                  targetWord: widget.contextInfo.surface,
-                  typography: scale,
-                ),
-                const SizedBox(height: LingferTokens.space24),
-                LookupActionButtons(
-                  dictFirst: widget.readingMode.dictionaryFirstInLookup,
-                  isAlreadySaved: widget.isAlreadySaved,
-                  isKnownWord: widget.isKnownWord,
-                  isMasteredVocab: widget.isMasteredVocab,
-                  canAddAdditionalContext: widget.canAddAdditionalContext,
-                  onSaveVocab: widget.onSaveVocab,
-                  onMarkKnown: widget.onMarkKnown,
-                  onUndoKnown: widget.onUndoKnown,
-                  onTranslateParagraph: widget.onTranslateParagraph,
-                ),
+                ..._learning(context, scale),
               ],
             ),
           );
         },
       ),
     );
+  }
+
+  List<Widget> _learning(BuildContext context, ReaderTypographyScale scale) {
+    final palette = LingferAppTheme.paletteOf(context);
+    return [
+      if (widget.firstEncounterBookTitle != null) ...<Widget>[
+        const SizedBox(height: LingferTokens.space16),
+        WordLookupFirstEncounterBanner(
+          bookTitle: widget.firstEncounterBookTitle!,
+          sentence: widget.firstEncounterSentence ?? '',
+          typography: scale,
+        ),
+      ],
+      if (widget.archiveReasonText != null &&
+          widget.archiveReasonText!.trim().isNotEmpty) ...<Widget>[
+        const SizedBox(height: LingferTokens.space12),
+        Container(
+          key: const Key('word_lookup_archive_reason'),
+          padding: const EdgeInsets.symmetric(
+            horizontal: LingferTokens.space12,
+            vertical: LingferTokens.space8,
+          ),
+          decoration: BoxDecoration(
+            color: palette.background,
+            borderRadius: BorderRadius.circular(LingferTokens.space12),
+            border: Border.all(color: palette.divider),
+          ),
+          child: Text(
+            widget.archiveReasonText!,
+            style: TextStyle(
+              color: palette.inkSecondary,
+              fontSize: LingferTokens.fontSizeCaption - 0.5,
+              height: 1.42,
+            ),
+          ),
+        ),
+      ],
+      const SizedBox(height: LingferTokens.space16),
+      WordLookupHighlightedSentenceBlock(
+        sentence: widget.contextInfo.sentence,
+        targetWord: widget.contextInfo.surface,
+        typography: scale,
+      ),
+      const SizedBox(height: LingferTokens.space24),
+      if (widget.storageMessage != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: LingferTokens.space12),
+          child: Semantics(
+            liveRegion: true,
+            child: Text(
+              widget.storageMessage!,
+              key: const Key('lookup_storage_status'),
+              style: TextStyle(
+                color: palette.danger,
+                height: 1.4,
+                fontSize: LingferTokens.fontSizeCaption,
+              ),
+            ),
+          ),
+        ),
+      LookupActionButtons(
+        saving: widget.saving,
+        onReload: widget.onReload,
+        dictFirst: widget.readingMode.dictionaryFirstInLookup,
+        isAlreadySaved: widget.isAlreadySaved,
+        isKnownWord: widget.isKnownWord,
+        isMasteredVocab: widget.isMasteredVocab,
+        canAddAdditionalContext: widget.canAddAdditionalContext,
+        onSaveVocab: widget.onSaveVocab,
+        onMarkKnown: widget.onMarkKnown,
+        onUndoKnown: widget.onUndoKnown,
+        onTranslateParagraph: widget.onTranslateParagraph,
+      ),
+    ];
   }
 
   List<Widget> _buildSenseBody(

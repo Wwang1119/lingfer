@@ -157,7 +157,22 @@ void showMarkedKnownUndoSnackBar({
       action: SnackBarAction(
         label: LingferProfileStrings.undoShortAction,
         textColor: palette.revisit,
-        onPressed: () => onUndo(),
+        onPressed: () async {
+          try {
+            await onUndo();
+          } catch (error) {
+            if (!context.mounted || !messenger.mounted) return;
+            messenger.showSnackBar(
+              SnackBar(
+                content: Text(
+                  error is ReviewSnapshotChanged
+                      ? LingferLookupStrings.undoStale
+                      : LingferLookupStrings.writeFailed,
+                ),
+              ),
+            );
+          }
+        },
       ),
     ),
   );
@@ -201,22 +216,18 @@ Future<void> openReaderWordLookupSheet({
   required ValueChanged<Paragraph> onTranslateParagraphFromLookup,
   String? overridePrefetchedSense,
 }) async {
-  final vocabDao = ref.read(vocabDaoProvider);
   final vocabSvc = ref.read(vocabServiceProvider);
   // Lock current paragraph layout BEFORE recording active lookup so crossing
   // the 2-day lookup threshold never causes the current paragraph to jump lines (`L3`).
   helper?.lockParagraphForLookup(wordCtx.paragraphId);
-  await vocabSvc.recordActiveWordLookup(
+  final record = await vocabSvc.openWord(
     lemma: wordCtx.lemma,
     surface: wordCtx.surface,
     bookId: bookId,
   );
-  final existingSource = await vocabDao.getVocabWithSourceByLemma(
-    wordCtx.lemma,
-  );
-  final knownSet = await vocabDao.getKnownLemmas();
-  final profile = await vocabDao.getVocabProfile(wordCtx.lemma);
-  if (!context.mounted) return;
+  final existingSource = record.memory?.stored;
+  final profile = record.profile;
+  if (!context.mounted || ModalRoute.of(context)?.isCurrent != true) return;
   Paragraph? hostPara;
   for (final p in paragraphs) {
     if (p.id == wordCtx.paragraphId) {
@@ -225,15 +236,19 @@ Future<void> openReaderWordLookupSheet({
     }
   }
   if (hostPara == null && wordCtx.paragraphId.isNotEmpty) {
-    final fromStorage = await ref
-        .read(readerDaoProvider)
-        .getParagraphById(wordCtx.paragraphId);
-    if (!context.mounted) return;
-    if (fromStorage?.bookId == bookId) hostPara = fromStorage;
+    try {
+      final fromStorage = await ref
+          .read(readerDaoProvider)
+          .getParagraphById(wordCtx.paragraphId);
+      if (!context.mounted) return;
+      if (fromStorage?.bookId == bookId) hostPara = fromStorage;
+    } catch (_) {
+      // Source lookup is optional, e.g. a damaged or removed PDF.
+    }
   }
+  if (!context.mounted || ModalRoute.of(context)?.isCurrent != true) return;
   final isMasteredVocab = existingSource?.isMastered ?? false;
-  final isKnown =
-      knownSet.contains(wordCtx.lemma.toLowerCase().trim()) || isMasteredVocab;
+  final isKnown = record.memory?.isKnown ?? false;
   final saveState = VocabService.evaluateLookupSaveState(
     existing: existingSource,
     bookId: bookId,
@@ -255,6 +270,9 @@ Future<void> openReaderWordLookupSheet({
     builder: (_) => ConnectedWordLookupSheet(
       bookId: bookId,
       contextInfo: wordCtx,
+      lookupMemory: record.memory,
+      memoryUnavailable: record.memory == null,
+      historySaved: record.historySaved,
       initiallySaved: saveState == LookupVocabSaveState.sameContextSaved,
       initiallyKnown: isKnown,
       initiallyMasteredVocab: isMasteredVocab,
@@ -276,20 +294,27 @@ Future<void> openReaderWordLookupSheet({
           : null,
       onVocabSaved: () =>
           helper?.refreshWindowAdaptiveSignals(forceUpdateVisible: true),
-      onMarkedKnown: () {
-        helper?.refreshWindowAdaptiveSignals(forceUpdateVisible: true);
-        if (context.mounted) {
-          showMarkedKnownUndoSnackBar(
-            context: context,
-            displayWord: wordCtx.lemma,
-            onUndo: () async {
-              await vocabSvc.undoMarkWordKnown(wordCtx.lemma);
+      onMarkedKnown: () =>
+          helper?.refreshWindowAdaptiveSignals(forceUpdateVisible: true),
+      onKnownCommitted: (committed) {
+        if (!context.mounted) return;
+        showMarkedKnownUndoSnackBar(
+          context: context,
+          displayWord: wordCtx.lemma,
+          onUndo: () async {
+            if (!context.mounted) return;
+            await vocabSvc.writeLookup(
+              lemma: wordCtx.lemma,
+              expected: committed,
+              write: () => vocabSvc.undoMarkWordKnown(wordCtx.lemma),
+            );
+            if (context.mounted) {
               await helper?.refreshWindowAdaptiveSignals(
                 forceUpdateVisible: true,
               );
-            },
-          );
-        }
+            }
+          },
+        );
       },
       onUndidKnown: () =>
           helper?.refreshWindowAdaptiveSignals(forceUpdateVisible: true),
