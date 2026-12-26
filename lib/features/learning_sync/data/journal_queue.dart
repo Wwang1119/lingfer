@@ -73,40 +73,46 @@ extension JournalQueue on LearningJournal {
     }
   }
 
-  Future<List<SyncOperation>> nextBatch(String generation) =>
-      db.transaction(() async {
-        await _checkActive(generation);
-        final rows = await _read('''
+  Future<List<SyncOperation>> nextBatch(
+    String generation,
+  ) => db.transaction(() async {
+    await _checkActive(generation);
+    // A context may be edited while the parent's initial seed is still
+    // waiting. Require a server-confirmed parent before sending its content.
+    final rows = await _read('''
       SELECT * FROM learning_pending AS q WHERE base>=0 AND $_visible
         AND NOT EXISTS (SELECT 1 FROM learning_conflicts c WHERE c.object_key=q.object_key)
         AND (q.kind!='example' OR (
           NOT EXISTS (SELECT 1 FROM learning_pending p WHERE p.object_key=substr(q.object_key,1,instr(q.object_key,'@')-1))
           AND NOT EXISTS (SELECT 1 FROM learning_conflicts c WHERE c.object_key=substr(q.object_key,1,instr(q.object_key,'@')-1))
+          AND (q.action='delete' OR EXISTS (
+            SELECT 1 FROM learning_versions v
+            WHERE v.object_key=substr(q.object_key,1,instr(q.object_key,'@')-1)
+              AND v.kind='word' AND v.payload IS NOT NULL))
         ))
       ORDER BY ordinal LIMIT 32
     ''');
-        final batch = <SyncOperation>[];
-        var bytes = 0;
-        for (final row in rows) {
-          final op = _op(row);
-          bytes += utf8.encode(jsonEncode(op.toJson())).length;
-          if (bytes > 240 * 1024) break;
-          if (!SyncKeys.valid(op.kind, op.key) ||
-              (op.action == 'delete') != (op.payload == null) ||
-              (op.payload != null &&
-                  !validPayload(op.kind, op.key, op.payload!))) {
-            throw SyncFailure.malformed;
-          }
-          batch.add(op);
-          if (row.read<int>('sealed') == 0) {
-            await _write('UPDATE learning_pending SET sealed=1 WHERE op_id=?', [
-              op.id,
-            ]);
-          }
-        }
-        if (rows.isNotEmpty && batch.isEmpty) throw SyncFailure.malformed;
-        return batch;
-      });
+    final batch = <SyncOperation>[];
+    var bytes = 0;
+    for (final row in rows) {
+      final op = _op(row);
+      bytes += utf8.encode(jsonEncode(op.toJson())).length;
+      if (bytes > 240 * 1024) break;
+      if (!SyncKeys.valid(op.kind, op.key) ||
+          (op.action == 'delete') != (op.payload == null) ||
+          (op.payload != null && !validPayload(op.kind, op.key, op.payload!))) {
+        throw SyncFailure.malformed;
+      }
+      batch.add(op);
+      if (row.read<int>('sealed') == 0) {
+        await _write('UPDATE learning_pending SET sealed=1 WHERE op_id=?', [
+          op.id,
+        ]);
+      }
+    }
+    if (rows.isNotEmpty && batch.isEmpty) throw SyncFailure.malformed;
+    return batch;
+  });
 
   Future<void> _remember(
     String key,
@@ -158,12 +164,18 @@ extension JournalQueue on LearningJournal {
       }
       await _remember(op.key, op.kind, ack.revision, ack.sequence, op.payload);
       await _write('DELETE FROM learning_pending WHERE op_id=?', [op.id]);
-      // Continue precisely the next dependent offline operation. Later answers
-      // keep their own original snapshots and never inherit a guessed revision.
+      // An observation only merges study days. If another device changed
+      // the word in the meantime, acknowledging the observation cannot give a
+      // subsequent offline review permission to overwrite the newer schedule.
+      final interveningChange =
+          op.action == 'observe' &&
+          ack.revision > op.base + (ack.status == 'applied' ? 1 : 0);
+      final nextBase = interveningChange ? op.base : ack.revision;
+      // Continue precisely the next dependent offline operation.
       await _write(
         '''UPDATE learning_pending SET base=? WHERE ordinal=(
         SELECT MIN(ordinal) FROM learning_pending WHERE object_key=? AND base=-1)''',
-        [ack.revision, op.key],
+        [nextBase, op.key],
       );
       if (op.kind == 'word' &&
           op.payload == null &&

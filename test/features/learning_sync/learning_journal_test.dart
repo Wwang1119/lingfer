@@ -292,6 +292,79 @@ void main() {
     },
   );
 
+  for (final status in ['applied', 'unchanged']) {
+    test(
+      'a stale $status lookup cannot authorize an offline review over another answer',
+      () async {
+        await journal.configure(
+          generation: epoch,
+          session: session,
+          options: const SyncOptions(),
+        );
+        await save(db);
+        final first = (await journal.nextBatch(epoch)).single;
+        await ack(journal, first, 1, 1);
+        await vocabulary(db).recordActiveWordLookup(
+          lemma: 'bank',
+          now: date.add(const Duration(days: 1)),
+        );
+        final lookup = (await journal.nextBatch(epoch)).single;
+        expect(lookup.action, 'observe');
+        final item = (await db.vocabDao.getVocabWithSourceByLemma('bank'))!;
+        await vocabulary(db).submitReviewGrade(
+          item: item,
+          grade: 4,
+          now: date.add(const Duration(days: 1)),
+        );
+        final revision = status == 'applied' ? 3 : 2;
+        await journal.acknowledge(epoch, [
+          SyncAck(lookup, status, revision, revision, null),
+        ]);
+        final review = (await journal.nextBatch(epoch)).single;
+        expect(review.action, 'review');
+        expect(review.base, 1);
+        await journal.acknowledge(epoch, [
+          SyncAck(
+            review,
+            'conflict',
+            revision,
+            revision,
+            snapshot(first, revision, revision),
+          ),
+        ]);
+        expect((await journal.conflicts()).single.review, isTrue);
+        expect((await journal.summary()).pending, 1);
+        expect(await journal.nextBatch(epoch), isEmpty);
+      },
+    );
+  }
+
+  test('an early quote edit waits for its unseeded parent', () async {
+    await save(db);
+    final entry = (await db.vocabDao.getVocabByLemma('bank'))!;
+    await journal.configure(
+      generation: epoch,
+      session: session,
+      options: const SyncOptions(examples: true),
+    );
+    await db.vocabDao.updateContextSense(
+      vocabId: entry.id,
+      contextSense: '河岸，靠水的一边',
+      senseSource: 'user',
+    );
+    expect(await journal.nextBatch(epoch), isEmpty);
+    expect(await journal.captureBatch(limit: 1), 1);
+    final word = (await journal.nextBatch(epoch)).single;
+    expect(word.kind, 'word');
+    await ack(journal, word, 1, 1);
+    await journal.captureBatch();
+    final example = (await journal.nextBatch(epoch)).single;
+    expect(example.kind, 'example');
+    expect(example.payload!['sense'], '河岸，靠水的一边');
+    await ack(journal, example, 1, 2);
+    expect((await journal.summary()).pending, 0);
+  });
+
   test(
     'deferred examples and cursor commit together and a failed page can be replayed',
     () async {

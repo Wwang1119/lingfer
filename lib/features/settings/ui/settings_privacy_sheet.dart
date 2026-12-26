@@ -6,6 +6,7 @@ import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../core/ai/ai_client.dart';
 import '../../../shared/widgets/widgets.dart';
+import '../../learning_sync/domain/learning_scope.dart';
 
 /// Inspectable privacy processing scope & deletion instructions sheet (`R3`).
 /// Accurately covers local storage, automatic scroll-stop contextual prefetch &
@@ -47,6 +48,16 @@ class SettingsPrivacySheet extends ConsumerWidget {
                 palette: palette,
               ),
               Container(height: 1, color: palette.divider),
+              if (ref.watch(learningPilotProvider)) ...[
+                _PrivacyScopeSection(
+                  icon: CupertinoIcons.cloud,
+                  title: '学习同步（试用，默认关闭）',
+                  description:
+                      '登录后需要另行确认，才会向账号服务发送已收藏或标为认识的词、状态、学习日汇总和复习进度。例句与句中义、阅读位置指纹可分开选择。原书和 AI 缓存不上传。可在学习同步中暂停、导出或删除云端副本。删号后会撤销会话并清除关联的云端学习记录。恢复旧快照时会核对独立的删除记录。',
+                  palette: palette,
+                ),
+                Container(height: 1, color: palette.divider),
+              ],
               _PrivacyScopeSection(
                 icon: CupertinoIcons.arrow_2_circlepath,
                 title: LingferStrings.privacyScopeAutoAiTitle,

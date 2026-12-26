@@ -16,7 +16,7 @@ class AuthApiClient {
     Duration timeout = const Duration(seconds: 12),
     DateTime Function()? clock,
   }) : _httpClient = httpClient ?? http.Client(),
-       _baseUrl = _normalizeBaseUrl(baseUrl ?? kCompiledAuthBaseUrl),
+       _baseUrl = normalizeBaseUrl(baseUrl ?? kCompiledAuthBaseUrl),
        _timeout = timeout,
        _clock = clock ?? DateTime.now;
 
@@ -28,7 +28,7 @@ class AuthApiClient {
   String get baseUrl => _baseUrl;
   bool get isConfigured => _baseUrl.isNotEmpty;
 
-  static String _normalizeBaseUrl(String raw) {
+  static String normalizeBaseUrl(String raw) {
     var trimmed = raw.trim();
     while (trimmed.endsWith('/')) {
       trimmed = trimmed.substring(0, trimmed.length - 1);

@@ -12,6 +12,8 @@ import '../../../core/ai/ai_dev_channel.dart';
 import '../../../core/platform/app_version_info.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../auth/ui/settings_account_card.dart';
+import '../../learning_sync/domain/learning_scope.dart';
+import '../../learning_sync/ui/learning_sheet.dart';
 import '../../reader/ui/gloss_foreground_painter.dart';
 import '../../reader/ui/pdf_pure_marks_painter.dart';
 import '../data/reading_prefs.dart';
@@ -70,8 +72,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final currentKind = ref.watch(themeKindProvider);
     final prefs = ref.watch(readingPrefsProvider);
     final showAccount = isSettingsAccountEntryVisible(ref);
-    final versionLabel = ref.watch(appVersionInfoProvider).asData?.value
-            .displayBadge() ??
+    final versionLabel =
+        ref.watch(appVersionInfoProvider).asData?.value.displayBadge() ??
         fallbackAppVersionLabel();
 
     return Scaffold(
@@ -100,6 +102,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 if (showAccount) ...<Widget>[
                   const SettingsAccountCard(),
                   const SizedBox(height: LingferTokens.space16),
+                  if (ref.watch(learningPilotProvider))
+                    const SettingsLearningCard(),
                 ],
                 SettingsReadingPreferencesSection(
                   prefs: prefs,
@@ -113,6 +117,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 SettingsThemeSection(currentKind: currentKind),
                 const SizedBox(height: LingferTokens.space16),
                 _SettingsFooterGroup(
+                  pilot: ref.watch(learningPilotProvider),
                   palette: palette,
                   versionLabel: versionLabel,
                   onReplayOnboarding: () =>
@@ -137,6 +142,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
 class _SettingsFooterGroup extends StatelessWidget {
   const _SettingsFooterGroup({
+    required this.pilot,
     required this.palette,
     required this.versionLabel,
     required this.onReplayOnboarding,
@@ -144,6 +150,7 @@ class _SettingsFooterGroup extends StatelessWidget {
     this.onVersionTap,
   });
 
+  final bool pilot;
   final LingferPalette palette;
   final String versionLabel;
   final VoidCallback onReplayOnboarding;
@@ -229,7 +236,9 @@ class _SettingsFooterGroup extends StatelessWidget {
                   ),
                   const SizedBox(height: LingferTokens.space8),
                   Text(
-                    LingferStrings.privacySummary,
+                    pilot
+                        ? '原书保存在本机。登录、学习同步和在线释义可分别使用，登录不会自动上传学习记录。'
+                        : LingferStrings.privacySummary,
                     style: TextStyle(
                       color: palette.inkSecondary,
                       fontSize: LingferTokens.fontSizeCaption,

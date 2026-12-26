@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:http/http.dart' as http;
 
 import '../../auth/data/account_transport.dart';
+import '../../auth/data/auth_api_client.dart';
 import '../../auth/domain/auth_models.dart';
 import '../domain/sync_models.dart';
 
@@ -18,13 +19,14 @@ abstract interface class LearningRemote {
 
 class SyncApi implements LearningRemote {
   SyncApi({
-    required this.baseUrl,
+    required String baseUrl,
     required this.owner,
     required this.sessionId,
     required this.session,
     http.Client? client,
     this.timeout = const Duration(seconds: 20),
-  }) : _client = client ?? http.Client();
+  }) : baseUrl = AuthApiClient.normalizeBaseUrl(baseUrl),
+       _client = client ?? http.Client();
 
   final String baseUrl;
   final String owner;
@@ -166,6 +168,8 @@ class SyncApi implements LearningRemote {
 
   @override
   Future<SyncPage> pull(String generation, String cursor) async {
+    if (!SyncKeys.epoch.hasMatch(generation)) throw SyncFailure.malformed;
+    var previous = _sequence(generation, cursor);
     final data = await _request(
       'GET',
       'pull',
@@ -185,7 +189,6 @@ class SyncApi implements LearningRemote {
         more && rows.isEmpty) {
       throw SyncFailure.malformed;
     }
-    var previous = _sequence(generation, cursor);
     final bound = _sequence(generation, next);
     final changes = <SyncSnapshot>[];
     for (final row in rows) {
@@ -209,6 +212,9 @@ class SyncApi implements LearningRemote {
     Map<String, String>? query,
   }) async {
     _active();
+    if (baseUrl.isEmpty || owner.isEmpty || sessionId.isEmpty) {
+      throw SyncFailure.unauthorized;
+    }
     final uri = Uri.parse(
       '$baseUrl/v1/sync/$route',
     ).replace(queryParameters: query);

@@ -147,6 +147,9 @@ void main() {
         grade: 4,
         now: next,
       );
+      // B also looked up the word offline. Merging that observation after A's
+      // answer must not let B's stale grade override the new schedule.
+      await b.service.recordActiveWordLookup(lemma: 'bank', now: next);
       await b.service.submitReviewGrade(
         item: await b.card(),
         grade: 1,
@@ -201,7 +204,10 @@ void main() {
       await later.engine.run();
       expect((await later.card()).entry.contextSense, '河岸');
       expect((await later.card()).reviewState!.repetitions, 2);
-      expect((await later.card()).profile!.recentLookupDays, '2026-12-15');
+      expect(
+        (await later.card()).profile!.recentLookupDays,
+        '2026-12-15,2026-12-16',
+      );
 
       await b.api.disable();
       await expectLater(b.engine.run(), throwsA(isA<SyncFailure>()));

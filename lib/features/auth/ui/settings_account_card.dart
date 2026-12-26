@@ -5,6 +5,8 @@ import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../shared/widgets/widgets.dart';
+import '../../learning_sync/domain/learning_scope.dart';
+import '../../learning_sync/ui/learning_sheet.dart';
 import '../data/auth_api_client.dart';
 import '../domain/auth_controller.dart';
 import '../domain/auth_models.dart';
@@ -27,13 +29,20 @@ bool isSettingsAccountEntryVisible(WidgetRef ref) {
 class SettingsAccountCard extends ConsumerWidget {
   const SettingsAccountCard({super.key});
 
-  void _openLoginSheet(BuildContext context, WidgetRef ref) {
+  Future<void> _openLoginSheet(BuildContext context, WidgetRef ref) async {
     ref.read(authControllerProvider.notifier).clearBanner();
-    LingferBottomSheetShell.show<bool>(
+    final signedIn = await LingferBottomSheetShell.show<bool>(
       context: context,
       useRootNavigator: true,
       builder: (_) => const EmailAuthSheet(),
     );
+    if (signedIn == true &&
+        context.mounted &&
+        ref.read(learningPilotProvider) &&
+        ref.read(learningIdentityProvider) != null &&
+        ref.read(activeProfileProvider) == null) {
+      await LearningSheet.show(context);
+    }
   }
 
   void _openAccountSheet(BuildContext context, WidgetRef ref) {
@@ -61,6 +70,9 @@ class SettingsAccountCard extends ConsumerWidget {
         _AccountEntrySurface(
           palette: palette,
           user: isSignedIn ? user : null,
+          signedInHint: ref.watch(activeProfileProvider) == null
+              ? LingferStrings.accountSignedInSubtitle
+              : '轻触管理账号与本机资料',
           onTap: () => isSignedIn
               ? _openAccountSheet(context, ref)
               : _openLoginSheet(context, ref),
@@ -83,18 +95,21 @@ class _AccountEntrySurface extends StatelessWidget {
   const _AccountEntrySurface({
     required this.palette,
     required this.user,
+    required this.signedInHint,
     required this.onTap,
   });
 
   final LingferPalette palette;
   final AuthUser? user;
+  final String signedInHint;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final isDark = palette.brightness == Brightness.dark;
-    final brandTint =
-        isDark ? LingferTokens.brandTintDark : LingferTokens.brandTintLight;
+    final brandTint = isDark
+        ? LingferTokens.brandTintDark
+        : LingferTokens.brandTintLight;
     final isSignedIn = user != null;
 
     return GestureDetector(
@@ -163,7 +178,7 @@ class _AccountEntrySurface extends StatelessWidget {
                   const SizedBox(height: 3),
                   Text(
                     isSignedIn
-                        ? LingferStrings.accountSignedInSubtitle
+                        ? signedInHint
                         : LingferStrings.emailLoginEntrySubtitle,
                     style: TextStyle(
                       color: palette.inkSecondary,

@@ -26,13 +26,22 @@ class LearningProfiles {
   Directory books(String owner) =>
       Directory(p.join(directory(owner).path, 'books'));
   File database(String owner) => File(p.join(directory(owner).path, _dbName));
-  bool exists(String owner) => database(owner).existsSync();
+  bool exists(String owner) {
+    final folder = directory(owner);
+    if (FileSystemEntity.isLinkSync(folder.parent.path) ||
+        FileSystemEntity.isLinkSync(folder.path) ||
+        FileSystemEntity.isLinkSync(books(owner).path) ||
+        FileSystemEntity.isLinkSync(database(owner).path)) {
+      throw SyncFailure.unauthorized;
+    }
+    return database(owner).existsSync();
+  }
 
   AppDatabase open(String owner) {
     final file = database(owner);
     final db = AppDatabase(
       LazyDatabase(() async {
-        if (!await file.exists() || await FileSystemEntity.isLink(file.path)) {
+        if (!exists(owner)) {
           throw const SyncFailure(
             'missing_profile',
             '本机账号资料暂不可用，请重新登录并检查存储空间。',
@@ -55,8 +64,8 @@ class LearningProfiles {
     final destination = directory(owner);
     check();
     if (guest.learningChanges != null) throw SyncFailure.unauthorized;
+    if (exists(owner)) return;
     if (await destination.exists()) {
-      if (exists(owner)) return;
       throw const SyncFailure('incomplete', '本机账号目录不完整。已保留原文件，请检查存储空间。');
     }
     await destination.parent.create(recursive: true);

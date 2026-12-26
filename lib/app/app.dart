@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/auth/domain/auth_controller.dart';
 import '../features/importer/data/incoming_file_service.dart';
+import '../features/learning_sync/domain/learning_controller.dart';
 import '../features/learning_sync/domain/learning_scope.dart';
 import '../features/settings/data/reading_prefs.dart';
 import '../shared/widgets/widgets.dart';
@@ -27,7 +28,25 @@ class LingferApp extends ConsumerStatefulWidget {
   ConsumerState<LingferApp> createState() => _LingferAppState();
 }
 
-class _LingferAppState extends ConsumerState<LingferApp> {
+class _LingferAppState extends ConsumerState<LingferApp>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (mounted &&
+        ref.read(learningPilotProvider) &&
+        state != AppLifecycleState.inactive) {
+      ref
+          .read(learningControllerProvider)
+          ?.foreground(state == AppLifecycleState.resumed);
+    }
+  }
+
   StreamSubscription<IncomingFileOutcome>? _incomingSub;
 
   IncomingFileService? _incomingService;
@@ -76,6 +95,7 @@ class _LingferAppState extends ConsumerState<LingferApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _incomingSub?.cancel();
     super.dispose();
   }
@@ -91,6 +111,14 @@ class _LingferAppState extends ConsumerState<LingferApp> {
         color: Color(0xFFF5F3ED),
         child: Center(child: CircularProgressIndicator.adaptive()),
       );
+    }
+    if (pilot) {
+      final runtime = ref.watch(learningControllerProvider);
+      // Session restoration may finish after the app has been backgrounded.
+      final lifecycle = WidgetsBinding.instance.lifecycleState;
+      if (lifecycle != null && lifecycle != AppLifecycleState.inactive) {
+        runtime?.foreground(lifecycle == AppLifecycleState.resumed);
+      }
     }
     final profile = ref.watch(activeProfileProvider);
     _listenToInbox(ref.watch(incomingFileServiceProvider));

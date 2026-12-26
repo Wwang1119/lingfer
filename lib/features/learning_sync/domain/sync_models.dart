@@ -214,7 +214,15 @@ class SyncSnapshot {
         kind = value['kind'] as String,
         action = value['last_action'] as String;
     final payload = value['payload'];
-    if ((payload == null) != (action == 'delete') ||
+    if (!const {'put', 'resolve', 'delete'}.contains(action) &&
+            !(kind == 'word' &&
+                const {
+                  'observe',
+                  'review',
+                  'manual',
+                  'reset',
+                }.contains(action)) ||
+        (payload == null) != (action == 'delete') ||
         payload != null &&
             (payload is! SyncMap || !validPayload(kind, key, payload))) {
       throw SyncFailure.malformed;

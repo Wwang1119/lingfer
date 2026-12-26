@@ -112,6 +112,31 @@ void main() {
   );
 
   test(
+    'a linked account folder cannot redirect a copy into another shelf',
+    () async {
+      await profiles.prepare(
+        guest: guest,
+        owner: first,
+        copyGuest: false,
+        check: () {},
+      );
+      final linked = Link(profiles.directory(second).path);
+      await linked.create(profiles.directory(first).path);
+      expect(() => profiles.exists(second), throwsA(SyncFailure.unauthorized));
+      await expectLater(
+        profiles.prepare(
+          guest: guest,
+          owner: second,
+          copyGuest: false,
+          check: () {},
+        ),
+        throwsA(SyncFailure.unauthorized),
+      );
+      expect(profiles.exists(first), isTrue);
+    },
+  );
+
+  test(
     'incomplete copies and revoked consent never publish a partial profile',
     () async {
       final id = await importer.importFromFile(source);

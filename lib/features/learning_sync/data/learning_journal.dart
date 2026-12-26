@@ -14,6 +14,7 @@ part 'journal_capture.dart';
 part 'journal_queue.dart';
 part 'journal_apply.dart';
 part 'journal_positions.dart';
+part 'journal_export.dart';
 
 const _schema = [
   '''CREATE TABLE IF NOT EXISTS learning_state (
@@ -22,6 +23,8 @@ const _schema = [
     enabled INTEGER NOT NULL DEFAULT 0, examples INTEGER NOT NULL DEFAULT 0,
     positions INTEGER NOT NULL DEFAULT 0, cursor TEXT NOT NULL DEFAULT '',
     success INTEGER, version INTEGER NOT NULL DEFAULT 1)''',
+  '''CREATE TABLE IF NOT EXISTS learning_revocation (
+    singleton INTEGER PRIMARY KEY CHECK(singleton=1), session_hash TEXT NOT NULL)''',
   '''CREATE TABLE IF NOT EXISTS learning_pending (
     ordinal INTEGER PRIMARY KEY AUTOINCREMENT, op_id TEXT NOT NULL UNIQUE,
     kind TEXT NOT NULL, object_key TEXT NOT NULL, action TEXT NOT NULL, payload TEXT,
@@ -150,7 +153,8 @@ class LearningJournal implements LearningChanges {
     final row = (await _one('''
       SELECT *,
         (SELECT COUNT(*) FROM learning_pending WHERE $_visible) +
-          (SELECT COUNT(*) FROM learning_seed WHERE $_visible) AS pending_count,
+          (SELECT COUNT(*) FROM learning_seed WHERE $_visible) +
+          (SELECT COUNT(*) FROM learning_deferred WHERE learning_state.examples=1) AS pending_count,
         (SELECT COUNT(*) FROM learning_pending WHERE NOT $_visible) AS held,
         (SELECT COUNT(*) FROM learning_skipped WHERE $_visible) AS skipped,
         (SELECT COUNT(*) FROM learning_conflicts WHERE reason!='position' AND $_visible) AS conflicts,
@@ -176,8 +180,27 @@ class LearningJournal implements LearningChanges {
       (await _state()).readNullable<String>('grant_hash') ==
       syncDigest(session);
 
-  Future<void> pause() =>
-      _write('UPDATE learning_state SET enabled=0,grant_hash=NULL');
+  /// Local opt-out commits before attempting remote revocation. A restart or
+  /// offline failure must not make an unconfirmed revocation disappear.
+  Future<void> pause({String? revokeSession}) => db.transaction(() async {
+    if (revokeSession != null) {
+      await _write('INSERT OR REPLACE INTO learning_revocation VALUES(1,?)', [
+        syncDigest(revokeSession),
+      ]);
+    }
+    await _write('UPDATE learning_state SET enabled=0,grant_hash=NULL');
+  });
+
+  Future<bool> needsRevocation(String session) async =>
+      await _one('SELECT 1 FROM learning_revocation WHERE session_hash=?', [
+        syncDigest(session),
+      ]) !=
+      null;
+
+  Future<void> confirmRevocation(String session) => _write(
+    'DELETE FROM learning_revocation WHERE session_hash=?',
+    [syncDigest(session)],
+  );
 
   Future<void> configure({
     required String generation,
@@ -195,6 +218,7 @@ class LearningJournal implements LearningChanges {
       throw SyncFailure.changed;
     }
     final fresh = prior != generation;
+    await _write('DELETE FROM learning_revocation');
     if (fresh) {
       // Explicitly confirmed re-merge seeds a new generation from current local rows.
       // A previous generation's operation IDs can never be sent to the new one.

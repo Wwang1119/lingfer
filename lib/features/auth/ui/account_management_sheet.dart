@@ -5,6 +5,8 @@ import '../../../app/strings.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../shared/widgets/widgets.dart';
+import '../../learning_sync/domain/learning_scope.dart';
+import '../../learning_sync/ui/learning_sheet.dart';
 import '../domain/auth_controller.dart';
 import '../domain/auth_models.dart';
 
@@ -84,9 +86,9 @@ class _AccountManagementSheetState
               onPressed: _isActing
                   ? null
                   : () => setState(() {
-                        _confirmingDelete = false;
-                        _errorMessage = null;
-                      }),
+                      _confirmingDelete = false;
+                      _errorMessage = null;
+                    }),
               child: Text(
                 '‹ 返回',
                 style: TextStyle(
@@ -110,9 +112,12 @@ class _AccountManagementSheetState
   }
 
   Widget _buildOverview(LingferPalette palette, AuthUser user) {
+    final pilot = ref.watch(learningPilotProvider);
+    final scoped = ref.watch(activeProfileProvider) != null;
     final isDark = palette.brightness == Brightness.dark;
-    final brandTint =
-        isDark ? LingferTokens.brandTintDark : LingferTokens.brandTintLight;
+    final brandTint = isDark
+        ? LingferTokens.brandTintDark
+        : LingferTokens.brandTintLight;
 
     return Column(
       key: const ValueKey<String>('account_overview'),
@@ -180,7 +185,9 @@ class _AccountManagementSheetState
                 iconBg: brandTint,
                 iconColor: palette.brand,
                 title: LingferStrings.accountCloudDataTitle,
-                description: LingferStrings.accountCloudDataDesc,
+                description: pilot
+                    ? '登录使用邮箱与会话。只有另行开启同步，才会保存所选学习记录。'
+                    : LingferStrings.accountCloudDataDesc,
                 palette: palette,
               ),
               const SizedBox(height: LingferTokens.space12),
@@ -191,7 +198,9 @@ class _AccountManagementSheetState
                 iconBg: LingferTokens.successTint,
                 iconColor: palette.success,
                 title: LingferStrings.accountDeviceDataTitle,
-                description: LingferStrings.accountDeviceDataDesc,
+                description: scoped
+                    ? '原书保存在本机账号书架。可以在学习同步中导出学习记录、暂停同步或删除云端副本。'
+                    : LingferStrings.accountDeviceDataDesc,
                 palette: palette,
               ),
             ],
@@ -205,7 +214,9 @@ class _AccountManagementSheetState
         ),
         const SizedBox(height: LingferTokens.space8),
         Text(
-          LingferStrings.signOutHint,
+          scoped
+              ? '退出会停止同步并返回游客书架。未上传的修改保留在本机账号内，用同一账号登录后可再次确认同步。'
+              : LingferStrings.signOutHint,
           textAlign: TextAlign.center,
           style: TextStyle(
             color: palette.inkSecondary,
@@ -220,15 +231,16 @@ class _AccountManagementSheetState
           onPressed: _isActing
               ? null
               : () => setState(() {
-                    _confirmingDelete = true;
-                    _errorMessage = null;
-                  }),
+                  _confirmingDelete = true;
+                  _errorMessage = null;
+                }),
         ),
       ],
     );
   }
 
   Widget _buildDeleteConfirmView(LingferPalette palette) {
+    final scoped = ref.watch(activeProfileProvider) != null;
     return Column(
       key: const ValueKey<String>('account_delete_confirm'),
       mainAxisSize: MainAxisSize.min,
@@ -252,7 +264,9 @@ class _AccountManagementSheetState
                 iconBg: LingferTokens.dangerTint,
                 iconColor: palette.danger,
                 title: LingferStrings.deleteAccountCloudImpactTitle,
-                description: LingferStrings.deleteAccountCloudImpactDesc,
+                description: ref.watch(learningPilotProvider)
+                    ? '服务端会清除邮箱绑定和所有云端学习记录，撤销全部会话。重新注册无法恢复原账号。'
+                    : LingferStrings.deleteAccountCloudImpactDesc,
                 palette: palette,
                 titleColor: palette.danger,
               ),
@@ -264,7 +278,9 @@ class _AccountManagementSheetState
                 iconBg: LingferTokens.successTint,
                 iconColor: palette.success,
                 title: LingferStrings.deleteAccountLocalKeptTitle,
-                description: LingferStrings.deleteAccountLocalKeptDesc,
+                description: scoped
+                    ? '游客资料不变。当前账号的本机书架将被隔离，注销后无法再打开。请先导出需要保留的记录，并确认已另存原书。'
+                    : LingferStrings.deleteAccountLocalKeptDesc,
                 palette: palette,
               ),
             ],
@@ -290,6 +306,13 @@ class _AccountManagementSheetState
             ),
           ),
         ],
+        if (scoped) ...[
+          const SizedBox(height: 12),
+          LingferSecondaryButton(
+            label: '先查看或导出学习记录',
+            onPressed: _isActing ? null : () => LearningSheet.show(context),
+          ),
+        ],
         const SizedBox(height: LingferTokens.space24),
         _DestructiveConfirmButton(
           label: LingferStrings.confirmPermanentDeleteAccount,
@@ -302,9 +325,9 @@ class _AccountManagementSheetState
           onPressed: _isActing
               ? null
               : () => setState(() {
-                    _confirmingDelete = false;
-                    _errorMessage = null;
-                  }),
+                  _confirmingDelete = false;
+                  _errorMessage = null;
+                }),
         ),
       ],
     );
@@ -445,9 +468,7 @@ class _DestructiveConfirmButton extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
             if (isLoading) ...<Widget>[
-              const CupertinoActivityIndicator(
-                color: LingferTokens.coverInk,
-              ),
+              const CupertinoActivityIndicator(color: LingferTokens.coverInk),
               const SizedBox(width: LingferTokens.space8),
             ],
             Flexible(
