@@ -71,6 +71,15 @@ android {
 
     buildTypes {
         release {
+            // Flutter adds 2000 to the version code of a split arm64 APK.
+            // A single internal ABI keeps the exact build number used by iOS.
+            if (nativeFlags["LINGFER_INTERNAL_BUILD"] == "true" &&
+                project.findProperty("target-platform") == "android-arm64" &&
+                project.findProperty("split-per-abi") != "true"
+            ) {
+                ndk.abiFilters.clear()
+                ndk.abiFilters.add("arm64-v8a")
+            }
             signingConfig = when {
                 legacyCandidate -> signingConfigs.getByName("debug")
                 hasSigningKey -> signingConfigs.getByName("lingferRelease")

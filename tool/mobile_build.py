@@ -172,6 +172,8 @@ def verify_android(path, settings, sign):
                 f"versionName='{settings['LINGFER_BUILD_NAME']}'")
     if expected not in badging or "application-debuggable" in badging:
         raise ConfigError("Android 应用标识、版本或调试状态不符。")
+    if settings["LINGFER_INTERNAL_BUILD"] == "true" and "native-code: 'arm64-v8a'\n" not in badging:
+        raise ConfigError("Android 内测包的 CPU 架构不符。")
     if identifier(settings) not in inspect("xmltree", path, "AndroidManifest.xml"):
         raise ConfigError("Android 包的提交标识或开发通道不符。")
     check = subprocess.run([tools / "apksigner", "verify", "--print-certs", path],
@@ -226,7 +228,7 @@ def build(args, settings):
     if args.action == "android":
         command = ["flutter", "build", "apk"]
         if args.mode == "candidate":
-            command.extend(["--target-platform=android-arm64", "--split-per-abi"])
+            command.append("--target-platform=android-arm64")
     else:
         command = ["flutter", "build", "ios"]
         command.append("--config-only" if args.action == "ios-config" else "--no-codesign")
@@ -246,8 +248,7 @@ def build(args, settings):
     if git("rev-parse", "HEAD") != settings["LINGFER_GIT_SHA"] or git("status", "--porcelain"):
         raise ConfigError("构建期间源代码或提交号发生变化，请核实后重新构建。")
     if args.action == "android":
-        name = "app-arm64-v8a-release.apk" if args.mode == "candidate" else "app-release.apk"
-        path = ROOT / "build/app/outputs/flutter-apk" / name
+        path = ROOT / "build/app/outputs/flutter-apk/app-release.apk"
         sign = "release" if args.mode == "release" else ("legacy" if args.legacy_android else "unsigned")
         count = verify_android(path, settings, sign)
     else:
