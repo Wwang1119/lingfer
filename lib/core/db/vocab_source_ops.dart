@@ -14,6 +14,7 @@ extension VocabSourceOps on VocabDao {
     required String paragraphId,
     VocabWithSource? expected,
     Paragraph? verifiedParagraph,
+    bool Function()? cancelled,
   }) => transaction(() async {
     final entry = await (select(
       vocabEntries,
@@ -47,7 +48,7 @@ extension VocabSourceOps on VocabDao {
       return false;
     }
     final bookTitle = await getBookTitleById(bookId);
-    if (bookTitle == null) return false;
+    if (bookTitle == null || cancelled?.call() == true) return false;
     if ((row?.bookId ?? entry.bookId) == bookId &&
         (row?.paragraphId ?? entry.paragraphId) == paragraphId) {
       return true;

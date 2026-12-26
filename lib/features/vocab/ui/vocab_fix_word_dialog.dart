@@ -8,7 +8,6 @@ import '../../../core/db/app_database.dart';
 import '../../../core/db/vocab_dao.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../lexicon/data/lexicon_repository.dart';
-import '../../lexicon/domain/lexicon_models.dart';
 import '../data/vocab_service.dart';
 
 /// Sheet for fixing or splitting a glued PDF vocab word (`P0-4` / `R16`).
@@ -41,11 +40,16 @@ class _VocabFixWordSheetState extends ConsumerState<VocabFixWordSheet> {
 
   Future<void> _submit() async {
     final raw = _textCtrl.text.trim();
-    if (raw.isEmpty || _submitting) return;
+    if (_submitting) return;
+    if (raw.isEmpty) {
+      setState(() => _error = LingferVocabStrings.wordEmpty);
+      return;
+    }
+    FocusScope.of(context).unfocus();
     setState(() => _submitting = true);
     final lexicon =
         ref.read(lexiconDataSourceProvider).asData?.value ??
-        _EmptyLexiconFallback();
+        InMemoryLexiconDataSource();
     final svc = ref.read(vocabServiceProvider);
 
     try {
@@ -65,17 +69,19 @@ class _VocabFixWordSheetState extends ConsumerState<VocabFixWordSheet> {
         );
       }
       if (!mounted) return;
-      if (applied) {
+      if (applied && ModalRoute.of(context)?.isCurrent != false) {
         Navigator.of(context).pop(true);
       } else {
         setState(
-          () => _error = _isSplitMode ? '请至少输入两个不同的词，用空格分隔。' : '词条已变化，请重新打开。',
+          () => _error = _isSplitMode
+              ? LingferVocabStrings.splitNeedsTwo
+              : LingferStrings.vocabEntryChanged,
         );
       }
     } on VocabEditConflict {
-      if (mounted) setState(() => _error = '这个词已存在或重复输入，原卡片已保留。');
+      if (mounted) setState(() => _error = LingferVocabStrings.splitCollision);
     } catch (_) {
-      if (mounted) setState(() => _error = '修改未保存，原卡片已保留，请重试。');
+      if (mounted) setState(() => _error = LingferVocabStrings.notSaved);
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -86,59 +92,60 @@ class _VocabFixWordSheetState extends ConsumerState<VocabFixWordSheet> {
     final palette = LingferAppTheme.paletteOf(context);
     return LingferBottomSheetShell(
       title: LingferStrings.vocabFixWrongWord,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          CupertinoSlidingSegmentedControl<bool>(
-            groupValue: _isSplitMode,
-            onValueChanged: (v) {
-              if (v != null) setState(() => _isSplitMode = v);
-            },
-            children: const <bool, Widget>{
-              false: Text(LingferStrings.vocabFixRenameTab),
-              true: Text(LingferStrings.vocabFixSplitTab),
-            },
-          ),
-          const SizedBox(height: LingferTokens.space16),
-          CupertinoTextField(
-            controller: _textCtrl,
-            autofocus: true,
-            placeholder: _isSplitMode
-                ? LingferStrings.vocabFixSplitHint
-                : LingferStrings.vocabFixRenameHint,
-            padding: const EdgeInsets.all(LingferTokens.space12),
-            style: TextStyle(
-              color: palette.ink,
-              fontSize: LingferTokens.fontSizeBody,
+      maxHeightFactor: .86,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            CupertinoSlidingSegmentedControl<bool>(
+              groupValue: _isSplitMode,
+              onValueChanged: (v) {
+                if (v != null && !_submitting) {
+                  setState(() {
+                    _isSplitMode = v;
+                    _error = null;
+                  });
+                }
+              },
+              children: const <bool, Widget>{
+                false: Text(LingferStrings.vocabFixRenameTab),
+                true: Text(LingferStrings.vocabFixSplitTab),
+              },
             ),
-          ),
-          const SizedBox(height: LingferTokens.space16),
-          if (_error != null)
-            Text(_error!, style: TextStyle(color: palette.ink)),
-          LingferPrimaryButton(
-            label: LingferStrings.vocabFixApply,
-            onPressed: _submitting ? null : _submit,
-          ),
-        ],
+            const SizedBox(height: LingferTokens.space16),
+            CupertinoTextField(
+              controller: _textCtrl,
+              enabled: !_submitting,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _submit(),
+              autofocus: true,
+              placeholder: _isSplitMode
+                  ? LingferStrings.vocabFixSplitHint
+                  : LingferStrings.vocabFixRenameHint,
+              padding: const EdgeInsets.all(LingferTokens.space12),
+              autocorrect: false,
+              style: TextStyle(
+                fontFamily: LingferTokens.bodySerifFamily,
+                fontFamilyFallback: LingferTokens.mixedTextFallback,
+                color: palette.ink,
+                fontSize: LingferTokens.fontSizeBody,
+              ),
+            ),
+            const SizedBox(height: LingferTokens.space16),
+            if (_error != null)
+              Semantics(
+                liveRegion: true,
+                child: Text(_error!, style: TextStyle(color: palette.danger)),
+              ),
+            LingferPrimaryButton(
+              label: LingferStrings.vocabFixApply,
+              isLoading: _submitting,
+              onPressed: _submitting ? null : _submit,
+            ),
+          ],
+        ),
       ),
     );
   }
-}
-
-class _EmptyLexiconFallback implements LexiconDataSource {
-  @override
-  LexiconEntry? lookup(String word) => null;
-
-  @override
-  String? lemmaOf(String form) => null;
-
-  @override
-  Set<String> get stopwords => const <String>{};
-
-  @override
-  List<LexiconEntry> sampleByLevel({
-    required int targetLevel,
-    int limit = 80,
-  }) => const <LexiconEntry>[];
 }

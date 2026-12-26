@@ -58,16 +58,6 @@ class _VocabDetailSheetState extends ConsumerState<VocabDetailSheet> {
     }
   }
 
-  VocabWithSource _resolveLiveItem() {
-    final list = ref.watch(vocabListStreamProvider).asData?.value;
-    if (list != null) {
-      for (final v in list) {
-        if (v.entry.id == widget.item.entry.id) return v;
-      }
-    }
-    return widget.item;
-  }
-
   Future<void> _changeSavedCard(
     VocabWithSource item, {
     bool remove = false,
@@ -93,112 +83,181 @@ class _VocabDetailSheetState extends ConsumerState<VocabDetailSheet> {
   @override
   Widget build(BuildContext context) {
     final palette = LingferAppTheme.paletteOf(context);
-    final liveItem = _resolveLiveItem();
-    final entry = liveItem.entry;
-    final contexts = liveItem.contexts;
-
+    final state = ref.watch(vocabListStreamProvider);
+    final list = state.asData?.value;
+    final card = list == null
+        ? widget.item
+        : list.where((v) => v.entry.id == widget.item.entry.id).firstOrNull;
+    if (state.hasError || card == null) {
+      return _missing(palette, state.hasError);
+    }
+    final entry = card.entry;
+    final contexts = card.contexts;
     return LingferBottomSheetShell(
       title: entry.lemma,
-      maxHeightFactor: 0.86,
-      trailing: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 148),
-        child: contexts.length >= 2
-            ? LingferLevelBadge(
-                label: LingferStrings.contextsCountBadge(contexts.length),
-                highlighted: true,
-              )
-            : LingferLevelBadge(label: liveItem.displaySourceTitle),
+      maxHeightFactor: .86,
+      trailing: CupertinoButton(
+        padding: EdgeInsets.zero,
+        minimumSize: const Size(48, 48),
+        onPressed: () => Navigator.of(context).pop(),
+        child: Icon(
+          CupertinoIcons.xmark_circle,
+          color: palette.inkSecondary,
+          semanticLabel: LingferStrings.close,
+        ),
       ),
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            _buildDictionarySection(palette, entry),
-            const SizedBox(height: LingferTokens.space16),
-            if (contexts.isNotEmpty) ...<Widget>[
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: <Widget>[
-                  Text(
-                    LingferStrings.savedContextsHeader,
-                    style: TextStyle(
-                      color: palette.inkSecondary,
-                      fontSize: LingferTokens.fontSizeCaption,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  if (_isLoadingBackfill)
-                    const CupertinoActivityIndicator(radius: 8),
-                ],
-              ),
-              const SizedBox(height: LingferTokens.space8),
-              for (final ctx in contexts) ...<Widget>[
-                VocabContextCard(
-                  item: liveItem,
-                  contextRow: ctx,
+      child: CustomScrollView(
+        key: ValueKey(contexts.isEmpty),
+        slivers: [
+          SliverToBoxAdapter(child: _buildDictionarySection(palette, entry)),
+          const SliverToBoxAdapter(
+            child: SizedBox(height: LingferTokens.space16),
+          ),
+          if (contexts.isEmpty)
+            SliverToBoxAdapter(
+              child: _buildNoContextFallback(context, palette, entry),
+            )
+          else ...[
+            SliverToBoxAdapter(child: _header(palette, contexts.length)),
+            SliverList.builder(
+              itemCount: contexts.length,
+              findChildIndexCallback: (key) {
+                final index = contexts.indexWhere(
+                  (row) => ValueKey(row.id) == key,
+                );
+                return index < 0 ? null : index;
+              },
+              itemBuilder: (context, i) => Padding(
+                key: ValueKey(contexts[i].id),
+                padding: const EdgeInsets.only(bottom: LingferTokens.space12),
+                child: VocabContextCard(
+                  item: card,
+                  contextRow: contexts[i],
                   totalContexts: contexts.length,
                   onCloseDetailSheet: () => Navigator.of(context).pop(),
-                ),
-                const SizedBox(height: LingferTokens.space12),
-              ],
-            ] else
-              _buildNoContextFallback(context, palette, entry),
-            const SizedBox(height: LingferTokens.space4),
-            VocabArchiveExplanationCard(
-              profile: liveItem.profile,
-              isKnownOrMastered: liveItem.isMastered,
-              isLearningInVocab: !liveItem.isMastered,
-              lemma: entry.lemma,
-            ),
-            const SizedBox(height: LingferTokens.space12),
-            LingferSecondaryButton(
-              label: liveItem.isMastered
-                  ? LingferStrings.relearnAction
-                  : LingferStrings.markMasteredAction,
-              icon: liveItem.isMastered
-                  ? CupertinoIcons.refresh
-                  : CupertinoIcons.checkmark_circle,
-              onPressed: () => _changeSavedCard(liveItem),
-            ),
-            const SizedBox(height: LingferTokens.space8),
-            CupertinoButton(
-              padding: const EdgeInsets.symmetric(
-                vertical: LingferTokens.space8,
-              ),
-              onPressed: () async {
-                final fixed = await LingferBottomSheetShell.show<bool>(
-                  context: context,
-                  builder: (_) => VocabFixWordSheet(entry: entry),
-                );
-                if (fixed == true && context.mounted) {
-                  Navigator.of(context).pop();
-                }
-              },
-              child: Text(
-                LingferStrings.vocabFixWrongWord,
-                style: TextStyle(
-                  color: palette.inkSecondary,
-                  fontSize: LingferTokens.fontSizeCaption,
-                ),
-              ),
-            ),
-            CupertinoButton(
-              key: const Key('vocab_delete_saved_card'),
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              onPressed: _editing
-                  ? null
-                  : () => _changeSavedCard(liveItem, remove: true),
-              child: Text(
-                LingferStrings.removeSavedCard,
-                style: TextStyle(
-                  color: palette.danger,
-                  fontSize: LingferTokens.fontSizeCaption,
                 ),
               ),
             ),
           ],
-        ),
+          SliverToBoxAdapter(child: _actions(palette, card)),
+        ],
       ),
+    );
+  }
+
+  Widget _missing(LingferPalette palette, bool failed) =>
+      LingferBottomSheetShell(
+        title: widget.item.entry.lemma,
+        child: SingleChildScrollView(
+          child: Column(
+            children: [
+              Text(
+                failed
+                    ? LingferStrings.vocabLoadFailed
+                    : LingferStrings.vocabEntryChanged,
+                style: TextStyle(
+                  color: palette.ink,
+                  fontSize: LingferTokens.fontSizeBody,
+                ),
+              ),
+              const SizedBox(height: LingferTokens.space16),
+              LingferSecondaryButton(
+                label: failed ? LingferStrings.retry : LingferStrings.close,
+                onPressed: failed
+                    ? () => ref.invalidate(vocabListStreamProvider)
+                    : () => Navigator.of(context).pop(),
+              ),
+            ],
+          ),
+        ),
+      );
+
+  Widget _header(LingferPalette palette, int count) => Padding(
+    padding: const EdgeInsets.only(bottom: LingferTokens.space8),
+    child: Wrap(
+      spacing: 12,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(
+          LingferStrings.savedContextsHeader,
+          style: TextStyle(
+            color: palette.inkSecondary,
+            fontSize: LingferTokens.fontSizeCaption,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        if (count > 1)
+          LingferLevelBadge(
+            label: LingferStrings.contextsCountBadge(count),
+            highlighted: true,
+          ),
+        if (_isLoadingBackfill) const CupertinoActivityIndicator(radius: 8),
+      ],
+    ),
+  );
+
+  Widget _actions(LingferPalette palette, VocabWithSource liveItem) {
+    final entry = liveItem.entry;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: LingferTokens.space8),
+        VocabArchiveExplanationCard(
+          profile: liveItem.profile,
+          isKnownOrMastered: liveItem.isMastered,
+          isLearningInVocab: !liveItem.isMastered,
+          lemma: entry.lemma,
+        ),
+        const SizedBox(height: LingferTokens.space12),
+        LingferSecondaryButton(
+          label: liveItem.isMastered
+              ? LingferStrings.relearnAction
+              : LingferStrings.markMasteredAction,
+          icon: liveItem.isMastered
+              ? CupertinoIcons.refresh
+              : CupertinoIcons.checkmark_circle,
+          onPressed: _editing ? null : () => _changeSavedCard(liveItem),
+        ),
+        const SizedBox(height: LingferTokens.space8),
+        CupertinoButton(
+          minimumSize: const Size(48, 48),
+          padding: const EdgeInsets.symmetric(vertical: LingferTokens.space8),
+          onPressed: () async {
+            final fixed = await LingferBottomSheetShell.show<bool>(
+              context: context,
+              builder: (_) => VocabFixWordSheet(entry: entry),
+            );
+            if (fixed == true &&
+                mounted &&
+                ModalRoute.of(context)?.isCurrent != false) {
+              Navigator.of(context).pop();
+            }
+          },
+          child: Text(
+            LingferStrings.vocabFixWrongWord,
+            style: TextStyle(
+              color: palette.inkSecondary,
+              fontSize: LingferTokens.fontSizeCaption,
+            ),
+          ),
+        ),
+        CupertinoButton(
+          minimumSize: const Size(48, 48),
+          key: const Key('vocab_delete_saved_card'),
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          onPressed: _editing
+              ? null
+              : () => _changeSavedCard(liveItem, remove: true),
+          child: Text(
+            LingferStrings.removeSavedCard,
+            style: TextStyle(
+              color: palette.danger,
+              fontSize: LingferTokens.fontSizeCaption,
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -240,16 +299,16 @@ class _VocabDetailSheetState extends ConsumerState<VocabDetailSheet> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           if (entry.contextSense.trim().isNotEmpty) ...<Widget>[
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
               children: <Widget>[
-                Expanded(
-                  child: Text(
-                    entry.contextSense,
-                    style: TextStyle(
-                      color: palette.ink,
-                      fontSize: LingferTokens.fontSizeBody,
-                      fontWeight: FontWeight.w600,
-                    ),
+                Text(
+                  entry.contextSense,
+                  style: TextStyle(
+                    color: palette.ink,
+                    fontSize: LingferTokens.fontSizeBody,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
                 VocabSenseSourcePill(senseSource: entry.senseSource),
@@ -258,7 +317,9 @@ class _VocabDetailSheetState extends ConsumerState<VocabDetailSheet> {
             const SizedBox(height: LingferTokens.space8),
           ],
           Text(
-            '当前未关联原句，仍可按词义正常复习；你也可以手动补充例句或修订释义。',
+            entry.sentence.trim().isEmpty
+                ? LingferVocabStrings.missingSentence
+                : entry.sentence,
             style: TextStyle(
               color: palette.inkSecondary,
               fontSize: LingferTokens.fontSizeCaption,
@@ -269,7 +330,7 @@ class _VocabDetailSheetState extends ConsumerState<VocabDetailSheet> {
           CupertinoButton(
             key: const Key('vocab_detail_edit_no_context'),
             padding: EdgeInsets.zero,
-            minimumSize: const Size(44, 30),
+            minimumSize: const Size(48, 48),
             onPressed: () => LingferBottomSheetShell.show<bool>(
               context: context,
               builder: (_) => VocabContextEditSheet(entry: entry),

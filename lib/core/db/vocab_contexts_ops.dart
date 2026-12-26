@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart';
+import 'package:uuid/uuid.dart';
 
 import 'app_database.dart';
 import 'tables.dart';
@@ -127,6 +128,26 @@ extension VocabContextsOps on VocabDao {
             sentence: Value<String>(sentence.trim()),
             contextSense: Value<String>(contextSense.trim()),
             senseSource: Value<String>(senseSource),
+          ),
+        );
+      } else if (sentence.trim().isNotEmpty) {
+        // A meaning-only card can regain its first example. Keep the card ID
+        // and existing schedule, and include the new row in example sync.
+        final entry = previous.entry;
+        final title = await getBookTitleById(entry.bookId);
+        await into(vocabContexts).insert(
+          VocabContextsCompanion.insert(
+            id: const Uuid().v4(),
+            vocabId: vocabId,
+            surface: surface.trim(),
+            sentence: sentence.trim(),
+            contextSense: contextSense.trim(),
+            senseSource: Value(senseSource),
+            bookId: entry.bookId,
+            paragraphId: entry.paragraphId,
+            bookTitleSnapshot: Value(title ?? ''),
+            isPrimary: const Value(true),
+            createdAt: DateTime.now(),
           ),
         );
       }

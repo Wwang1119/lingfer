@@ -1,0 +1,39 @@
+export 'vocab_profile_strings.dart';
+
+abstract final class LingferVocabStrings {
+  static const edit = '编辑';
+  static const word = '原词或词形';
+  static const wordHint = '输入原词';
+  static const sense = '在这句话里的意思';
+  static const senseHint = '填写语境释义';
+  static const sentence = '原句';
+  static const sentenceHint = '可以修正双栏错序或补全缺句';
+  static const wordEmpty = '请填写原词。';
+  static const missingSentence = '暂时没有例句，仍可按词义复习。你可以补充原句或修订释义。';
+  static const keepSentence = '要移除这条例句，请在详情页点“删除此例句”。';
+  static const notSaved = '修改未保存，原记录已保留，请重试。';
+  static const duplicate = '词条已变化或词形重复。请核对后再保存。';
+  static const splitNeedsTwo = '请至少输入两个不同的词，用空格分隔。';
+  static const splitCollision = '这个词已存在或重复输入，原卡片已保留。';
+  static const removeTitle = '删除这条例句？';
+  static const lastImpact = '这是最后一条例句。删掉后，词义和复习进度仍会保留。';
+  static const removeImpact = '词义、其他例句和复习进度会保留。';
+  static const promoteImpact = '另一条例句会成为主例句，复习进度会保留。';
+  static const sourceChanged = '例句或出处已更新，请重新打开生词卡核对。';
+  static const associate = '关联原文';
+  static const recover = '找回原文';
+  static const checkSource = '正在核对原句';
+  static const sourceFailed = '暂时无法核对原文，原记录已保留。请稍后重试。';
+  static const pickerFailed = '无法打开系统文件选择器，请稍后重试。';
+  static const importFailed = '导入所选原文失败，请检查文件后重试。';
+  static const fromShelf = '从书架选择原文';
+  static const inShelf = '选择书架中的书';
+  static const filterBooks = '搜索书名或作者';
+  static const noBooks = '书架还没有书，可以返回并选择本机文件。';
+  static const noResults = '没有找到匹配的书，请换一个关键词。';
+  static const importedSource = '从文件选择的书会导入书架。只有找到可靠位置后才会关联例句。';
+  static const uncertainSource = '未找到可确认的原句。你可以核对已存例句，或选择其他版本。';
+  static const anotherEdition = '另选原文';
+  static const back = '返回';
+  static const localExample = '手动添加';
+}

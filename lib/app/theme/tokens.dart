@@ -169,6 +169,12 @@ abstract final class LingferTokens {
 
   // Typography families
   static const String bodySerifFamily = 'Literata';
+  static const mixedTextFallback = [
+    'PingFang SC',
+    'Noto Sans CJK SC',
+    'Noto Sans CJK JP',
+    'sans-serif',
+  ];
   static const String displaySerifFamily = 'LingferDisplay';
   static const List<String> displaySerifFallback = <String>[
     'Songti SC',

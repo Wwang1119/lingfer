@@ -52,6 +52,7 @@ abstract final class VocabSourceResolver {
     required ReaderDao readerDao,
     required String bookId,
     required String preferredParagraphId,
+    bool Function()? cancelled,
     required String sentence,
     required String surface,
     required String lemma,
@@ -72,6 +73,7 @@ abstract final class VocabSourceResolver {
     if (!query.canSearch) return null;
     Paragraph? only;
     await for (final row in readerDao.sourceCandidates(bookId, query.anchor)) {
+      if (cancelled?.call() == true) return null;
       if (query.score(row.content) <= 0) continue;
       if (only != null) return null;
       only = row;
@@ -91,6 +93,7 @@ abstract final class VocabSourceResolver {
     required String surface,
     required String lemma,
     required String fallbackTitle,
+    bool Function()? cancelled,
   }) async {
     return _resolve(
       booksDao: booksDao,
@@ -104,6 +107,7 @@ abstract final class VocabSourceResolver {
       surface: surface,
       lemma: lemma,
       fallbackTitle: fallbackTitle,
+      cancelled: cancelled,
     );
   }
 
@@ -116,6 +120,8 @@ abstract final class VocabSourceResolver {
     required String vocabId,
     String? contextId,
     required String candidateBookId,
+    ({String bookId, String paragraphId})? expectedSource,
+    bool Function()? cancelled,
     required String sentence,
     required String surface,
     required String lemma,
@@ -131,6 +137,8 @@ abstract final class VocabSourceResolver {
       surface: surface,
       lemma: lemma,
       fallbackTitle: '',
+      cancelled: cancelled,
+      expectedSource: expectedSource,
     );
   }
 
@@ -142,10 +150,12 @@ abstract final class VocabSourceResolver {
     String? contextId,
     required String bookId,
     String? paragraphId,
+    ({String bookId, String paragraphId})? expectedSource,
     required String sentence,
     required String surface,
     required String lemma,
     required String fallbackTitle,
+    bool Function()? cancelled,
   }) async {
     final book = bookId.isEmpty ? null : await booksDao.getBookById(bookId);
     if (book == null) {
@@ -163,7 +173,12 @@ abstract final class VocabSourceResolver {
     final row = contextId == null
         ? saved.primaryContext
         : saved.contexts.where((e) => e.id == contextId).firstOrNull;
-    if ((contextId != null && row == null) ||
+    final source = (
+      bookId: row?.bookId ?? saved.entry.bookId,
+      paragraphId: row?.paragraphId ?? saved.entry.paragraphId,
+    );
+    if ((expectedSource != null && source != expectedSource) ||
+        (contextId != null && row == null) ||
         (row?.sentence ?? saved.entry.sentence) != sentence ||
         (row?.surface ?? saved.entry.surface) != surface ||
         (paragraphId != null &&
@@ -176,6 +191,7 @@ abstract final class VocabSourceResolver {
       readerDao: readerDao,
       bookId: book.id,
       preferredParagraphId: paragraphId ?? '',
+      cancelled: cancelled,
       sentence: sentence,
       surface: surface,
       lemma: lemma,
@@ -195,6 +211,7 @@ abstract final class VocabSourceResolver {
       paragraphId: match.id,
       expected: saved,
       verifiedParagraph: match,
+      cancelled: cancelled,
     );
     if (!valid) return changed;
     final focus = VocabPassage(
