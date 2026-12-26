@@ -77,14 +77,22 @@ public final class VisionOcrPlugin: NSObject, FlutterPlugin {
   private func performRecognition(
     atPath path: String,
     language: String,
-    completion: @escaping ([String: Any]?, FlutterError?) -> Void
+    completion deliver: @escaping ([String: Any]?, FlutterError?) -> Void
   ) {
+    // Vision may invoke the handler as well as throw from perform(). Both
+    // failure paths arrive on the main queue, but the channel can reply once.
+    var finished = false
+    let completion: ([String: Any]?, FlutterError?) -> Void = { value, error in
+      guard !finished else { return }
+      finished = true
+      deliver(value, error)
+    }
     DispatchQueue.global(qos: .userInitiated).async {
       guard let image = UIImage(contentsOfFile: path) else {
         DispatchQueue.main.async {
           completion(
             nil,
-            FlutterError(code: "no_image", message: "Cannot load image", details: path)
+            FlutterError(code: "no_image", message: "Cannot load image", details: nil)
           )
         }
         return
@@ -171,12 +179,26 @@ public final class VisionOcrPlugin: NSObject, FlutterPlugin {
       request.usesLanguageCorrection = true
       let mapping = ["en":"en-US", "latin":"en-US", "zh":"zh-Hans", "chinese":"zh-Hans", "ja":"ja-JP", "japanese":"ja-JP", "ko":"ko-KR", "korean":"ko-KR", "fr":"fr-FR", "de":"de-DE", "es":"es-ES", "pt":"pt-BR", "it":"it-IT", "hi":"hi-IN", "devanagari":"hi-IN"]
       let supported = (try? request.supportedRecognitionLanguages()) ?? ["en-US", "zh-Hans"]
-      if let selected = mapping[language], !supported.contains(selected) {
-        DispatchQueue.main.async { completion(nil, FlutterError(code: "UNSUPPORTED_LANGUAGE", message: "当前系统暂不支持所选语言的图片识别，可粘贴文字翻译。", details: language)) }
+      let desired: [String]
+      if language == "eu" {
+        desired = ["fr-FR", "de-DE", "es-ES", "en-US"]
+      } else if let selected = mapping[language] {
+        desired = [selected]
+      } else {
+        desired = ["en-US", "zh-Hans", "ja-JP", "ko-KR", "fr-FR", "de-DE", "es-ES", "pt-BR", "it-IT"]
+      }
+      let available = desired.filter { supported.contains($0) }
+      guard !available.isEmpty else {
+        DispatchQueue.main.async {
+          completion(nil, FlutterError(code: "UNSUPPORTED_LANGUAGE",
+            message: "当前系统暂不支持所选语言的图片识别。", details: nil))
+        }
         return
       }
-      request.recognitionLanguages = (mapping[language].map { [$0] } ?? ["en-US", "zh-Hans", "ja-JP", "ko-KR", "fr-FR", "de-DE", "es-ES", "pt-BR", "it-IT"]).filter { supported.contains($0) }
-      if #available(iOS 16.0, *) { request.automaticallyDetectsLanguage = language == "auto" }
+      request.recognitionLanguages = available
+      if #available(iOS 16.0, *) {
+        request.automaticallyDetectsLanguage = language == "auto" || language == "eu"
+      }
 
       let handler = VNImageRequestHandler(
         cgImage: cgImage,

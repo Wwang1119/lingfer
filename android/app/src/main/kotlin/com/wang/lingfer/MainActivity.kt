@@ -11,8 +11,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import io.flutter.embedding.android.FlutterActivity
@@ -171,7 +169,7 @@ class MainActivity : FlutterActivity() {
                         result.error("bad_args", "Missing image path", null)
                         return@setMethodCallHandler
                     }
-                    recognizeImageText(path, result)
+                    recognizeImageText(path, call.argument<String>("language") ?: "auto", result)
                 } else {
                     result.notImplemented()
                 }
@@ -241,11 +239,17 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun recognizeImageText(path: String, result: MethodChannel.Result) {
+    private fun recognizeImageText(path: String, language: String, result: MethodChannel.Result) {
         ioWorker.execute {
             try {
                 val image = InputImage.fromFilePath(applicationContext, Uri.fromFile(File(path)))
-                val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                val recognizer = OcrScripts.create(language)
+                if (recognizer == null) {
+                    runOnUiThread {
+                        if (!isDestroyed) result.error("UNSUPPORTED_LANGUAGE", "Script unavailable", null)
+                    }
+                    return@execute
+                }
                 try {
                     recognizer.process(image).addOnCompleteListener { task ->
                         recognizer.close()

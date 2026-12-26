@@ -14,11 +14,12 @@ val nativeFlags = (project.findProperty("dart-defines") as? String)
         val value = runCatching { String(Base64.getDecoder().decode(token)) }.getOrNull()
             ?: return@mapNotNull null
         val key = value.substringBefore('=')
-        if (key in setOf("LINGFER_DEV_CHANNEL", "LINGFER_GIT_SHA", "LINGFER_INTERNAL_BUILD")) {
+        if (key in setOf("LINGFER_DEV_CHANNEL", "LINGFER_GIT_SHA", "LINGFER_INTERNAL_BUILD", "LINGFER_LATIN_OCR_ONLY")) {
             key to value.substringAfter('=', "")
         } else null
     }?.toMap().orEmpty()
 val hasLingferDevChannel = nativeFlags["LINGFER_DEV_CHANNEL"] == "true"
+val latinOnly = nativeFlags["LINGFER_LATIN_OCR_ONLY"] == "true"
 val buildCommit = nativeFlags["LINGFER_GIT_SHA"]?.takeIf { it.matches(Regex("[a-f0-9]{7,40}")) } ?: "unknown"
 
 // An unsigned local check is safe without a keystore. Never silently sign a
@@ -38,6 +39,11 @@ android {
     namespace = "com.wang.lingfer"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
+
+    // A smaller build can omit both script-specific models and their APIs.
+    sourceSets.getByName("main").java.srcDir(
+        if (latinOnly) "src/ocrLatin/kotlin" else "src/ocrMulti/kotlin"
+    )
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -96,6 +102,10 @@ android {
 dependencies {
     // Bundled offline English OCR model (zero runtime download required)
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    if (!latinOnly) {
+        implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
+        implementation("com.google.mlkit:text-recognition-japanese:16.0.1")
+    }
     // Apache-2.0 PDF text extraction for academic papers on Android
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
 }

@@ -64,6 +64,24 @@ class MobilePreflight(unittest.TestCase):
             with self.assertRaises(build.ConfigError):
                 build.load_config(file)
 
+    def test_android_ocr_checks_models_and_runners_in_both_variants(self):
+        root = "assets/mlkit-google-ocr-models/"
+        line = root + "gocr/gocr_models/line_recognition_legacy_mobile/"
+        def assets(script):
+            return {line + script + "_ctc/optical/" + file for file in
+                    ("conv_model.fb", "lstm_model.fb", "assets.extra/LabelMap.pb")}
+        engines = {root + f"taser_tflite_gocr{lang}_and_latin_mbv2_aksara_layout_gcn_mobile_engine.binarypb"
+                   for lang in ("chinese", "japanese")}
+        small = assets("Latn")
+        large = small | assets("Hani") | assets("Jpan") | engines
+        build.check_android_ocr(small, True)
+        build.check_android_ocr(large, False)
+        for missing in large:
+            with self.assertRaises(build.ConfigError):
+                build.check_android_ocr(large - {missing}, False)
+        with self.assertRaises(build.ConfigError):
+            build.check_android_ocr(large, True)
+
     def test_wrapper_never_echoes_secrets(self):
         sample = "only-a-synthetic-credential"
         env = {"PATH": os.environ["PATH"], "MIN_FREE_DISK_MB": "0", **self.live, "APP_SECRET": sample}

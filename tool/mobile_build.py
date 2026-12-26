@@ -125,6 +125,10 @@ def prepare(args):
                         os.environ.get("DEEPSEEK_API_KEY", ""))
     if minimum < 0 or available < minimum:
         raise ConfigError(f"磁盘可用 {available} MB，本次检查的下限为 {minimum} MB。")
+    if args.latin_ocr_only and args.action != "android":
+        raise ConfigError("精简识字模型选项仅适用于 Android。")
+    if args.action == "android":
+        settings["LINGFER_LATIN_OCR_ONLY"] = str(args.latin_ocr_only).lower()
     if args.legacy_android and (args.mode != "candidate" or args.action != "android"):
         raise ConfigError("旧版调试证书只能显式用于 Android 内测覆盖检查。")
     if args.action == "android" and args.mode == "release":
@@ -168,6 +172,23 @@ def android_tools():
     return max(versions, key=lambda p: tuple(map(int, re.findall(r"\d+", p.name))))
 
 
+def check_android_ocr(entries, latin_only):
+    """Assert actual ML Kit 16.0.1 assets, including shared CJK/Latin models."""
+    names = set(entries)
+    root = "assets/mlkit-google-ocr-models/"
+    line = root + "gocr/gocr_models/line_recognition_legacy_mobile/"
+    scripts = {"Latn", "Hani", "Jpan"}
+    expected = {"Latn"} if latin_only else scripts
+    for script in scripts:
+        for model in ("conv_model.fb", "lstm_model.fb", "assets.extra/LabelMap.pb"):
+            if (line + script + "_ctc/optical/" + model in names) != (script in expected):
+                raise ConfigError("Android 离线识字模型与构建选项不符。")
+    for lang in ("chinese", "japanese"):
+        engine = root + f"taser_tflite_gocr{lang}_and_latin_mbv2_aksara_layout_gcn_mobile_engine.binarypb"
+        if (engine in names) == latin_only:
+            raise ConfigError("Android 识字引擎文件与构建选项不符。")
+
+
 def verify_android(path, settings, sign):
     tools = android_tools()
     def inspect(*args):
@@ -189,6 +210,8 @@ def verify_android(path, settings, sign):
     elif check.returncode or ("Android Debug" in check.stdout) != (sign == "legacy"):
         raise ConfigError("Android 签名验证失败或签名类型与构建目标不符。")
     with zipfile.ZipFile(path) as package:
+        check_android_ocr((f.filename for f in package.infolist() if f.file_size > 0),
+                          settings["LINGFER_LATIN_OCR_ONLY"] == "true")
         count = check_catalog(lambda name: package.read("assets/flutter_assets/" + name))
     return count
 
@@ -268,6 +291,9 @@ def build(args, settings):
         "ai_configured": bool(settings["APP_SECRET"]), "auth_configured": bool(settings["AUTH_BASE_URL"]),
         "catalog_count": count, "signing": sign, "path": str(path.relative_to(ROOT)),
     }
+    if args.action == "android":
+        summary["ocr_models"] = ["Latn"] if args.latin_ocr_only else ["Latn", "Hani", "Jpan"]
+        summary["apk_bytes"] = path.stat().st_size
     OUTPUT.mkdir(exist_ok=True, parents=True)
     (OUTPUT / f"{args.action}.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(f"产物核验通过  {args.action}  {sign}  {count} 本  {summary['path']}")
@@ -278,6 +304,8 @@ def main():
     parser.add_argument("action", choices=("check", "android", "ios", "ios-config"))
     parser.add_argument("--mode", choices=("candidate", "release"), default="release")
     parser.add_argument("--config", type=Path)
+    parser.add_argument("--latin-ocr-only", action="store_true",
+                        help="omit bundled Chinese and Japanese OCR in the smaller Android variant")
     parser.add_argument("--legacy-android", action="store_true",
                         help="only for a requested internal upgrade of previously debug-signed installations")
     args = parser.parse_args()
